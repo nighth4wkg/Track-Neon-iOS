@@ -17,6 +17,13 @@ final class TourAndMotionTests: XCTestCase {
         try? shot.pngRepresentation.write(to: shotDir.appendingPathComponent("\(name).png"))
     }
 
+    private func tapIfExists(_ el: XCUIElement, wait: TimeInterval = 1.5) -> Bool {
+        guard el.waitForExistence(timeout: wait) else { return false }
+        el.tap()
+        usleep(700_000)
+        return true
+    }
+
     func testDemoTourScreenshots() throws {
         let bundle = Bundle(for: TourAndMotionTests.self)
         let demoPath = bundle.path(forResource: "demo", ofType: "json") ?? ""
@@ -30,98 +37,98 @@ final class TourAndMotionTests: XCTestCase {
         snap("01-home")
 
         // 02 New split sheet
-        if app.buttons["New split"].exists {
-            app.buttons["New split"].tap()
-            sleep(1)
+        if tapIfExists(app.buttons["New split"]) {
             snap("02-new-split")
-            app.buttons["Close"].firstMatch.tap()
-            sleep(1)
+            _ = tapIfExists(app.buttons["Close"].firstMatch)
         }
 
-        // 07 Split page
-        if app.staticTexts["Full body"].firstMatch.exists {
-            // Tap the split card in "Your splits"
-            let splitMatches = app.staticTexts.matching(identifier: "Full body")
-            if splitMatches.count > 1 {
-                splitMatches.element(boundBy: 1).tap()
-                sleep(1)
-                snap("07-split")
-                // Test swipe-back gesture
-                let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5))
-                let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
-                start.press(forDuration: 0.05, thenDragTo: end)
-                sleep(1)
+        // 07 Split page (Push) + swipe-back gesture test
+        if tapIfExists(app.buttons["Push"].firstMatch) {
+            snap("07-split")
+            if tapIfExists(app.buttons["Edit"]) {
+                snap("08-split-edit")
+                _ = tapIfExists(app.buttons["Done"])
             }
+            // Full-screen swipe-back gesture
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: end)
+            sleep(1)
         }
 
         // 09 Workout
-        if app.buttons["Start workout"].firstMatch.exists {
-            app.buttons["Start workout"].firstMatch.tap()
-            sleep(1)
+        if tapIfExists(app.buttons["Start workout"].firstMatch) {
             snap("09-workout")
 
             // 17 Picker
-            if app.buttons["Add exercise"].exists {
-                app.buttons["Add exercise"].tap()
-                sleep(1)
+            if tapIfExists(app.buttons["Add exercise"].firstMatch) {
                 snap("17-picker")
-                app.buttons["Close"].firstMatch.tap()
-                sleep(1)
+                _ = tapIfExists(app.buttons["Close"].firstMatch)
             }
 
             // 19 Finish guard problem toast
-            if app.buttons["Finish"].exists {
-                app.buttons["Finish"].tap()
-                sleep(1)
+            if tapIfExists(app.buttons["Finish"].firstMatch) {
                 snap("19-problem-toast")
             }
 
             // Back to Home
-            if app.buttons["Keep for later"].exists {
-                app.buttons["Keep for later"].tap()
-                sleep(1)
-            }
+            _ = tapIfExists(app.buttons["Keep for later"].firstMatch)
         }
 
         // 23 History
-        if app.buttons["History"].exists {
-            app.buttons["History"].tap()
-            sleep(1)
+        if tapIfExists(app.buttons["History"]) {
             snap("23-history")
+            if tapIfExists(app.buttons["Filter by date"]) {
+                snap("24-history-filter")
+                _ = tapIfExists(app.buttons["Hide date range"])
+            }
         }
 
-        // 32 Progress
-        if app.buttons["Progress"].exists {
-            app.buttons["Progress"].tap()
-            sleep(1)
+        // 32 Progress + XP + Achievements
+        if tapIfExists(app.buttons["Progress"]) {
             snap("32-progress")
+            if tapIfExists(app.buttons["Level"]) {
+                snap("34-xp-sheet")
+                _ = tapIfExists(app.buttons["Close"].firstMatch)
+            }
+            if tapIfExists(app.buttons["Badges"]) {
+                snap("35-achievements")
+                _ = tapIfExists(app.buttons["Close"].firstMatch)
+            }
         }
 
-        // 37 Rank
-        if app.buttons["Rank"].exists {
-            app.buttons["Rank"].tap()
-            sleep(1)
+        // 37 Rank + expanded + Share
+        if tapIfExists(app.buttons["Rank"]) {
             snap("37-rank")
+            if tapIfExists(app.buttons["Chest"]) {
+                snap("38-rank-open")
+            }
+            if tapIfExists(app.buttons["Share your rank"]) {
+                snap("41-share")
+                _ = tapIfExists(app.buttons["Close"].firstMatch)
+            }
         }
 
-        // 42 Settings
-        if app.buttons["Home"].exists {
-            app.buttons["Home"].tap()
-            sleep(1)
-        }
-        if app.buttons["Settings"].exists {
-            app.buttons["Settings"].tap()
-            sleep(1)
+        // 42 Settings (Training / Data / About / Rest / Motion / Privacy)
+        _ = tapIfExists(app.buttons["Home"])
+        if tapIfExists(app.buttons["Settings"]) {
             snap("42-settings")
-            if app.buttons["Data"].exists {
-                app.buttons["Data"].tap()
-                sleep(1)
+            if tapIfExists(app.buttons["Rest timer"]) {
+                snap("43-rest-timer")
+                _ = tapIfExists(app.buttons["Close"].firstMatch)
+            }
+            if tapIfExists(app.buttons["Data"]) {
                 snap("45-settings-data")
             }
-            if app.buttons["About"].exists {
-                app.buttons["About"].tap()
-                sleep(1)
+            if tapIfExists(app.buttons["About"]) {
                 snap("50-settings-about")
+                if tapIfExists(app.buttons["Motion"]) {
+                    snap("52-motion")
+                    _ = tapIfExists(app.buttons["Close"].firstMatch)
+                }
+                if tapIfExists(app.buttons["Privacy"]) {
+                    snap("51-privacy")
+                }
             }
         }
     }
@@ -132,8 +139,8 @@ final class TourAndMotionTests: XCTestCase {
         app.launch()
         sleep(1)
         snap("62-empty-home")
-        if app.buttons["History"].exists { app.buttons["History"].tap(); sleep(1); snap("63-empty-history") }
-        if app.buttons["Progress"].exists { app.buttons["Progress"].tap(); sleep(1); snap("64-empty-progress") }
-        if app.buttons["Rank"].exists { app.buttons["Rank"].tap(); sleep(1); snap("65-empty-rank") }
+        if tapIfExists(app.buttons["History"]) { snap("63-empty-history") }
+        if tapIfExists(app.buttons["Progress"]) { snap("64-empty-progress") }
+        if tapIfExists(app.buttons["Rank"]) { snap("65-empty-rank") }
     }
 }

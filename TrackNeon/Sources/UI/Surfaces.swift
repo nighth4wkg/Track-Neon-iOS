@@ -89,7 +89,10 @@ final class PillButton: UIControl {
     private var style: Style
 
     var title: String? {
-        didSet { titleLabel.text = title }
+        didSet {
+            titleLabel.text = title
+            accessibilityLabel = title
+        }
     }
 
     var icon: UIImage? {
@@ -118,6 +121,9 @@ final class PillButton: UIControl {
         self.bgView = GradientSurfaceView(kind: style == .primary || style == .primaryCompact ? .green : .control, circular: true)
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
+        isAccessibilityElement = true
+        accessibilityTraits = .button
+        accessibilityLabel = title
         bgView.isUserInteractionEnabled = false
         bgView.translatesAutoresizingMaskIntoConstraints = false
         addSubview(bgView)
@@ -222,6 +228,9 @@ final class ControlButton: UIControl {
         self.bgView = GradientSurfaceView(kind: surface, radius: roundedSquare ? Tokens.Radius.inner : 0, circular: !roundedSquare)
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
+        isAccessibilityElement = true
+        accessibilityTraits = .button
+        accessibilityLabel = label
         bgView.isHidden = flat
         bgView.isUserInteractionEnabled = false
         bgView.translatesAutoresizingMaskIntoConstraints = false
@@ -291,6 +300,8 @@ final class CloseButton: UIControl {
     init(accessibilityLabel: String = "Close") {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
+        isAccessibilityElement = true
+        accessibilityTraits = .button
         self.accessibilityLabel = accessibilityLabel
         circle.isUserInteractionEnabled = false
         circle.translatesAutoresizingMaskIntoConstraints = false

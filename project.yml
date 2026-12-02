@@ -25,10 +25,9 @@ targets:
       - path: TrackNeon/Resources
         excludes:
           - Info.plist
-    info:
-      path: TrackNeon/Resources/Info.plist
     settings:
       base:
+        INFOPLIST_FILE: TrackNeon/Resources/Info.plist
         PRODUCT_BUNDLE_IDENTIFIER: com.neon.trackios
         PRODUCT_NAME: TrackNeon
         INFOPLIST_KEY_CFBundleDisplayName: Track Neon

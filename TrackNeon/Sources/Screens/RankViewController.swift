@@ -162,6 +162,9 @@ final class RankViewController: UIViewController {
 
             // Header button
             let headBtn = UIControl()
+            headBtn.isAccessibilityElement = true
+            headBtn.accessibilityTraits = .button
+            headBtn.accessibilityLabel = rank.muscle
             headBtn.addAction(UIAction { [weak self] _ in
                 self?.openedMuscle = isOpen ? nil : rank.muscle
                 self?.render()

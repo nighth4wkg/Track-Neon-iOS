@@ -411,6 +411,11 @@ final class ListRowButton: UIControl {
         self.trailingView = trailingView
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
+        if trailingView == nil {
+            isAccessibilityElement = true
+            accessibilityTraits = .button
+            accessibilityLabel = title
+        }
 
         titleLabel.text = title
         titleLabel.font = Tokens.Font.t16

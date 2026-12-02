@@ -200,6 +200,8 @@ final class NavPillView: UIView {
         for (i, item) in items.enumerated() {
             let btn = UIControl()
             btn.tag = i
+            btn.isAccessibilityElement = true
+            btn.accessibilityTraits = .button
             btn.accessibilityLabel = item.label
             btn.addTarget(self, action: #selector(tabTapped(_:)), for: .touchUpInside)
 
