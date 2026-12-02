@@ -7,13 +7,16 @@ on:
 
 jobs:
   build-and-test:
-    runs-on: macos-26
+    runs-on: macos-15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Environment info
+      - name: Select newest Xcode & show environment
         run: |
+          ls -d /Applications/Xcode*.app
+          NEWEST=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          sudo xcode-select -s "$NEWEST/Contents/Developer"
           xcodebuild -version
           xcrun simctl list devices available | grep -E "iPhone 16|iPhone" | head -20
 
