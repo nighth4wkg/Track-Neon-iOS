@@ -10,7 +10,7 @@ struct StoreChange: OptionSet {
     static let all: StoreChange = [.splits, .sessions, .active, .settings, .rest]
 }
 
-final class TrackStore {
+final class TrackStore: @unchecked Sendable {
     static let shared = TrackStore()
 
     private(set) var state: Training = .initial

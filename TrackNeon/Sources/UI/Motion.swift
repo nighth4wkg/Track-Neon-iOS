@@ -116,6 +116,7 @@ enum Motion {
     }
 }
 
+@MainActor
 enum Haptics {
     private static let light = UIImpactFeedbackGenerator(style: .light)
     private static let medium = UIImpactFeedbackGenerator(style: .medium)
@@ -128,6 +129,7 @@ enum Haptics {
 }
 
 /// CADisplayLink frame-time profiler for measuring late frames (>16.67ms at 60Hz) during moves and gestures.
+@MainActor
 final class MotionProfiler {
     static let shared = MotionProfiler()
     struct SegmentResult: Codable {

@@ -251,7 +251,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate {
     private func startTimer() {
         tickTimer?.invalidate()
         tickTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
-            self?.tickClock()
+            Task { @MainActor in self?.tickClock() }
         }
     }
 

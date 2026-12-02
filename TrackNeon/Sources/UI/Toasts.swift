@@ -11,6 +11,7 @@ final class ToastWindow: UIWindow {
     }
 }
 
+@MainActor
 final class ToastManager {
     static let shared = ToastManager()
 
@@ -144,7 +145,7 @@ final class ToastManager {
         Motion.fade(Motion.standard) { pill.alpha = 1 }
 
         timer = Timer.scheduledTimer(withTimeInterval: duration, repeats: false) { [weak self] _ in
-            self?.endCurrent()
+            Task { @MainActor in self?.endCurrent() }
         }
     }
 

@@ -80,7 +80,7 @@ private struct RawLiftsTable: Decodable {
     }
 }
 
-final class LiftDetection {
+final class LiftDetection: @unchecked Sendable {
     static let shared = LiftDetection()
     static let noneChoice = "none"
 

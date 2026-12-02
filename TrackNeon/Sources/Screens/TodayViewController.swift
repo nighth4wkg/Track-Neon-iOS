@@ -67,9 +67,11 @@ final class TodayViewController: UIViewController {
         clockTimer?.invalidate()
         guard TrackStore.shared.state.active != nil else { return }
         clockTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
-            guard let active = TrackStore.shared.state.active else { return }
-            let elapsed = max(0, Double(nowMs() - active.startedAt) / 1000)
-            self?.durationLabel?.text = Format.duration(elapsed)
+            Task { @MainActor in
+                guard let active = TrackStore.shared.state.active else { return }
+                let elapsed = max(0, Double(nowMs() - active.startedAt) / 1000)
+                self?.durationLabel?.text = Format.duration(elapsed)
+            }
         }
     }
 
