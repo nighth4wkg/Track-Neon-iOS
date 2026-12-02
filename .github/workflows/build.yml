@@ -28,10 +28,7 @@ jobs:
 
       - name: Run Unit Tests
         run: |
-          SIM=$(xcrun simctl list devices available | grep "iPhone 16 (" | head -1 | sed -E 's/.*\(([0-9A-F-]+)\).*/\1/')
-          if [ -z "$SIM" ]; then
-            SIM=$(xcrun simctl list devices available | grep "iPhone" | head -1 | sed -E 's/.*\(([0-9A-F-]+)\).*/\1/')
-          fi
+          SIM=$(xcrun simctl list devices available | grep "iPhone 16 (" | tail -1 | sed -E 's/.*\(([0-9A-F-]+)\).*/\1/')
           echo "Using simulator: $SIM"
           xcodebuild test \
             -project TrackNeon.xcodeproj \
@@ -42,10 +39,7 @@ jobs:
 
       - name: Run UI Screenshot Tour (iPhone 16)
         run: |
-          SIM=$(xcrun simctl list devices available | grep "iPhone 16 (" | head -1 | sed -E 's/.*\(([0-9A-F-]+)\).*/\1/')
-          if [ -z "$SIM" ]; then
-            SIM=$(xcrun simctl list devices available | grep "iPhone" | head -1 | sed -E 's/.*\(([0-9A-F-]+)\).*/\1/')
-          fi
+          SIM=$(xcrun simctl list devices available | grep "iPhone 16 (" | tail -1 | sed -E 's/.*\(([0-9A-F-]+)\).*/\1/')
           mkdir -p /tmp/track-neon-shots
           xcodebuild test \
             -project TrackNeon.xcodeproj \
