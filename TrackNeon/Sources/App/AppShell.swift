@@ -161,6 +161,7 @@ final class BottomFadeView: UIView {
 }
 
 /// Helper for presenting AskSheet above any active screen or sheet.
+@MainActor
 func presentAsk(from vc: UIViewController, title: String, message: String, action: String, danger: Bool = false, completion: @escaping (Bool) -> Void) {
     let ask = AskSheetController(title: title, message: message, action: action, danger: danger, onAnswer: completion)
     var presenter = vc

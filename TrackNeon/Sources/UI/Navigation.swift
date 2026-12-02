@@ -211,6 +211,7 @@ final class TitleBarView: UIView {
 }
 
 /// Slides a pinned header away on scroll down and back on scroll up, settling smoothly when scroll stops.
+@MainActor
 final class PinHeaderBehavior {
     weak var headerView: UIView?
     private var lastY: CGFloat = 0

@@ -6,6 +6,7 @@ enum GestureTag {
 
 /// Attaches left-swipe (and optional 500ms hold) to arm delete in place on any row or card,
 /// matching `pwa/src/ui/swipe.ts` without moving the row itself.
+@MainActor
 final class SwipeArmHandler: NSObject, UIGestureRecognizerDelegate {
     private weak var view: UIView?
     private let getArmed: () -> Bool
@@ -121,6 +122,7 @@ final class ArrangeRowView: GradientSurfaceView {
 }
 
 /// Manages drag-to-reorder inside any vertical UIStackView of ArrangeRowViews.
+@MainActor
 final class StackReorderController {
     weak var stackView: UIStackView?
     var onMove: ((Int, Int) -> Void)? // (fromIndex, steps)
