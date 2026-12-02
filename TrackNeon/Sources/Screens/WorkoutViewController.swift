@@ -82,7 +82,6 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate {
 
     deinit {
         if let id = observerId { TrackStore.shared.removeObserver(id) }
-        tickTimer?.invalidate()
     }
 
     private func setupLayout() {

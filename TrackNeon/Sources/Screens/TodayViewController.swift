@@ -60,7 +60,6 @@ final class TodayViewController: UIViewController {
 
     deinit {
         if let id = observerId { TrackStore.shared.removeObserver(id) }
-        clockTimer?.invalidate()
     }
 
     private func startClockIfNeeded() {

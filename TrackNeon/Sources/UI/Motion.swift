@@ -1,5 +1,6 @@
 import UIKit
 
+@MainActor
 enum Motion {
     static let speeds: [(name: String, scale: Double)] = [
         ("Slower", 1.15),
