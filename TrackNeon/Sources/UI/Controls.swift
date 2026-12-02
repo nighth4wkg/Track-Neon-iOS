@@ -51,6 +51,10 @@ final class SegControl: UIView {
         let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
         pan.cancelsTouchesInView = false
         addGestureRecognizer(pan)
+        if compact {
+            setContentHuggingPriority(.required, for: .horizontal)
+            setContentCompressionResistancePriority(.required, for: .horizontal)
+        }
         updateColors()
     }
 

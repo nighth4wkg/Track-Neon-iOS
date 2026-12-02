@@ -117,12 +117,12 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         }
         genCard.addRow(ListRowButton(title: "Weight unit", trailingView: unitSeg, minHeight: Tokens.Size.rowControl))
 
-        let minus = ControlButton(icon: Tokens.symbol("minus", size: Tokens.IconSize.medium))
+        let minus = ControlButton(icon: Tokens.symbol("minus", size: Tokens.IconSize.medium), flat: true)
         minus.isEnabled = settings.weeklyGoal > Limits.weeklyGoalMin
         minus.addAction(UIAction { _ in
             TrackStore.shared.commit { s in var n = s; n.settings.weeklyGoal -= 1; return n }
         }, for: .touchUpInside)
-        let plus = ControlButton(icon: Tokens.symbol("plus", size: Tokens.IconSize.medium))
+        let plus = ControlButton(icon: Tokens.symbol("plus", size: Tokens.IconSize.medium), flat: true)
         plus.isEnabled = settings.weeklyGoal < Limits.weeklyGoalMax
         plus.addAction(UIAction { _ in
             TrackStore.shared.commit { s in var n = s; n.settings.weeklyGoal += 1; return n }

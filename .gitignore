@@ -8,3 +8,5 @@ DerivedData/
 *.xcarchive
 *.xcresult
 xcuserdata/
+artifacts/
+
