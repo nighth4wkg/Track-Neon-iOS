@@ -1,0 +1,196 @@
+import Foundation
+
+struct StoreChange: OptionSet {
+    let rawValue: Int
+    static let splits   = StoreChange(rawValue: 1 << 0)
+    static let sessions = StoreChange(rawValue: 1 << 1)
+    static let active   = StoreChange(rawValue: 1 << 2)
+    static let settings = StoreChange(rawValue: 1 << 3)
+    static let rest     = StoreChange(rawValue: 1 << 4)
+    static let all: StoreChange = [.splits, .sessions, .active, .settings, .rest]
+}
+
+final class TrackStore {
+    static let shared = TrackStore()
+
+    private(set) var state: Training = .initial
+    private(set) var hasUnreadableCopy: Bool = false
+    private(set) var storageError: String? = nil
+
+    private let ioQueue = DispatchQueue(label: "com.neon.trackios.storage", qos: .utility)
+    private let fileURL: URL
+    private let unreadableURL: URL
+    private var saveWorkItem: DispatchWorkItem?
+    private var observers: [UUID: (mask: StoreChange, handler: (StoreChange) -> Void)] = [:]
+
+    private init() {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+        self.fileURL = docs.appendingPathComponent("track-neon-data.json")
+        self.unreadableURL = docs.appendingPathComponent("track-neon-unreadable.json")
+        loadInitial()
+    }
+
+    /// Subscribes only to the slices in `mask`, preventing unrelated screens from waking up.
+    @discardableResult
+    func observe(_ mask: StoreChange, handler: @escaping (StoreChange) -> Void) -> UUID {
+        let id = UUID()
+        observers[id] = (mask, handler)
+        return id
+    }
+
+    func removeObserver(_ id: UUID) {
+        observers.removeValue(forKey: id)
+    }
+
+    private func notify(_ change: StoreChange) {
+        for (_, entry) in observers where !entry.mask.intersection(change).isEmpty {
+            entry.handler(change)
+        }
+    }
+
+    private func loadInitial() {
+        let args = ProcessInfo.processInfo.arguments
+        if let idx = args.firstIndex(of: "-demoData"), idx + 1 < args.count {
+            let path = args[idx + 1]
+            if let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
+               let demo = try? decodeAndShiftDemo(data) {
+                state = Metrics.prepareTraining(demo)
+                return
+            }
+        }
+        if args.contains("-emptyData") {
+            state = .initial
+            return
+        }
+        hasUnreadableCopy = FileManager.default.fileExists(atPath: unreadableURL.path)
+        guard FileManager.default.fileExists(atPath: fileURL.path) else {
+            state = .initial
+            return
+        }
+        do {
+            let data = try Data(contentsOf: fileURL)
+            let decoded = try JSONDecoder().decode(Training.self, from: data)
+            try validateTraining(decoded)
+            state = Metrics.prepareTraining(decoded)
+        } catch {
+            // Quarantine unreadable copy so nothing is lost.
+            if !hasUnreadableCopy {
+                try? FileManager.default.moveItem(at: fileURL, to: unreadableURL)
+                hasUnreadableCopy = FileManager.default.fileExists(atPath: unreadableURL.path)
+            }
+            storageError = "Kept unreadable data."
+            state = .initial
+        }
+    }
+
+    private func decodeAndShiftDemo(_ data: Data) throws -> Training {
+        guard var jsonStr = String(data: data, encoding: .utf8) else { throw TrackError.message("Invalid demo data") }
+        // Shift all timestamps (> 1e12) so the latest finishedAt lands 1 day ago, matching the prototype demo.
+        let regex = try NSRegularExpression(pattern: #"\b(1\d{12})\b"#)
+        let matches = regex.matches(in: jsonStr, range: NSRange(jsonStr.startIndex..., in: jsonStr))
+        let nums = matches.compactMap { m -> Int64? in
+            guard let r = Range(m.range(at: 1), in: jsonStr) else { return nil }
+            return Int64(jsonStr[r])
+        }
+        if let maxTs = nums.max() {
+            let targetLatest = nowMs() - 86_400_000
+            let delta = targetLatest - maxTs
+            for m in matches.reversed() {
+                if let r = Range(m.range(at: 1), in: jsonStr), let v = Int64(jsonStr[r]) {
+                    jsonStr.replaceSubrange(r, with: String(v + delta))
+                }
+            }
+        }
+        let shifted = Data(jsonStr.utf8)
+        return try JSONDecoder().decode(Training.self, from: shifted)
+    }
+
+    func commit(_ update: (Training) -> Training) {
+        let current = state
+        var updated = update(current)
+        updated.editedAt = nowMs()
+        let finished = current.active != nil && updated.active == nil && updated.sessions.first?.id == current.active?.id
+        let synced: Training
+        if finished {
+            var temp = updated
+            temp.active = current.active
+            var withRoutine = TrainingEngine.syncRoutine(temp)
+            withRoutine.active = nil
+            synced = withRoutine
+        } else {
+            synced = updated
+        }
+        let next = Metrics.prepareTraining(synced)
+
+        var diff: StoreChange = []
+        if next.splits != current.splits { diff.insert(.splits) }
+        if next.sessions != current.sessions { diff.insert(.sessions) }
+        if next.active != current.active { diff.insert(.active) }
+        if next.settings != current.settings { diff.insert(.settings) }
+        if next.restUntil != current.restUntil { diff.insert(.rest) }
+
+        state = next
+        if !diff.isEmpty { notify(diff) }
+        scheduleSave(next)
+    }
+
+    private func scheduleSave(_ snapshot: Training) {
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("-demoData") || args.contains("-emptyData") { return }
+        saveWorkItem?.cancel()
+        let work = DispatchWorkItem { [fileURL] in
+            do {
+                let data = try JSONEncoder().encode(snapshot)
+                try data.write(to: fileURL, options: .atomic)
+            } catch {
+                DispatchQueue.main.async {
+                    TrackStore.shared.storageError = "Not saved on this device."
+                }
+            }
+        }
+        saveWorkItem = work
+        ioQueue.async(execute: work)
+    }
+
+    func flushSync() {
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("-demoData") || args.contains("-emptyData") { return }
+        saveWorkItem?.cancel()
+        saveWorkItem = nil
+        let snapshot = state
+        ioQueue.sync { [fileURL] in
+            if let data = try? JSONEncoder().encode(snapshot) {
+                try? data.write(to: fileURL, options: .atomic)
+            }
+        }
+    }
+
+    func exportJSONData() -> Data? {
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try? enc.encode(state)
+    }
+
+    func unreadableData() -> Data? {
+        try? Data(contentsOf: unreadableURL)
+    }
+
+    func removeUnreadable() -> Data? {
+        let kept = unreadableData()
+        try? FileManager.default.removeItem(at: unreadableURL)
+        hasUnreadableCopy = false
+        notify(.settings)
+        return kept
+    }
+
+    func restoreUnreadable(_ data: Data) -> Bool {
+        do {
+            try data.write(to: unreadableURL, options: .atomic)
+            hasUnreadableCopy = true
+            notify(.settings)
+            return true
+        } catch {
+            return false
+        }
+    }
+}

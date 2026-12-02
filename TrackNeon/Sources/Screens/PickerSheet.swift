@@ -1,0 +1,235 @@
+import UIKit
+
+/// Exercise picker sheet (Add exercise, Swap exercise, or CSV name matching).
+final class PickerSheetController: TrackSheetController {
+    private let isAdding: Bool
+    private let matchMuscle: String?
+    private let likeName: String?
+    private let detailProvider: ((String) -> String?)?
+    private let topView: UIView?
+    private let onPick: (String) -> Void
+
+    private let searchField = SearchFieldView(accessibilityLabel: "Search exercises")
+    private let muscleSeg: SegControl
+    private let muscles: [String]
+    private var selectedMuscle = "All"
+    private var query = ""
+    private var shownCount = 30
+    private var addedNames: [String] = []
+    private let usage: [String: Int]
+    private let library: [String]
+
+    init(title: String? = nil, subtitle: String? = nil, top: UIView? = nil, match: String? = nil, like: String? = nil, detail: ((String) -> String?)? = nil, onPick: @escaping (String) -> Void) {
+        self.isAdding = title == nil
+        self.matchMuscle = match
+        self.likeName = like ?? subtitle
+        self.detailProvider = detail
+        self.topView = top
+        self.onPick = onPick
+        let state = TrackStore.shared.state
+        self.usage = ExerciseSearch.usageScores(splits: state.splits, sessions: state.sessions)
+        self.library = LiftDetection.shared.withOwnNames(state)
+        self.muscles = ["All"] + LiftDetection.shared.groups
+        self.muscleSeg = SegControl(options: self.muscles, selected: 0, columns: 3)
+        super.init(title: title ?? "Add exercise", subtitle: subtitle, bare: false, tall: true)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        if let topView {
+            pinnedContainer.addArrangedSubview(spacer(Tokens.Space.s3))
+            pinnedContainer.addArrangedSubview(topView)
+        }
+        pinnedContainer.addArrangedSubview(spacer(Tokens.Space.s3))
+        pinnedContainer.addArrangedSubview(searchField)
+        pinnedContainer.addArrangedSubview(muscleSeg)
+
+        searchField.onInput = { [weak self] text in
+            self?.query = text
+            self?.shownCount = 30
+            self?.rebuildList()
+        }
+        muscleSeg.onChange = { [weak self] idx in
+            guard let self else { return }
+            self.selectedMuscle = self.muscles[idx]
+            self.shownCount = 30
+            self.rebuildList()
+        }
+
+        rebuildList()
+    }
+
+    private func rebuildList() {
+        bodyStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        let ld = LiftDetection.shared
+        let choices = TrackStore.shared.state.settings.lifts ?? [:]
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        // Custom name row if typed and not in library
+        if !trimmed.isEmpty, !library.contains(where: { ld.exerciseKey($0) == ld.exerciseKey(trimmed) }) {
+            bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+            bodyStack.addArrangedSubview(makeRow(name: trimmed, choices: choices))
+        }
+
+        // Best match (for swap / CSV match)
+        if trimmed.isEmpty && selectedMuscle == "All", let matchMuscle {
+            let matches = bestMatches(muscle: matchMuscle, choices: choices)
+            if !matches.isEmpty {
+                bodyStack.addArrangedSubview(spacer(Tokens.Space.s6))
+                bodyStack.addArrangedSubview(makeLabel("Best match", font: Tokens.Font.t14, color: Tokens.Color.muted))
+                bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+                let stack = makeStack()
+                for m in matches { stack.addArrangedSubview(makeRow(name: m, choices: choices)) }
+                bodyStack.addArrangedSubview(stack)
+            }
+        }
+
+        // Recent (when adding)
+        if matchMuscle == nil && trimmed.isEmpty && selectedMuscle == "All" {
+            let recents = recentExercises()
+            if !recents.isEmpty {
+                bodyStack.addArrangedSubview(spacer(Tokens.Space.s6))
+                bodyStack.addArrangedSubview(makeLabel("Recent", font: Tokens.Font.t14, color: Tokens.Color.muted))
+                bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+                let stack = makeStack()
+                for r in recents { stack.addArrangedSubview(makeRow(name: r, choices: choices)) }
+                bodyStack.addArrangedSubview(stack)
+            }
+        }
+
+        // Filtered results
+        let pool = selectedMuscle == "All" ? library : library.filter { ld.musclesFor($0, choices: choices).contains(selectedMuscle) }
+        let results = ExerciseSearch.rankedExercises(names: pool, query: trimmed, usage: usage)
+
+        bodyStack.addArrangedSubview(spacer(Tokens.Space.s6))
+        bodyStack.addArrangedSubview(makeLabel(trimmed.isEmpty ? "All exercises" : "\(results.count) results", font: Tokens.Font.t14, color: Tokens.Color.muted))
+        bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+
+        let stack = makeStack()
+        for name in results.prefix(shownCount) {
+            stack.addArrangedSubview(makeRow(name: name, choices: choices))
+        }
+        bodyStack.addArrangedSubview(stack)
+
+        if results.count > shownCount {
+            bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+            let moreBtn = PillButton(style: .secondary, title: "Show more")
+            moreBtn.addAction(UIAction { [weak self] _ in
+                self?.shownCount += 30
+                self?.rebuildList()
+            }, for: .touchUpInside)
+            bodyStack.addArrangedSubview(moreBtn)
+        }
+    }
+
+    private func recentExercises() -> [String] {
+        let ld = LiftDetection.shared
+        var seen = Set<String>()
+        var out: [String] = []
+        for s in TrackStore.shared.state.sessions {
+            for ex in s.exercises {
+                let k = ld.exerciseKey(ex.name)
+                if seen.insert(k).inserted {
+                    if let match = library.first(where: { ld.exerciseKey($0) == k }) {
+                        out.append(match)
+                        if out.count >= 3 { return out }
+                    }
+                }
+            }
+        }
+        return out
+    }
+
+    private func bestMatches(muscle: String, choices: [String: String]) -> [String] {
+        let ld = LiftDetection.shared
+        let like = likeName ?? ""
+        let words = Set(ld.nameKey(like).split(separator: " ").map(String.init))
+        func shared(_ name: String) -> Int {
+            ld.nameKey(name).split(separator: " ").filter { words.contains(String($0)) }.count
+        }
+        func liftId(_ name: String) -> String? {
+            if case .lift(let l) = ld.detectLift(name) { return l.id }
+            return nil
+        }
+        let targetLift = liftId(like)
+        let candidates = ExerciseSearch.rankedExercises(
+            names: library.filter { $0 != like && ld.musclesFor($0, choices: choices).contains(muscle) },
+            query: "",
+            usage: usage
+        )
+        return candidates.enumerated().sorted { a, b in
+            let sa = (targetLift != nil && liftId(a.element) == targetLift) ? 1 : 0
+            let sb = (targetLift != nil && liftId(b.element) == targetLift) ? 1 : 0
+            if sa != sb { return sa > sb }
+            let ua = (usage[ld.exerciseKey(a.element)] ?? 0) > 0 ? 1 : 0
+            let ub = (usage[ld.exerciseKey(b.element)] ?? 0) > 0 ? 1 : 0
+            if ua != ub { return ua > ub }
+            let sha = shared(a.element), shb = shared(b.element)
+            if sha != shb { return sha > shb }
+            return a.offset < b.offset
+        }.prefix(5).map(\.element)
+    }
+
+    private func makeStack() -> UIStackView {
+        let s = UIStackView()
+        s.axis = .vertical
+        s.spacing = Tokens.Space.s3
+        return s
+    }
+
+    private func makeRow(name: String, choices: [String: String]) -> UIView {
+        let added = addedNames.contains(name)
+        let card = GradientSurfaceView(kind: .control, radius: Tokens.Radius.card)
+        card.translatesAutoresizingMaskIntoConstraints = false
+
+        let nameLbl = makeLabel(name, font: Tokens.Font.t16, color: Tokens.Color.text)
+        let metaText = added ? "Added" : (detailProvider?(name) ?? LiftDetection.shared.musclesFor(name, choices: choices).first ?? "Exercise")
+        let metaLbl = makeLabel(metaText, font: Tokens.Font.t14, color: added ? Tokens.Color.green : Tokens.Color.muted)
+        let titles = UIStackView(arrangedSubviews: [nameLbl, metaLbl])
+        titles.axis = .vertical
+        titles.spacing = 2
+        titles.setContentHuggingPriority(.defaultLow, for: .horizontal)
+
+        let btn = ControlButton(
+            icon: Tokens.symbol(added ? "checkmark" : "plus", size: Tokens.IconSize.medium, weight: .bold),
+            surface: added ? .green : .card,
+            color: added ? Tokens.Color.onGreen : Tokens.Color.text
+        )
+        btn.accessibilityLabel = "\(isAdding ? "Add" : "Use") \(name)"
+        btn.addAction(UIAction { [weak self, weak btn, weak metaLbl] _ in
+            guard let self else { return }
+            if self.isAdding && self.addedNames.contains(name) { return }
+            self.onPick(name)
+            if self.isAdding {
+                self.addedNames.append(name)
+                Haptics.tap()
+                btn?.surfaceKind = .green
+                btn?.iconColor = Tokens.Color.onGreen
+                btn?.setIcon(Tokens.symbol("checkmark", size: Tokens.IconSize.medium, weight: .bold))
+                metaLbl?.text = "Added"
+                metaLbl?.textColor = Tokens.Color.green
+                Motion.popIn(btn)
+            } else {
+                self.dismiss(animated: true)
+            }
+        }, for: .touchUpInside)
+
+        let row = UIStackView(arrangedSubviews: [titles, btn])
+        row.axis = .horizontal
+        row.alignment = .center
+        row.spacing = Tokens.Space.s3
+        row.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(row)
+
+        NSLayoutConstraint.activate([
+            card.heightAnchor.constraint(greaterThanOrEqualToConstant: Tokens.Size.row),
+            row.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s3),
+            row.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s3),
+            row.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s4),
+            row.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
+        ])
+        return card
+    }
+}

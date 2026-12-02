@@ -1,0 +1,82 @@
+name: Build & Test Track Neon iOS
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: macos-26
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Environment info
+        run: |
+          xcodebuild -version
+          xcrun simctl list devices available | grep -E "iPhone 16|iPhone" | head -20
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Run Unit Tests
+        run: |
+          SIM=$(xcrun simctl list devices available | grep "iPhone 16 (" | head -1 | sed -E 's/.*\(([0-9A-F-]+)\).*/\1/')
+          if [ -z "$SIM" ]; then
+            SIM=$(xcrun simctl list devices available | grep "iPhone" | head -1 | sed -E 's/.*\(([0-9A-F-]+)\).*/\1/')
+          fi
+          echo "Using simulator: $SIM"
+          xcodebuild test \
+            -project TrackNeon.xcodeproj \
+            -scheme TrackNeon \
+            -destination "platform=iOS Simulator,id=$SIM" \
+            -only-testing:TrackNeonTests \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Run UI Screenshot Tour (iPhone 16)
+        run: |
+          SIM=$(xcrun simctl list devices available | grep "iPhone 16 (" | head -1 | sed -E 's/.*\(([0-9A-F-]+)\).*/\1/')
+          if [ -z "$SIM" ]; then
+            SIM=$(xcrun simctl list devices available | grep "iPhone" | head -1 | sed -E 's/.*\(([0-9A-F-]+)\).*/\1/')
+          fi
+          mkdir -p /tmp/track-neon-shots
+          xcodebuild test \
+            -project TrackNeon.xcodeproj \
+            -scheme TrackNeon \
+            -destination "platform=iOS Simulator,id=$SIM" \
+            -only-testing:TrackNeonUITests \
+            CODE_SIGNING_ALLOWED=NO || true
+          ls -la /tmp/track-neon-shots || true
+
+      - name: Build Unsigned IPA (for SideStore)
+        run: |
+          xcodebuild build \
+            -project TrackNeon.xcodeproj \
+            -scheme TrackNeon \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+          mkdir -p build/Payload
+          cp -R build/DerivedData/Build/Products/Release-iphoneos/TrackNeon.app build/Payload/
+          cd build && zip -r TrackNeon.ipa Payload
+
+      - name: Upload Unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: TrackNeon-IPA
+          path: build/TrackNeon.ipa
+
+      - name: Upload iOS Screenshots
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-screenshots
+          path: /tmp/track-neon-shots
+          if-no-files-found: warn

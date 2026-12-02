@@ -1,0 +1,336 @@
+import UIKit
+
+enum ShareShape: Int {
+    case story = 0
+    case square = 1
+    var size: CGSize { self == .story ? CGSize(width: 1080, height: 1920) : CGSize(width: 1080, height: 1080) }
+    var suffix: String { self == .story ? "story" : "square" }
+}
+
+struct ShareCardRow {
+    let name: String
+    let detail: String?
+    let value: String
+    let color: UIColor
+    let from: (value: String, color: UIColor)?
+}
+
+struct ShareCardStat {
+    let label: String
+    let color: UIColor
+    let value: String
+    let detail: String
+}
+
+enum ShareBlock {
+    case hero(emblem: UIColor?, label: String, word: String, color: UIColor, detail: String?, plain: Bool, side: Bool)
+    case ladder(names: [String], colors: [UIColor], rank: Int, part: Double, labels: Bool)
+    case progress(value: Double, color: UIColor, line: String)
+    case lines([(String, UIFont, UIColor)])
+    case tiles([(label: String, value: String, unit: String?)])
+    case best(label: String, value: String, badge: String?, detail: String)
+    case stats([ShareCardStat])
+    case rows([ShareCardRow])
+    case foot(String)
+}
+
+struct ShareCardSpec {
+    let accent: UIColor
+    let blocks: [ShareBlock]
+}
+
+enum ShareCardRenderer {
+    private static let scale: CGFloat = 3
+    private static let pad: CGFloat = 24 * scale
+    private static let gap: CGFloat = 12 * scale
+
+    static func render(shape: ShareShape, stamp: String, spec: ShareCardSpec) -> UIImage {
+        let size = shape.size
+        let fmt = UIGraphicsImageRendererFormat()
+        fmt.scale = 1
+        fmt.opaque = true
+        let renderer = UIGraphicsImageRenderer(size: size, format: fmt)
+        return renderer.image { ctx in
+            let cg = ctx.cgContext
+            // Background
+            Tokens.Color.bg.setFill()
+            cg.fill(CGRect(origin: .zero, size: size))
+
+            // Top radial accent glow
+            cg.saveGState()
+            let colors = [spec.accent.withAlphaComponent(0.22).cgColor, UIColor.clear.cgColor] as CFArray
+            if let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 0.7]) {
+                cg.translateBy(x: size.width / 2, y: 0)
+                cg.scaleBy(x: size.width * 1.2, y: size.height * 0.55)
+                cg.drawRadialGradient(grad, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: 1, options: [])
+            }
+            cg.restoreGState()
+
+            let innerW = size.width - 2 * pad
+            var y = pad
+
+            // Brand header: "track" + stamp
+            drawText("track", at: CGPoint(x: pad, y: y), font: .systemFont(ofSize: 17 * scale, weight: .bold), color: Tokens.Color.text)
+            drawText(stamp, at: CGPoint(x: size.width - pad, y: y + 2 * scale), font: .systemFont(ofSize: 15 * scale, weight: .regular), color: Tokens.Color.muted, align: .right)
+            y += 28 * scale + gap
+
+            var footText: String? = nil
+            var mainBlocks: [ShareBlock] = []
+            for b in spec.blocks {
+                if case .foot(let t) = b { footText = t } else { mainBlocks.append(b) }
+            }
+            let footReserve: CGFloat = footText != nil ? (20 * scale + gap) : 0
+            let maxY = size.height - pad - footReserve
+
+            for block in mainBlocks {
+                let h = drawBlock(block, cg: cg, y: y, width: size.width, innerW: innerW, maxBottom: maxY)
+                if h > 0 { y += h + gap }
+            }
+
+            if let footText {
+                drawText(footText, at: CGPoint(x: size.width / 2, y: size.height - pad - 16 * scale), font: .systemFont(ofSize: 12 * scale, weight: .semibold), color: Tokens.Color.muted, align: .center)
+            }
+        }
+    }
+
+    private static func drawBlock(_ block: ShareBlock, cg: CGContext, y: CGFloat, width: CGFloat, innerW: CGFloat, maxBottom: CGFloat) -> CGFloat {
+        switch block {
+        case .hero(_, let label, let word, let color, let detail, let plain, let side):
+            if side {
+                var top = y
+                drawText(label, at: CGPoint(x: pad, y: top), font: .systemFont(ofSize: 15 * scale), color: Tokens.Color.muted)
+                top += 22 * scale
+                drawText(word, at: CGPoint(x: pad, y: top), font: .systemFont(ofSize: 28 * scale, weight: .bold), color: color)
+                top += 36 * scale
+                if let detail {
+                    drawText(detail, at: CGPoint(x: pad, y: top), font: .systemFont(ofSize: (plain ? 17 : 15) * scale, weight: plain ? .semibold : .regular), color: plain ? Tokens.Color.text : Tokens.Color.muted)
+                    top += 22 * scale
+                }
+                return top - y
+            } else {
+                var top = y + 12 * scale
+                let mid = width / 2
+                drawText(label, at: CGPoint(x: mid, y: top), font: .systemFont(ofSize: 15 * scale), color: Tokens.Color.muted, align: .center)
+                top += 24 * scale
+                drawText(word, at: CGPoint(x: mid, y: top), font: .systemFont(ofSize: 56 * scale, weight: .bold), color: color, align: .center)
+                top += 66 * scale
+                if let detail {
+                    drawText(detail, at: CGPoint(x: mid, y: top), font: .systemFont(ofSize: (plain ? 17 : 15) * scale, weight: plain ? .semibold : .regular), color: plain ? Tokens.Color.text : Tokens.Color.muted, align: .center)
+                    top += 24 * scale
+                }
+                return top - y
+            }
+
+        case .ladder(let names, let colors, let rank, let part, let labels):
+            let barH: CGFloat = 8 * scale
+            let g: CGFloat = 4 * scale
+            let step = (innerW - CGFloat(names.count - 1) * g) / CGFloat(names.count)
+            for (i, name) in names.enumerated() {
+                let x = pad + CGFloat(i) * (step + g)
+                let fill: Double = i < rank ? 1 : (i == rank ? part : 0)
+                drawBar(cg: cg, rect: CGRect(x: x, y: y, width: step, height: barH), value: fill, color: colors[i])
+                if labels {
+                    drawText(name, at: CGPoint(x: x + step / 2, y: y + barH + 8 * scale), font: .systemFont(ofSize: 12 * scale, weight: .semibold), color: i == rank ? colors[i] : Tokens.Color.muted, align: .center)
+                }
+            }
+            return barH + (labels ? 26 * scale : 0)
+
+        case .progress(let value, let color, let line):
+            let barH: CGFloat = 8 * scale
+            drawBar(cg: cg, rect: CGRect(x: pad, y: y, width: innerW, height: barH), value: value, color: color)
+            drawText(line, at: CGPoint(x: width / 2, y: y + barH + 8 * scale), font: .systemFont(ofSize: 15 * scale), color: Tokens.Color.muted, align: .center)
+            return barH + 28 * scale
+
+        case .lines(let items):
+            var top = y
+            for (text, font, color) in items {
+                let scaledFont = font.withSize(font.pointSize * scale)
+                drawText(text, at: CGPoint(x: pad, y: top), font: scaledFont, color: color)
+                top += ceil(scaledFont.lineHeight) + 2 * scale
+            }
+            return top - y
+
+        case .tiles(let tiles):
+            let tileGap: CGFloat = 12 * scale
+            let tileW = (innerW - tileGap) / 2
+            let tileH: CGFloat = 68 * scale
+            let rows = Int(ceil(Double(tiles.count) / 2.0))
+            for (i, t) in tiles.enumerated() {
+                let x = pad + CGFloat(i % 2) * (tileW + tileGap)
+                let top = y + CGFloat(i / 2) * (tileH + tileGap)
+                drawCard(cg: cg, rect: CGRect(x: x, y: top, width: tileW, height: tileH))
+                drawText(t.label, at: CGPoint(x: x + 12 * scale, y: top + 12 * scale), font: .systemFont(ofSize: 12 * scale, weight: .semibold), color: Tokens.Color.muted)
+                let attr = NSMutableAttributedString(string: t.value, attributes: [.font: UIFont.monospacedDigitSystemFont(ofSize: 20 * scale, weight: .bold), .foregroundColor: Tokens.Color.text])
+                if let u = t.unit, !u.isEmpty {
+                    attr.append(NSAttributedString(string: " \(u)", attributes: [.font: UIFont.systemFont(ofSize: 15 * scale), .foregroundColor: Tokens.Color.muted]))
+                }
+                attr.draw(at: CGPoint(x: x + 12 * scale, y: top + 32 * scale))
+            }
+            return CGFloat(rows) * tileH + CGFloat(max(0, rows - 1)) * tileGap
+
+        case .best(let label, let value, let badge, let detail):
+            let h: CGFloat = 92 * scale
+            drawCard(cg: cg, rect: CGRect(x: pad, y: y, width: innerW, height: h))
+            drawText(label, at: CGPoint(x: pad + 16 * scale, y: y + 14 * scale), font: .systemFont(ofSize: 12 * scale, weight: .semibold), color: Tokens.Color.muted)
+            let valText = badge != nil ? "\(value)  •  \(badge!)" : value
+            drawText(valText, at: CGPoint(x: pad + 16 * scale, y: y + 34 * scale), font: .monospacedDigitSystemFont(ofSize: 20 * scale, weight: .bold), color: Tokens.Color.text)
+            drawText(detail, at: CGPoint(x: pad + 16 * scale, y: y + 62 * scale), font: .systemFont(ofSize: 15 * scale), color: Tokens.Color.muted)
+            return h
+
+        case .stats(let stats):
+            let h: CGFloat = 96 * scale
+            drawCard(cg: cg, rect: CGRect(x: pad, y: y, width: innerW, height: h))
+            let alone = stats.count == 1
+            let colW = alone ? innerW - 32 * scale : (innerW - 44 * scale) / 2
+            for (i, st) in stats.enumerated() {
+                let x = alone ? width / 2 : pad + 16 * scale + CGFloat(i) * (colW + 12 * scale)
+                let align: NSTextAlignment = alone ? .center : .left
+                drawText(st.label, at: CGPoint(x: x, y: y + 16 * scale), font: .systemFont(ofSize: 12 * scale, weight: .semibold), color: st.color, align: align)
+                drawText(st.value, at: CGPoint(x: x, y: y + 38 * scale), font: .monospacedDigitSystemFont(ofSize: 17 * scale, weight: .semibold), color: Tokens.Color.text, align: align)
+                drawText(st.detail, at: CGPoint(x: x, y: y + 64 * scale), font: .systemFont(ofSize: 12 * scale, weight: .semibold), color: Tokens.Color.muted, align: align)
+            }
+            return h
+
+        case .rows(let allRows):
+            let room = max(0, maxBottom - y)
+            let rowH: (ShareCardRow) -> CGFloat = { ($0.detail != nil ? 56 : 44) * scale }
+            var kept: [ShareCardRow] = []
+            var used: CGFloat = 0
+            for r in allRows {
+                let h = rowH(r)
+                if used + h <= room { kept.append(r); used += h } else { break }
+            }
+            if kept.isEmpty { return 0 }
+            drawCard(cg: cg, rect: CGRect(x: pad, y: y, width: innerW, height: used))
+            var top = y
+            for (i, r) in kept.enumerated() {
+                let h = rowH(r)
+                if i > 0 {
+                    Tokens.Color.line.setFill()
+                    cg.fill(CGRect(x: pad, y: top, width: innerW, height: scale))
+                }
+                let midY = top + (h - 20 * scale) / 2
+                let valStr = r.from.map { "\($0.value) › \(r.value)" } ?? r.value
+                drawText(valStr, at: CGPoint(x: pad + innerW - 16 * scale, y: midY), font: .systemFont(ofSize: 15 * scale, weight: .semibold), color: r.color, align: .right)
+                drawText(r.name, at: CGPoint(x: pad + 16 * scale, y: top + 10 * scale), font: .systemFont(ofSize: 17 * scale, weight: .semibold), color: Tokens.Color.text)
+                if let d = r.detail {
+                    drawText(d, at: CGPoint(x: pad + 16 * scale, y: top + 32 * scale), font: .systemFont(ofSize: 12 * scale, weight: .semibold), color: Tokens.Color.muted)
+                }
+                top += h
+            }
+            return used
+
+        case .foot:
+            return 0
+        }
+    }
+
+    private static func drawCard(cg: CGContext, rect: CGRect) {
+        let path = UIBezierPath(roundedRect: rect, cornerRadius: 12 * scale)
+        cg.saveGState()
+        path.addClip()
+        let colors = [Tokens.Color.cardTop.cgColor, Tokens.Color.cardBot.cgColor] as CFArray
+        if let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) {
+            cg.drawLinearGradient(grad, start: CGPoint(x: rect.midX, y: rect.minY), end: CGPoint(x: rect.midX, y: rect.maxY), options: [])
+        }
+        cg.restoreGState()
+    }
+
+    private static func drawBar(cg: CGContext, rect: CGRect, value: Double, color: UIColor) {
+        Tokens.Color.well.setFill()
+        UIBezierPath(roundedRect: rect, cornerRadius: rect.height / 2).fill()
+        if value > 0 {
+            let w = max(rect.height, rect.width * CGFloat(min(1, value)))
+            color.setFill()
+            UIBezierPath(roundedRect: CGRect(x: rect.minX, y: rect.minY, width: w, height: rect.height), cornerRadius: rect.height / 2).fill()
+        }
+    }
+
+    private static func drawText(_ text: String, at point: CGPoint, font: UIFont, color: UIColor, align: NSTextAlignment = .left) {
+        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
+        let ns = text as NSString
+        let size = ns.size(withAttributes: attrs)
+        var x = point.x
+        if align == .center { x -= size.width / 2 }
+        else if align == .right { x -= size.width }
+        ns.draw(at: CGPoint(x: x, y: point.y), withAttributes: attrs)
+    }
+}
+
+final class ShareSheetController: TrackSheetController {
+    private let stamp: String
+    private let buildSpec: (ShareShape) -> ShareCardSpec
+    private let extraView: UIView?
+    private let shapeSeg = SegControl(options: ["Story", "Square"], selected: 0)
+    private let previewImage = UIImageView()
+    private var shape: ShareShape = .story
+    private var rendered: UIImage?
+
+    init(title: String, subtitle: String, stamp: String? = nil, extraView: UIView? = nil, build: @escaping (ShareShape) -> ShareCardSpec) {
+        self.stamp = stamp ?? Format.shortDayYear(nowMs())
+        self.extraView = extraView
+        self.buildSpec = build
+        super.init(title: title, subtitle: subtitle, tall: true)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        pinnedContainer.addArrangedSubview(spacer(Tokens.Space.s3))
+        pinnedContainer.addArrangedSubview(shapeSeg)
+        shapeSeg.onChange = { [weak self] idx in
+            self?.shape = idx == 0 ? .story : .square
+            self?.refreshPreview()
+        }
+
+        previewImage.contentMode = .scaleAspectFit
+        previewImage.layer.cornerRadius = Tokens.Radius.card
+        previewImage.layer.cornerCurve = .continuous
+        previewImage.clipsToBounds = true
+        previewImage.translatesAutoresizingMaskIntoConstraints = false
+        previewImage.heightAnchor.constraint(equalToConstant: 360).isActive = true
+
+        bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+        bodyStack.addArrangedSubview(previewImage)
+        if let extraView {
+            bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+            bodyStack.addArrangedSubview(extraView)
+        }
+
+        let shareBtn = PillButton(style: .primary, title: "Share", icon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small, weight: .bold))
+        shareBtn.addAction(UIAction { [weak self] _ in self?.shareImage() }, for: .touchUpInside)
+
+        let saveBtn = PillButton(style: .secondary, title: "Save image")
+        saveBtn.addAction(UIAction { [weak self] _ in self?.saveImage() }, for: .touchUpInside)
+
+        footContainer.addArrangedSubview(shareBtn)
+        footContainer.addArrangedSubview(saveBtn)
+
+        refreshPreview()
+    }
+
+    func refreshPreview() {
+        let img = ShareCardRenderer.render(shape: shape, stamp: stamp, spec: buildSpec(shape))
+        rendered = img
+        previewImage.image = img
+    }
+
+    private func shareImage() {
+        guard let img = rendered else {
+            ToastManager.shared.error("Could not make the picture. Try again.")
+            return
+        }
+        let act = UIActivityViewController(activityItems: [img], applicationActivities: nil)
+        present(act, animated: true)
+    }
+
+    private func saveImage() {
+        guard let img = rendered else {
+            ToastManager.shared.error("Could not make the picture. Try again.")
+            return
+        }
+        UIImageWriteToSavedPhotosAlbum(img, nil, nil, nil)
+        ToastManager.shared.toast("Picture saved")
+    }
+}

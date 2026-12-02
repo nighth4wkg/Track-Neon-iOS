@@ -1,0 +1,310 @@
+import UIKit
+
+/// Pass-through window above everything (including sheets and keyboard) that only intercepts touches inside the toast pill.
+final class ToastWindow: UIWindow {
+    weak var pillView: UIView?
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        guard let pill = pillView, !pill.isHidden, pill.alpha > 0.01 else { return nil }
+        let local = convert(point, to: pill)
+        return pill.point(inside: local, with: event) ? pill.hitTest(local, with: event) : nil
+    }
+}
+
+final class ToastManager {
+    static let shared = ToastManager()
+
+    enum Kind {
+        case done(String)
+        case problem(String)
+        case undo(message: String, restore: () -> Bool, parts: [() -> Bool]?)
+    }
+
+    private var window: ToastWindow?
+    private let rootVC = UIViewController()
+    private var currentPill: ToastPillView?
+    private var currentKind: Kind?
+    private var timer: Timer?
+    private var shownAt: TimeInterval = 0
+    private var expiresAt: TimeInterval = 0
+    private var setAsideUndo: (message: String, restore: () -> Bool, parts: [() -> Bool]?, remaining: TimeInterval)?
+
+    private var isTyping = false
+    private var bottomAnchorOffset: CGFloat = Tokens.Size.nav + Tokens.Space.s3
+    private var sheetTopY: CGFloat? = nil
+
+    private init() {
+        NotificationCenter.default.addObserver(self, selector: #selector(typingChanged(_:)), name: .trackTypingChanged, object: nil)
+    }
+
+    func attach(to scene: UIWindowScene) {
+        let w = ToastWindow(windowScene: scene)
+        w.windowLevel = .alert + 1
+        w.backgroundColor = .clear
+        rootVC.view.backgroundColor = .clear
+        w.rootViewController = rootVC
+        w.isHidden = false
+        window = w
+    }
+
+    func setBottomBarHeight(_ height: CGFloat) {
+        bottomAnchorOffset = height > 0 ? height + Tokens.Space.s3 : 0
+        repositionPill(animated: false)
+    }
+
+    func updateSheetTop(_ topY: CGFloat?) {
+        sheetTopY = topY
+        repositionPill(animated: false)
+    }
+
+    func onScreenChanged() {
+        // Pills shown before navigation leave cleanly; pills posted right after navigation stay.
+        if currentPill != nil && CACurrentMediaTime() - shownAt > 0.05 {
+            setAsideUndo = nil
+            dismissCurrent(replaced: false)
+        }
+    }
+
+    @objc private func typingChanged(_ note: Notification) {
+        isTyping = (note.userInfo?["typing"] as? Bool) ?? false
+        repositionPill(animated: true)
+    }
+
+    func toast(_ message: String) {
+        stashUndoIfLive()
+        present(.done(message), duration: 3.0)
+    }
+
+    func error(_ message: String) {
+        stashUndoIfLive()
+        present(.problem(message), duration: 4.0)
+    }
+
+    func offerUndo(_ message: String, restore: @escaping () -> Bool) {
+        Haptics.tap()
+        var mergedParts: [() -> Bool]? = nil
+        if case .undo(_, let oldRestore, let oldParts) = currentKind {
+            mergedParts = [restore] + (oldParts ?? [oldRestore])
+        } else if let aside = setAsideUndo {
+            mergedParts = [restore] + (aside.parts ?? [aside.restore])
+            setAsideUndo = nil
+        }
+        if let parts = mergedParts {
+            present(.undo(message: message, restore: { parts.allSatisfy { $0() } }, parts: parts), duration: 6.0)
+        } else {
+            present(.undo(message: message, restore: restore, parts: nil), duration: 6.0)
+        }
+    }
+
+    private func stashUndoIfLive() {
+        if case .undo(let msg, let restore, let parts) = currentKind {
+            let left = max(0, expiresAt - CACurrentMediaTime())
+            setAsideUndo = (msg, restore, parts, left)
+        }
+    }
+
+    private func present(_ kind: Kind, duration: TimeInterval) {
+        timer?.invalidate()
+        let hadOld = currentPill != nil
+        if hadOld { dismissCurrent(replaced: true) }
+
+        let pill = ToastPillView(kind: kind)
+        pill.onDismiss = { [weak self] in self?.endCurrent() }
+        pill.onUndo = { [weak self] restore in
+            guard let self else { return }
+            let ok = restore()
+            self.timer?.invalidate()
+            self.dismissCurrent(replaced: false)
+            if !ok { self.error("Can’t undo now.") }
+        }
+        pill.onDragEnd = { [weak self] dismiss in
+            if dismiss { self?.endCurrent() }
+        }
+
+        rootVC.view.addSubview(pill)
+        pill.translatesAutoresizingMaskIntoConstraints = false
+        let maxW = min(Tokens.Size.toastMax, rootVC.view.bounds.width - 2 * Tokens.Space.s4)
+        NSLayoutConstraint.activate([
+            pill.centerXAnchor.constraint(equalTo: rootVC.view.centerXAnchor),
+            pill.widthAnchor.constraint(lessThanOrEqualToConstant: maxW),
+        ])
+        currentPill = pill
+        currentKind = kind
+        window?.pillView = pill
+        shownAt = CACurrentMediaTime()
+        expiresAt = shownAt + duration
+
+        position(pill)
+        rootVC.view.layoutIfNeeded()
+
+        let startY: CGFloat = isTyping ? -(pill.bounds.height + 60) : (pill.bounds.height + 80)
+        pill.transform = CGAffineTransform(translationX: 0, y: startY)
+        pill.alpha = 0
+        Motion.animate(Motion.standard) { pill.transform = .identity }
+        Motion.fade(Motion.standard) { pill.alpha = 1 }
+
+        timer = Timer.scheduledTimer(withTimeInterval: duration, repeats: false) { [weak self] _ in
+            self?.endCurrent()
+        }
+    }
+
+    private func position(_ pill: ToastPillView) {
+        pill.positionConstraint?.isActive = false
+        if isTyping {
+            let c = pill.topAnchor.constraint(equalTo: rootVC.view.safeAreaLayoutGuide.topAnchor, constant: Tokens.Space.s2)
+            c.isActive = true
+            pill.positionConstraint = c
+            pill.isTopPositioned = true
+        } else {
+            let bottomBase = rootVC.view.safeAreaInsets.bottom > 36 ? rootVC.view.safeAreaInsets.bottom : 0
+            var offset = bottomBase + Tokens.Space.s4 + bottomAnchorOffset
+            if let sheetTop = sheetTopY {
+                let overSheet = rootVC.view.bounds.height - sheetTop + Tokens.Space.s2
+                offset = max(offset, overSheet)
+            }
+            let maxOffset = rootVC.view.bounds.height - rootVC.view.safeAreaInsets.top - Tokens.Space.s2 - Tokens.Size.row
+            offset = min(offset, max(Tokens.Space.s4, maxOffset))
+            let c = pill.bottomAnchor.constraint(equalTo: rootVC.view.bottomAnchor, constant: -offset)
+            c.isActive = true
+            pill.positionConstraint = c
+            pill.isTopPositioned = false
+        }
+    }
+
+    private func repositionPill(animated: Bool) {
+        guard let pill = currentPill else { return }
+        position(pill)
+        if animated {
+            Motion.animate(Motion.fast) { self.rootVC.view.layoutIfNeeded() }
+        } else {
+            rootVC.view.layoutIfNeeded()
+        }
+    }
+
+    private func endCurrent() {
+        timer?.invalidate()
+        timer = nil
+        dismissCurrent(replaced: false)
+        if let aside = setAsideUndo {
+            setAsideUndo = nil
+            present(.undo(message: aside.message, restore: aside.restore, parts: aside.parts), duration: max(aside.remaining, 3.0))
+        }
+    }
+
+    private func dismissCurrent(replaced: Bool) {
+        guard let pill = currentPill else { return }
+        currentPill = nil
+        currentKind = nil
+        if window?.pillView === pill { window?.pillView = nil }
+
+        let dy: CGFloat
+        if replaced {
+            dy = pill.isTopPositioned ? (pill.bounds.height + Tokens.Space.s3) : -(pill.bounds.height + Tokens.Space.s3)
+        } else {
+            dy = pill.isTopPositioned ? -(pill.bounds.height + 40) : (pill.bounds.height + 60)
+        }
+        Motion.animate(Motion.standard) {
+            pill.transform = CGAffineTransform(translationX: 0, y: dy)
+        }
+        Motion.fade(Motion.standard) {
+            pill.alpha = 0
+        } completion: {
+            pill.removeFromSuperview()
+        }
+    }
+}
+
+private final class ToastPillView: GradientSurfaceView {
+    var positionConstraint: NSLayoutConstraint?
+    var isTopPositioned = false
+    var onDismiss: (() -> Void)?
+    var onUndo: ((() -> Bool) -> Void)?
+    var onDragEnd: ((Bool) -> Void)?
+    private var undoAction: (() -> Bool)?
+
+    init(kind: ToastManager.Kind) {
+        super.init(kind: .float, circular: true)
+
+        let stack = UIStackView()
+        stack.axis = .horizontal
+        stack.alignment = .center
+        stack.spacing = Tokens.Space.s3
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+
+        let label = UILabel()
+        label.font = Tokens.Font.t14Strong
+        label.textColor = Tokens.Color.text
+        label.numberOfLines = 0
+
+        switch kind {
+        case .done(let msg):
+            let iv = UIImageView(image: Tokens.symbol("checkmark", size: Tokens.IconSize.medium, weight: .bold))
+            iv.tintColor = Tokens.Color.green
+            iv.setContentHuggingPriority(.required, for: .horizontal)
+            stack.addArrangedSubview(iv)
+            label.text = msg
+            stack.addArrangedSubview(label)
+        case .problem(let msg):
+            let iv = UIImageView(image: Tokens.symbol("exclamationmark.circle", size: Tokens.IconSize.medium, weight: .bold))
+            iv.tintColor = Tokens.Color.red
+            iv.setContentHuggingPriority(.required, for: .horizontal)
+            stack.addArrangedSubview(iv)
+            label.text = msg
+            stack.addArrangedSubview(label)
+        case .undo(let msg, let restore, let parts):
+            self.undoAction = restore
+            label.text = msg
+            stack.addArrangedSubview(label)
+            let btn = UIButton(type: .system)
+            btn.setTitle(parts != nil ? "Undo all" : "Undo", for: .normal)
+            btn.setTitleColor(Tokens.Color.green, for: .normal)
+            btn.titleLabel?.font = Tokens.Font.t14Strong
+            btn.backgroundColor = Tokens.Color.controlTop
+            btn.layer.cornerRadius = Tokens.Size.tile / 2
+            btn.layer.cornerCurve = .circular
+            btn.contentEdgeInsets = UIEdgeInsets(top: 0, left: Tokens.Size.padField, bottom: 0, right: Tokens.Size.padField)
+            btn.heightAnchor.constraint(equalToConstant: Tokens.Size.tile).isActive = true
+            btn.setContentHuggingPriority(.required, for: .horizontal)
+            btn.addTarget(self, action: #selector(undoTapped), for: .touchUpInside)
+            stack.addArrangedSubview(btn)
+        }
+
+        let close = CloseButton(accessibilityLabel: "Dismiss")
+        close.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
+        stack.addArrangedSubview(close)
+
+        NSLayoutConstraint.activate([
+            heightAnchor.constraint(greaterThanOrEqualToConstant: Tokens.Size.row),
+            stack.topAnchor.constraint(equalTo: topAnchor, constant: Tokens.Space.s2),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Tokens.Space.s2),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Tokens.Size.padToast),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Tokens.Size.padToastEnd),
+        ])
+
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(dragged(_:)))
+        addGestureRecognizer(pan)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    @objc private func closeTapped() { onDismiss?() }
+    @objc private func undoTapped() { if let a = undoAction { onUndo?(a) } }
+
+    @objc private func dragged(_ gr: UIPanGestureRecognizer) {
+        let way: CGFloat = isTopPositioned ? -1 : 1
+        let dy = max(0, way * gr.translation(in: superview).y)
+        let vy = way * gr.velocity(in: superview).y
+        switch gr.state {
+        case .changed:
+            transform = CGAffineTransform(translationX: 0, y: way * dy)
+        case .ended, .cancelled:
+            if gr.state == .ended && (dy > bounds.height * 0.4 || vy > 1200) {
+                onDragEnd?(true)
+            } else {
+                Motion.animate(Motion.fast) { self.transform = .identity }
+            }
+        default: break
+        }
+    }
+}

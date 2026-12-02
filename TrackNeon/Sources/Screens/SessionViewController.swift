@@ -1,0 +1,305 @@
+import UIKit
+
+final class SessionViewController: UIViewController, UIScrollViewDelegate, UITextViewDelegate {
+    private let sessionId: String
+    private let titleBar = TitleBarView(title: "Workout", backLabel: "Back to History")
+    private let scrollView = UIScrollView()
+    private let stack = UIStackView()
+    private let repeatBtn = PillButton(style: .primary, title: "Repeat workout", icon: Tokens.symbol("play.fill", size: Tokens.IconSize.small))
+    private let fadeOverlay = BottomFadeView()
+    private var pinBehavior: PinHeaderBehavior!
+    private var observerId: UUID?
+    private var openedExId: String?
+    private weak var noteDoneBtn: UIButton?
+    private weak var noteView: UITextView?
+
+    init(sessionId: String) {
+        self.sessionId = sessionId
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = Tokens.Color.bg
+
+        scrollView.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.alwaysBounceVertical = true
+        scrollView.showsVerticalScrollIndicator = false
+        scrollView.keyboardDismissMode = .interactive
+        scrollView.delegate = self
+        view.addSubview(scrollView)
+
+        stack.axis = .vertical
+        stack.spacing = 0
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.addSubview(stack)
+
+        titleBar.backButton.addAction(UIAction { [weak self] _ in
+            self?.navigationController?.popViewController(animated: true)
+        }, for: .touchUpInside)
+        let moreBtn = ControlButton(icon: Tokens.symbol("ellipsis", size: Tokens.IconSize.regular))
+        moreBtn.accessibilityLabel = "Workout options"
+        moreBtn.addAction(UIAction { [weak self] _ in self?.openOptions() }, for: .touchUpInside)
+        titleBar.addTrailing(moreBtn)
+        view.addSubview(titleBar)
+        pinBehavior = PinHeaderBehavior(header: titleBar)
+
+        fadeOverlay.translatesAutoresizingMaskIntoConstraints = false
+        fadeOverlay.isUserInteractionEnabled = false
+        view.addSubview(fadeOverlay)
+
+        repeatBtn.addAction(UIAction { [weak self] _ in self?.repeatWorkout() }, for: .touchUpInside)
+        view.addSubview(repeatBtn)
+
+        NSLayoutConstraint.activate([
+            titleBar.topAnchor.constraint(equalTo: view.topAnchor),
+            titleBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            titleBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+
+            scrollView.topAnchor.constraint(equalTo: view.topAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+
+            stack.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor),
+            stack.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor, constant: -(Tokens.Size.primary + 3 * Tokens.Space.s4 + 24)),
+            stack.leadingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.leadingAnchor, constant: Tokens.Space.s4),
+            stack.trailingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.trailingAnchor, constant: -Tokens.Space.s4),
+
+            fadeOverlay.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            fadeOverlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            fadeOverlay.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            fadeOverlay.heightAnchor.constraint(equalToConstant: Tokens.Size.primary + 2 * Tokens.Space.s4 + 20),
+
+            repeatBtn.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Tokens.Space.s4),
+            repeatBtn.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Tokens.Space.s4),
+            repeatBtn.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -Tokens.Space.s4),
+        ])
+
+        observerId = TrackStore.shared.observe([.sessions, .settings]) { [weak self] _ in self?.render() }
+        render()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        let topInset = titleBar.bounds.height
+        if scrollView.contentInset.top != topInset {
+            scrollView.contentInset.top = topInset
+            scrollView.contentOffset.y = -topInset
+        }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        ToastManager.shared.setBottomBarHeight(Tokens.Size.primary)
+    }
+
+    deinit {
+        if let id = observerId { TrackStore.shared.removeObserver(id) }
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) { pinBehavior.scrollViewDidScroll(scrollView) }
+    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) { pinBehavior.scrollViewDidEndDragging(scrollView, willDecelerate: decelerate) }
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { pinBehavior.scrollViewDidEndDecelerating(scrollView) }
+
+    private func render() {
+        stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        let data = TrackStore.shared.state
+        guard let session = data.sessions.first(where: { $0.id == sessionId }), let fin = session.finishedAt else {
+            titleBar.setTitle("Workout", subtitle: "This workout was deleted.")
+            repeatBtn.isHidden = true; fadeOverlay.isHidden = true
+            return
+        }
+        let unit = data.settings.unit
+        titleBar.setTitle(session.name, subtitle: Format.longDay(fin))
+
+        // 2x2 Totals
+        let sets = Sets.completedSets(session)
+        let avgRir = sets.isEmpty ? "0" : String(format: "%.1f", Double(sets.reduce(0) { $0 + ($1.rir ?? 0) }) / Double(sets.count))
+        let r1 = UIStackView(arrangedSubviews: [
+            makeStatTile(title: "Duration", value: "\(Metrics.sessionMinutes(session))", unit: "min"),
+            makeStatTile(title: "Volume", value: Format.total(Metrics.volume(session), unit: unit, compact: true), unit: unit.rawValue),
+        ])
+        r1.axis = .horizontal; r1.distribution = .fillEqually; r1.spacing = Tokens.Space.s3
+        let r2 = UIStackView(arrangedSubviews: [
+            makeStatTile(title: "Sets", value: "\(Sets.loggedCount(session.exercises))", unit: nil),
+            makeStatTile(title: "Avg RIR", value: avgRir, unit: nil),
+        ])
+        r2.axis = .horizontal; r2.distribution = .fillEqually; r2.spacing = Tokens.Space.s3
+        stack.addArrangedSubview(r1)
+        stack.addArrangedSubview(spacer(Tokens.Space.s3))
+        stack.addArrangedSubview(r2)
+
+        // Exercises
+        stack.addArrangedSubview(spacer(Tokens.Space.s6))
+        stack.addArrangedSubview(makeLabel("Exercises", font: Tokens.Font.t20))
+        stack.addArrangedSubview(spacer(Tokens.Space.s3))
+
+        let exList = UIStackView(); exList.axis = .vertical; exList.spacing = Tokens.Space.s3
+        for ex in session.exercises {
+            let isOpen = openedExId == ex.id
+            let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
+            let cStack = UIStackView(); cStack.axis = .vertical; cStack.spacing = 0
+            cStack.translatesAutoresizingMaskIntoConstraints = false
+            card.addSubview(cStack)
+            NSLayoutConstraint.activate([
+                cStack.topAnchor.constraint(equalTo: card.topAnchor), cStack.bottomAnchor.constraint(equalTo: card.bottomAnchor),
+                cStack.leadingAnchor.constraint(equalTo: card.leadingAnchor), cStack.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+            ])
+
+            var sub = Format.plural(Sets.setCount(ex.sets), "set")
+            if let best = Sets.bestSet(ex.sets) { sub += "\(Format.dot)\(Format.setText(kg: best.kg, reps: best.reps, unit: unit))" }
+            let header = ListRowButton(title: ex.name, subtitle: sub, trailingIcon: Tokens.symbol(isOpen ? "chevron.up" : "chevron.down", size: Tokens.IconSize.medium))
+            header.suppressHighlight = true
+            header.addAction(UIAction { [weak self] _ in
+                self?.openedExId = isOpen ? nil : ex.id
+                self?.render()
+            }, for: .touchUpInside)
+            cStack.addArrangedSubview(header)
+
+            if isOpen {
+                let more = UIStackView(); more.axis = .vertical; more.spacing = Tokens.Space.s2
+                more.isLayoutMarginsRelativeArrangement = true
+                more.layoutMargins = UIEdgeInsets(top: Tokens.Space.s4, left: Tokens.Space.s4, bottom: Tokens.Space.s4, right: Tokens.Space.s4)
+                cStack.addArrangedSubview(HairlineView())
+                let labels = Sets.setLabels(ex.sets)
+                for (i, s) in ex.sets.enumerated() {
+                    let num = makeLabel(i < labels.count ? labels[i] : "\(i + 1)", font: Tokens.Font.t14Num, color: Tokens.Color.muted)
+                    num.textAlignment = .center
+                    num.widthAnchor.constraint(equalToConstant: Tokens.Space.s6).isActive = true
+                    let main = makeLabel(Format.setText(kg: s.kg, reps: s.reps, unit: unit), font: Tokens.Font.t14Num)
+                    let rir = makeLabel("RIR \(s.rir ?? 0)", font: Tokens.Font.t14Num, color: Tokens.Color.muted)
+                    rir.setContentHuggingPriority(.required, for: .horizontal)
+                    let line = UIStackView(arrangedSubviews: [num, main, rir])
+                    line.axis = .horizontal; line.alignment = .center; line.spacing = Tokens.Space.s3
+                    more.addArrangedSubview(line)
+                }
+                cStack.addArrangedSubview(more)
+            }
+            exList.addArrangedSubview(card)
+        }
+        stack.addArrangedSubview(exList)
+
+        // Note card
+        stack.addArrangedSubview(spacer(Tokens.Space.s6))
+        let noteCard = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
+        let doneBtn = UIButton(type: .system)
+        doneBtn.setTitle("Done", for: .normal)
+        doneBtn.setTitleColor(Tokens.Color.green, for: .normal)
+        doneBtn.titleLabel?.font = Tokens.Font.t14Strong
+        doneBtn.isHidden = true
+        doneBtn.addAction(UIAction { [weak self] _ in self?.view.endEditing(true) }, for: .touchUpInside)
+        self.noteDoneBtn = doneBtn
+
+        let noteHead = UIStackView(arrangedSubviews: [makeLabel("Note", font: Tokens.Font.t14, color: Tokens.Color.muted), UIView(), doneBtn])
+        noteHead.axis = .horizontal; noteHead.alignment = .center
+
+        let tv = UITextView()
+        tv.backgroundColor = .clear
+        tv.font = Tokens.Font.t14
+        tv.textColor = (session.notes ?? "").isEmpty ? Tokens.Color.placeholder : Tokens.Color.text
+        tv.tintColor = Tokens.Color.green
+        tv.text = (session.notes ?? "").isEmpty ? "How did it go?" : session.notes
+        tv.isScrollEnabled = false
+        tv.textContainerInset = .zero
+        tv.textContainer.lineFragmentPadding = 0
+        tv.keyboardAppearance = .dark
+        tv.autocorrectionType = .no
+        tv.delegate = self
+        tv.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        self.noteView = tv
+
+        let nStack = UIStackView(arrangedSubviews: [noteHead, tv])
+        nStack.axis = .vertical; nStack.spacing = Tokens.Space.s2
+        nStack.translatesAutoresizingMaskIntoConstraints = false
+        noteCard.addSubview(nStack)
+        NSLayoutConstraint.activate([
+            nStack.topAnchor.constraint(equalTo: noteCard.topAnchor, constant: Tokens.Space.s4),
+            nStack.bottomAnchor.constraint(equalTo: noteCard.bottomAnchor, constant: -Tokens.Space.s4),
+            nStack.leadingAnchor.constraint(equalTo: noteCard.leadingAnchor, constant: Tokens.Space.s4),
+            nStack.trailingAnchor.constraint(equalTo: noteCard.trailingAnchor, constant: -Tokens.Space.s4),
+        ])
+        stack.addArrangedSubview(noteCard)
+    }
+
+    func textViewDidBeginEditing(_ textView: UITextView) {
+        if textView.textColor == Tokens.Color.placeholder {
+            textView.text = ""
+            textView.textColor = Tokens.Color.text
+        }
+        noteDoneBtn?.isHidden = false
+        repeatBtn.isHidden = true
+        fadeOverlay.isHidden = true
+        NotificationCenter.default.post(name: .trackTypingChanged, object: nil, userInfo: ["typing": true])
+    }
+
+    func textViewDidEndEditing(_ textView: UITextView) {
+        noteDoneBtn?.isHidden = true
+        repeatBtn.isHidden = false
+        fadeOverlay.isHidden = false
+        NotificationCenter.default.post(name: .trackTypingChanged, object: nil, userInfo: ["typing": false])
+        let trimmed = String(textView.text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Limits.notes))
+        let nextNote: String? = trimmed.isEmpty ? nil : trimmed
+        let prevNote = TrackStore.shared.state.sessions.first(where: { $0.id == sessionId })?.notes
+        if nextNote == nil {
+            textView.text = "How did it go?"
+            textView.textColor = Tokens.Color.placeholder
+        }
+        if nextNote != prevNote {
+            TrackStore.shared.commit { s in
+                var n = s
+                n.sessions = s.sessions.map { item in
+                    guard item.id == self.sessionId else { return item }
+                    var c = item; c.notes = nextNote; return c
+                }
+                return n
+            }
+            ToastManager.shared.toast("Session note saved")
+        }
+    }
+
+    private func openOptions() {
+        guard let session = TrackStore.shared.state.sessions.first(where: { $0.id == sessionId }) else { return }
+        let sheet = TrackSheetController(title: session.name)
+        let card = CardGroupView(inSheet: true)
+        let del = ListRowButton(title: "Delete workout", danger: true, trailingIcon: Tokens.symbol("trash", size: Tokens.IconSize.small))
+        del.addAction(UIAction { [weak self, weak sheet] _ in
+            sheet?.dismiss(animated: true) { self?.confirmDelete() }
+        }, for: .touchUpInside)
+        card.addRow(del)
+        sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+        sheet.bodyStack.addArrangedSubview(card)
+        present(sheet, animated: true)
+    }
+
+    private func confirmDelete() {
+        presentAsk(from: self, title: "Delete this workout?", message: "Its XP goes too.", action: "Delete workout", danger: true) { [weak self] yes in
+            guard let self, yes else { return }
+            let result = Metrics.removeHistorySession(TrackStore.shared.state.sessions, id: self.sessionId)
+            TrackStore.shared.commit { s in var n = s; n.sessions = result.sessions; return n }
+            self.navigationController?.popViewController(animated: true)
+            if let removed = result.removed {
+                ToastManager.shared.offerUndo("Workout deleted.") {
+                    TrackStore.shared.commit { s in
+                        var n = s; n.sessions = Metrics.restoreHistorySession(s.sessions, session: removed, at: result.index); return n
+                    }
+                    return true
+                }
+            }
+        }
+    }
+
+    private func repeatWorkout() {
+        guard let session = TrackStore.shared.state.sessions.first(where: { $0.id == sessionId }) else { return }
+        let asSplit = Split(id: session.splitId, name: session.name, exercises: session.exercises)
+        do {
+            let next = try TrainingEngine.startSession(TrackStore.shared.state, split: asSplit, carryOverProvided: true)
+            TrackStore.shared.commit { _ in next }
+            navigationController?.pushViewController(WorkoutViewController(), animated: true)
+        } catch {
+            ToastManager.shared.error(error.localizedDescription)
+        }
+    }
+}

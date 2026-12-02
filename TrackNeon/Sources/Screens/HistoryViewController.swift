@@ -1,0 +1,416 @@
+import UIKit
+
+final class HistoryViewController: UIViewController {
+    private let scrollView = UIScrollView()
+    private let stack = UIStackView()
+    private let searchField = SearchFieldView(accessibilityLabel: "Search workouts or exercises")
+    private var observerId: UUID?
+
+    private var query = ""
+    private var fromDate = ""
+    private var toDate = ""
+    private var showDateFilter = false
+    private var shownCount = 20
+    private var displayedMonth: Date = {
+        let cal = Calendar.current
+        let c = cal.dateComponents([.year, .month], from: Date())
+        return cal.date(from: DateComponents(year: c.year, month: c.month, day: 1))!
+    }()
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = Tokens.Color.bg
+
+        scrollView.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.alwaysBounceVertical = true
+        scrollView.showsVerticalScrollIndicator = false
+        scrollView.keyboardDismissMode = .interactive
+        view.addSubview(scrollView)
+
+        stack.axis = .vertical
+        stack.spacing = 0
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.addSubview(stack)
+
+        NSLayoutConstraint.activate([
+            scrollView.topAnchor.constraint(equalTo: view.topAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+
+            stack.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor, constant: Tokens.Space.s4),
+            stack.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor, constant: -(Tokens.Size.nav + 3 * Tokens.Space.s4 + 24)),
+            stack.leadingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.leadingAnchor, constant: Tokens.Space.s4),
+            stack.trailingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.trailingAnchor, constant: -Tokens.Space.s4),
+        ])
+
+        searchField.onInput = { [weak self] text in
+            self?.query = text
+            self?.shownCount = 20
+            self?.render()
+        }
+
+        observerId = TrackStore.shared.observe([.sessions, .settings]) { [weak self] _ in
+            self?.render()
+        }
+        render()
+    }
+
+    deinit {
+        if let id = observerId { TrackStore.shared.removeObserver(id) }
+    }
+
+    private func render() {
+        // Keep searchField alive if focused
+        let wasSearching = searchField.field.isFirstResponder
+        stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+
+        let data = TrackStore.shared.state
+        let unit = data.settings.unit
+        let todayKey = Metrics.localDateKey(nowMs())
+        let filtered = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !fromDate.isEmpty || !toDate.isEmpty
+        let results = Metrics.filterHistorySessions(data.sessions, query: query, from: fromDate, to: toDate)
+
+        // Header
+        let filterBtn = ControlButton(icon: Tokens.symbol("line.3.horizontal.decrease", size: Tokens.IconSize.regular))
+        filterBtn.accessibilityLabel = showDateFilter ? "Hide date range" : "Filter by date"
+        filterBtn.addAction(UIAction { [weak self] _ in
+            self?.showDateFilter.toggle()
+            self?.render()
+        }, for: .touchUpInside)
+        let head = UIStackView(arrangedSubviews: [makeLabel("History", font: Tokens.Font.t32), UIView(), filterBtn])
+        head.axis = .horizontal; head.alignment = .center
+        stack.addArrangedSubview(head)
+
+        // Search
+        stack.addArrangedSubview(spacer(Tokens.Space.s4))
+        stack.addArrangedSubview(searchField)
+        if wasSearching { searchField.field.becomeFirstResponder() }
+
+        // From / To date filters
+        if showDateFilter {
+            stack.addArrangedSubview(spacer(Tokens.Space.s3))
+            let grid = UIStackView(arrangedSubviews: [
+                makeDateFilterButton(label: "From", key: fromDate) { [weak self] picked in
+                    self?.fromDate = picked; self?.shownCount = 20; self?.render()
+                },
+                makeDateFilterButton(label: "To", key: toDate) { [weak self] picked in
+                    self?.toDate = picked; self?.shownCount = 20; self?.render()
+                },
+            ])
+            grid.axis = .horizontal; grid.distribution = .fillEqually; grid.spacing = Tokens.Space.s3
+            stack.addArrangedSubview(grid)
+        }
+
+        // Training Calendar + Month Recap (hidden while search query is active)
+        if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            stack.addArrangedSubview(spacer(Tokens.Space.s3))
+            stack.addArrangedSubview(makeCalendarCard(sessions: data.sessions, todayKey: todayKey))
+
+            let comps = Calendar.current.dateComponents([.year, .month], from: displayedMonth)
+            if let y = comps.year, let m = comps.month, let recap = MonthRecap.compute(data.sessions, year: y, month: m) {
+                stack.addArrangedSubview(spacer(Tokens.Space.s3))
+                let recapCard = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
+                let sub = "\(Format.plural(recap.workouts, "workout"))\(Format.dot)\(Format.plural(recap.bests.count, "new best"))"
+                let row = ListRowButton(title: "\(Format.fullMonth(displayedMonth)) recap", subtitle: sub, trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.medium))
+                row.addAction(UIAction { [weak self] _ in
+                    self?.present(RecapViewController(year: y, month: m), animated: true)
+                }, for: .touchUpInside)
+                row.translatesAutoresizingMaskIntoConstraints = false
+                recapCard.addSubview(row)
+                NSLayoutConstraint.activate([
+                    row.topAnchor.constraint(equalTo: recapCard.topAnchor),
+                    row.bottomAnchor.constraint(equalTo: recapCard.bottomAnchor),
+                    row.leadingAnchor.constraint(equalTo: recapCard.leadingAnchor),
+                    row.trailingAnchor.constraint(equalTo: recapCard.trailingAnchor),
+                ])
+                stack.addArrangedSubview(recapCard)
+            }
+        }
+
+        // Recent / Results header
+        stack.addArrangedSubview(spacer(Tokens.Space.s6))
+        let listHead = UIStackView(arrangedSubviews: [
+            makeLabel(filtered ? Format.plural(results.count, "result") : "Recent", font: Tokens.Font.t20),
+            UIView(),
+        ])
+        listHead.axis = .horizontal; listHead.alignment = .center
+        if filtered {
+            let clearBtn = PillButton(style: .secondary, title: "Clear")
+            clearBtn.addAction(UIAction { [weak self] _ in
+                self?.query = ""
+                self?.searchField.text = ""
+                self?.fromDate = ""
+                self?.toDate = ""
+                self?.shownCount = 20
+                self?.render()
+            }, for: .touchUpInside)
+            listHead.addArrangedSubview(clearBtn)
+        }
+        stack.addArrangedSubview(listHead)
+        stack.addArrangedSubview(spacer(Tokens.Space.s3))
+
+        if results.isEmpty {
+            let emptyText = data.sessions.isEmpty ? "Finish a workout and it shows up here." : "No workouts match. Try another name or date."
+            stack.addArrangedSubview(makeLabel(emptyText, font: Tokens.Font.t14, color: Tokens.Color.muted))
+        } else {
+            let list = UIStackView(); list.axis = .vertical; list.spacing = Tokens.Space.s3
+            for session in results.prefix(shownCount) {
+                list.addArrangedSubview(makeSessionCard(session, unit: unit))
+            }
+            stack.addArrangedSubview(list)
+            if results.count > shownCount {
+                stack.addArrangedSubview(spacer(Tokens.Space.s3))
+                let more = PillButton(style: .secondary, title: "Show more")
+                more.addAction(UIAction { [weak self] _ in
+                    self?.shownCount += 20
+                    self?.render()
+                }, for: .touchUpInside)
+                stack.addArrangedSubview(more)
+            }
+        }
+    }
+
+    private func makeDateFilterButton(label: String, key: String, onPick: @escaping (String) -> Void) -> UIView {
+        let col = UIStackView()
+        col.axis = .vertical; col.spacing = Tokens.Space.s2
+        col.addArrangedSubview(makeLabel(label, font: Tokens.Font.t14, color: Tokens.Color.muted))
+
+        let well = SunkWellView(radius: Tokens.Radius.inner)
+        well.heightAnchor.constraint(equalToConstant: Tokens.Size.control).isActive = true
+        let display: String
+        if !key.isEmpty, let d = dateFromKey(key) {
+            display = Format.shortDayYear(d)
+        } else {
+            display = "Any day"
+        }
+        let lbl = makeLabel(display, font: Tokens.Font.t16, color: key.isEmpty ? Tokens.Color.muted : Tokens.Color.text, lines: 1)
+        lbl.translatesAutoresizingMaskIntoConstraints = false
+        well.addSubview(lbl)
+        NSLayoutConstraint.activate([
+            lbl.leadingAnchor.constraint(equalTo: well.leadingAnchor, constant: Tokens.Size.padField),
+            lbl.trailingAnchor.constraint(equalTo: well.trailingAnchor, constant: -Tokens.Size.padField),
+            lbl.centerYAnchor.constraint(equalTo: well.centerYAnchor),
+        ])
+        let tap = UIControl()
+        tap.translatesAutoresizingMaskIntoConstraints = false
+        well.addSubview(tap)
+        NSLayoutConstraint.activate([
+            tap.topAnchor.constraint(equalTo: well.topAnchor), tap.bottomAnchor.constraint(equalTo: well.bottomAnchor),
+            tap.leadingAnchor.constraint(equalTo: well.leadingAnchor), tap.trailingAnchor.constraint(equalTo: well.trailingAnchor),
+        ])
+        tap.addAction(UIAction { [weak self] _ in
+            self?.presentDatePicker(title: label, currentKey: key, onPick: onPick)
+        }, for: .touchUpInside)
+        col.addArrangedSubview(well)
+        return col
+    }
+
+    private func presentDatePicker(title: String, currentKey: String, onPick: @escaping (String) -> Void) {
+        let sheet = TrackSheetController(title: title)
+        let picker = UIDatePicker()
+        picker.datePickerMode = .date
+        picker.preferredDatePickerStyle = .inline
+        picker.tintColor = Tokens.Color.green
+        picker.maximumDate = Date()
+        if let d = dateFromKey(currentKey) { picker.date = d }
+
+        let doneBtn = PillButton(style: .primary, title: "Done")
+        doneBtn.addAction(UIAction { [weak sheet] _ in
+            let ms = Int64(picker.date.timeIntervalSince1970 * 1000)
+            sheet?.dismiss(animated: true) { onPick(Metrics.localDateKey(ms)) }
+        }, for: .touchUpInside)
+
+        sheet.bodyStack.addArrangedSubview(picker)
+        sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+        sheet.bodyStack.addArrangedSubview(doneBtn)
+        if !currentKey.isEmpty {
+            let clearBtn = PillButton(style: .secondary, title: "Any day")
+            clearBtn.addAction(UIAction { [weak sheet] _ in
+                sheet?.dismiss(animated: true) { onPick("") }
+            }, for: .touchUpInside)
+            sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s2))
+            sheet.bodyStack.addArrangedSubview(clearBtn)
+        }
+        present(sheet, animated: true)
+    }
+
+    private func dateFromKey(_ key: String) -> Date? {
+        let parts = key.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        return Calendar.current.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+    }
+
+    private func makeCalendarCard(sessions: [Session], todayKey: String) -> UIView {
+        let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
+        let cStack = UIStackView(); cStack.axis = .vertical; cStack.spacing = Tokens.Space.s2
+        cStack.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(cStack)
+        NSLayoutConstraint.activate([
+            cStack.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s4),
+            cStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s4),
+            cStack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s4),
+            cStack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
+        ])
+
+        let cal = Calendar.current
+        let nowMonthComps = cal.dateComponents([.year, .month], from: Date())
+        let currentMonthStart = cal.date(from: DateComponents(year: nowMonthComps.year, month: nowMonthComps.month, day: 1))!
+
+        let prevBtn = ControlButton(icon: Tokens.symbol("chevron.left", size: Tokens.IconSize.medium), flat: true)
+        prevBtn.accessibilityLabel = "Previous month"
+        prevBtn.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            self.displayedMonth = cal.date(byAdding: .month, value: -1, to: self.displayedMonth)!
+            self.render()
+        }, for: .touchUpInside)
+
+        let nextBtn = ControlButton(icon: Tokens.symbol("chevron.right", size: Tokens.IconSize.medium), flat: true)
+        nextBtn.accessibilityLabel = "Next month"
+        nextBtn.isEnabled = displayedMonth < currentMonthStart
+        nextBtn.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            self.displayedMonth = cal.date(byAdding: .month, value: 1, to: self.displayedMonth)!
+            self.render()
+        }, for: .touchUpInside)
+
+        let header = UIStackView(arrangedSubviews: [makeLabel(Format.monthYear(displayedMonth), font: Tokens.Font.t16), UIView(), prevBtn, nextBtn])
+        header.axis = .horizontal; header.alignment = .center; header.spacing = Tokens.Space.s1
+        cStack.addArrangedSubview(header)
+
+        // Weekday labels M T W T F S S
+        let wdRow = UIStackView()
+        wdRow.axis = .horizontal; wdRow.distribution = .fillEqually
+        for letter in ["M", "T", "W", "T", "F", "S", "S"] {
+            let l = makeLabel(letter, font: Tokens.Font.t12, color: Tokens.Color.muted)
+            l.textAlignment = .center
+            wdRow.addArrangedSubview(l)
+        }
+        cStack.addArrangedSubview(wdRow)
+
+        let trained = Set(sessions.compactMap { $0.finishedAt.map(Metrics.localDateKey) })
+        let weekday = cal.component(.weekday, from: displayedMonth) // 1=Sun, 2=Mon
+        let leading = (weekday + 5) % 7
+        let daysInMonth = cal.range(of: .day, in: .month, for: displayedMonth)?.count ?? 30
+        let totalCells = Int(ceil(Double(leading + daysInMonth) / 7.0)) * 7
+        let gridStart = cal.date(byAdding: .day, value: -leading, to: displayedMonth)!
+        let targetMonth = cal.component(.month, from: displayedMonth)
+
+        for weekIdx in 0..<(totalCells / 7) {
+            let row = UIStackView(); row.axis = .horizontal; row.distribution = .fillEqually
+            for col in 0..<7 {
+                let d = cal.date(byAdding: .day, value: weekIdx * 7 + col, to: gridStart)!
+                let key = Metrics.localDateKey(Int64(d.timeIntervalSince1970 * 1000))
+                let inMonth = cal.component(.month, from: d) == targetMonth
+                let isToday = key == todayKey
+                let isFuture = key > todayKey
+                let isPicked = fromDate == key && toDate == key
+                let hasWorkout = trained.contains(key)
+
+                let cell = UIControl()
+                cell.heightAnchor.constraint(equalToConstant: Tokens.Size.tile).isActive = true
+                let pill = UIView()
+                pill.isUserInteractionEnabled = false
+                pill.layer.cornerRadius = Tokens.Radius.inner
+                pill.layer.cornerCurve = .continuous
+                pill.backgroundColor = isPicked ? Tokens.Color.greenPick : (isToday ? Tokens.Color.wash : .clear)
+                pill.translatesAutoresizingMaskIntoConstraints = false
+                cell.addSubview(pill)
+                NSLayoutConstraint.activate([
+                    pill.widthAnchor.constraint(equalToConstant: Tokens.Size.tile),
+                    pill.heightAnchor.constraint(equalToConstant: Tokens.Size.tile),
+                    pill.centerXAnchor.constraint(equalTo: cell.centerXAnchor),
+                    pill.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+                ])
+
+                let num = makeLabel("\(cal.component(.day, from: d))", font: isToday ? Tokens.Font.t14Bold : Tokens.Font.t14Num, color: (!inMonth || isFuture) ? Tokens.Color.faint : (isToday ? Tokens.Color.green : Tokens.Color.text))
+                let dot = UIView()
+                dot.backgroundColor = hasWorkout ? Tokens.Color.green : .clear
+                dot.layer.cornerRadius = Tokens.Size.dot / 2
+                dot.translatesAutoresizingMaskIntoConstraints = false
+                NSLayoutConstraint.activate([
+                    dot.widthAnchor.constraint(equalToConstant: Tokens.Size.dot),
+                    dot.heightAnchor.constraint(equalToConstant: Tokens.Size.dot),
+                ])
+                let inner = UIStackView(arrangedSubviews: [num, dot])
+                inner.axis = .vertical; inner.alignment = .center; inner.spacing = Tokens.Size.gapDot
+                inner.isUserInteractionEnabled = false
+                inner.translatesAutoresizingMaskIntoConstraints = false
+                pill.addSubview(inner)
+                NSLayoutConstraint.activate([
+                    inner.centerXAnchor.constraint(equalTo: pill.centerXAnchor),
+                    inner.centerYAnchor.constraint(equalTo: pill.centerYAnchor),
+                ])
+
+                if !isFuture {
+                    cell.addAction(UIAction { [weak self] _ in
+                        guard let self else { return }
+                        let same = self.fromDate == key && self.toDate == key
+                        self.fromDate = same ? "" : key
+                        self.toDate = same ? "" : key
+                        self.shownCount = 20
+                        self.render()
+                    }, for: .touchUpInside)
+                }
+                row.addArrangedSubview(cell)
+            }
+            cStack.addArrangedSubview(row)
+        }
+        return card
+    }
+
+    private func makeSessionCard(_ session: Session, unit: WeightUnit) -> UIView {
+        let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
+        let fin = session.finishedAt ?? session.startedAt
+        let dayNum = Calendar.current.component(.day, from: Date(timeIntervalSince1970: Double(fin) / 1000))
+
+        let tile = GradientSurfaceView(kind: .control, radius: Tokens.Radius.inner)
+        tile.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            tile.widthAnchor.constraint(equalToConstant: Tokens.Size.tile),
+            tile.heightAnchor.constraint(equalToConstant: Tokens.Size.tile),
+        ])
+        let tileStack = UIStackView(arrangedSubviews: [
+            makeLabel(Format.shortMonth(fin), font: Tokens.Font.t12, color: Tokens.Color.muted),
+            makeLabel("\(dayNum)", font: Tokens.Font.t16Num),
+        ])
+        tileStack.axis = .vertical; tileStack.alignment = .center; tileStack.spacing = -2
+        tileStack.translatesAutoresizingMaskIntoConstraints = false
+        tile.addSubview(tileStack)
+        NSLayoutConstraint.activate([
+            tileStack.centerXAnchor.constraint(equalTo: tile.centerXAnchor),
+            tileStack.centerYAnchor.constraint(equalTo: tile.centerYAnchor),
+        ])
+
+        let detail = "\(Metrics.sessionMinutes(session)) min\(Format.dot)\(Format.plural(Sets.loggedCount(session.exercises), "set"))\(Format.dot)\(Format.total(Metrics.volume(session), unit: unit)) \(unit.rawValue)"
+        let titles = UIStackView(arrangedSubviews: [
+            makeLabel(session.name, font: Tokens.Font.t16),
+            makeLabel(detail, font: Tokens.Font.t14, color: Tokens.Color.muted, lines: 1),
+        ])
+        titles.axis = .vertical; titles.spacing = 2
+        let chev = UIImageView(image: Tokens.symbol("chevron.right", size: Tokens.IconSize.medium))
+        chev.tintColor = Tokens.Color.muted
+        chev.setContentHuggingPriority(.required, for: .horizontal)
+
+        let btn = UIControl()
+        btn.translatesAutoresizingMaskIntoConstraints = false
+        let row = UIStackView(arrangedSubviews: [tile, titles, chev])
+        row.axis = .horizontal; row.alignment = .center; row.spacing = Tokens.Space.s3
+        row.isUserInteractionEnabled = false
+        row.translatesAutoresizingMaskIntoConstraints = false
+        btn.addSubview(row)
+        card.addSubview(btn)
+        NSLayoutConstraint.activate([
+            btn.topAnchor.constraint(equalTo: card.topAnchor), btn.bottomAnchor.constraint(equalTo: card.bottomAnchor),
+            btn.leadingAnchor.constraint(equalTo: card.leadingAnchor), btn.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+            row.topAnchor.constraint(equalTo: btn.topAnchor, constant: Tokens.Space.s3),
+            row.bottomAnchor.constraint(equalTo: btn.bottomAnchor, constant: -Tokens.Space.s3),
+            row.leadingAnchor.constraint(equalTo: btn.leadingAnchor, constant: Tokens.Space.s4),
+            row.trailingAnchor.constraint(equalTo: btn.trailingAnchor, constant: -Tokens.Space.s4),
+        ])
+        btn.addAction(UIAction { [weak self] _ in
+            self?.navigationController?.pushViewController(SessionViewController(sessionId: session.id), animated: true)
+        }, for: .touchUpInside)
+        return card
+    }
+}

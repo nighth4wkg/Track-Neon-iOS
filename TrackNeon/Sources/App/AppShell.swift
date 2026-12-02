@@ -1,0 +1,169 @@
+import UIKit
+
+@main
+final class AppDelegate: UIResponder, UIApplicationDelegate {
+    func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        let config = UISceneConfiguration(name: "Default Configuration", sessionRole: connectingSceneSession.role)
+        config.delegateClass = SceneDelegate.self
+        return config
+    }
+}
+
+final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+    var window: UIWindow?
+    static weak var navController: TrackNavigationController?
+    static weak var rootTabs: RootTabController?
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        guard let ws = scene as? UIWindowScene else { return }
+        let win = UIWindow(windowScene: ws)
+        win.overrideUserInterfaceStyle = .dark
+        win.backgroundColor = Tokens.Color.bg
+
+        let tabs = RootTabController()
+        let nav = TrackNavigationController(rootViewController: tabs)
+        Self.rootTabs = tabs
+        Self.navController = nav
+
+        win.rootViewController = nav
+        win.makeKeyAndVisible()
+        self.window = win
+
+        ToastManager.shared.attach(to: ws)
+
+        // Pre-warm lift detection on background queue so first Picker open is instant
+        DispatchQueue.global(qos: .utility).async {
+            for name in LiftDetection.shared.exerciseNames {
+                _ = LiftDetection.shared.detectLift(name)
+            }
+        }
+    }
+
+    func sceneWillResignActive(_ scene: UIScene) {
+        TrackStore.shared.flushSync()
+    }
+}
+
+/// Hosts the 4 root tabs (Home, History, Progress, Rank) and the floating NavPillView.
+final class RootTabController: UIViewController {
+    private lazy var homeVC = TodayViewController()
+    private lazy var historyVC = HistoryViewController()
+    private lazy var progressVC = ProgressViewController()
+    private lazy var rankVC = RankViewController()
+    private var tabVCs: [UIViewController] { [homeVC, historyVC, progressVC, rankVC] }
+
+    private let contentContainer = UIView()
+    private let fadeOverlay = BottomFadeView()
+    let navPill = NavPillView(items: [
+        NavPillView.Item(label: "Home", icon: Tokens.symbol("house", size: Tokens.IconSize.logo)),
+        NavPillView.Item(label: "History", icon: Tokens.symbol("calendar", size: Tokens.IconSize.logo)),
+        NavPillView.Item(label: "Progress", icon: Tokens.symbol("chart.bar", size: Tokens.IconSize.logo)),
+        NavPillView.Item(label: "Rank", icon: Tokens.symbol("medal", size: Tokens.IconSize.logo)),
+    ])
+
+    private(set) var selectedIndex = 0
+    private var currentVC: UIViewController?
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = Tokens.Color.bg
+
+        contentContainer.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(contentContainer)
+
+        fadeOverlay.translatesAutoresizingMaskIntoConstraints = false
+        fadeOverlay.isUserInteractionEnabled = false
+        view.addSubview(fadeOverlay)
+
+        navPill.onSelect = { [weak self] idx in
+            self?.selectTab(idx, animated: true)
+        }
+        view.addSubview(navPill)
+
+        let maxNavW = navPill.widthAnchor.constraint(lessThanOrEqualToConstant: Tokens.Size.navWidth)
+        let idealNavW = navPill.widthAnchor.constraint(equalTo: view.widthAnchor, constant: -2 * Tokens.Space.s4)
+        idealNavW.priority = .defaultHigh
+
+        NSLayoutConstraint.activate([
+            contentContainer.topAnchor.constraint(equalTo: view.topAnchor),
+            contentContainer.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            contentContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            contentContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+
+            fadeOverlay.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            fadeOverlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            fadeOverlay.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            fadeOverlay.heightAnchor.constraint(equalToConstant: Tokens.Size.nav + 2 * Tokens.Space.s4 + 20),
+
+            navPill.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            maxNavW,
+            idealNavW,
+            navPill.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -Tokens.Space.s4),
+        ])
+
+        selectTab(0, animated: false)
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        ToastManager.shared.setBottomBarHeight(Tokens.Size.nav)
+    }
+
+    func selectTab(_ index: Int, animated: Bool) {
+        guard index >= 0 && index < tabVCs.count else { return }
+        if index == selectedIndex, let cur = currentVC {
+            // Tapping active tab scrolls to top
+            if let sv = cur.view.subviews.compactMap({ $0 as? UIScrollView }).first {
+                sv.setContentOffset(CGPoint(x: 0, y: -sv.adjustedContentInset.top), animated: true)
+            }
+            return
+        }
+        let next = tabVCs[index]
+        let prev = currentVC
+        selectedIndex = index
+        navPill.setSelected(index, animated: animated)
+        ToastManager.shared.onScreenChanged()
+
+        addChild(next)
+        next.view.frame = contentContainer.bounds
+        next.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        contentContainer.addSubview(next.view)
+        next.didMove(toParent: self)
+        currentVC = next
+
+        if animated && prev != nil {
+            next.view.alpha = 0
+            Motion.fade(Motion.fast) {
+                next.view.alpha = 1
+            } completion: {
+                prev?.willMove(toParent: nil)
+                prev?.view.removeFromSuperview()
+                prev?.removeFromParent()
+            }
+        } else {
+            prev?.willMove(toParent: nil)
+            prev?.view.removeFromSuperview()
+            prev?.removeFromParent()
+        }
+    }
+}
+
+final class BottomFadeView: UIView {
+    override class var layerClass: AnyClass { CAGradientLayer.self }
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        let g = layer as! CAGradientLayer
+        g.colors = [Tokens.Color.bg.withAlphaComponent(0).cgColor, Tokens.Color.bg.cgColor]
+        g.startPoint = CGPoint(x: 0.5, y: 0)
+        g.endPoint = CGPoint(x: 0.5, y: 1)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+}
+
+/// Helper for presenting AskSheet above any active screen or sheet.
+func presentAsk(from vc: UIViewController, title: String, message: String, action: String, danger: Bool = false, completion: @escaping (Bool) -> Void) {
+    let ask = AskSheetController(title: title, message: message, action: action, danger: danger, onAnswer: completion)
+    var presenter = vc
+    while let p = presenter.presentedViewController { presenter = p }
+    presenter.present(ask, animated: true)
+}

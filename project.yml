@@ -1,0 +1,75 @@
+name: TrackNeon
+options:
+  bundleIdPrefix: com.neon
+  deploymentTarget:
+    iOS: "26.0"
+  xcodeVersion: "26.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    SUPPORTS_MACCATALYST: NO
+    CODE_SIGNING_ALLOWED: NO
+    CODE_SIGNING_REQUIRED: NO
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+
+targets:
+  TrackNeon:
+    type: application
+    platform: iOS
+    sources:
+      - path: TrackNeon/Sources
+      - path: TrackNeon/Resources
+        excludes:
+          - Info.plist
+    info:
+      path: TrackNeon/Resources/Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.neon.trackios
+        PRODUCT_NAME: TrackNeon
+        INFOPLIST_KEY_CFBundleDisplayName: Track Neon
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: NO
+
+  TrackNeonTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: TrackNeonTests
+    dependencies:
+      - target: TrackNeon
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.neon.trackios.tests
+        GENERATE_INFOPLIST_FILE: YES
+
+  TrackNeonUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: TrackNeonUITests
+    dependencies:
+      - target: TrackNeon
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.neon.trackios.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: TrackNeon
+
+schemes:
+  TrackNeon:
+    build:
+      targets:
+        TrackNeon: all
+        TrackNeonTests: [test]
+        TrackNeonUITests: [test]
+    test:
+      targets:
+        - TrackNeonTests
+        - TrackNeonUITests

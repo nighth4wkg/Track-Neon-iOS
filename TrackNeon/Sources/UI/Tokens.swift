@@ -1,0 +1,209 @@
+import UIKit
+
+enum Tokens {
+    enum Color {
+        static let bg          = UIColor(hex: 0x121418)
+        static let text        = UIColor(hex: 0xF7F8F6)
+        static let muted       = UIColor(hex: 0xA9B0B6)
+        static let placeholder = UIColor(hex: 0x7D858C)
+        static let faint       = UIColor(hex: 0x5A6066)
+        static let green       = UIColor(hex: 0x48E58D)
+        static let greenWash   = UIColor(hex: 0x48E58D, alpha: 0.12)
+        static let greenPick   = UIColor(hex: 0x48E58D, alpha: 0.15)
+        static let onGreen     = UIColor(hex: 0x0B2A18)
+        static let red         = UIColor(hex: 0xFF6B6B)
+        static let well        = UIColor(hex: 0x0E1013)
+        static let handle      = UIColor(hex: 0x6E757C)
+        static let previous    = UIColor(hex: 0x30343B)
+        static let line        = UIColor(white: 1, alpha: 0.12)
+        static let wash        = UIColor(white: 1, alpha: 0.06)
+        static let scrim       = UIColor(white: 0, alpha: 0.65)
+        static let wellBorder  = UIColor(white: 1, alpha: 0.03)
+
+        static let rank: [UIColor] = [
+            UIColor(hex: 0xA9B0B6),
+            UIColor(hex: 0x5AA7EC),
+            UIColor(hex: 0x4CC38A),
+            UIColor(hex: 0xE8A93A),
+            UIColor(hex: 0xB287F5),
+        ]
+
+        // Raised surface gradients (top -> bottom)
+        static let cardTop      = UIColor(hex: 0x22252B)
+        static let cardBot      = UIColor(hex: 0x1C1F24)
+        static let sheetTop     = UIColor(hex: 0x25292F)
+        static let sheetBot     = UIColor(hex: 0x1E2126)
+        static let navTop       = UIColor(hex: 0x24272D)
+        static let navBot       = UIColor(hex: 0x1D2025)
+        static let floatTop     = UIColor(hex: 0x292D33)
+        static let floatBot     = UIColor(hex: 0x22252B)
+        static let controlTop   = UIColor(hex: 0x30343B)
+        static let controlBot   = UIColor(hex: 0x272B31)
+        static let greenTop     = UIColor(hex: 0x5AEE9A)
+        static let greenBot     = UIColor(hex: 0x44DC87)
+    }
+
+    enum Space {
+        static let s1: CGFloat = 4
+        static let s2: CGFloat = 8
+        static let s3: CGFloat = 12
+        static let s4: CGFloat = 16
+        static let s6: CGFloat = 24
+    }
+
+    enum Size {
+        static let control: CGFloat = 44
+        static let primary: CGFloat = 48
+        static let tile: CGFloat = 40
+        static let cell: CGFloat = 48
+        static let row: CGFloat = 56
+        static let rowControl: CGFloat = 76
+        static let nav: CGFloat = 60
+        static let compact: CGFloat = 32
+        static let emblem: CGFloat = 56
+        static let bar: CGFloat = 8
+        static let chart: CGFloat = 96
+        static let shareMin: CGFloat = 160
+        static let navWidth: CGFloat = 344
+        static let toastMax: CGFloat = 400
+        static let handleWidth: CGFloat = 40
+        static let handleHeight: CGFloat = 5
+        static let handleTop: CGFloat = 10
+        static let hairline: CGFloat = 1
+        static let dot: CGFloat = 5
+        static let padPrimary: CGFloat = 20
+        static let padSecondary: CGFloat = 18
+        static let padField: CGFloat = 14
+        static let padSearch: CGFloat = 42
+        static let padToast: CGFloat = 20
+        static let padToastEnd: CGFloat = 6
+        static let padBadge: CGFloat = 3
+        static let gapTab: CGFloat = 2
+        static let gapDot: CGFloat = 3
+        static let gapKey: CGFloat = 6
+        static let finishedAlpha: CGFloat = 0.6
+        static let pressScale: CGFloat = 0.97
+        static let backDepth: CGFloat = 0.3
+        static let backShade: CGFloat = 0.4
+    }
+
+    enum Radius {
+        static let small: CGFloat = 4
+        static let inner: CGFloat = 12
+        static let card: CGFloat = 12
+        static let sheet: CGFloat = 28
+        static let wrap: CGFloat = 22
+        static let key: CGFloat = 2
+    }
+
+    enum RingSpec {
+        static let levelSize: CGFloat = 96
+        static let levelStroke: CGFloat = 8
+        static let weekSize: CGFloat = 88
+        static let weekStroke: CGFloat = 8
+        static let restSize: CGFloat = 36
+        static let restStroke: CGFloat = 4
+        static let cardStroke: CGFloat = 3
+    }
+
+    enum IconSize {
+        static let small: CGFloat = 16
+        static let medium: CGFloat = 18
+        static let regular: CGFloat = 20
+        static let logo: CGFloat = 22
+        static let emblem: CGFloat = 26
+        static let mark: CGFloat = 28
+    }
+
+    enum Font {
+        static let t12       = UIFont.systemFont(ofSize: 12, weight: .semibold)
+        static let t14       = UIFont.systemFont(ofSize: 15, weight: .regular)
+        static let t14Strong = UIFont.systemFont(ofSize: 15, weight: .semibold)
+        static let t14Bold   = UIFont.systemFont(ofSize: 15, weight: .bold)
+        static let t16       = UIFont.systemFont(ofSize: 17, weight: .semibold)
+        static let t16Bold   = UIFont.systemFont(ofSize: 17, weight: .bold)
+        static let t20       = UIFont.systemFont(ofSize: 20, weight: .bold)
+        static let t28       = UIFont.monospacedDigitSystemFont(ofSize: 28, weight: .bold)
+        static let t32       = UIFont.systemFont(ofSize: 32, weight: .bold)
+
+        static let t12Num    = UIFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
+        static let t14Num    = UIFont.monospacedDigitSystemFont(ofSize: 15, weight: .regular)
+        static let t14NumStr = UIFont.monospacedDigitSystemFont(ofSize: 15, weight: .semibold)
+        static let t16Num    = UIFont.monospacedDigitSystemFont(ofSize: 17, weight: .semibold)
+        static let t20Num    = UIFont.monospacedDigitSystemFont(ofSize: 20, weight: .bold)
+    }
+
+    static func symbol(_ name: String, size: CGFloat = IconSize.regular, weight: UIImage.SymbolWeight = .medium) -> UIImage? {
+        let cfg = UIImage.SymbolConfiguration(pointSize: size, weight: weight)
+        return UIImage(systemName: name, withConfiguration: cfg)
+    }
+}
+
+extension UIColor {
+    convenience init(hex: UInt32, alpha: CGFloat = 1) {
+        let r = CGFloat((hex >> 16) & 0xFF) / 255
+        let g = CGFloat((hex >> 8) & 0xFF) / 255
+        let b = CGFloat(hex & 0xFF) / 255
+        self.init(red: r, green: g, blue: b, alpha: alpha)
+    }
+}
+
+/// The Track hex dumbbell mark rotated -45 degrees, drawn crisply via CAShapeLayer.
+final class TrackMarkView: UIView {
+    private let shapeLayer = CAShapeLayer()
+    var tint: UIColor = Tokens.Color.text {
+        didSet { shapeLayer.fillColor = tint.cgColor }
+    }
+
+    init(size: CGFloat = Tokens.IconSize.logo, color: UIColor = Tokens.Color.text) {
+        self.tint = color
+        super.init(frame: CGRect(x: 0, y: 0, width: size, height: size))
+        isUserInteractionEnabled = false
+        layer.addSublayer(shapeLayer)
+        shapeLayer.fillColor = color.cgColor
+        shapeLayer.fillRule = .evenOdd
+        translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            widthAnchor.constraint(equalToConstant: size),
+            heightAnchor.constraint(equalToConstant: size),
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let s = min(bounds.width, bounds.height) / 24.0
+        let path = UIBezierPath()
+
+        func hexPlate(x0: CGFloat) {
+            path.move(to: CGPoint(x: x0, y: 8.2))
+            path.addLine(to: CGPoint(x: x0 + 2.4, y: 5.8))
+            path.addLine(to: CGPoint(x: x0 + 4.6, y: 5.8))
+            path.addLine(to: CGPoint(x: x0 + 7.0, y: 8.2))
+            path.addLine(to: CGPoint(x: x0 + 7.0, y: 15.8))
+            path.addLine(to: CGPoint(x: x0 + 4.6, y: 18.2))
+            path.addLine(to: CGPoint(x: x0 + 2.4, y: 18.2))
+            path.addLine(to: CGPoint(x: x0, y: 15.8))
+            path.close()
+        }
+        hexPlate(x0: 0.8)
+        hexPlate(x0: 16.2)
+        path.append(UIBezierPath(rect: CGRect(x: 4.65, y: 7.4, width: 0.9, height: 9.2)))
+        path.append(UIBezierPath(rect: CGRect(x: 18.45, y: 7.4, width: 0.9, height: 9.2)))
+        path.append(UIBezierPath(rect: CGRect(x: 8.2, y: 10.3, width: 7.6, height: 3.4)))
+        path.append(UIBezierPath(rect: CGRect(x: 10.35, y: 10.9, width: 1.0, height: 2.2)))
+        path.append(UIBezierPath(rect: CGRect(x: 12.65, y: 10.9, width: 1.0, height: 2.2)))
+        path.append(UIBezierPath(roundedRect: CGRect(x: 7.2, y: 9.4, width: 1.4, height: 5.2), cornerRadius: 0.5))
+        path.append(UIBezierPath(roundedRect: CGRect(x: 15.4, y: 9.4, width: 1.4, height: 5.2), cornerRadius: 0.5))
+
+        var t = CGAffineTransform.identity
+        t = t.scaledBy(x: s, y: s)
+        t = t.translatedBy(x: 12, y: 12)
+        t = t.rotated(by: -.pi / 4)
+        t = t.translatedBy(x: -12, y: -12)
+        path.apply(t)
+        shapeLayer.frame = bounds
+        shapeLayer.path = path.cgPath
+    }
+}

@@ -1,0 +1,334 @@
+import Foundation
+
+struct SetInput {
+    var weight: String
+    var reps: String
+    var rir: String
+}
+
+enum SplitTemplates {
+    struct Template {
+        let name: String
+        let exercises: [String]
+    }
+
+    static let all: [Template] = [
+        Template(name: "Push", exercises: ["Bench press", "Overhead press", "Incline dumbbell press", "Dumbbell lateral raise", "Triceps pushdown"]),
+        Template(name: "Pull", exercises: ["Pull-up", "Barbell row", "Lat pulldown", "Face pull", "Dumbbell curl"]),
+        Template(name: "Legs", exercises: ["Back squat", "Romanian deadlift", "Leg press", "Lying leg curl", "Standing calf raise"]),
+        Template(name: "Full body", exercises: ["Back squat", "Bench press", "Barbell row", "Overhead press", "Romanian deadlift"]),
+    ]
+
+    static func makeSplit(_ template: Template) -> Split {
+        Split(
+            id: newId(),
+            name: template.name,
+            exercises: template.exercises.map { name in
+                var ex = Sets.newExercise(name)
+                while ex.sets.count < 3 {
+                    ex.sets.append(TrainingSet())
+                }
+                return ex
+            }
+        )
+    }
+}
+
+enum TrainingEngine {
+    static func fitsKg(_ kg: Double) -> Bool { kg >= 0 && kg <= Limits.kg }
+    static func fitsReps(_ reps: Int) -> Bool { reps > 0 && reps <= Limits.reps }
+    static func fitsRir(_ rir: Int) -> Bool { rir >= 0 && rir <= Limits.rir }
+
+    static func setProblem(_ set: TrainingSet, unit: WeightUnit = .kg) -> String? {
+        if set.kg == nil { return set.reps == nil ? "Enter weight and reps first." : "Enter weight first." }
+        if !fitsKg(set.kg!) { return "Enter weight \(Format.wholeRange(min: 0, max: Limits.kg, unit: unit))." }
+        if set.reps == nil { return "Enter reps first." }
+        if !fitsReps(set.reps!) { return "Enter reps 1 to \(Format.number(Limits.reps))." }
+        if set.rir == nil || !fitsRir(set.rir!) { return "Enter RIR 0 to \(Limits.rir)." }
+        return nil
+    }
+
+    static func validSet(_ set: TrainingSet) -> Bool {
+        setProblem(set) == nil
+    }
+
+    static func move<T>(_ items: [T], from index: Int, by direction: Int) -> [T] {
+        var next = items
+        let dest = index + direction
+        guard index >= 0, index < next.count, dest >= 0, dest < next.count else { return next }
+        let item = next.remove(at: index)
+        next.insert(item, at: dest)
+        return next
+    }
+
+    static func splitNameTaken(_ splits: [Split], name: String, except: String? = nil) -> String? {
+        let wanted = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Limits.name))
+        let taken = splits.contains { split in
+            split.id != except && split.name.compare(wanted, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+        }
+        return taken ? "You already have a split called \(wanted)." : nil
+    }
+
+    private static func parseWhole(_ text: String) -> Int? {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.isEmpty { return nil }
+        guard t.allSatisfy(\.isASCII), t.allSatisfy(\.isNumber), let n = Int(t) else { return -1 } // invalid sentinel
+        return n
+    }
+
+    static func typedSet(_ set: TrainingSet, input: SetInput, unit: WeightUnit, autoLog: Bool = false, bodyweight: Bool = false) -> TrainingSet {
+        let logging = set.done || (autoLog && !input.rir.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        let kg: Double?
+        if input.weight == Format.displayWeight(set.kg, unit: unit) {
+            kg = set.kg ?? (logging && bodyweight ? 0 : nil)
+        } else {
+            kg = Format.weightInKg(input.weight, unit: unit)
+        }
+        let reps = parseWhole(input.reps)
+        let rir = parseWhole(input.rir) ?? (logging ? 0 : nil)
+        return TrainingSet(id: set.id, kg: kg, reps: reps, rir: rir, done: logging, side: set.side)
+    }
+
+    static func parseSetInput(_ set: TrainingSet, input: SetInput, unit: WeightUnit, autoLog: Bool = false, bodyweight: Bool = false) -> TrainingSet {
+        let typed = typedSet(set, input: input, unit: unit, autoLog: autoLog, bodyweight: bodyweight)
+        let kg = typed.kg.flatMap { fitsKg($0) ? $0 : nil }
+        let reps = typed.reps.flatMap { fitsReps($0) ? $0 : nil }
+        let rir = typed.rir.flatMap { fitsRir($0) ? $0 : nil }
+        var next = TrainingSet(id: set.id, kg: kg, reps: reps, rir: rir, done: false, side: set.side)
+        next.done = typed.done && validSet(next)
+        return next
+    }
+
+    static func toggleDone(_ set: TrainingSet, bodyweight: Bool = false, unit: WeightUnit = .kg) throws -> TrainingSet {
+        if set.done {
+            var copy = set; copy.done = false; return copy
+        }
+        var copy = set
+        if bodyweight && copy.kg == nil { copy.kg = 0 }
+        let candidate = TrainingSet(id: copy.id, kg: copy.kg, reps: copy.reps, rir: copy.rir ?? 0, done: false, side: copy.side)
+        if let problem = setProblem(candidate, unit: unit) {
+            throw TrackError.message(problem)
+        }
+        var done = candidate
+        done.done = true
+        return done
+    }
+
+    static func latestSplitSession(_ sessions: [Session], splitId: String) -> Session? {
+        sessions
+            .filter { $0.splitId == splitId && $0.finishedAt != nil }
+            .sorted { a, b in
+                if a.finishedAt! != b.finishedAt! { return a.finishedAt! > b.finishedAt! }
+                return a.id > b.id
+            }
+            .first
+    }
+
+    static func startSession(_ state: Training, split: Split, now: Int64 = nowMs(), carryOverProvided: Bool = false) throws -> Training {
+        if state.active != nil { throw TrackError.message("Finish or discard your workout first.") }
+        if split.exercises.isEmpty { throw TrackError.message("Add at least one exercise before starting.") }
+
+        let previous = latestSplitSession(state.sessions, splitId: split.id)
+        let prevById = Dictionary(uniqueKeysWithValues: (previous?.exercises ?? []).map { ($0.id, $0) })
+        var prevByName: [String: [Exercise]] = [:]
+        for ex in previous?.exercises ?? [] {
+            prevByName[LiftDetection.shared.exerciseKey(ex.name), default: []].append(ex)
+        }
+
+        var occurrences: [String: Int] = [:]
+        let exercises: [Exercise] = split.exercises.map { ex in
+            let k = LiftDetection.shared.exerciseKey(ex.name)
+            let occ = occurrences[k, default: 0]
+            occurrences[k] = occ + 1
+            let last = prevById[ex.id] ?? (prevByName[k].flatMap { occ < $0.count ? $0[occ] : nil })
+            let sets: [TrainingSet] = ex.sets.enumerated().map { idx, routineSet in
+                let candidate: TrainingSet?
+                if state.settings.suggest == true {
+                    candidate = nil
+                } else if carryOverProvided {
+                    candidate = routineSet
+                } else {
+                    candidate = last.flatMap { idx < $0.sets.count ? $0.sets[idx] : nil }
+                }
+                let saved = candidate.flatMap { validSet($0) ? $0 : nil }
+                return TrainingSet(
+                    id: newId(),
+                    kg: saved?.kg,
+                    reps: saved?.reps,
+                    rir: saved?.rir,
+                    done: false,
+                    side: routineSet.side
+                )
+            }
+            return Exercise(id: ex.id, name: ex.name, sets: sets)
+        }
+
+        var next = state
+        next.active = Session(
+            id: newId(),
+            splitId: split.id,
+            name: split.name,
+            exercises: exercises,
+            startedAt: now,
+            finishedAt: nil
+        )
+        next.restUntil = nil
+        return next
+    }
+
+    static func finishSession(_ state: Training, now: Int64 = nowMs()) throws -> Training {
+        guard let active = state.active else { throw TrackError.message("No active workout.") }
+        if now < active.startedAt { throw TrackError.message("Workout cannot finish before it starts.") }
+        if Sets.completedSets(active).isEmpty { throw TrackError.message("Mark at least one set done to save this workout.") }
+
+        let cleanedExercises: [Exercise] = active.exercises.compactMap { ex in
+            let doneSets = ex.sets.filter { $0.done && validSet($0) }
+            guard !doneSets.isEmpty else { return nil }
+            return Exercise(id: ex.id, name: ex.name, was: nil, keptFrom: nil, sets: doneSets)
+        }
+        var finished = active
+        finished.finishedAt = now
+        finished.exercises = cleanedExercises
+
+        var next = state
+        next.sessions.insert(finished, at: 0)
+        next.active = nil
+        next.restUntil = nil
+        return next
+    }
+
+    static func syncRoutine(_ state: Training) -> Training {
+        guard let active = state.active,
+              let routineIdx = state.splits.firstIndex(where: { $0.id == active.splitId }) else { return state }
+        let routine = state.splits[routineIdx]
+        let swapped = Set(active.exercises.compactMap(\.keptFrom))
+        let slots: [Exercise] = active.exercises.filter { $0.keptFrom == nil }.map { ex in
+            var copy = ex
+            if swapped.contains(ex.id), let own = routine.exercises.first(where: { $0.id == ex.id }) {
+                copy.sets = own.sets
+            }
+            return copy
+        }
+        let same = routine.name == active.name &&
+            routine.exercises.count == slots.count &&
+            zip(routine.exercises, slots).allSatisfy { a, b in
+                a.id == b.id &&
+                a.name == (b.was ?? b.name) &&
+                a.sets.count == b.sets.count &&
+                zip(a.sets, b.sets).allSatisfy { $0.side == $1.side }
+            }
+        if same { return state }
+
+        let updated = Split(
+            id: routine.id,
+            name: active.name,
+            exercises: slots.map { ex in
+                Exercise(
+                    id: ex.id,
+                    name: ex.was ?? ex.name,
+                    sets: ex.sets.map { TrainingSet(side: $0.side) }
+                )
+            }
+        )
+        var next = state
+        next.splits[routineIdx] = updated
+        return next
+    }
+
+    static func updateActiveExercise(_ state: Training, exerciseId: String, _ update: (Exercise) -> Exercise) -> Training {
+        guard var active = state.active else { return state }
+        active.exercises = active.exercises.map { $0.id == exerciseId ? update($0) : $0 }
+        var next = state
+        next.active = active
+        return next
+    }
+
+    static func swapActiveExercise(_ state: Training, id: String, name: String, was: String? = nil, keptId: String = newId()) throws -> Training {
+        guard var active = state.active,
+              let at = active.exercises.firstIndex(where: { $0.id == id }) else {
+            throw TrackError.message("This exercise was removed.")
+        }
+        let old = active.exercises[at]
+        let groups = Sets.setGroups(old.sets)
+        let done = groups.filter { $0.contains(where: \.done) }.flatMap { $0 }
+        let left = groups.filter { !$0.contains(where: \.done) }.flatMap { $0 }
+        let trimmed = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Limits.name))
+        let sets = done.isEmpty ? old.sets : (!left.isEmpty ? left : Sets.newExercise(trimmed).sets)
+        let swapped = Exercise(
+            id: old.id,
+            name: trimmed,
+            was: (was != nil && was != trimmed) ? was : nil,
+            keptFrom: old.keptFrom,
+            sets: sets
+        )
+        var replacement: [Exercise] = []
+        if !done.isEmpty {
+            replacement.append(Exercise(id: keptId, name: old.name, keptFrom: old.keptFrom ?? old.id, sets: done))
+        }
+        replacement.append(swapped)
+        active.exercises.replaceSubrange(at...at, with: replacement)
+        var next = state
+        next.active = active
+        return next
+    }
+
+    static func unswapActiveExercise(_ state: Training, sessionId: String, before: Exercise, keptId: String, splitName: String? = nil) -> Training? {
+        guard var active = state.active, active.id == sessionId,
+              let nowIdx = active.exercises.firstIndex(where: { $0.id == before.id }) else { return nil }
+        let now = active.exercises[nowIdx]
+        let kept = active.exercises.first { $0.id == keptId && $0.name == before.name }
+        let mine = Set(before.sets.map(\.id))
+        let current = Dictionary(uniqueKeysWithValues: ((kept?.sets ?? []) + now.sets).map { ($0.id, $0) })
+        let keptAdded = kept?.sets.filter { !mine.contains($0.id) } ?? []
+        let added = now.sets.filter { !mine.contains($0.id) }
+        let allBeforeDone = Sets.setGroups(before.sets).allSatisfy { $0.contains(where: \.done) }
+        let fresh: TrainingSet? = (allBeforeDone && added.first != nil && !added[0].done && added[0].kg == nil && added[0].reps == nil && added[0].rir == nil) ? added[0] : nil
+        let movedIds = Set(Sets.setGroups(before.sets).filter { $0.contains(where: \.done) }.flatMap { $0 }.map(\.id))
+        let lastMoved = before.sets.enumerated().reduce(-1) { acc, pair in movedIds.contains(pair.element.id) ? pair.offset : acc }
+
+        var sets: [TrainingSet] = []
+        for (idx, s) in before.sets.enumerated() {
+            if let cur = current[s.id] { sets.append(cur) }
+            if idx == lastMoved { sets.append(contentsOf: keptAdded) }
+        }
+        sets.append(contentsOf: added.filter { $0.id != fresh?.id })
+        var back = before
+        back.sets = sets
+
+        active.exercises = active.exercises.filter { $0.id != kept?.id }.map { $0.id == now.id ? back : $0 }
+        var next = state
+        next.active = active
+        if let splitName {
+            next.splits = next.splits.map { split in
+                guard split.id == active.splitId else { return split }
+                var s = split
+                s.exercises = s.exercises.map { ex in
+                    guard ex.id == before.id else { return ex }
+                    var e = ex; e.name = splitName; return e
+                }
+                return s
+            }
+        }
+        return next
+    }
+
+    static func restoreActiveSet(_ state: Training, sessionId: String, exerciseId: String, set: TrainingSet, at index: Int) -> Training? {
+        guard let active = state.active, active.id == sessionId,
+              let ex = active.exercises.first(where: { $0.id == exerciseId }) else { return nil }
+        if ex.sets.contains(where: { $0.id == set.id }) { return state }
+        return updateActiveExercise(state, exerciseId: exerciseId) { current in
+            var copy = current
+            copy.sets.insert(set, at: min(max(index, 0), copy.sets.count))
+            return copy
+        }
+    }
+
+    static func restoreActiveExercise(_ state: Training, sessionId: String, exercise: Exercise, at index: Int) -> Training? {
+        guard var active = state.active, active.id == sessionId else { return nil }
+        if active.exercises.contains(where: { $0.id == exercise.id }) { return state }
+        active.exercises.insert(exercise, at: min(max(index, 0), active.exercises.count))
+        var next = state
+        next.active = active
+        return next
+    }
+}
