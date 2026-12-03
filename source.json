@@ -18,6 +18,15 @@
       "versions": [
         {
           "version": "1.0",
+          "buildVersion": "13",
+          "date": "2026-12-03T10:26:59Z",
+          "localizedDescription": "Fix ShareCard preview intrinsic sizing so Story and Square cards render cleanly",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.13/TrackNeon.ipa",
+          "size": 1291065,
+          "minOSVersion": "26.0"
+        },
+        {
+          "version": "1.0",
           "buildVersion": "12",
           "date": "2026-12-03T10:14:20Z",
           "localizedDescription": "Fix exact colors, PWA button sizes, tap-outside sheet dismiss, ShareCard Story/Square sizing, hold-drag rearrange, instant discard, and celebrate animations",
