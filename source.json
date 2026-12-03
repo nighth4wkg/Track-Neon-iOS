@@ -18,6 +18,15 @@
       "versions": [
         {
           "version": "1.0",
+          "buildVersion": "12",
+          "date": "2026-12-03T10:14:20Z",
+          "localizedDescription": "Fix exact colors, PWA button sizes, tap-outside sheet dismiss, ShareCard Story/Square sizing, hold-drag rearrange, instant discard, and celebrate animations",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.12/TrackNeon.ipa",
+          "size": 1290944,
+          "minOSVersion": "26.0"
+        },
+        {
+          "version": "1.0",
           "buildVersion": "1",
           "date": "2026-12-03T09:35:00Z",
           "localizedDescription": "Nav pill spam fix, Settings tab/checkmark/safe-area fixes, fast Finish & Discard, PWA hold-drag rearrange, FLIP/pop animations, and PWA app icon.",
