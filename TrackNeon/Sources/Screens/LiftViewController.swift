@@ -5,6 +5,8 @@ final class LiftViewController: UIViewController, UIScrollViewDelegate {
     private let titleBar: TitleBarView
     private let scrollView = UIScrollView()
     private let stack = UIStackView()
+    private let bodyStack = UIStackView()
+    private lazy var periodSeg = SegControl(options: ["D", "W", "M"], selected: ActivityPeriod.allCases.firstIndex(of: period) ?? 1)
     private var pinBehavior: PinHeaderBehavior!
     private var period: ActivityPeriod = .week
 
@@ -31,6 +33,17 @@ final class LiftViewController: UIViewController, UIScrollViewDelegate {
         stack.spacing = 0
         stack.translatesAutoresizingMaskIntoConstraints = false
         scrollView.addSubview(stack)
+
+        periodSeg.onChange = { [weak self] idx in
+            self?.period = ActivityPeriod.allCases[idx]
+            self?.render(fade: true)
+        }
+        stack.addArrangedSubview(periodSeg)
+
+        bodyStack.axis = .vertical
+        bodyStack.spacing = 0
+        bodyStack.translatesAutoresizingMaskIntoConstraints = false
+        stack.addArrangedSubview(bodyStack)
 
         titleBar.backButton.addAction(UIAction { [weak self] _ in
             self?.navigationController?.popViewController(animated: true)
@@ -70,8 +83,8 @@ final class LiftViewController: UIViewController, UIScrollViewDelegate {
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) { pinBehavior.scrollViewDidEndDragging(scrollView, willDecelerate: decelerate) }
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { pinBehavior.scrollViewDidEndDecelerating(scrollView) }
 
-    private func render() {
-        stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+    private func render(fade: Bool = false) {
+        bodyStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let data = TrackStore.shared.state
         let unit = data.settings.unit
         let targetKey = LiftDetection.shared.exerciseKey(exerciseName)
@@ -87,16 +100,9 @@ final class LiftViewController: UIViewController, UIScrollViewDelegate {
         let muscle = LiftDetection.shared.musclesFor(exerciseName, choices: data.settings.lifts ?? [:]).first ?? "Exercise"
         titleBar.setTitle(exerciseName, subtitle: "\(muscle)\(Format.dot)\(Format.plural(entries.count, "workout"))")
 
-        let periodSeg = SegControl(options: ["D", "W", "M"], selected: ActivityPeriod.allCases.firstIndex(of: period) ?? 1)
-        periodSeg.onChange = { [weak self] idx in
-            self?.period = ActivityPeriod.allCases[idx]
-            self?.render()
-        }
-        stack.addArrangedSubview(periodSeg)
-
         if entries.isEmpty {
-            stack.addArrangedSubview(spacer(Tokens.Space.s4))
-            stack.addArrangedSubview(makeLabel("Log this exercise in a workout to see its progress.", font: Tokens.Font.t14, color: Tokens.Color.muted))
+            bodyStack.addArrangedSubview(spacer(Tokens.Space.s4))
+            bodyStack.addArrangedSubview(makeLabel("Log this exercise in a workout to see its progress.", font: Tokens.Font.t14, color: Tokens.Color.muted))
             return
         }
 
@@ -125,7 +131,7 @@ final class LiftViewController: UIViewController, UIScrollViewDelegate {
         let gain: Double? = points.count > 1 ? (latest - points.first!.value) : nil
 
         // 1RM Card
-        stack.addArrangedSubview(spacer(Tokens.Space.s4))
+        bodyStack.addArrangedSubview(spacer(Tokens.Space.s4))
         let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
         let cStack = UIStackView(); cStack.axis = .vertical; cStack.spacing = 0
         cStack.translatesAutoresizingMaskIntoConstraints = false
@@ -170,23 +176,23 @@ final class LiftViewController: UIViewController, UIScrollViewDelegate {
             cStack.addArrangedSubview(spacer(Tokens.Space.s2))
             cStack.addArrangedSubview(datesRow)
         }
-        stack.addArrangedSubview(card)
+        bodyStack.addArrangedSubview(card)
 
         // Best set + Last session
         let best = Sets.bestSet(entries.flatMap(\.sets))
         let lastVol = entries.first?.sets.reduce(0.0) { $0 + ($1.kg ?? 0) * Double($1.reps ?? 0) } ?? 0
-        stack.addArrangedSubview(spacer(Tokens.Space.s3))
+        bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
         let grid = UIStackView(arrangedSubviews: [
             makeStatTile(title: "Best set", value: best.map { Format.setText(kg: $0.kg, reps: $0.reps, unit: unit) } ?? "–", unit: nil),
             makeStatTile(title: "Last session", value: Format.total(lastVol, unit: unit), unit: unit.rawValue),
         ])
         grid.axis = .horizontal; grid.distribution = .fillEqually; grid.spacing = Tokens.Space.s3
-        stack.addArrangedSubview(grid)
+        bodyStack.addArrangedSubview(grid)
 
         // Recent sessions (top 3)
-        stack.addArrangedSubview(spacer(Tokens.Space.s6))
-        stack.addArrangedSubview(makeLabel("Recent sessions", font: Tokens.Font.t20))
-        stack.addArrangedSubview(spacer(Tokens.Space.s3))
+        bodyStack.addArrangedSubview(spacer(Tokens.Space.s6))
+        bodyStack.addArrangedSubview(makeLabel("Recent sessions", font: Tokens.Font.t20))
+        bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
         let recList = UIStackView(); recList.axis = .vertical; recList.spacing = Tokens.Space.s3
         for entry in entries.prefix(3) {
             guard let top = Sets.bestSet(entry.sets) else { continue }
@@ -206,7 +212,11 @@ final class LiftViewController: UIViewController, UIScrollViewDelegate {
             ])
             recList.addArrangedSubview(card)
         }
-        stack.addArrangedSubview(recList)
+        bodyStack.addArrangedSubview(recList)
+        if fade {
+            bodyStack.alpha = 0
+            Motion.fade(Motion.fast) { self.bodyStack.alpha = 1 }
+        }
     }
 
     private func spanBetween(_ from: Int64, _ to: Int64, period: ActivityPeriod) -> Int {

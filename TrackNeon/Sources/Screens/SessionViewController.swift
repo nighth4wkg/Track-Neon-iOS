@@ -154,9 +154,15 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
             if let best = Sets.bestSet(ex.sets) { sub += "\(Format.dot)\(Format.setText(kg: best.kg, reps: best.reps, unit: unit))" }
             let header = ListRowButton(title: ex.name, subtitle: sub, trailingIcon: Tokens.symbol(isOpen ? "chevron.up" : "chevron.down", size: Tokens.IconSize.medium))
             header.suppressHighlight = true
+            card.accessibilityIdentifier = "sessEx.\(ex.id)"
             header.addAction(UIAction { [weak self] _ in
-                self?.openedExId = isOpen ? nil : ex.id
-                self?.render()
+                guard let self else { return }
+                Motion.glideList(in: self.scrollView, views: {
+                    (self.stack.arrangedSubviews.first(where: { $0.accessibilityIdentifier == "sessExList" }) as? UIStackView)?.arrangedSubviews ?? []
+                }) {
+                    self.openedExId = isOpen ? nil : ex.id
+                    self.render()
+                }
             }, for: .touchUpInside)
             cStack.addArrangedSubview(header)
 
@@ -181,6 +187,7 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
             }
             exList.addArrangedSubview(card)
         }
+        exList.accessibilityIdentifier = "sessExList"
         stack.addArrangedSubview(exList)
 
         // Note card

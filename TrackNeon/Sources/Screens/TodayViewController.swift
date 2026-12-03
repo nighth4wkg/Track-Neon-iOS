@@ -378,8 +378,11 @@ final class TodayViewController: UIViewController {
         ])
 
         let handler = SwipeArmHandler(view: card, armed: { [weak self] in self?.armedSplitId == split.id }, setArmed: { [weak self] on in
-            self?.armedSplitId = on ? split.id : nil
-            self?.render()
+            guard let self else { return }
+            UIView.transition(with: card, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
+                self.armedSplitId = on ? split.id : nil
+                self.render()
+            }
         })
         swipeHandlers.append(handler)
         return card
