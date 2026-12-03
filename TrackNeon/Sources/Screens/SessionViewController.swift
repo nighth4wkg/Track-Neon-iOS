@@ -25,6 +25,7 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
         view.backgroundColor = Tokens.Color.bg
 
         scrollView.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.contentInsetAdjustmentBehavior = .never
         scrollView.alwaysBounceVertical = true
         scrollView.showsVerticalScrollIndicator = false
         scrollView.keyboardDismissMode = .interactive

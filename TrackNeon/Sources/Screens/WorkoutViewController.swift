@@ -100,6 +100,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
 
     private func setupLayout() {
         scrollView.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.contentInsetAdjustmentBehavior = .never
         scrollView.alwaysBounceVertical = true
         scrollView.showsVerticalScrollIndicator = false
         scrollView.keyboardDismissMode = .interactive

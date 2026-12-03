@@ -47,6 +47,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         view.backgroundColor = Tokens.Color.bg
 
         scrollView.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.contentInsetAdjustmentBehavior = .never
         scrollView.alwaysBounceVertical = true
         scrollView.showsVerticalScrollIndicator = false
         scrollView.delegate = self
@@ -619,6 +620,7 @@ final class PrivacyViewController: UIViewController {
         view.addSubview(titleBar)
 
         scrollView.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.contentInsetAdjustmentBehavior = .never
         scrollView.alwaysBounceVertical = true
         view.addSubview(scrollView)
 

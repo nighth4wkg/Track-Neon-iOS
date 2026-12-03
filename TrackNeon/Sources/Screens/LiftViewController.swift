@@ -21,6 +21,7 @@ final class LiftViewController: UIViewController, UIScrollViewDelegate {
         view.backgroundColor = Tokens.Color.bg
 
         scrollView.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.contentInsetAdjustmentBehavior = .never
         scrollView.alwaysBounceVertical = true
         scrollView.showsVerticalScrollIndicator = false
         scrollView.delegate = self
