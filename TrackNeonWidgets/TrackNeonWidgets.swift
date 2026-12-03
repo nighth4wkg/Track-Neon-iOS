@@ -83,7 +83,7 @@ struct RestLiveWidget: Widget {
             .activitySystemActionForegroundColor(WidgetPalette.green)
         } dynamicIsland: { context in
             let activeRest = isResting(context)
-            DynamicIsland {
+            return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     HStack(spacing: 8) {
                         if activeRest {
