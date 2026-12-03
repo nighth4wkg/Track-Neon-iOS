@@ -419,7 +419,14 @@ final class ShareSheetController: TrackSheetController {
             ToastManager.shared.error("Could not make the picture. Try again.")
             return
         }
-        UIImageWriteToSavedPhotosAlbum(img, nil, nil, nil)
-        ToastManager.shared.toast("Picture saved")
+        UIImageWriteToSavedPhotosAlbum(img, self, #selector(handleImageSaved(_:didFinishSavingWithError:contextInfo:)), nil)
+    }
+
+    @objc private func handleImageSaved(_ image: UIImage, didFinishSavingWithError error: Error?, contextInfo: UnsafeRawPointer?) {
+        if error != nil {
+            ToastManager.shared.error("Allow Photos access in Settings to save pictures.")
+        } else {
+            ToastManager.shared.toast("Picture saved")
+        }
     }
 }

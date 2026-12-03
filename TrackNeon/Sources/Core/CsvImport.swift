@@ -12,7 +12,6 @@ struct CsvImportResult {
     let skipped: Int
     let capped: Int
     let bad: Int
-    let failed: Int
     let sets: Int
     let unit: WeightUnit?
     let range: (Int64, Int64)
@@ -355,7 +354,7 @@ enum CsvImport {
                 draft.exOrder.append(named)
                 draft.exercises[named] = (exercise, [])
             }
-            draft.exercises[named]!.sets.append(((kg * 100).rounded() / 100, reps, rir))
+            draft.exercises[named]!.sets.append((kg, reps, rir))
         }
 
         var known = Set(existing.sessions.map { sessionKey(startedAt: $0.startedAt, name: $0.name) })
@@ -411,7 +410,6 @@ enum CsvImport {
             skipped: skipped,
             capped: capped,
             bad: bad,
-            failed: 0,
             sets: counts.values.reduce(0, +),
             unit: asksUnit,
             range: range,

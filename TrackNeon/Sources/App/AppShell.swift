@@ -5,27 +5,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         RestIntent.change = { seconds in
             await MainActor.run {
-                let state = TrackStore.shared.state
-                let now = nowMs()
-                let workoutName = state.active?.name ?? "Workout"
-                if seconds == 0 {
-                    RestAlert.cancel()
-                    if state.active != nil { RestLive.idle() } else { RestLive.end() }
-                    TrackStore.shared.commit { s in var n = s; n.restUntil = nil; return n }
-                    return
-                }
-                let base = max(now, state.restUntil ?? now)
-                let nextUntil = base + Int64(seconds) * 1000
-                if nextUntil <= now {
-                    RestAlert.cancel()
-                    if state.active != nil { RestLive.idle() } else { RestLive.end() }
-                    TrackStore.shared.commit { s in var n = s; n.restUntil = nil; return n }
-                } else {
-                    let fromMs = min(now, nextUntil - Int64(state.settings.restSeconds) * 1000)
-                    RestAlert.schedule(untilMs: nextUntil)
-                    RestLive.show(fromMs: fromMs, untilMs: nextUntil, workout: workoutName)
-                    TrackStore.shared.commit { s in var n = s; n.restUntil = nextUntil; return n }
-                }
+                _ = RestTimer.shift(deltaSeconds: seconds)
             }
         }
         return true
@@ -59,6 +39,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         self.window = win
 
         ToastManager.shared.attach(to: ws)
+        if let err = TrackStore.shared.storageError {
+            ToastManager.shared.error(err)
+        }
 
         // Pre-warm lift detection on background queue so first Picker open is instant
         DispatchQueue.global(qos: .utility).async {
@@ -129,7 +112,7 @@ final class RootTabController: UIViewController {
             navPill.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             maxNavW,
             idealNavW,
-            navPill.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -Tokens.Space.s4),
+            navPill.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -Tokens.Space.s1),
         ])
 
         selectTab(0, animated: false)

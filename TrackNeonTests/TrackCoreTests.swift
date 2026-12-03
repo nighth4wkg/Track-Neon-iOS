@@ -116,4 +116,60 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertEqual(parsed.splits.count, 1)
         XCTAssertEqual(parsed.splits[0].name, "Push")
     }
+
+    func testPoundRoundTripAndPrTolerance() throws {
+        let csv = """
+        title,start_time,end_time,description,exercise_title,superset_id,exercise_notes,set_index,set_type,weight_lbs,reps,distance_km,duration_seconds,rpe
+        "Push","1 Mar 2025, 18:30","1 Mar 2025, 19:20","","Bench Press (Barbell)","","",0,"normal",135,8,,,8
+        """
+        let res = try CsvImport.importCsv(text: csv, existing: .initial, unit: .lb, library: LiftDetection.shared.exerciseNames)
+        let importedKg = try XCTUnwrap(res.sessions.first?.exercises.first?.sets.first?.kg)
+        XCTAssertEqual(Format.displayWeight(importedKg, unit: .lb), "135")
+
+        let manualKg = try XCTUnwrap(Format.weightInKg("135", unit: .lb))
+        let s1 = res.sessions[0]
+        let s2 = Session(
+            id: "s2", splitId: s1.splitId, name: "Push",
+            exercises: [Exercise(name: "Bench Press", sets: [TrainingSet(kg: manualKg, reps: 8, rir: 2, done: true)])],
+            startedAt: s1.startedAt + 86_400_000, finishedAt: (s1.finishedAt ?? s1.startedAt) + 86_400_000
+        )
+        let prList = Metrics.improvements([s1, s2])
+        XCTAssertTrue(prList.isEmpty)
+    }
+
+    func testAiImportWeightsCarriedIntoStartSession() throws {
+        let workout = AiWorkout(name: "AI Push", exercises: [
+            AiExercise(name: "Bench Press", sets: [
+                AiSet(weight: 135, unit: .lb, reps: 8, rir: nil),
+            ]),
+        ])
+        let split = try AiImport.toImportedSplit(workout)
+        let started = try TrainingEngine.startSession(.initial, split: split)
+        let firstSet = try XCTUnwrap(started.active?.exercises.first?.sets.first)
+        XCTAssertEqual(Format.displayWeight(firstSet.kg, unit: .lb), "135")
+        XCTAssertEqual(firstSet.reps, 8)
+    }
+
+    func testOneRepEstimateMatchesWeight() {
+        let single = TrainingSet(kg: 100, reps: 1, rir: 0, done: true)
+        XCTAssertEqual(Sets.estimate(single), 100, accuracy: 1e-6)
+    }
+
+    func testFinishSessionClampsBackwardClock() throws {
+        var state = Training.initial
+        let start: Int64 = 1_700_000_000_000
+        state.active = Session(
+            id: "act1", splitId: "sp1", name: "Push",
+            exercises: [Exercise(name: "Bench Press", sets: [TrainingSet(kg: 80, reps: 8, rir: 2, done: true)])],
+            startedAt: start, finishedAt: nil
+        )
+        let done = try TrainingEngine.finishSession(state, now: start - 5_000)
+        XCTAssertEqual(done.sessions.first?.finishedAt, start)
+    }
+
+    func testLimitsEnforcedOnSplits() {
+        var state = Training.initial
+        state.splits = (0..<Limits.splits).map { Split(id: "sp\($0)", name: "Split \($0)") }
+        XCTAssertNotNil(TrainingEngine.canAddSplit(state))
+    }
 }

@@ -10,7 +10,8 @@ struct StoreChange: OptionSet {
     static let all: StoreChange = [.splits, .sessions, .active, .settings, .rest]
 }
 
-final class TrackStore: @unchecked Sendable {
+@MainActor
+final class TrackStore {
     static let shared = TrackStore()
 
     private(set) var state: Training = .initial
@@ -73,12 +74,15 @@ final class TrackStore: @unchecked Sendable {
             try validateTraining(decoded)
             state = Metrics.prepareTraining(decoded)
         } catch {
-            // Quarantine unreadable copy so nothing is lost.
+            // Quarantine unreadable copy so nothing is ever lost; if one already exists, keep a timestamped copy too.
             if !hasUnreadableCopy {
                 try? FileManager.default.moveItem(at: fileURL, to: unreadableURL)
                 hasUnreadableCopy = FileManager.default.fileExists(atPath: unreadableURL.path)
+            } else {
+                let backup = fileURL.deletingLastPathComponent().appendingPathComponent("track-neon-unreadable-\(nowMs()).json")
+                try? FileManager.default.moveItem(at: fileURL, to: backup)
             }
-            storageError = "Kept unreadable data."
+            storageError = "Kept unreadable data in Settings › Data."
             state = .initial
         }
     }
@@ -143,8 +147,10 @@ final class TrackStore: @unchecked Sendable {
                 let data = try JSONEncoder().encode(snapshot)
                 try data.write(to: fileURL, options: .atomic)
             } catch {
-                DispatchQueue.main.async {
-                    TrackStore.shared.storageError = "Not saved on this device."
+                Task { @MainActor in
+                    let msg = "Not saved on this device."
+                    TrackStore.shared.storageError = msg
+                    ToastManager.shared.error(msg)
                 }
             }
         }

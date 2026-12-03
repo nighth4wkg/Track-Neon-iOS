@@ -5,7 +5,6 @@ enum Format {
     static let times = " × "
     static let compactFrom = 100_000
 
-    private static let enLocale = Locale(identifier: "en_US_POSIX")
     private static let enDisplayLocale = Locale(identifier: "en_US")
 
     private static let intFormatter: NumberFormatter = {

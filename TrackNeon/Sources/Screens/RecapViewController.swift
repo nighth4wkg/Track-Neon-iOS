@@ -8,6 +8,7 @@ final class RecapViewController: UIViewController, UIScrollViewDelegate {
     private let stack = UIStackView()
     private var pinBehavior: PinHeaderBehavior!
     private var hasCelebrated = false
+    private var hasSetInitialInset = false
 
     init(year: Int, month: Int) {
         self.year = year
@@ -18,8 +19,6 @@ final class RecapViewController: UIViewController, UIScrollViewDelegate {
         let shortStart = Format.shortDay(Int64(first.timeIntervalSince1970 * 1000))
         self.titleBar = TitleBarView(title: "\(monthName) recap", subtitle: "\(shortStart) – \(lastDay), \(year)", backLabel: "Back to History")
         super.init(nibName: nil, bundle: nil)
-        modalPresentationStyle = .overFullScreen
-        modalTransitionStyle = .crossDissolve
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -41,7 +40,11 @@ final class RecapViewController: UIViewController, UIScrollViewDelegate {
         scrollView.addSubview(stack)
 
         titleBar.backButton.addAction(UIAction { [weak self] _ in
-            self?.dismiss(animated: true)
+            if let nav = self?.navigationController {
+                nav.popViewController(animated: true)
+            } else {
+                self?.dismiss(animated: true)
+            }
         }, for: .touchUpInside)
         let shareBtn = ControlButton(icon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.regular))
         shareBtn.accessibilityLabel = "Share recap"
@@ -72,9 +75,15 @@ final class RecapViewController: UIViewController, UIScrollViewDelegate {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let topInset = titleBar.bounds.height
-        if scrollView.contentInset.top != topInset {
+        let delta = topInset - scrollView.contentInset.top
+        if abs(delta) > 0.5 {
             scrollView.contentInset.top = topInset
-            scrollView.contentOffset.y = -topInset
+            if !hasSetInitialInset {
+                hasSetInitialInset = true
+                scrollView.contentOffset.y = -topInset
+            } else {
+                scrollView.contentOffset.y -= delta
+            }
         }
     }
 

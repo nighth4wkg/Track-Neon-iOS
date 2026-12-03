@@ -50,7 +50,7 @@ jobs:
             -scheme TrackNeon \
             -destination "platform=iOS Simulator,id=$SIM" \
             -only-testing:TrackNeonUITests \
-            CODE_SIGNING_ALLOWED=NO || true
+            CODE_SIGNING_ALLOWED=NO
           ls -la /tmp/track-neon-shots || true
 
       - name: Build Unsigned IPA (for SideStore)

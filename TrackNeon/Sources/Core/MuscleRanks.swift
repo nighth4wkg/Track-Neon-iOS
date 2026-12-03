@@ -54,7 +54,7 @@ enum MuscleRanks {
     }
 
     private static func oneRepMax(kg: Double, reps: Int) -> Double {
-        reps == 1 ? kg : kg * (1 + Double(reps) / 30)
+        Sets.estimate(TrainingSet(id: "", kg: kg, reps: reps, rir: 0, done: true))
     }
 
     static func unrankedHint(_ rank: MuscleRank) -> String? {

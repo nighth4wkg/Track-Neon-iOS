@@ -20,7 +20,7 @@ enum SuggestedSets {
     }
 
     private static func round2(_ kg: Double) -> Double {
-        (kg * 100).rounded() / 100
+        (kg * 10_000).rounded() / 10_000
     }
 
     static func weightStep(sessions: [Session], name: String) -> Double {

@@ -5,7 +5,6 @@ import UIKit
 final class TrackNavigationController: UINavigationController, UINavigationControllerDelegate, UIGestureRecognizerDelegate {
     private var interactionController: UIPercentDrivenInteractiveTransition?
     private lazy var fullPan = UIPanGestureRecognizer(target: self, action: #selector(handleBackPan(_:)))
-    var customBackIntercept: (() -> Bool)?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -22,12 +21,17 @@ final class TrackNavigationController: UINavigationController, UINavigationContr
         guard viewControllers.count > 1, presentedViewController == nil else { return false }
         let vel = fullPan.velocity(in: view)
         guard vel.x > 0 && abs(vel.x) > abs(vel.y) else { return false }
-        // Don't hijack drags starting inside SegControl, NavPillView, or reorder grip handles
+        // Don't hijack drags inside controls, text inputs, reorder grips, or armed swipe-to-delete rows
         let pt = fullPan.location(in: view)
-        var hit = view.hitTest(pt, with: nil)
-        while let v = hit {
-            if v is SegControl || v is NavPillView || v.tag == GestureTag.noSwipeBack { return false }
-            hit = v.superview
+        if let hit = view.hitTest(pt, with: nil) {
+            if SwipeArmHandler.hasArmedAncestor(hit) { return false }
+            var cur: UIView? = hit
+            while let v = cur {
+                if v is SegControl || v is NavPillView || v is UITextField || v is UITextView || v.tag == GestureTag.noSwipeBack {
+                    return false
+                }
+                cur = v.superview
+            }
         }
         return true
     }

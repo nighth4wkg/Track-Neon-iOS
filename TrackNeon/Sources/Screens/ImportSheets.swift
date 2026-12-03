@@ -124,7 +124,20 @@ final class AiImportSheetController: TrackSheetController, PHPickerViewControlle
 
         bodyStack.addArrangedSubview(spacer(Tokens.Space.s4))
         let uSeg = SegControl(options: ["kg", "lb"], selected: unit == .kg ? 0 : 1, compact: true)
-        uSeg.onChange = { [weak self] idx in self?.unit = idx == 0 ? .kg : .lb; self?.render() }
+        uSeg.onChange = { [weak self] idx in
+            guard let self else { return }
+            let nextUnit: WeightUnit = idx == 0 ? .kg : .lb
+            self.unit = nextUnit
+            if var d = self.draft {
+                for ei in d.exercises.indices {
+                    for si in d.exercises[ei].sets.indices {
+                        d.exercises[ei].sets[si].unit = nextUnit
+                    }
+                }
+                self.draft = d
+            }
+            self.render()
+        }
         let unitRow = UIStackView(arrangedSubviews: [makeLabel("Weight unit", font: Tokens.Font.t14, color: Tokens.Color.muted), UIView(), uSeg])
         unitRow.axis = .horizontal; unitRow.alignment = .center
         bodyStack.addArrangedSubview(unitRow)
@@ -191,8 +204,22 @@ final class AiImportSheetController: TrackSheetController, PHPickerViewControlle
     func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
         picker.dismiss(animated: true)
         guard let item = results.first?.itemProvider, item.canLoadObject(ofClass: UIImage.self) else { return }
-        item.loadObject(ofClass: UIImage.self) { [weak self] obj, _ in
-            guard let img = obj as? UIImage, let data = img.jpegData(compressionQuality: 0.85) else { return }
+        item.loadObject(ofClass: UIImage.self) { [weak self] obj, err in
+            guard let rawImg = obj as? UIImage else {
+                DispatchQueue.main.async {
+                    self?.errorText = err?.localizedDescription ?? "Couldn’t load that photo. Try another picture."
+                    self?.render()
+                }
+                return
+            }
+            let img = Self.downscale(rawImg, maxEdge: 2048)
+            guard let data = img.jpegData(compressionQuality: 0.85) else {
+                DispatchQueue.main.async {
+                    self?.errorText = "Couldn’t prepare that photo. Try another picture."
+                    self?.render()
+                }
+                return
+            }
             DispatchQueue.main.async {
                 self?.previewImage = img
                 self?.imageData = data
@@ -200,6 +227,20 @@ final class AiImportSheetController: TrackSheetController, PHPickerViewControlle
                 self?.errorText = ""
                 self?.render()
             }
+        }
+    }
+
+    private static func downscale(_ image: UIImage, maxEdge: CGFloat) -> UIImage {
+        let size = image.size
+        let longest = max(size.width, size.height)
+        guard longest > maxEdge, longest > 0 else { return image }
+        let ratio = maxEdge / longest
+        let target = CGSize(width: floor(size.width * ratio), height: floor(size.height * ratio))
+        let fmt = UIGraphicsImageRendererFormat()
+        fmt.scale = 1
+        fmt.opaque = true
+        return UIGraphicsImageRenderer(size: target, format: fmt).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: target))
         }
     }
 
@@ -231,6 +272,9 @@ final class AiImportSheetController: TrackSheetController, PHPickerViewControlle
     private func saveDraft() {
         guard let draft else { return }
         do {
+            if let limitErr = TrainingEngine.canAddSplit(TrackStore.shared.state) {
+                errorText = limitErr; render(); return
+            }
             let split = try AiImport.toImportedSplit(draft)
             if let taken = TrainingEngine.splitNameTaken(TrackStore.shared.state.splits, name: split.name) {
                 errorText = taken; render(); return

@@ -33,6 +33,23 @@ final class SwipeArmHandler: NSObject, UIGestureRecognizerDelegate {
         }
     }
 
+    var isCurrentlyArmed: Bool { getArmed() }
+
+    static func hasArmedAncestor(_ view: UIView) -> Bool {
+        var cur: UIView? = view
+        while let v = cur {
+            if let grs = v.gestureRecognizers {
+                for gr in grs {
+                    if let handler = gr.delegate as? SwipeArmHandler, handler.isCurrentlyArmed {
+                        return true
+                    }
+                }
+            }
+            cur = v.superview
+        }
+        return false
+    }
+
     func gestureRecognizerShouldBegin(_ gr: UIGestureRecognizer) -> Bool {
         if let pan = gr as? UIPanGestureRecognizer {
             let v = pan.velocity(in: view)

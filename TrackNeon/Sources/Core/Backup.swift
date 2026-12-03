@@ -16,13 +16,6 @@ enum Backup {
         return Metrics.prepareTraining(decoded)
     }
 
-    static func parse(_ text: String) throws -> Training {
-        guard let data = text.data(using: .utf8) else {
-            throw TrackError.message("This file is not a valid Track backup.")
-        }
-        return try parse(data)
-    }
-
     static func addFromBackup(here: Training, backup: Training) throws -> Training {
         let m = Metrics.prepareTraining(merged(here: here, backup: backup))
         try validateTraining(m)

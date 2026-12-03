@@ -103,6 +103,7 @@ enum AiImport {
         let exercises: [AiExercise] = rawExs.prefix(maxExercises).compactMap { item in
             guard let ex = item as? [String: Any] else { return nil }
             let exName = String(((ex["name"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(Limits.name))
+            guard !exName.isEmpty else { return nil }
             let rawSets = (ex["sets"] as? [Any]) ?? []
             let sets: [AiSet] = rawSets.prefix(Limits.sets).compactMap { s in
                 guard let sd = s as? [String: Any] else { return nil }

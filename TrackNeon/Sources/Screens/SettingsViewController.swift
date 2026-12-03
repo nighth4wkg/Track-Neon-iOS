@@ -12,6 +12,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
     private var selectedTab = 0 // 0=Training, 1=Data, 2=About
     private var copiedState: String? = nil
     private var isDirty = false
+    private var hasSetInitialInset = false
     private var contentFade: UIViewPropertyAnimator?
 
     // Persistent Training controls so toggles & segmented knobs animate uninterrupted
@@ -114,9 +115,15 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let topInset = titleBar.bounds.height
-        if scrollView.contentInset.top != topInset {
+        let delta = topInset - scrollView.contentInset.top
+        if abs(delta) > 0.5 {
             scrollView.contentInset.top = topInset
-            scrollView.contentOffset.y = -topInset
+            if !hasSetInitialInset {
+                hasSetInitialInset = true
+                scrollView.contentOffset.y = -topInset
+            } else {
+                scrollView.contentOffset.y -= delta
+            }
         }
     }
 
@@ -459,12 +466,25 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
     }
 
     private func exportBackup() {
-        guard let data = TrackStore.shared.exportJSONData() else { return }
+        guard let data = TrackStore.shared.exportJSONData() else {
+            ToastManager.shared.error("Could not prepare backup.")
+            return
+        }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("track-backup-\(Metrics.dayKey(nowMs())).json")
-        try? data.write(to: url, options: .atomic)
+        do {
+            try data.write(to: url, options: .atomic)
+        } catch {
+            ToastManager.shared.error("Could not export backup.")
+            return
+        }
         let act = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        act.completionWithItemsHandler = { _, completed, _, err in
+            DispatchQueue.main.async {
+                if err != nil { ToastManager.shared.error("Could not export backup.") }
+                else if completed { ToastManager.shared.toast("Backup exported") }
+            }
+        }
         present(act, animated: true)
-        ToastManager.shared.toast("Backup download started")
     }
 
     private func exportUnreadable() {
@@ -473,9 +493,20 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
             return
         }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("track-unreadable-\(Metrics.dayKey(nowMs())).json")
-        try? data.write(to: url, options: .atomic)
-        present(UIActivityViewController(activityItems: [url], applicationActivities: nil), animated: true)
-        ToastManager.shared.toast("Download started")
+        do {
+            try data.write(to: url, options: .atomic)
+        } catch {
+            ToastManager.shared.error("Could not export kept copy.")
+            return
+        }
+        let act = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        act.completionWithItemsHandler = { _, completed, _, err in
+            DispatchQueue.main.async {
+                if err != nil { ToastManager.shared.error("Could not export kept copy.") }
+                else if completed { ToastManager.shared.toast("Kept copy exported") }
+            }
+        }
+        present(act, animated: true)
     }
 
     private func confirmRemoveUnreadable() {
@@ -566,7 +597,13 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
 
         let repRow = ListRowButton(title: "Replace", subtitle: "Everything here goes", danger: true, trailingIcon: Tokens.symbol("arrow.up.to.line", size: Tokens.IconSize.small))
         repRow.addAction(UIAction { [weak self, weak sheet] _ in
-            sheet?.dismiss(animated: true) { self?.applyRestore(backup: backup, add: false) }
+            sheet?.dismiss(animated: true) {
+                guard let self else { return }
+                presentAsk(from: self, title: "Replace everything?", message: "Your current splits and workouts will be replaced by this backup.", action: "Replace", danger: true) { [weak self] yes in
+                    guard yes else { return }
+                    self?.applyRestore(backup: backup, add: false)
+                }
+            }
         }, for: .touchUpInside)
         actions.addRow(repRow)
 
@@ -580,7 +617,14 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
     private func applyRestore(backup: Training, add: Bool) {
         let before = TrackStore.shared.state
         do {
-            let next = add ? try Backup.addFromBackup(here: before, backup: backup) : backup
+            var next = add ? try Backup.addFromBackup(here: before, backup: backup) : backup
+            if !add {
+                RestAlert.cancel()
+                RestLive.end()
+            }
+            if let until = next.restUntil, until <= nowMs() {
+                next.restUntil = nil
+            }
             TrackStore.shared.commit { _ in next }
             ToastManager.shared.offerUndo(add ? "Backup added." : "Backup restored.") {
                 TrackStore.shared.commit { _ in before }

@@ -199,14 +199,16 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         if isBeingDismissed {
-            ToastManager.shared.updateSheetTop(nil, animated: true)
+            let parentTop = (presentingViewController as? TrackSheetController)?.surface.frame.minY
+            ToastManager.shared.updateSheetTop(parentTop, animated: true)
         }
     }
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         if isBeingDismissed {
-            ToastManager.shared.updateSheetTop(nil, animated: true)
+            let parentTop = (presentingViewController as? TrackSheetController)?.surface.frame.minY
+            ToastManager.shared.updateSheetTop(parentTop, animated: true)
             onDismissed?()
         }
     }

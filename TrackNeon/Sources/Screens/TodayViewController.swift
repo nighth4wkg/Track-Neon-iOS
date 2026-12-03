@@ -560,6 +560,16 @@ final class NewSplitSheetController: TrackSheetController {
     }
 
     private func create(_ split: Split, fromTemplate: Bool) {
+        if let limitErr = TrainingEngine.canAddSplit(TrackStore.shared.state) {
+            if fromTemplate {
+                templateErrorLabel.text = limitErr
+                templateErrorLabel.isHidden = false
+            } else {
+                errorLabel.text = limitErr
+                errorLabel.isHidden = false
+            }
+            return
+        }
         if let taken = TrainingEngine.splitNameTaken(TrackStore.shared.state.splits, name: split.name) {
             if fromTemplate {
                 templateErrorLabel.text = taken

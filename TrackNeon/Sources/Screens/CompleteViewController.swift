@@ -61,7 +61,7 @@ final class CompleteViewController: UIViewController {
 
             continueBtn.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Tokens.Space.s4),
             continueBtn.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Tokens.Space.s4),
-            continueBtn.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -Tokens.Space.s4),
+            continueBtn.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -Tokens.Space.s1),
         ])
 
         buildContent()

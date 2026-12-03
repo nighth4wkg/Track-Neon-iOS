@@ -49,7 +49,9 @@ enum Sets {
     }
 
     static func estimate(_ set: TrainingSet) -> Double {
-        (set.kg ?? 0) * (1 + Double(set.reps ?? 0) / epleyReps)
+        let kg = set.kg ?? 0
+        let reps = set.reps ?? 0
+        return reps <= 1 ? kg : kg * (1 + Double(reps) / epleyReps)
     }
 
     static func setCount(_ sets: [TrainingSet]) -> Int {

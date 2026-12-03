@@ -282,10 +282,10 @@ enum Metrics {
                 if bestReps[k] == nil || after.reps > bestReps[k]!.reps { bestReps[k] = after }
             }
             for (k, after) in weightsMap {
-                if let before = bestWeight[k], after.kg > before.kg {
+                if let before = bestWeight[k], after.kg > before.kg + 1e-3 {
                     records.append(Improvement(kind: .weight, before: before, after: after))
                 }
-                if bestWeight[k] == nil || after.kg > bestWeight[k]!.kg { bestWeight[k] = after }
+                if bestWeight[k] == nil || after.kg > bestWeight[k]!.kg + 1e-3 { bestWeight[k] = after }
             }
         }
         return records.sorted { a, b in

@@ -23,6 +23,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
     private var cardsById: [String: ExerciseCardView] = [:]
     private var cardOrder: [String] = []
     private var lastLayoutWidth: CGFloat = 0
+    private var hasSetInitialInset = false
     private var cardAnimator: UIViewPropertyAnimator?
 
     // Floating Rest Timer pill
@@ -95,9 +96,19 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let topInset = headerContainer.bounds.height
-        if scrollView.contentInset.top != topInset {
+        let delta = topInset - scrollView.contentInset.top
+        if abs(delta) > 0.5 {
             scrollView.contentInset.top = topInset
-            scrollView.contentOffset.y = -topInset
+            if !hasSetInitialInset {
+                hasSetInitialInset = true
+                scrollView.contentOffset.y = -topInset
+            } else {
+                scrollView.contentOffset.y -= delta
+            }
+        }
+        let bottomPad = keyboardHeight > 0 ? keyboardHeight + Tokens.Space.s4 : max(Tokens.Space.s4, view.safeAreaInsets.bottom + Tokens.Space.s1)
+        if abs(restBottomConstraint.constant + bottomPad) > 0.5 {
+            restBottomConstraint.constant = -bottomPad
         }
         let innerW = max(0, scrollView.bounds.width - 2 * Tokens.Space.s4)
         if innerW > 0 && abs(innerW - lastLayoutWidth) > 0.5 && !arranging {
@@ -406,20 +417,9 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
 
     private func shiftRest(_ deltaMs: Int64) {
         isShiftingRest = true
-        var nextUntil: Int64? = nil
-        TrackStore.shared.commit { s in
-            var n = s
-            let until = (s.restUntil ?? nowMs()) + deltaMs
-            n.restUntil = until > nowMs() ? until : nil
-            nextUntil = n.restUntil
-            return n
-        }
-        if let u = nextUntil {
-            RestAlert.schedule(untilMs: u)
-            RestLive.show(fromMs: restFromMs > 0 ? restFromMs : nowMs(), untilMs: u, workout: TrackStore.shared.state.active?.name ?? "Workout")
-        } else {
-            RestAlert.cancel()
-            RestLive.idle()
+        let deltaSeconds = Int(deltaMs / 1000)
+        if let res = RestTimer.shift(deltaSeconds: deltaSeconds, currentFromMs: restFromMs > 0 ? restFromMs : nil) {
+            restFromMs = res.fromMs
         }
         updateRestUI()
         isShiftingRest = false
@@ -603,9 +603,6 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         }
 
         var toggledIds: [String] = []
-        let prevExpandedId = cardOrder.first(where: { cardsById[$0]?.surface != nil && false })
-        _ = prevExpandedId
-
         cardOrder = workout.exercises.map(\.id)
         currentCardView = nil
 

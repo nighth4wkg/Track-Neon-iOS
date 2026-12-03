@@ -13,6 +13,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
     private var reorderController: StackReorderController?
 
     private var editingMode = false
+    private var hasSetInitialInset = false
     private var nameProblem: String?
 
     init(splitId: String) {
@@ -82,7 +83,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
 
             dockBtn.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Tokens.Space.s4),
             dockBtn.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Tokens.Space.s4),
-            dockBtn.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -Tokens.Space.s4),
+            dockBtn.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -Tokens.Space.s1),
         ])
 
         observerId = TrackStore.shared.observe([.splits, .sessions, .active, .settings]) { [weak self] _ in
@@ -94,9 +95,15 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let topInset = titleBar.bounds.height
-        if scrollView.contentInset.top != topInset {
+        let delta = topInset - scrollView.contentInset.top
+        if abs(delta) > 0.5 {
             scrollView.contentInset.top = topInset
-            scrollView.contentOffset.y = -topInset
+            if !hasSetInitialInset {
+                hasSetInitialInset = true
+                scrollView.contentOffset.y = -topInset
+            } else {
+                scrollView.contentOffset.y -= delta
+            }
         }
     }
 

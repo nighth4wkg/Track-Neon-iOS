@@ -124,6 +124,10 @@ enum TrainingEngine {
             .first
     }
 
+    static func canAddSplit(_ state: Training) -> String? {
+        state.splits.count >= Limits.splits ? "You can keep up to \(Limits.splits) splits." : nil
+    }
+
     static func startSession(_ state: Training, split: Split, now: Int64 = nowMs(), carryOverProvided: Bool = false) throws -> Training {
         if state.active != nil { throw TrackError.message("Finish or discard your workout first.") }
         if split.exercises.isEmpty { throw TrackError.message("Add at least one exercise before starting.") }
@@ -142,20 +146,30 @@ enum TrainingEngine {
             occurrences[k] = occ + 1
             let last = prevById[ex.id] ?? (prevByName[k].flatMap { occ < $0.count ? $0[occ] : nil })
             let sets: [TrainingSet] = ex.sets.enumerated().map { idx, routineSet in
-                let candidate: TrainingSet?
                 if state.settings.suggest == true {
-                    candidate = nil
-                } else if carryOverProvided {
-                    candidate = routineSet
-                } else {
-                    candidate = last.flatMap { idx < $0.sets.count ? $0.sets[idx] : nil }
+                    return TrainingSet(id: newId(), kg: nil, reps: nil, rir: nil, done: false, side: routineSet.side)
                 }
-                let saved = candidate.flatMap { validSet($0) ? $0 : nil }
+                let prevSet = last.flatMap { idx < $0.sets.count ? $0.sets[idx] : nil }
+                if carryOverProvided {
+                    let saved = validSet(routineSet) ? routineSet : nil
+                    return TrainingSet(
+                        id: newId(),
+                        kg: saved?.kg ?? routineSet.kg,
+                        reps: saved?.reps ?? routineSet.reps,
+                        rir: saved?.rir,
+                        done: false,
+                        side: routineSet.side
+                    )
+                }
+                if let prev = prevSet, validSet(prev) {
+                    return TrainingSet(id: newId(), kg: prev.kg, reps: prev.reps, rir: prev.rir, done: false, side: routineSet.side)
+                }
+                // Fall back to routine weights/reps (e.g. AI-imported splits without RIR) when there is no prior history
                 return TrainingSet(
                     id: newId(),
-                    kg: saved?.kg,
-                    reps: saved?.reps,
-                    rir: saved?.rir,
+                    kg: routineSet.kg,
+                    reps: routineSet.reps,
+                    rir: routineSet.rir,
                     done: false,
                     side: routineSet.side
                 )
@@ -178,16 +192,19 @@ enum TrainingEngine {
 
     static func finishSession(_ state: Training, now: Int64 = nowMs()) throws -> Training {
         guard let active = state.active else { throw TrackError.message("No active workout.") }
-        if now < active.startedAt { throw TrackError.message("Workout cannot finish before it starts.") }
+        guard state.sessions.count < Limits.sessions else {
+            throw TrackError.message("You’ve reached the \(Limits.sessions)-workout limit. Export a backup in Settings.")
+        }
         if Sets.completedSets(active).isEmpty { throw TrackError.message("Mark at least one set done to save this workout.") }
 
+        let finishedAt = max(now, active.startedAt)
         let cleanedExercises: [Exercise] = active.exercises.compactMap { ex in
             let doneSets = ex.sets.filter { $0.done && validSet($0) }
             guard !doneSets.isEmpty else { return nil }
             return Exercise(id: ex.id, name: ex.name, was: nil, keptFrom: nil, sets: doneSets)
         }
         var finished = active
-        finished.finishedAt = now
+        finished.finishedAt = finishedAt
         finished.exercises = cleanedExercises
 
         var next = state

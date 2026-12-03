@@ -190,7 +190,7 @@ final class ProgressViewController: UIViewController {
                 card.accessibilityIdentifier = "progLift.\(item.name)"
                 let subAttr = NSMutableAttributedString(string: Format.ago(item.last, now: now), attributes: [.font: Tokens.Font.t14, .foregroundColor: Tokens.Color.muted])
                 if self.order == .gained && item.gained >= 1 {
-                    subAttr.append(NSAttributedString(string: "\(Format.dot)+\(Format.total(item.gained, unit: unit)) \(unit.rawValue)", attributes: [.font: Tokens.Font.t14, .foregroundColor: Tokens.Color.muted]))
+                    subAttr.append(NSAttributedString(string: "\(Format.dot)+\(Format.total(item.gained, unit: unit)) \(unit.rawValue) 1RM", attributes: [.font: Tokens.Font.t14, .foregroundColor: Tokens.Color.muted]))
                 } else if item.record && self.order != .gained {
                     subAttr.append(NSAttributedString(string: Format.dot, attributes: [.font: Tokens.Font.t14, .foregroundColor: Tokens.Color.muted]))
                     subAttr.append(NSAttributedString(string: "New best", attributes: [.font: Tokens.Font.t14, .foregroundColor: Tokens.Color.green]))
@@ -395,9 +395,11 @@ final class ProgressViewController: UIViewController {
         cStack.addArrangedSubview(labelRow)
 
         // Legend
+        let currentLegend = period == .day ? "Last 7 days" : (periodWord.prefix(1).uppercased() + periodWord.dropFirst())
+        let previousLegend = period == .day ? "Week before" : (lastWord.prefix(1).uppercased() + lastWord.dropFirst())
         let keyRow = UIStackView(arrangedSubviews: [
-            makeKeyItem(color: Tokens.Color.green, text: periodWord.prefix(1).uppercased() + periodWord.dropFirst()),
-            makeKeyItem(color: Tokens.Color.previous, text: lastWord.prefix(1).uppercased() + lastWord.dropFirst()),
+            makeKeyItem(color: Tokens.Color.green, text: currentLegend),
+            makeKeyItem(color: Tokens.Color.previous, text: previousLegend),
             UIView(),
         ])
         keyRow.axis = .horizontal; keyRow.spacing = Tokens.Space.s4
@@ -457,21 +459,29 @@ final class ProgressViewController: UIViewController {
         var map: [String: LiftSummary] = [:]
         let ordered = sessions.filter { $0.finishedAt != nil }.sorted { $0.finishedAt! < $1.finishedAt! }
         for s in ordered {
+            var perSession: [String: (name: String, kg: Double, top: Double)] = [:]
             for ex in s.exercises {
                 let sets = ex.sets.filter { $0.done && TrainingEngine.validSet($0) }
                 if sets.isEmpty { continue }
                 let kg = sets.compactMap(\.kg).max() ?? 0
                 let top = sets.map(Sets.estimate).max() ?? 0
                 let k = LiftDetection.shared.exerciseKey(ex.name)
+                if let existing = perSession[k] {
+                    perSession[k] = (ex.name, max(existing.kg, kg), max(existing.top, top))
+                } else {
+                    perSession[k] = (ex.name, kg, top)
+                }
+            }
+            for (k, entry) in perSession {
                 let was = map[k]
-                let first = was?.first ?? top
+                let first = was?.first ?? entry.top
                 map[k] = LiftSummary(
-                    name: ex.name,
-                    kg: max(kg, was?.kg ?? 0),
+                    name: entry.name,
+                    kg: max(entry.kg, was?.kg ?? 0),
                     last: s.finishedAt!,
-                    record: was != nil && kg > was!.kg,
+                    record: was != nil && entry.kg > was!.kg + 1e-3,
                     first: first,
-                    gained: top - first
+                    gained: entry.top - first
                 )
             }
         }

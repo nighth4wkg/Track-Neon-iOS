@@ -11,6 +11,8 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
     private var observerId: UUID?
     private var openedExId: String?
     private var exTogglers: [String: (Bool) -> Void] = [:]
+    private var hasSetInitialInset = false
+    private weak var noteCardView: UIView?
     private weak var noteDoneBtn: UIButton?
     private weak var noteView: UITextView?
 
@@ -77,9 +79,10 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
 
             repeatBtn.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Tokens.Space.s4),
             repeatBtn.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Tokens.Space.s4),
-            repeatBtn.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -Tokens.Space.s4),
+            repeatBtn.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -Tokens.Space.s1),
         ])
 
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         observerId = TrackStore.shared.observe([.sessions, .settings]) { [weak self] _ in self?.render() }
         render()
     }
@@ -87,9 +90,28 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let topInset = titleBar.bounds.height
-        if scrollView.contentInset.top != topInset {
+        let delta = topInset - scrollView.contentInset.top
+        if abs(delta) > 0.5 {
             scrollView.contentInset.top = topInset
-            scrollView.contentOffset.y = -topInset
+            if !hasSetInitialInset {
+                hasSetInitialInset = true
+                scrollView.contentOffset.y = -topInset
+            } else {
+                scrollView.contentOffset.y -= delta
+            }
+        }
+    }
+
+    @objc private func keyboardChanged(_ note: Notification) {
+        guard let endFrame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+        let overlap = max(0, view.bounds.height - endFrame.minY)
+        scrollView.contentInset.bottom = overlap
+        scrollView.verticalScrollIndicatorInsets.bottom = overlap
+        if overlap > 0, let card = noteCardView {
+            let rect = card.convert(card.bounds, to: scrollView).insetBy(dx: 0, dy: -Tokens.Space.s3)
+            Motion.animate(Motion.fast) {
+                self.scrollView.scrollRectToVisible(rect, animated: false)
+            }
         }
     }
 
@@ -213,6 +235,7 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
         // Note card
         stack.addArrangedSubview(spacer(Tokens.Space.s6))
         let noteCard = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
+        self.noteCardView = noteCard
         let doneBtn = UIButton(type: .system)
         doneBtn.setTitle("Done", for: .normal)
         doneBtn.setTitleColor(Tokens.Color.green, for: .normal)
@@ -261,6 +284,12 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
         repeatBtn.isHidden = true
         fadeOverlay.isHidden = true
         NotificationCenter.default.post(name: .trackTypingChanged, object: nil, userInfo: ["typing": true])
+    }
+
+    func textViewDidChange(_ textView: UITextView) {
+        if textView.text.count > Limits.notes {
+            textView.text = String(textView.text.prefix(Limits.notes))
+        }
     }
 
     func textViewDidEndEditing(_ textView: UITextView) {
@@ -325,7 +354,11 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
         do {
             let next = try TrainingEngine.startSession(TrackStore.shared.state, split: asSplit, carryOverProvided: true)
             TrackStore.shared.commit { _ in next }
-            navigationController?.pushViewController(WorkoutViewController(), animated: true)
+            if let nav = navigationController, let root = nav.viewControllers.first {
+                nav.setViewControllers([root, WorkoutViewController()], animated: true)
+            } else {
+                navigationController?.pushViewController(WorkoutViewController(), animated: true)
+            }
         } catch {
             ToastManager.shared.error(error.localizedDescription)
         }

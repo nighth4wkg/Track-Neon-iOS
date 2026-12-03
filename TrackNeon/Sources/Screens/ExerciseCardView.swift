@@ -268,7 +268,11 @@ final class ExerciseCardView: UIView {
 
         // ONLY build/update set rows when this card is expanded (keeps Start/Continue workout instant!)
         if cfg.isExpanded {
-            let sig = "\(cfg.unit.rawValue)|\(cfg.armedSetId ?? "")|\(cfg.justCompletedSetId ?? "")|" + ex.sets.map { "\($0.id):\($0.kg ?? -1):\($0.reps ?? -1):\($0.rir ?? -1):\($0.done):\($0.side?.rawValue ?? "")" }.joined(separator: ",")
+            let setSig = ex.sets.enumerated().map { idx, s in
+                let t = s.done ? nil : cfg.suggested(idx)
+                return "\(s.id):\(s.kg ?? -1):\(s.reps ?? -1):\(s.rir ?? -1):\(s.done):\(s.side?.rawValue ?? ""):\(t?.kg ?? -1):\(t?.reps ?? -1)"
+            }.joined(separator: ",")
+            let sig = "\(cfg.unit.rawValue)|\(cfg.autoLog)|\(cfg.step)|\(cfg.prKg ?? -1)|\(cfg.armedSetId ?? "")|\(cfg.justCompletedSetId ?? "")|\(setSig)"
             if sig != renderedSetSignature {
                 renderedSetSignature = sig
                 syncSetRows(cfg)
@@ -495,12 +499,13 @@ private final class SetRowView: UIStackView {
             self.rirTyped = true
             let n = self.rirField.text ?? ""
             if self.currentAutoLog && !n.isEmpty && n.allSatisfy(\.isNumber), let val = Int(n), val == 0 || val * 10 > Limits.rir {
-                self.callbacks?.onEditSet(set, self.readInput(fillHint: false), true, self.currentHint)
+                self.callbacks?.onEditSet(set, self.readInput(fillHint: true), true, self.currentHint)
             }
         }, for: .editingChanged)
         rirField.addAction(UIAction { [weak self] _ in
             guard let self, let set = self.currentSet else { return }
-            self.callbacks?.onEditSet(set, self.readInput(fillHint: false), self.currentAutoLog && self.rirTyped, self.currentHint)
+            let auto = self.currentAutoLog && self.rirTyped
+            self.callbacks?.onEditSet(set, self.readInput(fillHint: auto), auto, self.currentHint)
         }, for: .editingDidEnd)
 
         let toggleAction = UIAction { [weak self] _ in
@@ -597,7 +602,7 @@ private final class SetRowView: UIStackView {
             Motion.popIn(doneBtn)
         }
 
-        if set.done, let kg = set.kg, let pr = prKg, kg > pr {
+        if set.done, let kg = set.kg, let pr = prKg, kg > pr + 1e-3 {
             prDetailLabel.text = "\(Format.displayWeight(kg, unit: unit)) \(unit.rawValue) beats \(Format.displayWeight(pr, unit: unit)) \(unit.rawValue)"
             prRow.isHidden = false
         } else {

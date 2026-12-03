@@ -184,7 +184,7 @@ final class HistoryViewController: UIViewController {
         let sub = "\(Format.plural(recap.workouts, "workout"))\(Format.dot)\(Format.plural(recap.bests.count, "new best"))"
         let row = ListRowButton(title: "\(Format.fullMonth(displayedMonth)) recap", subtitle: sub, trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.medium))
         row.addAction(UIAction { [weak self] _ in
-            self?.present(RecapViewController(year: y, month: m), animated: true)
+            self?.navigationController?.pushViewController(RecapViewController(year: y, month: m), animated: true)
         }, for: .touchUpInside)
         row.translatesAutoresizingMaskIntoConstraints = false
         recapCard.addSubview(row)
