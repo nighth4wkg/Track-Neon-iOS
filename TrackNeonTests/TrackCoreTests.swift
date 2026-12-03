@@ -178,4 +178,28 @@ final class TrackCoreTests: XCTestCase {
         let decoded = try JSONDecoder().decode(Training.self, from: roundTrip)
         XCTAssertEqual(decoded.splits.count, 150)
     }
+
+    func testSaveWorkItemExecutesOnBackgroundQueue() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("track-save-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let target = dir.appendingPathComponent("track-neon-data.lzfse")
+        let legacy = dir.appendingPathComponent("track-neon-data.json")
+        try Data("{}".utf8).write(to: legacy)
+
+        var state = Training.initial
+        state.splits = [SplitTemplates.makeSplit(SplitTemplates.all[0])]
+
+        let exp = expectation(description: "Background save completes without MainActor trap")
+        let work = TrackStore.makeSaveWorkItem(snapshot: state, fileURL: target, legacyFileURL: legacy)
+        let bg = DispatchQueue(label: "test.bg.save", qos: .utility)
+        bg.async {
+            work.perform()
+            exp.fulfill()
+        }
+        wait(for: [exp], timeout: 5)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: target.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: legacy.path))
+    }
 }

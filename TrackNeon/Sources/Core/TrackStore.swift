@@ -168,7 +168,26 @@ final class TrackStore {
         let args = ProcessInfo.processInfo.arguments
         if args.contains("-demoData") || args.contains("-emptyData") { return }
         saveWorkItem?.cancel()
-        let work = DispatchWorkItem { [fileURL, legacyFileURL] in
+        let work = Self.makeSaveWorkItem(snapshot: snapshot, fileURL: fileURL, legacyFileURL: legacyFileURL)
+        saveWorkItem = work
+        // Coalesce rapid taps (150ms) off the main thread; flushSync() writes immediately on backgrounding.
+        ioQueue.asyncAfter(deadline: .now() + 0.15, execute: work)
+    }
+
+    func flushSync() {
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("-demoData") || args.contains("-emptyData") { return }
+        saveWorkItem?.cancel()
+        saveWorkItem = nil
+        let snapshot = state
+        let target = fileURL
+        let legacy = legacyFileURL
+        Self.writeSync(on: ioQueue, snapshot: snapshot, fileURL: target, legacyFileURL: legacy)
+    }
+
+    /// Must stay `nonisolated` so Swift 6 does not attach a `@MainActor` executor assertion to the `ioQueue` closure.
+    nonisolated static func makeSaveWorkItem(snapshot: Training, fileURL: URL, legacyFileURL: URL) -> DispatchWorkItem {
+        DispatchWorkItem {
             do {
                 let json = try JSONEncoder().encode(snapshot)
                 let compressed = try (json as NSData).compressed(using: .lzfse) as Data
@@ -184,18 +203,10 @@ final class TrackStore {
                 }
             }
         }
-        saveWorkItem = work
-        // Coalesce rapid taps (150ms) off the main thread; flushSync() writes immediately on backgrounding.
-        ioQueue.asyncAfter(deadline: .now() + 0.15, execute: work)
     }
 
-    func flushSync() {
-        let args = ProcessInfo.processInfo.arguments
-        if args.contains("-demoData") || args.contains("-emptyData") { return }
-        saveWorkItem?.cancel()
-        saveWorkItem = nil
-        let snapshot = state
-        ioQueue.sync { [fileURL, legacyFileURL] in
+    nonisolated private static func writeSync(on queue: DispatchQueue, snapshot: Training, fileURL: URL, legacyFileURL: URL) {
+        queue.sync {
             if let json = try? JSONEncoder().encode(snapshot),
                let compressed = try? (json as NSData).compressed(using: .lzfse) as Data {
                 try? compressed.write(to: fileURL, options: .atomic)

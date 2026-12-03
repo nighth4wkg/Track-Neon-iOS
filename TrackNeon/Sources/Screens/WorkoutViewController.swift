@@ -96,15 +96,13 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let topInset = headerContainer.bounds.height
-        let delta = topInset - scrollView.contentInset.top
+        let oldTop = scrollView.contentInset.top
+        let delta = topInset - oldTop
         if abs(delta) > 0.5 {
+            let wasAtTop = !hasSetInitialInset || scrollView.contentOffset.y <= -oldTop + 1
             scrollView.contentInset.top = topInset
-            if !hasSetInitialInset {
-                hasSetInitialInset = true
-                scrollView.contentOffset.y = -topInset
-            } else {
-                scrollView.contentOffset.y -= delta
-            }
+            hasSetInitialInset = true
+            scrollView.contentOffset.y = wasAtTop ? -topInset : max(-topInset, scrollView.contentOffset.y - delta)
         }
         let bottomPad = keyboardHeight > 0 ? keyboardHeight + Tokens.Space.s4 : max(Tokens.Space.s4, view.safeAreaInsets.bottom + Tokens.Space.s1)
         if abs(restBottomConstraint.constant + bottomPad) > 0.5 {

@@ -43,8 +43,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             ToastManager.shared.error(err)
         }
 
-        // Pre-warm lift detection on background queue so first Picker open is instant
-        DispatchQueue.global(qos: .utility).async {
+        // Pre-warm lift detection on background task so first Picker open is instant
+        Task.detached(priority: .utility) {
             for name in LiftDetection.shared.exerciseNames {
                 _ = LiftDetection.shared.detectLift(name)
             }
