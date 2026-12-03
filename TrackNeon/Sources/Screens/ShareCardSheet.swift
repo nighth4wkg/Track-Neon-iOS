@@ -295,11 +295,16 @@ final class ShareSheetController: TrackSheetController {
         previewImage.layer.cornerCurve = .continuous
         previewImage.clipsToBounds = true
         previewImage.translatesAutoresizingMaskIntoConstraints = false
+        previewImage.setContentHuggingPriority(.defaultLow, for: .vertical)
+        previewImage.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        previewImage.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+        previewImage.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         previewBox.addSubview(previewImage)
 
         previewSquareConstraint = previewBox.heightAnchor.constraint(equalTo: previewBox.widthAnchor)
-        previewSquareConstraint.priority = .defaultHigh
-        previewStoryConstraint = previewBox.heightAnchor.constraint(greaterThanOrEqualToConstant: Tokens.Size.shareMin)
+        previewSquareConstraint.priority = .required
+        previewStoryConstraint = previewBox.heightAnchor.constraint(equalToConstant: 420)
+        previewStoryConstraint.priority = .required
 
         NSLayoutConstraint.activate([
             previewImage.topAnchor.constraint(equalTo: previewBox.topAnchor),
@@ -331,7 +336,7 @@ final class ShareSheetController: TrackSheetController {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        if shape == .story {
+        if shape == .story && scrollView.bounds.height > Tokens.Size.shareMin {
             let extraH = extraView?.bounds.height ?? 0
             let avail = max(Tokens.Size.shareMin, scrollView.bounds.height - Tokens.Space.s3 - Tokens.Space.s4 - (extraH > 0 ? extraH + Tokens.Space.s3 : 0))
             if abs(previewStoryConstraint.constant - avail) > 1 {
@@ -344,8 +349,9 @@ final class ShareSheetController: TrackSheetController {
         let isSquare = shape == .square
         previewSquareConstraint.isActive = isSquare
         previewStoryConstraint.isActive = !isSquare
-        if !isSquare {
-            previewStoryConstraint.constant = max(Tokens.Size.shareMin, scrollView.bounds.height - Tokens.Space.s3 - Tokens.Space.s4)
+        if !isSquare && scrollView.bounds.height > Tokens.Size.shareMin {
+            let extraH = extraView?.bounds.height ?? 0
+            previewStoryConstraint.constant = max(Tokens.Size.shareMin, scrollView.bounds.height - Tokens.Space.s3 - Tokens.Space.s4 - (extraH > 0 ? extraH + Tokens.Space.s3 : 0))
         }
         setTall(!isSquare, animated: animated)
     }
