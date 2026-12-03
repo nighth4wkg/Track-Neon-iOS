@@ -18,6 +18,15 @@
       "versions": [
         {
           "version": "1.0",
+          "buildVersion": "24",
+          "date": "2026-12-03T13:05:40Z",
+          "localizedDescription": "Remove split/workout caps and add transparent LZFSE storage compression (~85% smaller)",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.24/TrackNeon.ipa",
+          "size": 1437738,
+          "minOSVersion": "26.0"
+        },
+        {
+          "version": "1.0",
           "buildVersion": "21",
           "date": "2026-12-03T12:32:07Z",
           "localizedDescription": "Update Rank, Session, History, and Lift sections in-place without full rebuilds",
