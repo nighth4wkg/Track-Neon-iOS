@@ -22,7 +22,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
                     TrackStore.shared.commit { s in var n = s; n.restUntil = nil; return n }
                 } else {
                     let fromMs = min(now, nextUntil - Int64(state.settings.restSeconds) * 1000)
-                    RestAlert.schedule(untilMs: nextUntil, workout: workoutName)
+                    RestAlert.schedule(untilMs: nextUntil)
                     RestLive.show(fromMs: fromMs, untilMs: nextUntil, workout: workoutName)
                     TrackStore.shared.commit { s in var n = s; n.restUntil = nextUntil; return n }
                 }
