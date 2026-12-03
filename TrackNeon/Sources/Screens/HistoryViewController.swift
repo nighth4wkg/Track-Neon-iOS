@@ -4,6 +4,10 @@ final class HistoryViewController: UIViewController {
     private let scrollView = UIScrollView()
     private let stack = UIStackView()
     private let contentStack = UIStackView()
+    private let dateFilterHost = UIStackView()
+    private let calendarHost = UIStackView()
+    private let recapHost = UIStackView()
+    private let listHost = UIStackView()
     private let filterBtn = ControlButton(icon: Tokens.symbol("line.3.horizontal.decrease", size: Tokens.IconSize.regular))
     private let searchField = SearchFieldView(accessibilityLabel: "Search workouts or exercises")
     private var observerId: UUID?
@@ -41,7 +45,12 @@ final class HistoryViewController: UIViewController {
             guard let self else { return }
             self.showDateFilter.toggle()
             self.filterBtn.accessibilityLabel = self.showDateFilter ? "Hide date range" : "Filter by date"
-            self.renderAnimated()
+            self.rebuildDateFilter()
+            Motion.animate(Motion.standard) {
+                self.dateFilterHost.isHidden = !self.showDateFilter
+                self.dateFilterHost.alpha = self.showDateFilter ? 1 : 0
+                self.scrollView.layoutIfNeeded()
+            }
         }, for: .touchUpInside)
         let head = UIStackView(arrangedSubviews: [makeLabel("History", font: Tokens.Font.t32), UIView(), filterBtn])
         head.axis = .horizontal; head.alignment = .center
@@ -52,6 +61,13 @@ final class HistoryViewController: UIViewController {
         contentStack.axis = .vertical
         contentStack.spacing = 0
         contentStack.translatesAutoresizingMaskIntoConstraints = false
+        for host in [dateFilterHost, calendarHost, recapHost, listHost] {
+            host.axis = .vertical
+            host.spacing = 0
+            contentStack.addArrangedSubview(host)
+        }
+        dateFilterHost.isHidden = true
+        dateFilterHost.alpha = 0
         stack.addArrangedSubview(contentStack)
 
         NSLayoutConstraint.activate([
@@ -93,124 +109,165 @@ final class HistoryViewController: UIViewController {
     }
 
     private func renderAnimated(swapList: Bool = false) {
-        Motion.glideList(in: scrollView, views: { self.contentStack.arrangedSubviews }) {
-            self.render()
+        let hasQuery = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if showDateFilter { rebuildDateFilter() }
+        if !hasQuery {
+            rebuildCalendar(animated: !calendarHost.isHidden && !calendarHost.arrangedSubviews.isEmpty)
+            rebuildRecap()
         }
-        if swapList, !Motion.isReduced,
-           let listSection = contentStack.arrangedSubviews.first(where: { $0.accessibilityIdentifier == "history.listSection" }) {
-            listSection.alpha = 0
-            listSection.transform = CGAffineTransform(translationX: 0, y: Tokens.Space.s2)
-            Motion.animate(Motion.standard) { listSection.transform = .identity }
-            Motion.fade(Motion.standard) { listSection.alpha = 1 }
+        let showCal = !hasQuery
+        let showRecap = !hasQuery && !recapHost.arrangedSubviews.isEmpty
+        if calendarHost.isHidden != !showCal || recapHost.isHidden != !showRecap {
+            Motion.animate(Motion.standard) {
+                self.calendarHost.isHidden = !showCal
+                self.recapHost.isHidden = !showRecap
+                self.scrollView.layoutIfNeeded()
+            }
         }
+        rebuildList(animated: true, rise: swapList)
     }
 
     private func render() {
-        contentStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        let hasQuery = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        rebuildDateFilter()
+        dateFilterHost.isHidden = !showDateFilter
+        dateFilterHost.alpha = showDateFilter ? 1 : 0
+        rebuildCalendar(animated: false)
+        rebuildRecap()
+        calendarHost.isHidden = hasQuery
+        recapHost.isHidden = hasQuery || recapHost.arrangedSubviews.isEmpty
+        rebuildList(animated: false, rise: false)
+    }
 
+    private func rebuildDateFilter() {
+        dateFilterHost.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        dateFilterHost.addArrangedSubview(spacer(Tokens.Space.s3))
+        let grid = UIStackView(arrangedSubviews: [
+            makeDateFilterButton(label: "From", key: fromDate) { [weak self] picked in
+                self?.fromDate = picked; self?.shownCount = 20; self?.renderAnimated(swapList: true)
+            },
+            makeDateFilterButton(label: "To", key: toDate) { [weak self] picked in
+                self?.toDate = picked; self?.shownCount = 20; self?.renderAnimated(swapList: true)
+            },
+        ])
+        grid.axis = .horizontal; grid.distribution = .fillEqually; grid.spacing = Tokens.Space.s3
+        dateFilterHost.addArrangedSubview(grid)
+    }
+
+    private func rebuildCalendar(animated: Bool) {
+        let data = TrackStore.shared.state
+        let todayKey = Metrics.localDateKey(nowMs())
+        let build = {
+            self.calendarHost.arrangedSubviews.forEach { $0.removeFromSuperview() }
+            self.calendarHost.addArrangedSubview(spacer(Tokens.Space.s3))
+            self.calendarHost.addArrangedSubview(self.makeCalendarCard(sessions: data.sessions, todayKey: todayKey))
+        }
+        if animated && !Motion.isReduced {
+            UIView.transition(with: calendarHost, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
+                UIView.performWithoutAnimation {
+                    build()
+                    self.calendarHost.layoutIfNeeded()
+                }
+            }
+        } else {
+            build()
+        }
+    }
+
+    private func rebuildRecap() {
+        let data = TrackStore.shared.state
+        recapHost.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        let comps = Calendar.current.dateComponents([.year, .month], from: displayedMonth)
+        guard let y = comps.year, let m = comps.month, let recap = MonthRecap.compute(data.sessions, year: y, month: m) else { return }
+        recapHost.addArrangedSubview(spacer(Tokens.Space.s3))
+        let recapCard = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
+        let sub = "\(Format.plural(recap.workouts, "workout"))\(Format.dot)\(Format.plural(recap.bests.count, "new best"))"
+        let row = ListRowButton(title: "\(Format.fullMonth(displayedMonth)) recap", subtitle: sub, trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.medium))
+        row.addAction(UIAction { [weak self] _ in
+            self?.present(RecapViewController(year: y, month: m), animated: true)
+        }, for: .touchUpInside)
+        row.translatesAutoresizingMaskIntoConstraints = false
+        recapCard.addSubview(row)
+        NSLayoutConstraint.activate([
+            row.topAnchor.constraint(equalTo: recapCard.topAnchor),
+            row.bottomAnchor.constraint(equalTo: recapCard.bottomAnchor),
+            row.leadingAnchor.constraint(equalTo: recapCard.leadingAnchor),
+            row.trailingAnchor.constraint(equalTo: recapCard.trailingAnchor),
+        ])
+        recapHost.addArrangedSubview(recapCard)
+    }
+
+    private func rebuildList(animated: Bool, rise: Bool) {
         let data = TrackStore.shared.state
         let unit = data.settings.unit
-        let todayKey = Metrics.localDateKey(nowMs())
         let filtered = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !fromDate.isEmpty || !toDate.isEmpty
         let results = Metrics.filterHistorySessions(data.sessions, query: query, from: fromDate, to: toDate)
 
-        // From / To date filters
-        if showDateFilter {
-            let filterWrap = UIStackView()
-            filterWrap.axis = .vertical; filterWrap.spacing = 0
-            filterWrap.accessibilityIdentifier = "history.dateFilter"
-            filterWrap.addArrangedSubview(spacer(Tokens.Space.s3))
-            let grid = UIStackView(arrangedSubviews: [
-                makeDateFilterButton(label: "From", key: fromDate) { [weak self] picked in
-                    self?.fromDate = picked; self?.shownCount = 20; self?.renderAnimated()
-                },
-                makeDateFilterButton(label: "To", key: toDate) { [weak self] picked in
-                    self?.toDate = picked; self?.shownCount = 20; self?.renderAnimated()
-                },
+        let build = {
+            self.listHost.arrangedSubviews.forEach { $0.removeFromSuperview() }
+            self.listHost.addArrangedSubview(spacer(Tokens.Space.s6))
+            let listHead = UIStackView(arrangedSubviews: [
+                makeLabel(filtered ? Format.plural(results.count, "result") : "Recent", font: Tokens.Font.t20),
+                UIView(),
             ])
-            grid.axis = .horizontal; grid.distribution = .fillEqually; grid.spacing = Tokens.Space.s3
-            filterWrap.addArrangedSubview(grid)
-            contentStack.addArrangedSubview(filterWrap)
-        }
-
-        // Training Calendar + Month Recap (hidden while search query is active)
-        if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            let calWrap = UIStackView(); calWrap.axis = .vertical; calWrap.spacing = 0
-            calWrap.accessibilityIdentifier = "history.calendar"
-            calWrap.addArrangedSubview(spacer(Tokens.Space.s3))
-            calWrap.addArrangedSubview(makeCalendarCard(sessions: data.sessions, todayKey: todayKey))
-            contentStack.addArrangedSubview(calWrap)
-
-            let comps = Calendar.current.dateComponents([.year, .month], from: displayedMonth)
-            if let y = comps.year, let m = comps.month, let recap = MonthRecap.compute(data.sessions, year: y, month: m) {
-                let recapWrap = UIStackView(); recapWrap.axis = .vertical; recapWrap.spacing = 0
-                recapWrap.accessibilityIdentifier = "history.recap"
-                recapWrap.addArrangedSubview(spacer(Tokens.Space.s3))
-                let recapCard = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
-                let sub = "\(Format.plural(recap.workouts, "workout"))\(Format.dot)\(Format.plural(recap.bests.count, "new best"))"
-                let row = ListRowButton(title: "\(Format.fullMonth(displayedMonth)) recap", subtitle: sub, trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.medium))
-                row.addAction(UIAction { [weak self] _ in
-                    self?.present(RecapViewController(year: y, month: m), animated: true)
+            listHead.axis = .horizontal; listHead.alignment = .center
+            if filtered {
+                let clearBtn = PillButton(style: .secondary, title: "Clear")
+                clearBtn.addAction(UIAction { [weak self] _ in
+                    self?.query = ""
+                    self?.searchField.text = ""
+                    self?.fromDate = ""
+                    self?.toDate = ""
+                    self?.shownCount = 20
+                    self?.renderAnimated(swapList: true)
                 }, for: .touchUpInside)
-                row.translatesAutoresizingMaskIntoConstraints = false
-                recapCard.addSubview(row)
-                NSLayoutConstraint.activate([
-                    row.topAnchor.constraint(equalTo: recapCard.topAnchor),
-                    row.bottomAnchor.constraint(equalTo: recapCard.bottomAnchor),
-                    row.leadingAnchor.constraint(equalTo: recapCard.leadingAnchor),
-                    row.trailingAnchor.constraint(equalTo: recapCard.trailingAnchor),
-                ])
-                recapWrap.addArrangedSubview(recapCard)
-                contentStack.addArrangedSubview(recapWrap)
+                listHead.addArrangedSubview(clearBtn)
+            }
+            self.listHost.addArrangedSubview(listHead)
+            self.listHost.addArrangedSubview(spacer(Tokens.Space.s3))
+
+            if results.isEmpty {
+                let emptyText = data.sessions.isEmpty ? "Finish a workout and it shows up here." : "No workouts match. Try another name or date."
+                self.listHost.addArrangedSubview(makeLabel(emptyText, font: Tokens.Font.t14, color: Tokens.Color.muted))
+            } else {
+                let list = UIStackView(); list.axis = .vertical; list.spacing = Tokens.Space.s3
+                for session in results.prefix(self.shownCount) {
+                    let card = self.makeSessionCard(session, unit: unit)
+                    card.accessibilityIdentifier = "session.\(session.id)"
+                    list.addArrangedSubview(card)
+                }
+                self.listHost.addArrangedSubview(list)
+                if results.count > self.shownCount {
+                    self.listHost.addArrangedSubview(spacer(Tokens.Space.s3))
+                    let more = PillButton(style: .secondary, title: "Show more", wide: true)
+                    more.addAction(UIAction { [weak self] _ in
+                        self?.shownCount += 20
+                        self?.rebuildList(animated: true, rise: false)
+                    }, for: .touchUpInside)
+                    self.listHost.addArrangedSubview(more)
+                }
             }
         }
 
-        // Recent / Results header
-        let listSection = UIStackView(); listSection.axis = .vertical; listSection.spacing = 0
-        listSection.accessibilityIdentifier = "history.listSection"
-        listSection.addArrangedSubview(spacer(Tokens.Space.s6))
-        let listHead = UIStackView(arrangedSubviews: [
-            makeLabel(filtered ? Format.plural(results.count, "result") : "Recent", font: Tokens.Font.t20),
-            UIView(),
-        ])
-        listHead.axis = .horizontal; listHead.alignment = .center
-        if filtered {
-            let clearBtn = PillButton(style: .secondary, title: "Clear")
-            clearBtn.addAction(UIAction { [weak self] _ in
-                self?.query = ""
-                self?.searchField.text = ""
-                self?.fromDate = ""
-                self?.toDate = ""
-                self?.shownCount = 20
-                self?.renderAnimated()
-            }, for: .touchUpInside)
-            listHead.addArrangedSubview(clearBtn)
-        }
-        listSection.addArrangedSubview(listHead)
-        listSection.addArrangedSubview(spacer(Tokens.Space.s3))
-
-        if results.isEmpty {
-            let emptyText = data.sessions.isEmpty ? "Finish a workout and it shows up here." : "No workouts match. Try another name or date."
-            listSection.addArrangedSubview(makeLabel(emptyText, font: Tokens.Font.t14, color: Tokens.Color.muted))
+        if rise && !Motion.isReduced {
+            UIView.performWithoutAnimation {
+                build()
+                self.listHost.layoutIfNeeded()
+            }
+            listHost.alpha = 0
+            listHost.transform = CGAffineTransform(translationX: 0, y: Tokens.Space.s2)
+            Motion.animate(Motion.standard) { self.listHost.transform = .identity }
+            Motion.fade(Motion.standard) { self.listHost.alpha = 1 }
+        } else if animated && !Motion.isReduced && !listHost.arrangedSubviews.isEmpty {
+            UIView.transition(with: listHost, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
+                UIView.performWithoutAnimation {
+                    build()
+                    self.listHost.layoutIfNeeded()
+                }
+            }
         } else {
-            let list = UIStackView(); list.axis = .vertical; list.spacing = Tokens.Space.s3
-            for session in results.prefix(shownCount) {
-                let card = makeSessionCard(session, unit: unit)
-                card.accessibilityIdentifier = "session.\(session.id)"
-                list.addArrangedSubview(card)
-            }
-            listSection.addArrangedSubview(list)
-            if results.count > shownCount {
-                listSection.addArrangedSubview(spacer(Tokens.Space.s3))
-                let more = PillButton(style: .secondary, title: "Show more", wide: true)
-                more.addAction(UIAction { [weak self] _ in
-                    self?.shownCount += 20
-                    self?.renderAnimated()
-                }, for: .touchUpInside)
-                listSection.addArrangedSubview(more)
-            }
+            build()
         }
-        contentStack.addArrangedSubview(listSection)
     }
 
     private func makeDateFilterButton(label: String, key: String, onPick: @escaping (String) -> Void) -> UIView {

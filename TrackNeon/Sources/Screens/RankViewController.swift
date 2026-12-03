@@ -5,6 +5,7 @@ final class RankViewController: UIViewController {
     private let stack = UIStackView()
     private var observerId: UUID?
     private var openedMuscle: String?
+    private var muscleTogglers: [String: (Bool) -> Void] = [:]
     private var isDirty = false
 
     override func viewDidLoad() {
@@ -161,6 +162,7 @@ final class RankViewController: UIViewController {
         stack.addArrangedSubview(spacer(Tokens.Space.s3))
 
         let counted = MuscleRanks.countedNames(data.sessions, choices: choices)
+        muscleTogglers = [:]
         let musclesStack = UIStackView(); musclesStack.axis = .vertical; musclesStack.spacing = Tokens.Space.s3
         musclesStack.accessibilityIdentifier = "musclesStack"
         for rank in ranks {
@@ -180,17 +182,9 @@ final class RankViewController: UIViewController {
             headBtn.isAccessibilityElement = true
             headBtn.accessibilityTraits = .button
             headBtn.accessibilityLabel = rank.muscle
-            headBtn.addAction(UIAction { [weak self] _ in
-                guard let self else { return }
-                Motion.glideList(in: self.scrollView, views: {
-                    (self.stack.arrangedSubviews.first(where: { $0.accessibilityIdentifier == "musclesStack" }) as? UIStackView)?.arrangedSubviews ?? []
-                }) {
-                    self.openedMuscle = isOpen ? nil : rank.muscle
-                    self.render()
-                }
-            }, for: .touchUpInside)
-            let chev = UIImageView(image: Tokens.symbol(isOpen ? "chevron.up" : "chevron.down", size: Tokens.IconSize.small, weight: .semibold))
+            let chev = UIImageView(image: Tokens.symbol("chevron.down", size: Tokens.IconSize.small, weight: .semibold))
             chev.tintColor = Tokens.Color.muted
+            chev.transform = isOpen ? CGAffineTransform(rotationAngle: .pi) : .identity
             let topLine = UIStackView(arrangedSubviews: [
                 makeLabel(rank.muscle, font: Tokens.Font.t16),
                 UIView(),
@@ -211,41 +205,54 @@ final class RankViewController: UIViewController {
             ])
             cStack.addArrangedSubview(headBtn)
 
-            if isOpen {
-                let more = UIStackView(); more.axis = .vertical; more.spacing = Tokens.Space.s4
-                more.isLayoutMarginsRelativeArrangement = true
-                more.layoutMargins = UIEdgeInsets(top: Tokens.Space.s4, left: Tokens.Space.s4, bottom: Tokens.Space.s4, right: Tokens.Space.s4)
-                cStack.addArrangedSubview(HairlineView())
+            let detailWrap = UIStackView(); detailWrap.axis = .vertical; detailWrap.spacing = 0
+            detailWrap.addArrangedSubview(HairlineView())
+            let more = UIStackView(); more.axis = .vertical; more.spacing = Tokens.Space.s4
+            more.isLayoutMarginsRelativeArrangement = true
+            more.layoutMargins = UIEdgeInsets(top: Tokens.Space.s4, left: Tokens.Space.s4, bottom: Tokens.Space.s4, right: Tokens.Space.s4)
 
-                if let best = rank.best {
-                    let infoBox = UIStackView(); infoBox.axis = .vertical; infoBox.spacing = Tokens.Space.s3
-                    infoBox.addArrangedSubview(makeSplitLine(title: "Best", subtitle: best.exercise, value: "\(Format.liftWeight(best.kg, kind: best.kind, unit: unit))\(Format.times)\(best.reps)"))
-                    if let next = rank.next {
-                        infoBox.addArrangedSubview(HairlineView())
-                        infoBox.addArrangedSubview(makeSplitLine(title: "For \(MuscleRanks.ranks[rank.rank + 1])", titleColor: Tokens.Color.rank[rank.rank + 1], subtitle: "Same lift, same reps", value: "\(Format.liftWeight(next.kg, kind: best.kind, unit: unit, target: true))\(Format.times)\(next.reps)"))
-                    }
-                    more.addArrangedSubview(infoBox)
-                } else if let hint = MuscleRanks.unrankedHint(rank) {
-                    more.addArrangedSubview(makeLabel(hint, font: Tokens.Font.t14, color: Tokens.Color.muted))
+            if let best = rank.best {
+                let infoBox = UIStackView(); infoBox.axis = .vertical; infoBox.spacing = Tokens.Space.s3
+                infoBox.addArrangedSubview(makeSplitLine(title: "Best", subtitle: best.exercise, value: "\(Format.liftWeight(best.kg, kind: best.kind, unit: unit))\(Format.times)\(best.reps)"))
+                if let next = rank.next {
+                    infoBox.addArrangedSubview(HairlineView())
+                    infoBox.addArrangedSubview(makeSplitLine(title: "For \(MuscleRanks.ranks[rank.rank + 1])", titleColor: Tokens.Color.rank[rank.rank + 1], subtitle: "Same lift, same reps", value: "\(Format.liftWeight(next.kg, kind: best.kind, unit: unit, target: true))\(Format.times)\(next.reps)"))
                 }
-
-                let names = counted.filter { $0.groups.contains(rank.muscle) }
-                if !names.isEmpty {
-                    more.addArrangedSubview(makeChipsSection(label: "Counts here", rows: names))
-                }
-
-                if rank.best != nil {
-                    let shareLink = UIButton(type: .system)
-                    shareLink.setImage(Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small, weight: .semibold), for: .normal)
-                    shareLink.setTitle(" Share \(rank.muscle)", for: .normal)
-                    shareLink.titleLabel?.font = Tokens.Font.t14Strong
-                    shareLink.tintColor = Tokens.Color.green
-                    shareLink.contentHorizontalAlignment = .leading
-                    shareLink.addAction(UIAction { [weak self] _ in self?.openShare(muscle: rank.muscle) }, for: .touchUpInside)
-                    more.addArrangedSubview(shareLink)
-                }
-                cStack.addArrangedSubview(more)
+                more.addArrangedSubview(infoBox)
+            } else if let hint = MuscleRanks.unrankedHint(rank) {
+                more.addArrangedSubview(makeLabel(hint, font: Tokens.Font.t14, color: Tokens.Color.muted))
             }
+
+            let names = counted.filter { $0.groups.contains(rank.muscle) }
+            if !names.isEmpty {
+                more.addArrangedSubview(makeChipsSection(label: "Counts here", rows: names))
+            }
+
+            if rank.best != nil {
+                let shareLink = UIButton(type: .system)
+                shareLink.setImage(Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small, weight: .semibold), for: .normal)
+                shareLink.setTitle(" Share \(rank.muscle)", for: .normal)
+                shareLink.titleLabel?.font = Tokens.Font.t14Strong
+                shareLink.tintColor = Tokens.Color.green
+                shareLink.contentHorizontalAlignment = .leading
+                shareLink.addAction(UIAction { [weak self] _ in self?.openShare(muscle: rank.muscle) }, for: .touchUpInside)
+                more.addArrangedSubview(shareLink)
+            }
+            detailWrap.addArrangedSubview(more)
+            detailWrap.isHidden = !isOpen
+            detailWrap.alpha = isOpen ? 1 : 0
+            cStack.addArrangedSubview(detailWrap)
+
+            muscleTogglers[rank.muscle] = { [weak detailWrap, weak chev] open in
+                detailWrap?.isHidden = !open
+                detailWrap?.alpha = open ? 1 : 0
+                chev?.transform = open ? CGAffineTransform(rotationAngle: .pi) : .identity
+            }
+
+            headBtn.addAction(UIAction { [weak self] _ in
+                self?.toggleMuscle(rank.muscle)
+            }, for: .touchUpInside)
+
             musclesStack.addArrangedSubview(card)
         }
         stack.addArrangedSubview(musclesStack)
@@ -264,6 +271,17 @@ final class RankViewController: UIViewController {
                 chips.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
             ])
             stack.addArrangedSubview(card)
+        }
+    }
+
+    private func toggleMuscle(_ muscle: String) {
+        let prev = openedMuscle
+        let next = (prev == muscle) ? nil : muscle
+        openedMuscle = next
+        Motion.animate(Motion.standard) {
+            if let prev { self.muscleTogglers[prev]?(false) }
+            if let next { self.muscleTogglers[next]?(true) }
+            self.scrollView.layoutIfNeeded()
         }
     }
 

@@ -5,10 +5,12 @@ final class LiftViewController: UIViewController, UIScrollViewDelegate {
     private let titleBar: TitleBarView
     private let scrollView = UIScrollView()
     private let stack = UIStackView()
-    private let bodyStack = UIStackView()
+    private let chartHost = UIStackView()
+    private let detailsHost = UIStackView()
     private lazy var periodSeg = SegControl(options: ["D", "W", "M"], selected: ActivityPeriod.allCases.firstIndex(of: period) ?? 1)
     private var pinBehavior: PinHeaderBehavior!
     private var period: ActivityPeriod = .week
+    private var cachedEntries: [(session: Session, sets: [TrainingSet])] = []
 
     init(exerciseName: String) {
         self.exerciseName = exerciseName
@@ -36,14 +38,16 @@ final class LiftViewController: UIViewController, UIScrollViewDelegate {
 
         periodSeg.onChange = { [weak self] idx in
             self?.period = ActivityPeriod.allCases[idx]
-            self?.render(fade: true)
+            self?.refreshChart(animated: true)
         }
         stack.addArrangedSubview(periodSeg)
 
-        bodyStack.axis = .vertical
-        bodyStack.spacing = 0
-        bodyStack.translatesAutoresizingMaskIntoConstraints = false
-        stack.addArrangedSubview(bodyStack)
+        chartHost.axis = .vertical
+        chartHost.spacing = 0
+        detailsHost.axis = .vertical
+        detailsHost.spacing = 0
+        stack.addArrangedSubview(chartHost)
+        stack.addArrangedSubview(detailsHost)
 
         titleBar.backButton.addAction(UIAction { [weak self] _ in
             self?.navigationController?.popViewController(animated: true)
@@ -83,24 +87,9 @@ final class LiftViewController: UIViewController, UIScrollViewDelegate {
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) { pinBehavior.scrollViewDidEndDragging(scrollView, willDecelerate: decelerate) }
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { pinBehavior.scrollViewDidEndDecelerating(scrollView) }
 
-    private func render(fade: Bool = false) {
-        let doBuild = {
-            self.buildBody()
-        }
-        if fade && !Motion.isReduced && !bodyStack.arrangedSubviews.isEmpty {
-            UIView.transition(with: bodyStack, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
-                UIView.performWithoutAnimation {
-                    doBuild()
-                    self.bodyStack.layoutIfNeeded()
-                }
-            }
-        } else {
-            doBuild()
-        }
-    }
-
-    private func buildBody() {
-        bodyStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+    private func render() {
+        chartHost.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        detailsHost.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let data = TrackStore.shared.state
         let unit = data.settings.unit
         let targetKey = LiftDetection.shared.exerciseKey(exerciseName)
@@ -112,17 +101,60 @@ final class LiftViewController: UIViewController, UIScrollViewDelegate {
                 .flatMap { $0.sets.filter { $0.done && TrainingEngine.validSet($0) } }
             return sets.isEmpty ? nil : (s, sets)
         }.sorted { $0.session.finishedAt! > $1.session.finishedAt! }
+        cachedEntries = entries
 
         let muscle = LiftDetection.shared.musclesFor(exerciseName, choices: data.settings.lifts ?? [:]).first ?? "Exercise"
         titleBar.setTitle(exerciseName, subtitle: "\(muscle)\(Format.dot)\(Format.plural(entries.count, "workout"))")
 
         if entries.isEmpty {
-            bodyStack.addArrangedSubview(spacer(Tokens.Space.s4))
-            bodyStack.addArrangedSubview(makeLabel("Log this exercise in a workout to see its progress.", font: Tokens.Font.t14, color: Tokens.Color.muted))
+            detailsHost.addArrangedSubview(spacer(Tokens.Space.s4))
+            detailsHost.addArrangedSubview(makeLabel("Log this exercise in a workout to see its progress.", font: Tokens.Font.t14, color: Tokens.Color.muted))
             return
         }
 
-        // Bucketed Epley 1RM points (last 8)
+        refreshChart(animated: false)
+
+        // Best set + Last session
+        let best = Sets.bestSet(entries.flatMap(\.sets))
+        let lastVol = entries.first?.sets.reduce(0.0) { $0 + ($1.kg ?? 0) * Double($1.reps ?? 0) } ?? 0
+        detailsHost.addArrangedSubview(spacer(Tokens.Space.s3))
+        let grid = UIStackView(arrangedSubviews: [
+            makeStatTile(title: "Best set", value: best.map { Format.setText(kg: $0.kg, reps: $0.reps, unit: unit) } ?? "–", unit: nil),
+            makeStatTile(title: "Last session", value: Format.total(lastVol, unit: unit), unit: unit.rawValue),
+        ])
+        grid.axis = .horizontal; grid.distribution = .fillEqually; grid.spacing = Tokens.Space.s3
+        detailsHost.addArrangedSubview(grid)
+
+        // Recent sessions (top 3)
+        detailsHost.addArrangedSubview(spacer(Tokens.Space.s6))
+        detailsHost.addArrangedSubview(makeLabel("Recent sessions", font: Tokens.Font.t20))
+        detailsHost.addArrangedSubview(spacer(Tokens.Space.s3))
+        let recList = UIStackView(); recList.axis = .vertical; recList.spacing = Tokens.Space.s3
+        for entry in entries.prefix(3) {
+            guard let top = Sets.bestSet(entry.sets) else { continue }
+            let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
+            let row = ListRowButton(
+                title: Format.longDay(entry.session.finishedAt!),
+                subtitle: Format.plural(Sets.setCount(entry.sets), "set"),
+                value: Format.setText(kg: top.kg, reps: top.reps, unit: unit),
+                valueColor: Tokens.Color.text
+            )
+            row.suppressHighlight = true
+            row.translatesAutoresizingMaskIntoConstraints = false
+            card.addSubview(row)
+            NSLayoutConstraint.activate([
+                row.topAnchor.constraint(equalTo: card.topAnchor), row.bottomAnchor.constraint(equalTo: card.bottomAnchor),
+                row.leadingAnchor.constraint(equalTo: card.leadingAnchor), row.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+            ])
+            recList.addArrangedSubview(card)
+        }
+        detailsHost.addArrangedSubview(recList)
+    }
+
+    private func refreshChart(animated: Bool) {
+        guard !cachedEntries.isEmpty else { return }
+        let unit = TrackStore.shared.state.settings.unit
+        let entries = cachedEntries
         let cal = Calendar.current
         var bucketBest: [String: (at: Int64, value: Double)] = [:]
         for entry in entries {
@@ -146,89 +178,66 @@ final class LiftViewController: UIViewController, UIScrollViewDelegate {
         let latest = points.last?.value ?? 0
         let gain: Double? = points.count > 1 ? (latest - points.first!.value) : nil
 
-        // 1RM Card
-        bodyStack.addArrangedSubview(spacer(Tokens.Space.s4))
-        let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
-        let cStack = UIStackView(); cStack.axis = .vertical; cStack.spacing = 0
-        cStack.translatesAutoresizingMaskIntoConstraints = false
-        card.addSubview(cStack)
-        NSLayoutConstraint.activate([
-            cStack.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s4),
-            cStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s4),
-            cStack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s4),
-            cStack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
-        ])
-
-        cStack.addArrangedSubview(makeLabel("Estimated 1RM", font: Tokens.Font.t14, color: Tokens.Color.muted))
-        cStack.addArrangedSubview(spacer(Tokens.Space.s2))
-        cStack.addArrangedSubview(makeLabel(Format.weight(latest.rounded(), unit: unit), font: Tokens.Font.t28))
-
-        let gainText: String
-        let gainColor: UIColor
-        if let g = gain, let firstPt = points.first, let lastPt = points.last {
-            let spanCount = spanBetween(firstPt.at, lastPt.at, period: period)
-            let word = period == .day ? "day" : (period == .week ? "week" : "month")
-            gainText = "\(g >= 0 ? "+" : "")\(Format.weight(g.rounded(), unit: unit)) over \(Format.plural(spanCount, word))"
-            gainColor = g >= 0 ? Tokens.Color.green : Tokens.Color.red
-        } else {
-            gainText = "One point so far"
-            gainColor = Tokens.Color.muted
-        }
-        cStack.addArrangedSubview(makeLabel(gainText, font: Tokens.Font.t14Strong, color: gainColor))
-        cStack.addArrangedSubview(spacer(Tokens.Space.s4))
-
-        let chartView = LineChartView(values: points.map(\.value))
-        chartView.heightAnchor.constraint(equalToConstant: Tokens.Size.chart).isActive = true
-        cStack.addArrangedSubview(chartView)
-
-        if let firstAt = points.first?.at, let lastAt = points.last?.at {
-            let fmt: (Int64) -> String = { self.period == .month ? Format.monthTwoYear($0) : Format.shortDay($0) }
-            let datesRow = UIStackView(arrangedSubviews: [
-                makeLabel(fmt(firstAt), font: Tokens.Font.t12, color: Tokens.Color.muted),
-                UIView(),
-                makeLabel(fmt(lastAt), font: Tokens.Font.t12, color: Tokens.Color.text),
-            ])
-            datesRow.axis = .horizontal
-            cStack.addArrangedSubview(spacer(Tokens.Space.s2))
-            cStack.addArrangedSubview(datesRow)
-        }
-        bodyStack.addArrangedSubview(card)
-
-        // Best set + Last session
-        let best = Sets.bestSet(entries.flatMap(\.sets))
-        let lastVol = entries.first?.sets.reduce(0.0) { $0 + ($1.kg ?? 0) * Double($1.reps ?? 0) } ?? 0
-        bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
-        let grid = UIStackView(arrangedSubviews: [
-            makeStatTile(title: "Best set", value: best.map { Format.setText(kg: $0.kg, reps: $0.reps, unit: unit) } ?? "–", unit: nil),
-            makeStatTile(title: "Last session", value: Format.total(lastVol, unit: unit), unit: unit.rawValue),
-        ])
-        grid.axis = .horizontal; grid.distribution = .fillEqually; grid.spacing = Tokens.Space.s3
-        bodyStack.addArrangedSubview(grid)
-
-        // Recent sessions (top 3)
-        bodyStack.addArrangedSubview(spacer(Tokens.Space.s6))
-        bodyStack.addArrangedSubview(makeLabel("Recent sessions", font: Tokens.Font.t20))
-        bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
-        let recList = UIStackView(); recList.axis = .vertical; recList.spacing = Tokens.Space.s3
-        for entry in entries.prefix(3) {
-            guard let top = Sets.bestSet(entry.sets) else { continue }
+        let build = {
+            self.chartHost.arrangedSubviews.forEach { $0.removeFromSuperview() }
+            self.chartHost.addArrangedSubview(spacer(Tokens.Space.s4))
             let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
-            let row = ListRowButton(
-                title: Format.longDay(entry.session.finishedAt!),
-                subtitle: Format.plural(Sets.setCount(entry.sets), "set"),
-                value: Format.setText(kg: top.kg, reps: top.reps, unit: unit),
-                valueColor: Tokens.Color.text
-            )
-            row.suppressHighlight = true
-            row.translatesAutoresizingMaskIntoConstraints = false
-            card.addSubview(row)
+            let cStack = UIStackView(); cStack.axis = .vertical; cStack.spacing = 0
+            cStack.translatesAutoresizingMaskIntoConstraints = false
+            card.addSubview(cStack)
             NSLayoutConstraint.activate([
-                row.topAnchor.constraint(equalTo: card.topAnchor), row.bottomAnchor.constraint(equalTo: card.bottomAnchor),
-                row.leadingAnchor.constraint(equalTo: card.leadingAnchor), row.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+                cStack.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s4),
+                cStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s4),
+                cStack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s4),
+                cStack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
             ])
-            recList.addArrangedSubview(card)
+
+            cStack.addArrangedSubview(makeLabel("Estimated 1RM", font: Tokens.Font.t14, color: Tokens.Color.muted))
+            cStack.addArrangedSubview(spacer(Tokens.Space.s2))
+            cStack.addArrangedSubview(makeLabel(Format.weight(latest.rounded(), unit: unit), font: Tokens.Font.t28))
+
+            let gainText: String
+            let gainColor: UIColor
+            if let g = gain, let firstPt = points.first, let lastPt = points.last {
+                let spanCount = self.spanBetween(firstPt.at, lastPt.at, period: self.period)
+                let word = self.period == .day ? "day" : (self.period == .week ? "week" : "month")
+                gainText = "\(g >= 0 ? "+" : "")\(Format.weight(g.rounded(), unit: unit)) over \(Format.plural(spanCount, word))"
+                gainColor = g >= 0 ? Tokens.Color.green : Tokens.Color.red
+            } else {
+                gainText = "One point so far"
+                gainColor = Tokens.Color.muted
+            }
+            cStack.addArrangedSubview(makeLabel(gainText, font: Tokens.Font.t14Strong, color: gainColor))
+            cStack.addArrangedSubview(spacer(Tokens.Space.s4))
+
+            let chartView = LineChartView(values: points.map(\.value))
+            chartView.heightAnchor.constraint(equalToConstant: Tokens.Size.chart).isActive = true
+            cStack.addArrangedSubview(chartView)
+
+            if let firstAt = points.first?.at, let lastAt = points.last?.at {
+                let fmt: (Int64) -> String = { self.period == .month ? Format.monthTwoYear($0) : Format.shortDay($0) }
+                let datesRow = UIStackView(arrangedSubviews: [
+                    makeLabel(fmt(firstAt), font: Tokens.Font.t12, color: Tokens.Color.muted),
+                    UIView(),
+                    makeLabel(fmt(lastAt), font: Tokens.Font.t12, color: Tokens.Color.text),
+                ])
+                datesRow.axis = .horizontal
+                cStack.addArrangedSubview(spacer(Tokens.Space.s2))
+                cStack.addArrangedSubview(datesRow)
+            }
+            self.chartHost.addArrangedSubview(card)
         }
-        bodyStack.addArrangedSubview(recList)
+
+        if animated && !Motion.isReduced && !chartHost.arrangedSubviews.isEmpty {
+            UIView.transition(with: chartHost, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
+                UIView.performWithoutAnimation {
+                    build()
+                    self.chartHost.layoutIfNeeded()
+                }
+            }
+        } else {
+            build()
+        }
     }
 
     private func spanBetween(_ from: Int64, _ to: Int64, period: ActivityPeriod) -> Int {

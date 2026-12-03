@@ -10,6 +10,7 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
     private var pinBehavior: PinHeaderBehavior!
     private var observerId: UUID?
     private var openedExId: String?
+    private var exTogglers: [String: (Bool) -> Void] = [:]
     private weak var noteDoneBtn: UIButton?
     private weak var noteView: UITextView?
 
@@ -105,6 +106,17 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) { pinBehavior.scrollViewDidEndDragging(scrollView, willDecelerate: decelerate) }
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { pinBehavior.scrollViewDidEndDecelerating(scrollView) }
 
+    private func toggleExercise(_ exId: String) {
+        let prev = openedExId
+        let next = (prev == exId) ? nil : exId
+        openedExId = next
+        Motion.animate(Motion.standard) {
+            if let prev { self.exTogglers[prev]?(false) }
+            if let next { self.exTogglers[next]?(true) }
+            self.scrollView.layoutIfNeeded()
+        }
+    }
+
     private func render() {
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let data = TrackStore.shared.state
@@ -138,6 +150,7 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
         stack.addArrangedSubview(makeLabel("Exercises", font: Tokens.Font.t20))
         stack.addArrangedSubview(spacer(Tokens.Space.s3))
 
+        exTogglers = [:]
         let exList = UIStackView(); exList.axis = .vertical; exList.spacing = Tokens.Space.s3
         for ex in session.exercises {
             let isOpen = openedExId == ex.id
@@ -152,39 +165,46 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
 
             var sub = Format.plural(Sets.setCount(ex.sets), "set")
             if let best = Sets.bestSet(ex.sets) { sub += "\(Format.dot)\(Format.setText(kg: best.kg, reps: best.reps, unit: unit))" }
-            let header = ListRowButton(title: ex.name, subtitle: sub, trailingIcon: Tokens.symbol(isOpen ? "chevron.up" : "chevron.down", size: Tokens.IconSize.medium))
+            let chev = UIImageView(image: Tokens.symbol("chevron.down", size: Tokens.IconSize.medium))
+            chev.tintColor = Tokens.Color.muted
+            chev.transform = isOpen ? CGAffineTransform(rotationAngle: .pi) : .identity
+            let header = ListRowButton(title: ex.name, subtitle: sub, trailingView: chev)
             header.suppressHighlight = true
             card.accessibilityIdentifier = "sessEx.\(ex.id)"
-            header.addAction(UIAction { [weak self] _ in
-                guard let self else { return }
-                Motion.glideList(in: self.scrollView, views: {
-                    (self.stack.arrangedSubviews.first(where: { $0.accessibilityIdentifier == "sessExList" }) as? UIStackView)?.arrangedSubviews ?? []
-                }) {
-                    self.openedExId = isOpen ? nil : ex.id
-                    self.render()
-                }
-            }, for: .touchUpInside)
             cStack.addArrangedSubview(header)
 
-            if isOpen {
-                let more = UIStackView(); more.axis = .vertical; more.spacing = Tokens.Space.s2
-                more.isLayoutMarginsRelativeArrangement = true
-                more.layoutMargins = UIEdgeInsets(top: Tokens.Space.s4, left: Tokens.Space.s4, bottom: Tokens.Space.s4, right: Tokens.Space.s4)
-                cStack.addArrangedSubview(HairlineView())
-                let labels = Sets.setLabels(ex.sets)
-                for (i, s) in ex.sets.enumerated() {
-                    let num = makeLabel(i < labels.count ? labels[i] : "\(i + 1)", font: Tokens.Font.t14Num, color: Tokens.Color.muted)
-                    num.textAlignment = .center
-                    num.widthAnchor.constraint(equalToConstant: Tokens.Space.s6).isActive = true
-                    let main = makeLabel(Format.setText(kg: s.kg, reps: s.reps, unit: unit), font: Tokens.Font.t14Num)
-                    let rir = makeLabel("RIR \(s.rir ?? 0)", font: Tokens.Font.t14Num, color: Tokens.Color.muted)
-                    rir.setContentHuggingPriority(.required, for: .horizontal)
-                    let line = UIStackView(arrangedSubviews: [num, main, rir])
-                    line.axis = .horizontal; line.alignment = .center; line.spacing = Tokens.Space.s3
-                    more.addArrangedSubview(line)
-                }
-                cStack.addArrangedSubview(more)
+            let detailWrap = UIStackView(); detailWrap.axis = .vertical; detailWrap.spacing = 0
+            detailWrap.addArrangedSubview(HairlineView())
+            let more = UIStackView(); more.axis = .vertical; more.spacing = Tokens.Space.s2
+            more.isLayoutMarginsRelativeArrangement = true
+            more.layoutMargins = UIEdgeInsets(top: Tokens.Space.s4, left: Tokens.Space.s4, bottom: Tokens.Space.s4, right: Tokens.Space.s4)
+            let labels = Sets.setLabels(ex.sets)
+            for (i, s) in ex.sets.enumerated() {
+                let num = makeLabel(i < labels.count ? labels[i] : "\(i + 1)", font: Tokens.Font.t14Num, color: Tokens.Color.muted)
+                num.textAlignment = .center
+                num.widthAnchor.constraint(equalToConstant: Tokens.Space.s6).isActive = true
+                let main = makeLabel(Format.setText(kg: s.kg, reps: s.reps, unit: unit), font: Tokens.Font.t14Num)
+                let rir = makeLabel("RIR \(s.rir ?? 0)", font: Tokens.Font.t14Num, color: Tokens.Color.muted)
+                rir.setContentHuggingPriority(.required, for: .horizontal)
+                let line = UIStackView(arrangedSubviews: [num, main, rir])
+                line.axis = .horizontal; line.alignment = .center; line.spacing = Tokens.Space.s3
+                more.addArrangedSubview(line)
             }
+            detailWrap.addArrangedSubview(more)
+            detailWrap.isHidden = !isOpen
+            detailWrap.alpha = isOpen ? 1 : 0
+            cStack.addArrangedSubview(detailWrap)
+
+            exTogglers[ex.id] = { [weak detailWrap, weak chev] open in
+                detailWrap?.isHidden = !open
+                detailWrap?.alpha = open ? 1 : 0
+                chev?.transform = open ? CGAffineTransform(rotationAngle: .pi) : .identity
+            }
+
+            header.addAction(UIAction { [weak self] _ in
+                self?.toggleExercise(ex.id)
+            }, for: .touchUpInside)
+
             exList.addArrangedSubview(card)
         }
         exList.accessibilityIdentifier = "sessExList"
