@@ -103,7 +103,7 @@ final class ToastManager {
             setAsideUndo = nil
         }
         if let parts = mergedParts {
-            present(.undo(message: message, restore: { parts.allSatisfy { $0() } }, parts: parts), duration: 6.0)
+            present(.undo(message: message, restore: { parts.reduce(true) { ok, fn in fn() && ok } }, parts: parts), duration: 6.0)
         } else {
             present(.undo(message: message, restore: restore, parts: nil), duration: 6.0)
         }
@@ -173,8 +173,8 @@ final class ToastManager {
             pill.positionConstraint = c
             pill.isTopPositioned = true
         } else {
-            let bottomBase = rootVC.view.safeAreaInsets.bottom > 36 ? rootVC.view.safeAreaInsets.bottom : 0
-            var offset = bottomBase + Tokens.Space.s4 + bottomAnchorOffset
+            let bottomBase = rootVC.view.safeAreaInsets.bottom
+            var offset = bottomBase + Tokens.Space.s2 + bottomAnchorOffset
             if let sheetTop = sheetTopY {
                 let overSheet = rootVC.view.bounds.height - sheetTop + Tokens.Space.s2
                 offset = max(offset, overSheet)

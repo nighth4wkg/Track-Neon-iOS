@@ -396,6 +396,13 @@ final class ExerciseCardView: UIView {
                 rowsStack.insertArrangedSubview(rowView, at: min(si, rowsStack.arrangedSubviews.count))
             }
         }
+
+        // Wire Next button on numeric keyboard: kg -> Reps -> RIR -> next set's kg
+        let orderedRows = ex.sets.compactMap { setRowViews[$0.id] }
+        for (i, row) in orderedRows.enumerated() {
+            let nextRow = (i + 1 < orderedRows.count) ? orderedRows[i + 1] : nil
+            row.wireKeyboardNext(nextRow: nextRow)
+        }
     }
 }
 
@@ -530,6 +537,18 @@ private final class SetRowView: UIStackView {
     }
 
     required init(coder: NSCoder) { fatalError() }
+
+    func focusWeight() {
+        kgField.becomeFirstResponder()
+    }
+
+    func wireKeyboardNext(nextRow: SetRowView?) {
+        kgField.onNextField = { [weak self] in self?.repsField.becomeFirstResponder() }
+        repsField.onNextField = { [weak self] in self?.rirField.becomeFirstResponder() }
+        rirField.onNextField = nextRow.map { next in
+            { [weak next] in next?.focusWeight() }
+        }
+    }
 
     private func readInput(fillHint: Bool) -> SetInput {
         let w = (kgField.text ?? "").isEmpty && fillHint ? (kgField.placeholder ?? "") : (kgField.text ?? "")

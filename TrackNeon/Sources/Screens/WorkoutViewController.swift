@@ -33,6 +33,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
     private var restBottomConstraint: NSLayoutConstraint!
     private var restFromMs: Int64 = 0
     private var isShiftingRest = false
+    private var restAnimToken = 0
 
     // Cached historical lookups (never change during an active workout -> makes Add set / set ticks < 1ms!)
     private var cachedSessionCount: Int = -1
@@ -381,10 +382,13 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             let wasHidden = restPill.isHidden
             restRing.setValue(frac, animated: !wasHidden, duration: isShiftingRest ? Motion.standard : 0.95, linear: !isShiftingRest)
             restTimeRoll.setText(Format.duration(ceil(Double(leftMs) / 1000)), animated: !wasHidden)
-            if wasHidden {
-                restPill.isHidden = false
-                restPill.alpha = 0
-                restPill.transform = CGAffineTransform(translationX: 0, y: 80)
+            if wasHidden || restPill.alpha < 0.99 {
+                restAnimToken += 1
+                if wasHidden {
+                    restPill.isHidden = false
+                    restPill.alpha = 0
+                    restPill.transform = CGAffineTransform(translationX: 0, y: 80)
+                }
                 Motion.animate(Motion.standard) { self.restPill.transform = .identity }
                 Motion.fade(Motion.standard) { self.restPill.alpha = 1 }
             }
@@ -397,12 +401,15 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                     RestLive.idle()
                     TrackStore.shared.commit { s in var n = s; n.restUntil = nil; return n }
                 }
+                restAnimToken += 1
+                let token = restAnimToken
                 Motion.animate(Motion.standard) {
                     self.restPill.transform = CGAffineTransform(translationX: 0, y: 80)
                 }
                 Motion.fade(Motion.standard) {
                     self.restPill.alpha = 0
-                } completion: {
+                } completion: { [weak self] in
+                    guard let self, self.restAnimToken == token else { return }
                     self.restPill.isHidden = true
                     self.restPill.transform = .identity
                 }
@@ -1014,6 +1021,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
     }
 
     private func finishTapped() {
+        view.endEditing(true)
         guard let active = TrackStore.shared.state.active else { return }
         let done = active.exercises.reduce(0) { $0 + Sets.doneCount($1.sets) }
         if done < Sets.plannedCount(active.exercises) {
@@ -1173,19 +1181,30 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         let sheet = TrackSheetController(title: ex.name)
         let card1 = CardGroupView(inSheet: true)
 
+        let liveExercise: () -> Exercise? = {
+            TrackStore.shared.state.active?.exercises.first(where: { $0.id == ex.id })
+        }
+
         let swapRow = ListRowButton(title: "Swap exercise", trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small))
         swapRow.addAction(UIAction { [weak self, weak sheet] _ in
-            sheet?.dismiss(animated: true) { self?.openSwapPicker(ex) }
+            sheet?.dismiss(animated: true) {
+                if let current = liveExercise() { self?.openSwapPicker(current) }
+            }
         }, for: .touchUpInside)
         card1.addRow(swapRow)
 
+        let card2 = CardGroupView(inSheet: true)
+        let remLast = ListRowButton(title: "Remove last set", trailingIcon: Tokens.symbol("minus", size: Tokens.IconSize.small))
+        remLast.isEnabled = Sets.setCount(ex.sets) >= 2
+
         let sidesRow = ListRowButton(title: "Sides", value: Sets.sidesMode(ex).label)
-        sidesRow.addAction(UIAction { [weak sidesRow] _ in
+        sidesRow.addAction(UIAction { [weak sidesRow, weak remLast] _ in
             TrackStore.shared.commit { s in
                 TrainingEngine.updateActiveExercise(s, exerciseId: ex.id, Sets.cycleSides)
             }
-            if let updated = TrackStore.shared.state.active?.exercises.first(where: { $0.id == ex.id }) {
+            if let updated = liveExercise() {
                 sidesRow?.valueLabel.text = Sets.sidesMode(updated).label
+                remLast?.isEnabled = Sets.setCount(updated.sets) >= 2
             }
         }, for: .touchUpInside)
         card1.addRow(sidesRow)
@@ -1212,19 +1231,19 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             card1.addRow(stepRow)
         }
 
-        let card2 = CardGroupView(inSheet: true)
-        let remLast = ListRowButton(title: "Remove last set", trailingIcon: Tokens.symbol("minus", size: Tokens.IconSize.small))
-        remLast.isEnabled = Sets.setCount(ex.sets) >= 2
         remLast.addAction(UIAction { [weak self, weak sheet] _ in
             sheet?.dismiss(animated: true) {
-                if let lastId = Sets.lastGroup(ex).first?.id { self?.removeSet(ex: ex, setId: lastId) }
+                guard let current = liveExercise(), let lastId = Sets.lastGroup(current).first?.id else { return }
+                self?.removeSet(ex: current, setId: lastId)
             }
         }, for: .touchUpInside)
         card2.addRow(remLast)
 
         let remEx = ListRowButton(title: "Remove exercise", danger: true, trailingIcon: Tokens.symbol("trash", size: Tokens.IconSize.small))
         remEx.addAction(UIAction { [weak self, weak sheet] _ in
-            sheet?.dismiss(animated: true) { self?.removeExercise(ex) }
+            sheet?.dismiss(animated: true) {
+                if let current = liveExercise() { self?.removeExercise(current) }
+            }
         }, for: .touchUpInside)
         card2.addRow(remEx)
 

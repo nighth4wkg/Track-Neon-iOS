@@ -53,12 +53,18 @@ final class AiImportSheetController: TrackSheetController, PHPickerViewControlle
         bodyStack.addArrangedSubview(keyHead)
         bodyStack.addArrangedSubview(spacer(Tokens.Space.s2))
 
+        let readBtn = PillButton(style: .primary, title: busy ? "Reading…" : "Read image")
+        readBtn.isEnabled = !busy && imageData != nil && !apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        readBtn.addAction(UIAction { [weak self] _ in self?.runExtract() }, for: .touchUpInside)
+
         let keyField = SunkField(placeholder: "Paste your Gemini key")
         keyField.isSecureTextEntry = !showKey
         keyField.text = apiKey
         keyField.isEnabled = !busy
-        keyField.addAction(UIAction { [weak self, weak keyField] _ in
-            self?.apiKey = keyField?.text ?? ""
+        keyField.addAction(UIAction { [weak self, weak keyField, weak readBtn] _ in
+            guard let self else { return }
+            self.apiKey = keyField?.text ?? ""
+            readBtn?.isEnabled = !self.busy && self.imageData != nil && !self.apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }, for: .editingChanged)
         let eye = ControlButton(icon: Tokens.symbol(showKey ? "eye.slash" : "eye", size: Tokens.IconSize.medium), flat: true)
         eye.addAction(UIAction { [weak self] _ in
@@ -105,9 +111,6 @@ final class AiImportSheetController: TrackSheetController, PHPickerViewControlle
         bodyStack.addArrangedSubview(makeLabel("JPG, PNG, WebP or HEIC\(Format.dot)up to \(AiImport.maxPictureMB) MB", font: Tokens.Font.t14, color: Tokens.Color.muted))
 
         bodyStack.addArrangedSubview(spacer(Tokens.Space.s4))
-        let readBtn = PillButton(style: .primary, title: busy ? "Reading…" : "Read image")
-        readBtn.isEnabled = !busy && imageData != nil && !apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        readBtn.addAction(UIAction { [weak self] _ in self?.runExtract() }, for: .touchUpInside)
         bodyStack.addArrangedSubview(readBtn)
     }
 
@@ -198,39 +201,51 @@ final class AiImportSheetController: TrackSheetController, PHPickerViewControlle
         cfg.selectionLimit = 1
         let picker = PHPickerViewController(configuration: cfg)
         picker.delegate = self
-        present(picker, animated: true)
+        var top: UIViewController = self
+        while let next = top.presentedViewController { top = next }
+        top.present(picker, animated: true)
     }
 
     func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
         picker.dismiss(animated: true)
         guard let item = results.first?.itemProvider, item.canLoadObject(ofClass: UIImage.self) else { return }
-        item.loadObject(ofClass: UIImage.self) { [weak self] obj, err in
-            guard let rawImg = obj as? UIImage else {
-                DispatchQueue.main.async {
-                    self?.errorText = err?.localizedDescription ?? "Couldn’t load that photo. Try another picture."
-                    self?.render()
+        Self.loadPickedImage(from: item) { [weak self] result in
+            Task { @MainActor in
+                guard let self else { return }
+                switch result {
+                case .success(let pair):
+                    self.previewImage = pair.image
+                    self.imageData = pair.data
+                    self.mimeType = "image/jpeg"
+                    self.errorText = ""
+                case .failure(let err):
+                    self.errorText = err.localizedDescription
                 }
-                return
-            }
-            let img = Self.downscale(rawImg, maxEdge: 2048)
-            guard let data = img.jpegData(compressionQuality: 0.85) else {
-                DispatchQueue.main.async {
-                    self?.errorText = "Couldn’t prepare that photo. Try another picture."
-                    self?.render()
-                }
-                return
-            }
-            DispatchQueue.main.async {
-                self?.previewImage = img
-                self?.imageData = data
-                self?.mimeType = "image/jpeg"
-                self?.errorText = ""
-                self?.render()
+                self.render()
             }
         }
     }
 
-    private static func downscale(_ image: UIImage, maxEdge: CGFloat) -> UIImage {
+    /// Runs `NSItemProvider.loadObject` outside `@MainActor` so Swift 6 never traps on its background callback queue.
+    nonisolated private static func loadPickedImage(
+        from item: NSItemProvider,
+        completion: @escaping @Sendable (Result<(image: UIImage, data: Data), Error>) -> Void
+    ) {
+        item.loadObject(ofClass: UIImage.self) { obj, err in
+            guard let rawImg = obj as? UIImage else {
+                completion(.failure(err ?? TrackError.message("Couldn’t load that photo. Try another picture.")))
+                return
+            }
+            let img = downscale(rawImg, maxEdge: 2048)
+            guard let data = img.jpegData(compressionQuality: 0.85) else {
+                completion(.failure(TrackError.message("Couldn’t prepare that photo. Try another picture.")))
+                return
+            }
+            completion(.success((img, data)))
+        }
+    }
+
+    nonisolated private static func downscale(_ image: UIImage, maxEdge: CGFloat) -> UIImage {
         let size = image.size
         let longest = max(size.width, size.height)
         guard longest > maxEdge, longest > 0 else { return image }
@@ -491,14 +506,18 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
             self?.nameMap[item.name] = nil
             picker?.dismiss(animated: true) { self?.render() }
         }, for: .touchUpInside)
-        present(picker, animated: true)
+        var top: UIViewController = self
+        while let next = top.presentedViewController { top = next }
+        top.present(picker, animated: true)
     }
 
     private func pickFile() {
         let types: [UTType] = [.commaSeparatedText, .plainText]
         let picker = UIDocumentPickerViewController(forOpeningContentTypes: types)
         picker.delegate = self
-        present(picker, animated: true)
+        var top: UIViewController = self
+        while let next = top.presentedViewController { top = next }
+        top.present(picker, animated: true)
     }
 
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {

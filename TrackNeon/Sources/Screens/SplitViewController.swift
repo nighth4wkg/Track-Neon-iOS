@@ -44,6 +44,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
         }, for: .touchUpInside)
         editBtn.addAction(UIAction { [weak self] _ in
             guard let self else { return }
+            self.view.endEditing(true)
             if self.editingMode && self.nameProblem != nil { return }
             self.editingMode.toggle()
             Motion.glideList(in: self.scrollView, views: { self.stack.arrangedSubviews }) {

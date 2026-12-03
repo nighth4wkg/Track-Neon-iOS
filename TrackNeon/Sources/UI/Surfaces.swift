@@ -469,7 +469,12 @@ final class SunkField: UITextField {
         didSet { updateBorder() }
     }
     var selectAllOnBegin: Bool = false
+    /// Optional action for the "Next" button on the numeric keyboard bar.
+    var onNextField: (() -> Void)? {
+        didSet { rebuildAccessoryIfNeeded() }
+    }
     private let topShade = CAGradientLayer()
+    private var nextAccessoryBtn: UIButton?
 
     init(placeholder: String = "", keyboard: UIKeyboardType = .default, centered: Bool = false) {
         super.init(frame: .zero)
@@ -503,10 +508,82 @@ final class SunkField: UITextField {
         addTarget(self, action: #selector(onBegin), for: .editingDidBegin)
         addTarget(self, action: #selector(onEnd), for: .editingDidEnd)
         addTarget(self, action: #selector(onChanged), for: .editingChanged)
+        if keyboard == .decimalPad || keyboard == .numberPad {
+            installKeyboardBar()
+        }
         updateBorder()
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    private func installKeyboardBar() {
+        let bar = UIView(frame: CGRect(x: 0, y: 0, width: 393, height: 48))
+        bar.backgroundColor = Tokens.Color.sheetBot
+        bar.autoresizingMask = [.flexibleWidth]
+
+        let topLine = UIView()
+        topLine.backgroundColor = Tokens.Color.line
+        topLine.translatesAutoresizingMaskIntoConstraints = false
+        bar.addSubview(topLine)
+
+        let nextBtn = UIButton(type: .system)
+        nextBtn.setTitle("Next", for: .normal)
+        nextBtn.setTitleColor(Tokens.Color.onGreen, for: .normal)
+        nextBtn.titleLabel?.font = Tokens.Font.t14Strong
+        nextBtn.backgroundColor = Tokens.Color.green
+        nextBtn.layer.cornerRadius = 16
+        nextBtn.layer.cornerCurve = .continuous
+        nextBtn.contentEdgeInsets = UIEdgeInsets(top: 6, left: 16, bottom: 6, right: 16)
+        nextBtn.translatesAutoresizingMaskIntoConstraints = false
+        nextBtn.addTarget(self, action: #selector(handleNextKey), for: .touchUpInside)
+        nextBtn.isHidden = (onNextField == nil)
+        self.nextAccessoryBtn = nextBtn
+
+        let doneBtn = UIButton(type: .system)
+        doneBtn.setTitle("Done", for: .normal)
+        doneBtn.setTitleColor(Tokens.Color.text, for: .normal)
+        doneBtn.titleLabel?.font = Tokens.Font.t14Strong
+        doneBtn.backgroundColor = Tokens.Color.controlTop
+        doneBtn.layer.cornerRadius = 16
+        doneBtn.layer.cornerCurve = .continuous
+        doneBtn.contentEdgeInsets = UIEdgeInsets(top: 6, left: 16, bottom: 6, right: 16)
+        doneBtn.translatesAutoresizingMaskIntoConstraints = false
+        doneBtn.addTarget(self, action: #selector(handleDoneKey), for: .touchUpInside)
+
+        let row = UIStackView(arrangedSubviews: [UIView(), nextBtn, doneBtn])
+        row.axis = .horizontal
+        row.alignment = .center
+        row.spacing = Tokens.Space.s2
+        row.translatesAutoresizingMaskIntoConstraints = false
+        bar.addSubview(row)
+
+        NSLayoutConstraint.activate([
+            topLine.topAnchor.constraint(equalTo: bar.topAnchor),
+            topLine.leadingAnchor.constraint(equalTo: bar.leadingAnchor),
+            topLine.trailingAnchor.constraint(equalTo: bar.trailingAnchor),
+            topLine.heightAnchor.constraint(equalToConstant: 1),
+
+            row.topAnchor.constraint(equalTo: bar.topAnchor, constant: 6),
+            row.bottomAnchor.constraint(equalTo: bar.bottomAnchor, constant: -6),
+            row.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: Tokens.Space.s4),
+            row.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -Tokens.Space.s4),
+        ])
+        inputAccessoryView = bar
+    }
+
+    private func rebuildAccessoryIfNeeded() {
+        nextAccessoryBtn?.isHidden = (onNextField == nil)
+    }
+
+    @objc private func handleNextKey() {
+        Haptics.tap()
+        onNextField?()
+    }
+
+    @objc private func handleDoneKey() {
+        Haptics.tap()
+        resignFirstResponder()
+    }
 
     func setPlaceholder(_ text: String) {
         attributedPlaceholder = NSAttributedString(

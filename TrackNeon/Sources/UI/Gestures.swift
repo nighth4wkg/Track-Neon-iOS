@@ -81,9 +81,9 @@ final class SwipeArmHandler: NSObject, UIGestureRecognizerDelegate {
     }
 
     @objc private func handleHold(_ gr: UILongPressGestureRecognizer) {
-        guard gr.state == .began, !getArmed() else { return }
+        guard gr.state == .began else { return }
         Haptics.tap()
-        setArmed(true)
+        setArmed(!getArmed())
     }
 }
 
@@ -298,7 +298,10 @@ final class StackReorderController {
     }
 
     @objc private func edgeTick() {
-        guard let sv = scrollView, let win = sv.window else { return }
+        guard let sv = scrollView, let win = sv.window else {
+            stopEdgeScroll()
+            return
+        }
         let svFrame = sv.convert(sv.bounds, to: win)
         let zone: CGFloat = Tokens.Size.row
         let topZone = svFrame.minY + sv.adjustedContentInset.top + zone

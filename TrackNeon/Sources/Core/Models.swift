@@ -64,7 +64,7 @@ struct TrainingSet: Codable, Equatable, Identifiable {
         self.id = id
         self.kg = kg
         self.reps = reps
-        self.rir = rir.map { min($0, Limits.rir) }
+        self.rir = rir
         self.done = done
         self.side = side
     }

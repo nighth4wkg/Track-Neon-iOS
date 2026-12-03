@@ -67,10 +67,10 @@ final class RootTabController: UIViewController {
     private let contentContainer = UIView()
     private let fadeOverlay = BottomFadeView()
     let navPill = NavPillView(items: [
-        NavPillView.Item(label: "Home", icon: Tokens.symbol("house", size: Tokens.IconSize.logo)),
-        NavPillView.Item(label: "History", icon: Tokens.symbol("calendar", size: Tokens.IconSize.logo)),
-        NavPillView.Item(label: "Progress", icon: Tokens.symbol("chart.bar", size: Tokens.IconSize.logo)),
-        NavPillView.Item(label: "Rank", icon: Tokens.symbol("medal", size: Tokens.IconSize.logo)),
+        NavPillView.Item(label: "Home", icon: Tokens.symbol("house", size: 22, weight: .semibold)),
+        NavPillView.Item(label: "History", icon: Tokens.symbol("calendar", size: 22, weight: .semibold)),
+        NavPillView.Item(label: "Progress", icon: Tokens.symbol("chart.bar", size: 22, weight: .semibold)),
+        NavPillView.Item(label: "Rank", icon: Tokens.symbol("medal", size: 22, weight: .semibold)),
     ])
 
     private(set) var selectedIndex = 0

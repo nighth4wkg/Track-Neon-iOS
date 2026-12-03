@@ -58,13 +58,13 @@ enum Tokens {
         static let cell: CGFloat = 48
         static let row: CGFloat = 56
         static let rowControl: CGFloat = 76
-        static let nav: CGFloat = 60
+        static let nav: CGFloat = 64
         static let compact: CGFloat = 32
         static let emblem: CGFloat = 56
         static let bar: CGFloat = 8
         static let chart: CGFloat = 96
         static let shareMin: CGFloat = 160
-        static let navWidth: CGFloat = 344
+        static let navWidth: CGFloat = 360
         static let toastMax: CGFloat = 400
         static let handleWidth: CGFloat = 40
         static let handleHeight: CGFloat = 5

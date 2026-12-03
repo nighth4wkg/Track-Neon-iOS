@@ -413,7 +413,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
             let sText = (secField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let m = mText.isEmpty ? 0 : Int(mText)
             let s = sText.isEmpty ? 0 : Int(sText)
-            guard let m, let s, s >= 0 && s < 60 && m >= 0 else { return nil }
+            guard let m, let s, s >= 0 && s < 60 && m >= 0 && m <= Limits.restMax / 60 else { return nil }
             let t = m * 60 + s
             return (t >= Limits.restMin && t <= Limits.restMax) ? t : nil
         }
@@ -482,7 +482,9 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
                 else if completed { ToastManager.shared.toast("Backup exported") }
             }
         }
-        present(act, animated: true)
+        var presenter: UIViewController = self
+        while let next = presenter.presentedViewController { presenter = next }
+        presenter.present(act, animated: true)
     }
 
     private func exportUnreadable() {
@@ -504,7 +506,9 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
                 else if completed { ToastManager.shared.toast("Kept copy exported") }
             }
         }
-        present(act, animated: true)
+        var presenter: UIViewController = self
+        while let next = presenter.presentedViewController { presenter = next }
+        presenter.present(act, animated: true)
     }
 
     private func confirmRemoveUnreadable() {

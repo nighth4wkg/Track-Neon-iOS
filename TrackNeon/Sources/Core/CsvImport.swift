@@ -332,7 +332,7 @@ enum CsvImport {
             }
             if startedAt == nil { undated += 1 }
             guard let startedAt, !workout.isEmpty, !exercise.isEmpty, let kg else { bad += 1; continue }
-            guard let repsNum, repsNum > 0, repsNum.rounded() == repsNum, Int(repsNum) <= Limits.reps, kg <= Limits.kg else { continue }
+            guard let repsNum, repsNum > 0, repsNum.rounded() == repsNum, repsNum <= Double(Limits.reps), kg <= Limits.kg else { continue }
             let reps = Int(repsNum)
             let rpe = parseNumber(cell(idxRpe), thousands: thousands)
             let rir: Int = (rpe == nil || rpe! > 10) ? defaultRir : min(Limits.rir, max(0, Int((10 - rpe!).rounded())))
@@ -358,7 +358,7 @@ enum CsvImport {
         }
 
         var known = Set(existing.sessions.map { sessionKey(startedAt: $0.startedAt, name: $0.name) })
-        let splitMap = Dictionary(uniqueKeysWithValues: existing.splits.map { ($0.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), $0.id) })
+        let splitMap = Dictionary(existing.splits.map { ($0.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), $0.id) }, uniquingKeysWith: { first, _ in first })
         let room = Int.max
         var skipped = 0, capped = 0
         var sessions: [Session] = []

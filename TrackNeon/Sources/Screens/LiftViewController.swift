@@ -197,17 +197,20 @@ final class LiftViewController: UIViewController, UIScrollViewDelegate {
                 cStack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
             ])
 
+            let factor: Double = unit == .lb ? Limits.lbPerKg : 1.0
+            let dispLatest = Int((latest * factor).rounded())
             cStack.addArrangedSubview(makeLabel("Estimated 1RM", font: Tokens.Font.t14, color: Tokens.Color.muted))
             cStack.addArrangedSubview(spacer(Tokens.Space.s2))
-            cStack.addArrangedSubview(makeLabel(Format.weight(latest.rounded(), unit: unit), font: Tokens.Font.t28))
+            cStack.addArrangedSubview(makeLabel("\(Format.number(dispLatest)) \(unit.rawValue)", font: Tokens.Font.t28))
 
             let gainText: String
             let gainColor: UIColor
             if let g = gain, let firstPt = points.first, let lastPt = points.last {
+                let dispGain = Int((g * factor).rounded())
                 let spanCount = self.spanBetween(firstPt.at, lastPt.at, period: self.period)
                 let word = self.period == .day ? "day" : (self.period == .week ? "week" : "month")
-                gainText = "\(g >= 0 ? "+" : "")\(Format.weight(g.rounded(), unit: unit)) over \(Format.plural(spanCount, word))"
-                gainColor = g >= 0 ? Tokens.Color.green : Tokens.Color.red
+                gainText = "\(dispGain >= 0 ? "+" : "")\(Format.number(dispGain)) \(unit.rawValue) over \(Format.plural(spanCount, word))"
+                gainColor = dispGain >= 0 ? Tokens.Color.green : Tokens.Color.red
             } else {
                 gainText = "One point so far"
                 gainColor = Tokens.Color.muted

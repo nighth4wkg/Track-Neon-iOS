@@ -116,8 +116,8 @@ enum AiImport {
                 let w = parseNum(sd["weight"])
                 let validW = w.flatMap { v in v >= 0 && (unit == .lb ? v / Limits.lbPerKg : v) <= Limits.kg ? v : nil }
                 let r = parseNum(sd["reps"])
-                let validR = r.flatMap { v in v.rounded() == v && v >= 1 && Int(v) <= Limits.reps ? Int(v) : nil }
-                let rir = parseNum(sd["rir"]).map { min(max(Int($0.rounded()), 0), Limits.rir) }
+                let validR = r.flatMap { v in v.rounded() == v && v >= 1 && v <= Double(Limits.reps) ? Int(v) : nil }
+                let rir = parseNum(sd["rir"]).map { Int(min(max($0.rounded(), 0), Double(Limits.rir))) }
                 return AiSet(weight: validW, unit: unit, reps: validR, rir: rir)
             }
             return sets.isEmpty ? nil : AiExercise(name: exName, sets: sets)
