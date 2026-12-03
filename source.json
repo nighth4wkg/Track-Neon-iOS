@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.27",
+          "buildVersion": "27",
+          "date": "2026-12-03T14:35:51Z",
+          "localizedDescription": "Fix toast/NavPill/hold-disarm, add Next/Done keyboard bar, redesign Live Activity, and fix 15 audited bugs",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.27/TrackNeon.ipa",
+          "size": 1449789,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.26",
           "buildVersion": "26",
           "date": "2026-12-03T13:59:13Z",
