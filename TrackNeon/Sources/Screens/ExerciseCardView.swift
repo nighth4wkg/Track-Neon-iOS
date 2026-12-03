@@ -67,7 +67,7 @@ final class ExerciseCardView: UIView {
     private var callbacks: Callbacks?
     private var isExpanded = false
     private var isHeaderArmed = false
-    private var swipeHandlers: [SwipeArmHandler] = []
+    private var setRowViews: [String: SetRowView] = [:]
     private var lastConfig: Config?
     private var renderedSetSignature: String = ""
 
@@ -270,9 +270,8 @@ final class ExerciseCardView: UIView {
         if cfg.isExpanded {
             let sig = "\(cfg.unit.rawValue)|\(cfg.armedSetId ?? "")|\(cfg.justCompletedSetId ?? "")|" + ex.sets.map { "\($0.id):\($0.kg ?? -1):\($0.reps ?? -1):\($0.rir ?? -1):\($0.done):\($0.side?.rawValue ?? "")" }.joined(separator: ",")
             if sig != renderedSetSignature {
-                let prevIds = Set(rowsStack.arrangedSubviews.compactMap(\.accessibilityIdentifier))
                 renderedSetSignature = sig
-                rebuildSetRows(cfg, fadeNewFrom: prevIds.isEmpty ? nil : prevIds)
+                syncSetRows(cfg)
             }
         }
 
@@ -334,14 +333,21 @@ final class ExerciseCardView: UIView {
         }
     }
 
-    private func rebuildSetRows(_ cfg: Config, fadeNewFrom existingIds: Set<String>? = nil) {
-        swipeHandlers = []
-        rowsStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
-
+    private func syncSetRows(_ cfg: Config) {
         let ex = cfg.exercise
         let labels = Sets.setLabels(ex.sets)
         let firstUndoneIdx = ex.sets.firstIndex(where: { !$0.done })
+        let hadRows = !setRowViews.isEmpty
+        let activeIds = Set(ex.sets.map(\.id))
 
+        // Remove only rows whose set was actually deleted
+        for (id, rowView) in setRowViews where !activeIds.contains(id) {
+            rowsStack.removeArrangedSubview(rowView)
+            rowView.removeFromSuperview()
+            setRowViews.removeValue(forKey: id)
+        }
+
+        // Update existing rows in-place; only create & fade in brand-new rows
         for (si, set) in ex.sets.enumerated() {
             let lbl = si < labels.count ? labels[si] : "\(si + 1)"
             let hint = set.done ? nil : cfg.suggested(si)
@@ -349,124 +355,253 @@ final class ExerciseCardView: UIView {
             let lastObj = cfg.lastSetObj(si)
             let isNext = !set.done && firstUndoneIdx == si
 
-            let row = UIStackView()
-            row.axis = .horizontal
-            row.alignment = .center
-            row.spacing = Tokens.Space.s1
-            row.accessibilityIdentifier = "setRow.\(set.id)"
-
-            let numLbl = makeLabel(lbl, font: Tokens.Font.t16Num, color: isNext ? Tokens.Color.green : Tokens.Color.text, lines: 1)
-            numLbl.textAlignment = .center
-            numLbl.widthAnchor.constraint(equalToConstant: 24).isActive = true
-            row.addArrangedSubview(numLbl)
-
-            if let hint, let lastObj {
-                let btn = UIButton(type: .system)
-                btn.setTitle(lastText ?? "–", for: .normal)
-                btn.setTitleColor(Tokens.Color.muted, for: .normal)
-                btn.titleLabel?.font = Tokens.Font.t12Num
-                btn.titleLabel?.adjustsFontSizeToFitWidth = true
-                btn.widthAnchor.constraint(equalToConstant: 48).isActive = true
-                btn.heightAnchor.constraint(equalToConstant: Tokens.Size.control).isActive = true
-                btn.addAction(UIAction { [weak self] _ in
-                    self?.callbacks?.onWhySet(lbl, lastObj, hint)
-                }, for: .touchUpInside)
-                row.addArrangedSubview(btn)
+            let rowView: SetRowView
+            let isNew: Bool
+            if let existing = setRowViews[set.id] {
+                rowView = existing
+                isNew = false
             } else {
-                let l = makeLabel(lastText ?? "–", font: Tokens.Font.t12Num, color: Tokens.Color.muted, lines: 1)
-                l.textAlignment = .center
-                l.adjustsFontSizeToFitWidth = true
-                l.widthAnchor.constraint(equalToConstant: 48).isActive = true
-                row.addArrangedSubview(l)
+                rowView = SetRowView(setId: set.id)
+                setRowViews[set.id] = rowView
+                isNew = true
             }
 
-            let kgField = SunkField(placeholder: hint.map { Format.displayWeight($0.kg, unit: cfg.unit) } ?? "", keyboard: .decimalPad, centered: true)
-            kgField.text = Format.displayWeight(set.kg, unit: cfg.unit)
-            kgField.accessibilityLabel = "\(cfg.unit.rawValue), set \(lbl)"
+            rowView.configure(
+                set: set,
+                label: lbl,
+                isNext: isNext,
+                unit: cfg.unit,
+                autoLog: cfg.autoLog,
+                prKg: cfg.prKg,
+                hint: hint,
+                lastText: lastText,
+                lastObj: lastObj,
+                armed: cfg.armedSetId == set.id,
+                justCompleted: set.done && set.id == cfg.justCompletedSetId,
+                callbacks: callbacks
+            )
 
-            let repsField = SunkField(placeholder: hint.map { "\($0.reps)" } ?? "", keyboard: .numberPad, centered: true)
-            repsField.text = set.reps.map(String.init) ?? ""
-            repsField.accessibilityLabel = "Reps, set \(lbl)"
-
-            let rirField = SunkField(placeholder: "", keyboard: .numberPad, centered: true)
-            rirField.text = set.rir.map(String.init) ?? ""
-            rirField.accessibilityLabel = "Reps in reserve, set \(lbl)"
-
-            row.addArrangedSubview(kgField)
-            row.addArrangedSubview(repsField)
-            row.addArrangedSubview(rirField)
-            repsField.widthAnchor.constraint(equalTo: kgField.widthAnchor).isActive = true
-            rirField.widthAnchor.constraint(equalTo: kgField.widthAnchor).isActive = true
-
-            var rirTyped = false
-            let autoLog = cfg.autoLog
-
-            func readInput(fillHint: Bool) -> SetInput {
-                let w = (kgField.text ?? "").isEmpty && fillHint ? (kgField.placeholder ?? "") : (kgField.text ?? "")
-                let r = (repsField.text ?? "").isEmpty && fillHint ? (repsField.placeholder ?? "") : (repsField.text ?? "")
-                let i = rirField.text ?? ""
-                return SetInput(weight: w, reps: r, rir: i)
-            }
-
-            kgField.addAction(UIAction { [weak self] _ in self?.callbacks?.onEditSet(set, readInput(fillHint: false), autoLog && rirTyped, hint) }, for: .editingDidEnd)
-            repsField.addAction(UIAction { [weak self] _ in self?.callbacks?.onEditSet(set, readInput(fillHint: false), autoLog && rirTyped, hint) }, for: .editingDidEnd)
-            rirField.addAction(UIAction { [weak self] _ in
-                rirTyped = true
-                let n = rirField.text ?? ""
-                if autoLog && !n.isEmpty && n.allSatisfy(\.isNumber), let val = Int(n), val == 0 || val * 10 > Limits.rir {
-                    self?.callbacks?.onEditSet(set, readInput(fillHint: false), true, hint)
+            if isNew {
+                rowsStack.insertArrangedSubview(rowView, at: min(si, rowsStack.arrangedSubviews.count))
+                if hadRows && !Motion.isReduced {
+                    rowView.alpha = 0
+                    Motion.fade(Motion.fast) { rowView.alpha = 1 }
                 }
-            }, for: .editingChanged)
-            rirField.addAction(UIAction { [weak self] _ in self?.callbacks?.onEditSet(set, readInput(fillHint: false), autoLog && rirTyped, hint) }, for: .editingDidEnd)
-
-            let armed = cfg.armedSetId == set.id
-            let doneBtn: ControlButton
-            if armed {
-                doneBtn = ControlButton(icon: Tokens.symbol("xmark", size: Tokens.IconSize.regular, weight: .bold), flat: false, surface: .control, color: Tokens.Color.red, roundedSquare: true)
-                doneBtn.accessibilityLabel = "Delete set \(lbl)"
-                doneBtn.addAction(UIAction { [weak self] _ in
-                    self?.callbacks?.onArmSet(set.id, false)
-                    self?.callbacks?.onRemoveSet(set.id)
-                }, for: .touchUpInside)
-            } else {
-                doneBtn = ControlButton(
-                    icon: Tokens.symbol("checkmark", size: Tokens.IconSize.regular, weight: .bold),
-                    surface: set.done ? .green : .control,
-                    color: set.done ? Tokens.Color.onGreen : Tokens.Color.muted,
-                    roundedSquare: true
-                )
-                doneBtn.accessibilityLabel = set.done ? "Set \(lbl) done" : "Mark set \(lbl) done"
-                if set.done && set.id == cfg.justCompletedSetId {
-                    Motion.popIn(doneBtn)
-                }
-                doneBtn.addAction(UIAction { [weak self] _ in
-                    rirTyped = false
-                    self?.callbacks?.onToggleSet(set, readInput(fillHint: true), [kgField, repsField], kgField, repsField)
-                }, for: .touchUpInside)
+            } else if rowsStack.arrangedSubviews.firstIndex(of: rowView) != si {
+                rowsStack.removeArrangedSubview(rowView)
+                rowsStack.insertArrangedSubview(rowView, at: min(si, rowsStack.arrangedSubviews.count))
             }
-            row.addArrangedSubview(doneBtn)
+        }
+    }
+}
 
-            let swipe = SwipeArmHandler(view: row, armed: { [weak self] in self?.lastConfig?.armedSetId == set.id }, setArmed: { [weak self] on in
-                self?.callbacks?.onArmSet(set.id, on)
-            })
-            swipeHandlers.append(swipe)
-            rowsStack.addArrangedSubview(row)
-            if let existingIds, !existingIds.contains("setRow.\(set.id)") {
-                row.alpha = 0
-                Motion.fade(Motion.fast) { row.alpha = 1 }
-            }
+/// Persistent single set row — updated in place so adding/removing/arming/ticking never refreshes sibling rows.
+private final class SetRowView: UIStackView {
+    let setId: String
+    private let mainRow = UIStackView()
+    private let numLbl = makeLabel("", font: Tokens.Font.t16Num, lines: 1)
+    private let lastBtn = UIButton(type: .system)
+    private let kgField = SunkField(placeholder: "", keyboard: .decimalPad, centered: true)
+    private let repsField = SunkField(placeholder: "", keyboard: .numberPad, centered: true)
+    private let rirField = SunkField(placeholder: "", keyboard: .numberPad, centered: true)
 
-            if set.done, let kg = set.kg, let pr = cfg.prKg, kg > pr {
-                let badgeRow = UIStackView(arrangedSubviews: [
-                    BadgeLabel(text: "New best"),
-                    makeLabel("\(Format.displayWeight(kg, unit: cfg.unit)) \(cfg.unit.rawValue) beats \(Format.displayWeight(pr, unit: cfg.unit)) \(cfg.unit.rawValue)", font: Tokens.Font.t14, color: Tokens.Color.muted),
-                    UIView(),
-                ])
-                badgeRow.axis = .horizontal
-                badgeRow.alignment = .center
-                badgeRow.spacing = Tokens.Space.s2
-                rowsStack.addArrangedSubview(badgeRow)
+    private let actionBox = UIView()
+    private let undoneBtn = ControlButton(icon: Tokens.symbol("checkmark", size: Tokens.IconSize.regular, weight: .bold), surface: .control, color: Tokens.Color.muted, roundedSquare: true)
+    private let doneBtn = ControlButton(icon: Tokens.symbol("checkmark", size: Tokens.IconSize.regular, weight: .bold), surface: .green, color: Tokens.Color.onGreen, roundedSquare: true)
+    private let deleteBtn = ControlButton(icon: Tokens.symbol("xmark", size: Tokens.IconSize.regular, weight: .bold), flat: false, surface: .control, color: Tokens.Color.red, roundedSquare: true)
+
+    private let prRow = UIStackView()
+    private let prDetailLabel = makeLabel("", font: Tokens.Font.t14, color: Tokens.Color.muted)
+
+    private var swipeHandler: SwipeArmHandler?
+    private var currentSet: TrainingSet?
+    private var currentLabel: String = ""
+    private var currentHint: SuggestedSets.Target?
+    private var currentLastObj: TrainingSet?
+    private var currentAutoLog = false
+    private var isArmed = false
+    private var rirTyped = false
+    private var callbacks: ExerciseCardView.Callbacks?
+
+    init(setId: String) {
+        self.setId = setId
+        super.init(frame: .zero)
+        axis = .vertical
+        spacing = Tokens.Space.s2
+        accessibilityIdentifier = "setRow.\(setId)"
+
+        mainRow.axis = .horizontal
+        mainRow.alignment = .center
+        mainRow.spacing = Tokens.Space.s1
+
+        numLbl.textAlignment = .center
+        numLbl.widthAnchor.constraint(equalToConstant: 24).isActive = true
+        mainRow.addArrangedSubview(numLbl)
+
+        lastBtn.setTitleColor(Tokens.Color.muted, for: .normal)
+        lastBtn.titleLabel?.font = Tokens.Font.t12Num
+        lastBtn.titleLabel?.adjustsFontSizeToFitWidth = true
+        lastBtn.widthAnchor.constraint(equalToConstant: 48).isActive = true
+        lastBtn.heightAnchor.constraint(equalToConstant: Tokens.Size.control).isActive = true
+        lastBtn.addAction(UIAction { [weak self] _ in
+            guard let self, let lastObj = self.currentLastObj, let hint = self.currentHint else { return }
+            self.callbacks?.onWhySet(self.currentLabel, lastObj, hint)
+        }, for: .touchUpInside)
+        mainRow.addArrangedSubview(lastBtn)
+
+        mainRow.addArrangedSubview(kgField)
+        mainRow.addArrangedSubview(repsField)
+        mainRow.addArrangedSubview(rirField)
+        repsField.widthAnchor.constraint(equalTo: kgField.widthAnchor).isActive = true
+        rirField.widthAnchor.constraint(equalTo: kgField.widthAnchor).isActive = true
+
+        actionBox.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            actionBox.widthAnchor.constraint(equalToConstant: Tokens.Size.control),
+            actionBox.heightAnchor.constraint(equalToConstant: Tokens.Size.control),
+        ])
+        for btn in [undoneBtn, doneBtn, deleteBtn] {
+            btn.translatesAutoresizingMaskIntoConstraints = false
+            actionBox.addSubview(btn)
+            NSLayoutConstraint.activate([
+                btn.topAnchor.constraint(equalTo: actionBox.topAnchor),
+                btn.bottomAnchor.constraint(equalTo: actionBox.bottomAnchor),
+                btn.leadingAnchor.constraint(equalTo: actionBox.leadingAnchor),
+                btn.trailingAnchor.constraint(equalTo: actionBox.trailingAnchor),
+            ])
+        }
+        mainRow.addArrangedSubview(actionBox)
+        addArrangedSubview(mainRow)
+
+        prRow.axis = .horizontal
+        prRow.alignment = .center
+        prRow.spacing = Tokens.Space.s2
+        prRow.addArrangedSubview(BadgeLabel(text: "New best"))
+        prRow.addArrangedSubview(prDetailLabel)
+        prRow.addArrangedSubview(UIView())
+        prRow.isHidden = true
+        addArrangedSubview(prRow)
+
+        kgField.addAction(UIAction { [weak self] _ in
+            guard let self, let set = self.currentSet else { return }
+            self.callbacks?.onEditSet(set, self.readInput(fillHint: false), self.currentAutoLog && self.rirTyped, self.currentHint)
+        }, for: .editingDidEnd)
+        repsField.addAction(UIAction { [weak self] _ in
+            guard let self, let set = self.currentSet else { return }
+            self.callbacks?.onEditSet(set, self.readInput(fillHint: false), self.currentAutoLog && self.rirTyped, self.currentHint)
+        }, for: .editingDidEnd)
+        rirField.addAction(UIAction { [weak self] _ in
+            guard let self, let set = self.currentSet else { return }
+            self.rirTyped = true
+            let n = self.rirField.text ?? ""
+            if self.currentAutoLog && !n.isEmpty && n.allSatisfy(\.isNumber), let val = Int(n), val == 0 || val * 10 > Limits.rir {
+                self.callbacks?.onEditSet(set, self.readInput(fillHint: false), true, self.currentHint)
             }
+        }, for: .editingChanged)
+        rirField.addAction(UIAction { [weak self] _ in
+            guard let self, let set = self.currentSet else { return }
+            self.callbacks?.onEditSet(set, self.readInput(fillHint: false), self.currentAutoLog && self.rirTyped, self.currentHint)
+        }, for: .editingDidEnd)
+
+        let toggleAction = UIAction { [weak self] _ in
+            guard let self, let set = self.currentSet else { return }
+            self.rirTyped = false
+            self.callbacks?.onToggleSet(set, self.readInput(fillHint: true), [self.kgField, self.repsField], self.kgField, self.repsField)
+        }
+        undoneBtn.addAction(toggleAction, for: .touchUpInside)
+        doneBtn.addAction(toggleAction, for: .touchUpInside)
+        deleteBtn.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            self.callbacks?.onArmSet(self.setId, false)
+            self.callbacks?.onRemoveSet(self.setId)
+        }, for: .touchUpInside)
+
+        swipeHandler = SwipeArmHandler(view: mainRow, armed: { [weak self] in
+            self?.isArmed ?? false
+        }, setArmed: { [weak self] on in
+            guard let self else { return }
+            self.callbacks?.onArmSet(self.setId, on)
+        })
+    }
+
+    required init(coder: NSCoder) { fatalError() }
+
+    private func readInput(fillHint: Bool) -> SetInput {
+        let w = (kgField.text ?? "").isEmpty && fillHint ? (kgField.placeholder ?? "") : (kgField.text ?? "")
+        let r = (repsField.text ?? "").isEmpty && fillHint ? (repsField.placeholder ?? "") : (repsField.text ?? "")
+        let i = rirField.text ?? ""
+        return SetInput(weight: w, reps: r, rir: i)
+    }
+
+    func configure(
+        set: TrainingSet,
+        label: String,
+        isNext: Bool,
+        unit: WeightUnit,
+        autoLog: Bool,
+        prKg: Double?,
+        hint: SuggestedSets.Target?,
+        lastText: String?,
+        lastObj: TrainingSet?,
+        armed: Bool,
+        justCompleted: Bool,
+        callbacks: ExerciseCardView.Callbacks?
+    ) {
+        self.currentSet = set
+        self.currentLabel = label
+        self.currentHint = hint
+        self.currentLastObj = lastObj
+        self.currentAutoLog = autoLog
+        self.isArmed = armed
+        self.callbacks = callbacks
+
+        numLbl.text = label
+        numLbl.textColor = isNext ? Tokens.Color.green : Tokens.Color.text
+
+        let title = lastText ?? "–"
+        if lastBtn.title(for: .normal) != title {
+            UIView.performWithoutAnimation {
+                lastBtn.setTitle(title, for: .normal)
+                lastBtn.layoutIfNeeded()
+            }
+        }
+        lastBtn.isUserInteractionEnabled = (hint != nil && lastObj != nil)
+
+        kgField.placeholder = hint.map { Format.displayWeight($0.kg, unit: unit) } ?? ""
+        if !kgField.isFirstResponder {
+            let nextKg = Format.displayWeight(set.kg, unit: unit)
+            if kgField.text != nextKg { kgField.text = nextKg }
+        }
+        kgField.accessibilityLabel = "\(unit.rawValue), set \(label)"
+
+        repsField.placeholder = hint.map { "\($0.reps)" } ?? ""
+        if !repsField.isFirstResponder {
+            let nextReps = set.reps.map(String.init) ?? ""
+            if repsField.text != nextReps { repsField.text = nextReps }
+        }
+        repsField.accessibilityLabel = "Reps, set \(label)"
+
+        if !rirField.isFirstResponder {
+            let nextRir = set.rir.map(String.init) ?? ""
+            if rirField.text != nextRir { rirField.text = nextRir }
+        }
+        rirField.accessibilityLabel = "Reps in reserve, set \(label)"
+
+        deleteBtn.isHidden = !armed
+        doneBtn.isHidden = armed || !set.done
+        undoneBtn.isHidden = armed || set.done
+        deleteBtn.accessibilityLabel = "Delete set \(label)"
+        doneBtn.accessibilityLabel = "Set \(label) done"
+        undoneBtn.accessibilityLabel = "Mark set \(label) done"
+        if justCompleted && !armed {
+            Motion.popIn(doneBtn)
+        }
+
+        if set.done, let kg = set.kg, let pr = prKg, kg > pr {
+            prDetailLabel.text = "\(Format.displayWeight(kg, unit: unit)) \(unit.rawValue) beats \(Format.displayWeight(pr, unit: unit)) \(unit.rawValue)"
+            prRow.isHidden = false
+        } else {
+            prRow.isHidden = true
         }
     }
 }

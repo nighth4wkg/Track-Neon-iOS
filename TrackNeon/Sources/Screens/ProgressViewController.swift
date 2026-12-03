@@ -16,11 +16,17 @@ final class ProgressViewController: UIViewController {
 
     private let scrollView = UIScrollView()
     private let stack = UIStackView()
-    private let bodyStack = UIStackView()
+    private let chartHost = UIStackView()
+    private let highlightsHost = UIStackView()
+    private let exercisesSection = UIStackView()
+    private let exercisesCountLabel = makeLabel("", font: Tokens.Font.t14, color: Tokens.Color.muted)
+    private lazy var orderSeg = SegControl(options: Order.allCases.map(\.label), selected: order.rawValue)
+    private let exercisesListHost = UIStackView()
     private lazy var periodSeg = SegControl(options: ["D", "W", "M"], selected: ActivityPeriod.allCases.firstIndex(of: period) ?? 1)
     private lazy var measureSeg = SegControl(options: Measure.allCases.map(\.label), selected: measure.rawValue)
     private var observerId: UUID?
     private var isDirty = false
+    private var cachedLifts: [LiftSummary] = []
 
     private var period: ActivityPeriod = .week
     private var measure: Measure = .volume
@@ -45,20 +51,47 @@ final class ProgressViewController: UIViewController {
         stack.addArrangedSubview(spacer(Tokens.Space.s4))
         periodSeg.onChange = { [weak self] idx in
             self?.period = ActivityPeriod.allCases[idx]
-            self?.renderAnimated()
+            self?.refreshChart(animated: true)
         }
         measureSeg.onChange = { [weak self] idx in
             self?.measure = Measure(rawValue: idx) ?? .volume
-            self?.renderAnimated()
+            self?.refreshChart(animated: true)
         }
         stack.addArrangedSubview(periodSeg)
         stack.addArrangedSubview(spacer(Tokens.Space.s3))
         stack.addArrangedSubview(measureSeg)
 
-        bodyStack.axis = .vertical
-        bodyStack.spacing = 0
-        bodyStack.translatesAutoresizingMaskIntoConstraints = false
-        stack.addArrangedSubview(bodyStack)
+        chartHost.axis = .vertical
+        chartHost.spacing = 0
+        stack.addArrangedSubview(spacer(Tokens.Space.s3))
+        stack.addArrangedSubview(chartHost)
+
+        highlightsHost.axis = .vertical
+        highlightsHost.spacing = 0
+        stack.addArrangedSubview(spacer(Tokens.Space.s3))
+        stack.addArrangedSubview(highlightsHost)
+
+        exercisesSection.axis = .vertical
+        exercisesSection.spacing = 0
+        let exHead = UIStackView(arrangedSubviews: [
+            makeLabel("Exercises", font: Tokens.Font.t20),
+            UIView(),
+            exercisesCountLabel,
+        ])
+        exHead.axis = .horizontal; exHead.alignment = .center
+        orderSeg.onChange = { [weak self] idx in
+            self?.order = Order(rawValue: idx) ?? .recent
+            self?.refreshExercisesList(animated: true)
+        }
+        exercisesListHost.axis = .vertical
+        exercisesListHost.spacing = 0
+        exercisesSection.addArrangedSubview(spacer(Tokens.Space.s6))
+        exercisesSection.addArrangedSubview(exHead)
+        exercisesSection.addArrangedSubview(spacer(Tokens.Space.s3))
+        exercisesSection.addArrangedSubview(orderSeg)
+        exercisesSection.addArrangedSubview(spacer(Tokens.Space.s2))
+        exercisesSection.addArrangedSubview(exercisesListHost)
+        stack.addArrangedSubview(exercisesSection)
 
         NSLayoutConstraint.activate([
             scrollView.topAnchor.constraint(equalTo: view.topAnchor),
@@ -114,24 +147,102 @@ final class ProgressViewController: UIViewController {
         }
     }
 
-    private func renderAnimated() {
-        render()
-        bodyStack.alpha = 0
-        Motion.fade(Motion.fast) { self.bodyStack.alpha = 1 }
+    private func refreshChart(animated: Bool) {
+        let data = TrackStore.shared.state
+        let card = makeChartCard(sessions: data.sessions, unit: data.settings.unit, now: nowMs())
+        let swap = {
+            self.chartHost.arrangedSubviews.forEach { $0.removeFromSuperview() }
+            self.chartHost.addArrangedSubview(card)
+        }
+        if animated && !Motion.isReduced && !chartHost.arrangedSubviews.isEmpty {
+            UIView.transition(with: chartHost, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
+                UIView.performWithoutAnimation {
+                    swap()
+                    self.chartHost.layoutIfNeeded()
+                }
+            }
+        } else {
+            swap()
+        }
+    }
+
+    private func refreshExercisesList(animated: Bool = false, glide: Bool = false) {
+        let unit = TrackStore.shared.state.settings.unit
+        let now = nowMs()
+        let lifts = cachedLifts
+        exercisesSection.isHidden = lifts.isEmpty
+        guard !lifts.isEmpty else { return }
+        exercisesCountLabel.text = "\(lifts.count) trained"
+
+        let sorted: [LiftSummary]
+        switch order {
+        case .recent: sorted = lifts.sorted { $0.last > $1.last }
+        case .best:   sorted = lifts.sorted { $0.kg > $1.kg }
+        case .gained: sorted = lifts.sorted { $0.gained > $1.gained }
+        }
+
+        let build = {
+            self.exercisesListHost.arrangedSubviews.forEach { $0.removeFromSuperview() }
+            let list = UIStackView(); list.axis = .vertical; list.spacing = Tokens.Space.s3
+            let visible = self.showAllExercises ? sorted : Array(sorted.prefix(5))
+            for item in visible {
+                let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
+                card.accessibilityIdentifier = "progLift.\(item.name)"
+                let subAttr = NSMutableAttributedString(string: Format.ago(item.last, now: now), attributes: [.font: Tokens.Font.t14, .foregroundColor: Tokens.Color.muted])
+                if self.order == .gained && item.gained >= 1 {
+                    subAttr.append(NSAttributedString(string: "\(Format.dot)+\(Format.total(item.gained, unit: unit)) \(unit.rawValue)", attributes: [.font: Tokens.Font.t14, .foregroundColor: Tokens.Color.muted]))
+                } else if item.record && self.order != .gained {
+                    subAttr.append(NSAttributedString(string: Format.dot, attributes: [.font: Tokens.Font.t14, .foregroundColor: Tokens.Color.muted]))
+                    subAttr.append(NSAttributedString(string: "New best", attributes: [.font: Tokens.Font.t14, .foregroundColor: Tokens.Color.green]))
+                }
+                let valStr = item.kg > 0 ? Format.weight(item.kg, unit: unit) : "Bodyweight"
+                let row = ListRowButton(title: item.name, subtitle: " ", value: valStr, valueColor: Tokens.Color.text, trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small))
+                row.subtitleLabel.attributedText = subAttr
+                row.addAction(UIAction { [weak self] _ in
+                    self?.navigationController?.pushViewController(LiftViewController(exerciseName: item.name), animated: true)
+                }, for: .touchUpInside)
+                row.translatesAutoresizingMaskIntoConstraints = false
+                card.addSubview(row)
+                NSLayoutConstraint.activate([
+                    row.topAnchor.constraint(equalTo: card.topAnchor), row.bottomAnchor.constraint(equalTo: card.bottomAnchor),
+                    row.leadingAnchor.constraint(equalTo: card.leadingAnchor), row.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+                ])
+                list.addArrangedSubview(card)
+            }
+            self.exercisesListHost.addArrangedSubview(list)
+
+            if !self.showAllExercises && lifts.count > 5 {
+                self.exercisesListHost.addArrangedSubview(spacer(Tokens.Space.s3))
+                let allBtn = PillButton(style: .secondary, title: "Show all \(lifts.count)", wide: true)
+                allBtn.addAction(UIAction { [weak self] _ in
+                    self?.showAllExercises = true
+                    self?.refreshExercisesList(glide: true)
+                }, for: .touchUpInside)
+                self.exercisesListHost.addArrangedSubview(allBtn)
+            }
+        }
+
+        if glide && !Motion.isReduced {
+            Motion.glideList(in: scrollView, views: { self.exercisesListHost.arrangedSubviews }, changes: build)
+        } else if animated && !Motion.isReduced && !exercisesListHost.arrangedSubviews.isEmpty {
+            UIView.transition(with: exercisesListHost, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
+                UIView.performWithoutAnimation {
+                    build()
+                    self.exercisesListHost.layoutIfNeeded()
+                }
+            }
+        } else {
+            build()
+        }
     }
 
     private func render() {
-        bodyStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let data = TrackStore.shared.state
-        let unit = data.settings.unit
         let now = nowMs()
-
-        // Chart card
-        bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
-        bodyStack.addArrangedSubview(makeChartCard(sessions: data.sessions, unit: unit, now: now))
+        refreshChart(animated: false)
 
         // 2x2 Highlights
-        bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+        highlightsHost.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let prog = Metrics.progression(data.sessions)
         let badges = Metrics.questProgress(data.sessions)
         let doneBadges = badges.filter { $0.completed != nil }.count
@@ -150,75 +261,12 @@ final class ProgressViewController: UIViewController {
         }
         let r2 = UIStackView(arrangedSubviews: [levelTile, badgesTile])
         r2.axis = .horizontal; r2.distribution = .fillEqually; r2.spacing = Tokens.Space.s3
-        bodyStack.addArrangedSubview(r1)
-        bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
-        bodyStack.addArrangedSubview(r2)
+        highlightsHost.addArrangedSubview(r1)
+        highlightsHost.addArrangedSubview(spacer(Tokens.Space.s3))
+        highlightsHost.addArrangedSubview(r2)
 
-        // Trained exercises list
-        let lifts = computeLifts(data.sessions)
-        if !lifts.isEmpty {
-            bodyStack.addArrangedSubview(spacer(Tokens.Space.s6))
-            let exHead = UIStackView(arrangedSubviews: [
-                makeLabel("Exercises", font: Tokens.Font.t20),
-                UIView(),
-                makeLabel("\(lifts.count) trained", font: Tokens.Font.t14, color: Tokens.Color.muted),
-            ])
-            exHead.axis = .horizontal; exHead.alignment = .center
-            bodyStack.addArrangedSubview(exHead)
-            bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
-
-            let orderSeg = SegControl(options: Order.allCases.map(\.label), selected: order.rawValue)
-            orderSeg.onChange = { [weak self] idx in
-                self?.order = Order(rawValue: idx) ?? .recent
-                self?.renderAnimated()
-            }
-            bodyStack.addArrangedSubview(orderSeg)
-            bodyStack.addArrangedSubview(spacer(Tokens.Space.s2))
-
-            let sorted: [LiftSummary]
-            switch order {
-            case .recent: sorted = lifts.sorted { $0.last > $1.last }
-            case .best:   sorted = lifts.sorted { $0.kg > $1.kg }
-            case .gained: sorted = lifts.sorted { $0.gained > $1.gained }
-            }
-
-            let list = UIStackView(); list.axis = .vertical; list.spacing = Tokens.Space.s3
-            let visible = showAllExercises ? sorted : Array(sorted.prefix(5))
-            for item in visible {
-                let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
-                var subAttr = NSMutableAttributedString(string: Format.ago(item.last, now: now), attributes: [.font: Tokens.Font.t14, .foregroundColor: Tokens.Color.muted])
-                if order == .gained && item.gained >= 1 {
-                    subAttr.append(NSAttributedString(string: "\(Format.dot)+\(Format.total(item.gained, unit: unit)) \(unit.rawValue)", attributes: [.font: Tokens.Font.t14, .foregroundColor: Tokens.Color.muted]))
-                } else if item.record && order != .gained {
-                    subAttr.append(NSAttributedString(string: Format.dot, attributes: [.font: Tokens.Font.t14, .foregroundColor: Tokens.Color.muted]))
-                    subAttr.append(NSAttributedString(string: "New best", attributes: [.font: Tokens.Font.t14, .foregroundColor: Tokens.Color.green]))
-                }
-                let valStr = item.kg > 0 ? Format.weight(item.kg, unit: unit) : "Bodyweight"
-                let row = ListRowButton(title: item.name, subtitle: " ", value: valStr, valueColor: Tokens.Color.text, trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small))
-                row.subtitleLabel.attributedText = subAttr
-                row.addAction(UIAction { [weak self] _ in
-                    self?.navigationController?.pushViewController(LiftViewController(exerciseName: item.name), animated: true)
-                }, for: .touchUpInside)
-                row.translatesAutoresizingMaskIntoConstraints = false
-                card.addSubview(row)
-                NSLayoutConstraint.activate([
-                    row.topAnchor.constraint(equalTo: card.topAnchor), row.bottomAnchor.constraint(equalTo: card.bottomAnchor),
-                    row.leadingAnchor.constraint(equalTo: card.leadingAnchor), row.trailingAnchor.constraint(equalTo: card.trailingAnchor),
-                ])
-                list.addArrangedSubview(card)
-            }
-            bodyStack.addArrangedSubview(list)
-
-            if !showAllExercises && lifts.count > 5 {
-                bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
-                let allBtn = PillButton(style: .secondary, title: "Show all \(lifts.count)", wide: true)
-                allBtn.addAction(UIAction { [weak self] _ in
-                    self?.showAllExercises = true
-                    self?.renderAnimated()
-                }, for: .touchUpInside)
-                bodyStack.addArrangedSubview(allBtn)
-            }
-        }
+        cachedLifts = computeLifts(data.sessions)
+        refreshExercisesList(animated: false)
     }
 
     private func makeChartCard(sessions: [Session], unit: WeightUnit, now: Int64) -> UIView {

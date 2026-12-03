@@ -84,6 +84,22 @@ final class LiftViewController: UIViewController, UIScrollViewDelegate {
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { pinBehavior.scrollViewDidEndDecelerating(scrollView) }
 
     private func render(fade: Bool = false) {
+        let doBuild = {
+            self.buildBody()
+        }
+        if fade && !Motion.isReduced && !bodyStack.arrangedSubviews.isEmpty {
+            UIView.transition(with: bodyStack, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
+                UIView.performWithoutAnimation {
+                    doBuild()
+                    self.bodyStack.layoutIfNeeded()
+                }
+            }
+        } else {
+            doBuild()
+        }
+    }
+
+    private func buildBody() {
         bodyStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let data = TrackStore.shared.state
         let unit = data.settings.unit
@@ -213,10 +229,6 @@ final class LiftViewController: UIViewController, UIScrollViewDelegate {
             recList.addArrangedSubview(card)
         }
         bodyStack.addArrangedSubview(recList)
-        if fade {
-            bodyStack.alpha = 0
-            Motion.fade(Motion.fast) { self.bodyStack.alpha = 1 }
-        }
     }
 
     private func spanBetween(_ from: Int64, _ to: Int64, period: ActivityPeriod) -> Int {

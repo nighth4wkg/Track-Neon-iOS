@@ -10,6 +10,8 @@ final class TodayViewController: UIViewController {
     private var arranging = false
     private var discarding = false
     private var armedSplitId: String?
+    private var splitArmUpdaters: [String: (Bool) -> Void] = [:]
+    private var discardUpdater: ((Bool) -> Void)?
     private var swipeHandlers: [SwipeArmHandler] = []
     private var reorderController: StackReorderController?
     private weak var durationLabel: UILabel?
@@ -84,6 +86,8 @@ final class TodayViewController: UIViewController {
 
     private func render() {
         swipeHandlers = []
+        splitArmUpdaters = [:]
+        discardUpdater = nil
         durationLabel = nil
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
 
@@ -255,23 +259,44 @@ final class TodayViewController: UIViewController {
         cardStack.addArrangedSubview(topRow)
 
         if data.active != nil {
-            if discarding {
-                let btn = PillButton(style: .discard, title: "Discard workout", icon: Tokens.symbol("trash", size: Tokens.IconSize.small, weight: .bold))
-                btn.addAction(UIAction { [weak self] _ in self?.confirmDiscard() }, for: .touchUpInside)
-                cardStack.addArrangedSubview(btn)
-            } else {
-                let btn = PillButton(style: .primary, title: "Continue workout", icon: Tokens.symbol("play.fill", size: Tokens.IconSize.small))
-                btn.addAction(UIAction { [weak self] _ in
-                    self?.navigationController?.pushViewController(WorkoutViewController(), animated: true)
-                }, for: .touchUpInside)
-                cardStack.addArrangedSubview(btn)
-            }
-            let handler = SwipeArmHandler(view: card, armed: { [weak self] in self?.discarding ?? false }, setArmed: { [weak self] on in
-                guard let self else { return }
-                UIView.transition(with: card, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
-                    self.discarding = on
-                    self.render()
+            let btnBox = UIView()
+            let contBtn = PillButton(style: .primary, title: "Continue workout", icon: Tokens.symbol("play.fill", size: Tokens.IconSize.small))
+            contBtn.addAction(UIAction { [weak self] _ in
+                self?.navigationController?.pushViewController(WorkoutViewController(), animated: true)
+            }, for: .touchUpInside)
+            let discBtn = PillButton(style: .discard, title: "Discard workout", icon: Tokens.symbol("trash", size: Tokens.IconSize.small, weight: .bold))
+            discBtn.addAction(UIAction { [weak self] _ in self?.confirmDiscard() }, for: .touchUpInside)
+
+            contBtn.translatesAutoresizingMaskIntoConstraints = false
+            discBtn.translatesAutoresizingMaskIntoConstraints = false
+            btnBox.addSubview(contBtn)
+            btnBox.addSubview(discBtn)
+            NSLayoutConstraint.activate([
+                contBtn.topAnchor.constraint(equalTo: btnBox.topAnchor),
+                contBtn.bottomAnchor.constraint(equalTo: btnBox.bottomAnchor),
+                contBtn.leadingAnchor.constraint(equalTo: btnBox.leadingAnchor),
+                contBtn.trailingAnchor.constraint(equalTo: btnBox.trailingAnchor),
+                discBtn.topAnchor.constraint(equalTo: btnBox.topAnchor),
+                discBtn.bottomAnchor.constraint(equalTo: btnBox.bottomAnchor),
+                discBtn.leadingAnchor.constraint(equalTo: btnBox.leadingAnchor),
+                discBtn.trailingAnchor.constraint(equalTo: btnBox.trailingAnchor),
+            ])
+            contBtn.isHidden = discarding
+            discBtn.isHidden = !discarding
+            cardStack.addArrangedSubview(btnBox)
+
+            let updateDiscard: (Bool) -> Void = { [weak self, weak btnBox, weak contBtn, weak discBtn] on in
+                guard let self, let btnBox, let contBtn, let discBtn else { return }
+                self.discarding = on
+                UIView.transition(with: btnBox, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
+                    contBtn.isHidden = on
+                    discBtn.isHidden = !on
                 }
+            }
+            discardUpdater = updateDiscard
+
+            let handler = SwipeArmHandler(view: card, armed: { [weak self] in self?.discarding ?? false }, setArmed: { on in
+                updateDiscard(on)
             })
             swipeHandlers.append(handler)
         } else if let split = nextSplit {
@@ -350,28 +375,27 @@ final class TodayViewController: UIViewController {
         let detail = "\(Format.plural(split.exercises.count, "exercise"))\(Format.dot)\(Format.plural(Sets.plannedCount(split.exercises), "set"))"
         let rowBtn = ListRowButton(title: split.name, subtitle: detail, minHeight: Tokens.Size.control + 2 * Tokens.Space.s3)
         rowBtn.addAction(UIAction { [weak self] _ in
-            if self?.armedSplitId != nil {
-                self?.armedSplitId = nil
-                self?.render()
+            if let armedId = self?.armedSplitId {
+                self?.setArmedSplit(nil)
+                if armedId == split.id { return }
                 return
             }
             self?.navigationController?.pushViewController(SplitViewController(splitId: split.id), animated: true)
         }, for: .touchUpInside)
 
-        let hStack = UIStackView(arrangedSubviews: [rowBtn])
+        let trash = ControlButton(icon: Tokens.symbol("trash", size: Tokens.IconSize.medium), flat: true, color: Tokens.Color.red)
+        trash.accessibilityLabel = "Delete \(split.name)"
+        trash.addAction(UIAction { [weak self] _ in self?.confirmRemoveSplit(split) }, for: .touchUpInside)
+        trash.isHidden = !armed
+        trash.alpha = armed ? 1 : 0
+
+        let hStack = UIStackView(arrangedSubviews: [rowBtn, trash])
         hStack.axis = .horizontal
         hStack.alignment = .center
+        hStack.isLayoutMarginsRelativeArrangement = true
+        hStack.layoutMargins = UIEdgeInsets(top: 0, left: 0, bottom: 0, right: armed ? Tokens.Space.s2 : 0)
         hStack.translatesAutoresizingMaskIntoConstraints = false
         card.addSubview(hStack)
-
-        if armed {
-            let trash = ControlButton(icon: Tokens.symbol("trash", size: Tokens.IconSize.medium), flat: true, color: Tokens.Color.red)
-            trash.accessibilityLabel = "Delete \(split.name)"
-            trash.addAction(UIAction { [weak self] _ in self?.confirmRemoveSplit(split) }, for: .touchUpInside)
-            hStack.addArrangedSubview(trash)
-            hStack.isLayoutMarginsRelativeArrangement = true
-            hStack.layoutMargins = UIEdgeInsets(top: 0, left: 0, bottom: 0, right: Tokens.Space.s2)
-        }
 
         NSLayoutConstraint.activate([
             hStack.topAnchor.constraint(equalTo: card.topAnchor),
@@ -380,15 +404,29 @@ final class TodayViewController: UIViewController {
             hStack.trailingAnchor.constraint(equalTo: card.trailingAnchor),
         ])
 
-        let handler = SwipeArmHandler(view: card, armed: { [weak self] in self?.armedSplitId == split.id }, setArmed: { [weak self] on in
-            guard let self else { return }
-            UIView.transition(with: card, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
-                self.armedSplitId = on ? split.id : nil
-                self.render()
+        splitArmUpdaters[split.id] = { [weak trash, weak hStack, weak card] on in
+            guard let trash, let hStack, let card else { return }
+            Motion.animate(Motion.fast) {
+                trash.isHidden = !on
+                trash.alpha = on ? 1 : 0
+                hStack.layoutMargins = UIEdgeInsets(top: 0, left: 0, bottom: 0, right: on ? Tokens.Space.s2 : 0)
+                card.layoutIfNeeded()
             }
+        }
+
+        let handler = SwipeArmHandler(view: card, armed: { [weak self] in self?.armedSplitId == split.id }, setArmed: { [weak self] on in
+            self?.setArmedSplit(on ? split.id : nil)
         })
         swipeHandlers.append(handler)
         return card
+    }
+
+    private func setArmedSplit(_ id: String?) {
+        let prev = armedSplitId
+        guard prev != id else { return }
+        armedSplitId = id
+        if let prev { splitArmUpdaters[prev]?(false) }
+        if let id { splitArmUpdaters[id]?(true) }
     }
 
     private func startWorkout(_ split: Split) {
@@ -402,8 +440,7 @@ final class TodayViewController: UIViewController {
     }
 
     private func confirmDiscard() {
-        discarding = false
-        render()
+        discardUpdater?(false)
         presentAsk(from: self, title: "Discard this workout?", message: "Logged sets won’t be saved.", action: "Discard workout", danger: true, immediateConfirm: true) { yes in
             guard yes, let active = TrackStore.shared.state.active else { return }
             RestAlert.cancel()
@@ -420,8 +457,7 @@ final class TodayViewController: UIViewController {
     }
 
     private func confirmRemoveSplit(_ split: Split) {
-        armedSplitId = nil
-        render()
+        setArmedSplit(nil)
         presentAsk(from: self, title: "Delete \(split.name)?", message: "Past workouts stay.", action: "Delete split", danger: true, immediateConfirm: true) { yes in
             guard yes else { return }
             let index = TrackStore.shared.state.splits.firstIndex(where: { $0.id == split.id }) ?? 0

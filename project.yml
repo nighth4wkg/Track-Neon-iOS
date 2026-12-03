@@ -47,6 +47,7 @@ targets:
         excludes:
           - Info.plist
       - path: TrackNeon/Sources/Core/RestActivity.swift
+      - path: TrackNeon/Sources/Core/RestIntent.swift
     settings:
       base:
         INFOPLIST_FILE: TrackNeonWidgets/Info.plist

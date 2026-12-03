@@ -191,20 +191,22 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        ToastManager.shared.updateSheetTop(surface.frame.minY)
+        if !isBeingDismissed && presentingViewController != nil && surface.bounds.height > 0 {
+            ToastManager.shared.updateSheetTop(surface.frame.minY, animated: true)
+        }
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         if isBeingDismissed {
-            ToastManager.shared.updateSheetTop(nil)
+            ToastManager.shared.updateSheetTop(nil, animated: true)
         }
     }
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         if isBeingDismissed {
-            ToastManager.shared.updateSheetTop(nil)
+            ToastManager.shared.updateSheetTop(nil, animated: true)
             onDismissed?()
         }
     }
@@ -219,7 +221,7 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
         switch gr.state {
         case .changed:
             surface.transform = CGAffineTransform(translationX: 0, y: dy)
-            ToastManager.shared.updateSheetTop(surface.frame.minY)
+            ToastManager.shared.updateSheetTop(surface.frame.minY, animated: false)
         case .ended, .cancelled:
             if gr.state == .ended && (dy > surface.bounds.height * 0.4 || vy > 1200) {
                 dismiss(animated: true)
@@ -227,7 +229,7 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
                 Motion.animate(Motion.fast) {
                     self.surface.transform = .identity
                 } completion: {
-                    ToastManager.shared.updateSheetTop(self.surface.frame.minY)
+                    ToastManager.shared.updateSheetTop(self.surface.frame.minY, animated: true)
                 }
             }
         default: break

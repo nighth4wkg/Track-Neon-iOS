@@ -193,12 +193,19 @@ enum ShareCardRenderer {
 
         case .rows(let allRows):
             let room = max(0, maxBottom - y)
-            let rowH: (ShareCardRow) -> CGFloat = { ($0.detail != nil ? 56 : 44) * scale }
+            guard !allRows.isEmpty, room > 0 else { return 0 }
+            let defaultH: (ShareCardRow) -> CGFloat = { ($0.detail != nil ? 56 : 44) * scale }
+            let totalDefault = allRows.reduce(CGFloat(0)) { $0 + defaultH($1) }
+            // Fit up to 5 rows (e.g., all 5 muscle groups in Square mode) by compacting row height cleanly before dropping rows.
+            let compact: Bool = totalDefault > room && allRows.count <= 5 && room >= CGFloat(allRows.count) * 36 * scale
+            let compactH: CGFloat = compact ? floor(room / CGFloat(allRows.count)) : 0
+            let rowH: (ShareCardRow) -> CGFloat = { compact ? compactH : defaultH($0) }
+
             var kept: [ShareCardRow] = []
             var used: CGFloat = 0
             for r in allRows {
                 let h = rowH(r)
-                if used + h <= room { kept.append(r); used += h } else { break }
+                if used + h <= room + 1 { kept.append(r); used += h } else { break }
             }
             if kept.isEmpty { return 0 }
             drawCard(cg: cg, rect: CGRect(x: pad, y: y, width: innerW, height: used))
@@ -209,12 +216,21 @@ enum ShareCardRenderer {
                     Tokens.Color.line.setFill()
                     cg.fill(CGRect(x: pad, y: top, width: innerW, height: scale))
                 }
-                let midY = top + (h - 20 * scale) / 2
+                let tight = h < 48 * scale
+                let titleSize: CGFloat = (tight ? 14 : 17) * scale
+                let detailSize: CGFloat = (tight ? 10.5 : 12) * scale
+                let valSize: CGFloat = (tight ? 13.5 : 15) * scale
+                let valFont = UIFont.systemFont(ofSize: valSize, weight: .semibold)
                 let valStr = r.from.map { "\($0.value) › \(r.value)" } ?? r.value
-                drawText(valStr, at: CGPoint(x: pad + innerW - 16 * scale, y: midY), font: .systemFont(ofSize: 15 * scale, weight: .semibold), color: r.color, align: .right)
-                drawText(r.name, at: CGPoint(x: pad + 16 * scale, y: top + 10 * scale), font: .systemFont(ofSize: 17 * scale, weight: .semibold), color: Tokens.Color.text)
+                let valW = (valStr as NSString).size(withAttributes: [.font: valFont]).width
+                let maxLeftW = max(80 * scale, innerW - 32 * scale - valW - 12 * scale)
+
+                let midY = top + (h - valFont.lineHeight) / 2
+                drawText(valStr, at: CGPoint(x: pad + innerW - 16 * scale, y: midY), font: valFont, color: r.color, align: .right)
+                let nameTop = r.detail != nil ? top + (tight ? 5 * scale : 10 * scale) : top + (h - UIFont.systemFont(ofSize: titleSize, weight: .semibold).lineHeight) / 2
+                drawText(r.name, at: CGPoint(x: pad + 16 * scale, y: nameTop), font: .systemFont(ofSize: titleSize, weight: .semibold), color: Tokens.Color.text, maxWidth: maxLeftW)
                 if let d = r.detail {
-                    drawText(d, at: CGPoint(x: pad + 16 * scale, y: top + 32 * scale), font: .systemFont(ofSize: 12 * scale, weight: .semibold), color: Tokens.Color.muted)
+                    drawText(d, at: CGPoint(x: pad + 16 * scale, y: nameTop + (tight ? 17 * scale : 22 * scale)), font: .systemFont(ofSize: detailSize, weight: .semibold), color: Tokens.Color.muted, maxWidth: maxLeftW)
                 }
                 top += h
             }
@@ -246,14 +262,29 @@ enum ShareCardRenderer {
         }
     }
 
-    private static func drawText(_ text: String, at point: CGPoint, font: UIFont, color: UIColor, align: NSTextAlignment = .left) {
-        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
+    private static func drawText(_ text: String, at point: CGPoint, font: UIFont, color: UIColor, align: NSTextAlignment = .left, maxWidth: CGFloat? = nil) {
+        var useFont = font
         let ns = text as NSString
-        let size = ns.size(withAttributes: attrs)
+        var size = ns.size(withAttributes: [.font: useFont])
+        if let maxWidth, size.width > maxWidth, maxWidth > 0 {
+            let ratio = max(0.65, maxWidth / size.width)
+            useFont = font.withSize(font.pointSize * ratio)
+            size = ns.size(withAttributes: [.font: useFont])
+        }
+        let attrs: [NSAttributedString.Key: Any] = [.font: useFont, .foregroundColor: color]
         var x = point.x
         if align == .center { x -= size.width / 2 }
         else if align == .right { x -= size.width }
-        ns.draw(at: CGPoint(x: x, y: point.y), withAttributes: attrs)
+        if let maxWidth, size.width > maxWidth {
+            let style = NSMutableParagraphStyle()
+            style.lineBreakMode = .byTruncatingTail
+            style.alignment = align
+            var clipAttrs = attrs
+            clipAttrs[.paragraphStyle] = style
+            ns.draw(in: CGRect(x: align == .left ? point.x : x, y: point.y, width: maxWidth, height: size.height), withAttributes: clipAttrs)
+        } else {
+            ns.draw(at: CGPoint(x: x, y: point.y), withAttributes: attrs)
+        }
     }
 }
 
@@ -264,8 +295,9 @@ final class ShareSheetController: TrackSheetController {
     private let shapeSeg = SegControl(options: ["Story", "Square"], selected: 0)
     private let previewBox = UIView()
     private let previewImage = UIImageView()
-    private var previewSquareConstraint: NSLayoutConstraint!
-    private var previewStoryConstraint: NSLayoutConstraint!
+    private var previewHeightConstraint: NSLayoutConstraint!
+    private var previewSquareAspect: NSLayoutConstraint!
+    private var previewStoryAspect: NSLayoutConstraint!
     private var shape: ShareShape = .story
     private var rendered: UIImage?
 
@@ -290,7 +322,7 @@ final class ShareSheetController: TrackSheetController {
         }
 
         previewBox.translatesAutoresizingMaskIntoConstraints = false
-        previewImage.contentMode = .scaleAspectFit
+        previewImage.contentMode = .scaleAspectFill
         previewImage.layer.cornerRadius = Tokens.Radius.card
         previewImage.layer.cornerCurve = .continuous
         previewImage.clipsToBounds = true
@@ -301,17 +333,24 @@ final class ShareSheetController: TrackSheetController {
         previewImage.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         previewBox.addSubview(previewImage)
 
-        previewSquareConstraint = previewBox.heightAnchor.constraint(equalTo: previewBox.widthAnchor)
-        previewSquareConstraint.priority = .required
-        previewStoryConstraint = previewBox.heightAnchor.constraint(equalToConstant: 420)
-        previewStoryConstraint.priority = .required
+        previewHeightConstraint = previewBox.heightAnchor.constraint(equalToConstant: 360)
+        previewHeightConstraint.priority = .required
+        previewStoryAspect = previewImage.widthAnchor.constraint(equalTo: previewImage.heightAnchor, multiplier: 9.0 / 16.0)
+        previewStoryAspect.priority = .defaultHigh
+        previewSquareAspect = previewImage.widthAnchor.constraint(equalTo: previewImage.heightAnchor, multiplier: 1.0)
+        previewSquareAspect.priority = .defaultHigh
+
+        let hFill = previewImage.heightAnchor.constraint(equalTo: previewBox.heightAnchor)
+        hFill.priority = .defaultHigh
 
         NSLayoutConstraint.activate([
-            previewImage.topAnchor.constraint(equalTo: previewBox.topAnchor),
-            previewImage.bottomAnchor.constraint(equalTo: previewBox.bottomAnchor),
-            previewImage.leadingAnchor.constraint(equalTo: previewBox.leadingAnchor),
-            previewImage.trailingAnchor.constraint(equalTo: previewBox.trailingAnchor),
-            previewStoryConstraint,
+            previewHeightConstraint,
+            previewImage.centerXAnchor.constraint(equalTo: previewBox.centerXAnchor),
+            previewImage.centerYAnchor.constraint(equalTo: previewBox.centerYAnchor),
+            previewImage.heightAnchor.constraint(lessThanOrEqualTo: previewBox.heightAnchor),
+            previewImage.widthAnchor.constraint(lessThanOrEqualTo: previewBox.widthAnchor),
+            hFill,
+            previewStoryAspect,
         ])
 
         bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
@@ -336,22 +375,26 @@ final class ShareSheetController: TrackSheetController {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        if shape == .story && view.bounds.height > 0 {
-            let targetH = max(Tokens.Size.shareMin, min(420, view.bounds.height * 0.46))
-            if abs(previewStoryConstraint.constant - targetH) > 1 {
-                previewStoryConstraint.constant = targetH
+        if view.bounds.height > 0 {
+            let maxSide = max(Tokens.Size.shareMin, min(380, view.bounds.height * 0.44))
+            let targetH = previewBox.bounds.width > 0 ? min(maxSide, previewBox.bounds.width) : maxSide
+            if abs(previewHeightConstraint.constant - targetH) > 1 {
+                previewHeightConstraint.constant = targetH
             }
         }
     }
 
     private func updateShapeLayout(animated: Bool) {
         let isSquare = shape == .square
-        previewSquareConstraint.isActive = isSquare
-        previewStoryConstraint.isActive = !isSquare
-        if !isSquare && view.bounds.height > 0 {
-            previewStoryConstraint.constant = max(Tokens.Size.shareMin, min(420, view.bounds.height * 0.46))
+        previewStoryAspect.isActive = !isSquare
+        previewSquareAspect.isActive = isSquare
+        if animated && !Motion.isReduced {
+            Motion.animate(Motion.standard) {
+                self.previewBox.layoutIfNeeded()
+            }
+        } else {
+            previewBox.layoutIfNeeded()
         }
-        setTall(false, animated: animated)
     }
 
     func refreshPreview() {

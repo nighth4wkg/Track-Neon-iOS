@@ -63,8 +63,9 @@ final class ToastManager {
         repositionPill(animated: currentPill != nil)
     }
 
-    func updateSheetTop(_ topY: CGFloat?, animated: Bool = false) {
-        guard sheetTopY != topY else { return }
+    func updateSheetTop(_ topY: CGFloat?, animated: Bool = true) {
+        if let a = sheetTopY, let b = topY, abs(a - b) < 0.5 { return }
+        if sheetTopY == nil && topY == nil { return }
         sheetTopY = topY
         repositionPill(animated: animated && currentPill != nil)
     }
@@ -161,8 +162,12 @@ final class ToastManager {
     }
 
     private func position(_ pill: ToastPillView) {
-        pill.positionConstraint?.isActive = false
         if isTyping {
+            if pill.isTopPositioned, let c = pill.positionConstraint, c.isActive {
+                c.constant = Tokens.Space.s2
+                return
+            }
+            pill.positionConstraint?.isActive = false
             let c = pill.topAnchor.constraint(equalTo: rootVC.view.safeAreaLayoutGuide.topAnchor, constant: Tokens.Space.s2)
             c.isActive = true
             pill.positionConstraint = c
@@ -176,6 +181,11 @@ final class ToastManager {
             }
             let maxOffset = rootVC.view.bounds.height - rootVC.view.safeAreaInsets.top - Tokens.Space.s2 - Tokens.Size.row
             offset = min(offset, max(Tokens.Space.s4, maxOffset))
+            if !pill.isTopPositioned, let c = pill.positionConstraint, c.isActive {
+                c.constant = -offset
+                return
+            }
+            pill.positionConstraint?.isActive = false
             let c = pill.bottomAnchor.constraint(equalTo: rootVC.view.bottomAnchor, constant: -offset)
             c.isActive = true
             pill.positionConstraint = c
@@ -185,8 +195,32 @@ final class ToastManager {
 
     private func repositionPill(animated: Bool) {
         guard let pill = currentPill else { return }
+        let wasTop = pill.isTopPositioned
+        let willBeTop = isTyping
+
+        // Switching edges (bottom <-> top when keyboard opens/closes): hide off the old edge and pop in from the new edge.
+        if wasTop != willBeTop && animated && !Motion.isReduced {
+            let exitDy: CGFloat = wasTop ? -(pill.bounds.height + 40) : (pill.bounds.height + 60)
+            Motion.animate(Motion.fast) {
+                pill.transform = CGAffineTransform(translationX: 0, y: exitDy)
+            }
+            Motion.fade(Motion.fast) {
+                pill.alpha = 0
+            } completion: { [weak self, weak pill] in
+                guard let self, let pill, self.currentPill === pill else { return }
+                pill.transform = .identity
+                self.position(pill)
+                self.rootVC.view.layoutIfNeeded()
+                let enterDy: CGFloat = self.isTyping ? -(pill.bounds.height + 50) : (pill.bounds.height + 60)
+                pill.transform = CGAffineTransform(translationX: 0, y: enterDy)
+                Motion.animate(Motion.standard) { pill.transform = .identity }
+                Motion.fade(Motion.standard) { pill.alpha = 1 }
+            }
+            return
+        }
+
         position(pill)
-        if animated {
+        if animated && !Motion.isReduced {
             Motion.animate(Motion.standard) { self.rootVC.view.layoutIfNeeded() }
         } else {
             rootVC.view.layoutIfNeeded()
@@ -209,12 +243,20 @@ final class ToastManager {
         currentKind = nil
         if window?.pillView === pill { window?.pillView = nil }
 
-        let dy: CGFloat
         if replaced {
-            dy = pill.isTopPositioned ? (pill.bounds.height + Tokens.Space.s3) : -(pill.bounds.height + Tokens.Space.s3)
-        } else {
-            dy = pill.isTopPositioned ? -(pill.bounds.height + 40) : (pill.bounds.height + 60)
+            // Fast, clean exit so replaced toasts never linger behind the new toast
+            Motion.animate(Motion.fast) {
+                pill.transform = CGAffineTransform(scaleX: 0.94, y: 0.94)
+            }
+            Motion.fade(Motion.fast) {
+                pill.alpha = 0
+            } completion: {
+                pill.removeFromSuperview()
+            }
+            return
         }
+
+        let dy: CGFloat = pill.isTopPositioned ? -(pill.bounds.height + 40) : (pill.bounds.height + 60)
         Motion.animate(Motion.standard) {
             pill.transform = CGAffineTransform(translationX: 0, y: dy)
         }
