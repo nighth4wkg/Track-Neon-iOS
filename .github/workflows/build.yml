@@ -61,6 +61,7 @@ jobs:
             -configuration Release \
             -sdk iphoneos \
             -derivedDataPath build/DerivedData \
+            MARKETING_VERSION="1.0.${{ github.run_number }}" \
             CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
@@ -87,7 +88,7 @@ jobs:
           MSG=$(git log -1 --pretty=%s)
 
           gh release create "$TAG" build/TrackNeon.ipa \
-            --title "Track Neon 1.0 ($BUILD)" \
+            --title "Track Neon 1.0.${BUILD}" \
             --notes "$MSG" || gh release upload "$TAG" build/TrackNeon.ipa --clobber
 
           python3 - "$BUILD" "$TAG" "$SIZE" "$DATE" "$MSG" << 'PY'
@@ -96,7 +97,7 @@ jobs:
           with open("source.json", "r", encoding="utf-8") as f:
               data = json.load(f)
           entry = {
-              "version": "1.0",
+              "version": f"1.0.{build}",
               "buildVersion": build,
               "date": date,
               "localizedDescription": msg,
