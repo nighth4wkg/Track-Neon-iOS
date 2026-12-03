@@ -18,6 +18,15 @@
       "versions": [
         {
           "version": "1.0",
+          "buildVersion": "14",
+          "date": "2026-12-03T11:02:27Z",
+          "localizedDescription": "Persistent zero-collision ExerciseCardView, exact compact PillButton width, flat TileRing, centered Weekly goal, smooth rest ring/roll, cached history for instant Add set, instant timer sync, Toast sheet/keyboard fix, RestAlert",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.14/TrackNeon.ipa",
+          "size": 1311810,
+          "minOSVersion": "26.0"
+        },
+        {
+          "version": "1.0",
           "buildVersion": "13",
           "date": "2026-12-03T10:26:59Z",
           "localizedDescription": "Fix ShareCard preview intrinsic sizing so Story and Square cards render cleanly",
