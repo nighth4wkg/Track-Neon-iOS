@@ -24,7 +24,7 @@ final class ProgressViewController: UIViewController {
     private let exercisesListHost = UIStackView()
     private lazy var periodSeg = SegControl(options: ["D", "W", "M"], selected: ActivityPeriod.allCases.firstIndex(of: period) ?? 1)
     private lazy var measureSeg = SegControl(options: Measure.allCases.map(\.label), selected: measure.rawValue)
-    private var observerId: UUID?
+    nonisolated(unsafe) private var observerId: UUID?
     private var isDirty = false
     private var cachedLifts: [LiftSummary] = []
 
@@ -122,7 +122,7 @@ final class ProgressViewController: UIViewController {
     }
 
     deinit {
-        if let id = observerId { TrackStore.shared.removeObserver(id) }
+        if let id = observerId { TrackStore.detachObserver(id) }
     }
 
     private func amount(_ sessions: [Session]) -> Double {

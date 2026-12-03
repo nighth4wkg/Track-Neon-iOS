@@ -43,6 +43,12 @@ final class TrackStore {
         observers.removeValue(forKey: id)
     }
 
+    nonisolated static func detachObserver(_ id: UUID) {
+        Task { @MainActor in
+            TrackStore.shared.removeObserver(id)
+        }
+    }
+
     private func notify(_ change: StoreChange) {
         for (_, entry) in observers where !entry.mask.intersection(change).isEmpty {
             entry.handler(change)

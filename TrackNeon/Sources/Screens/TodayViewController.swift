@@ -5,7 +5,7 @@ final class TodayViewController: UIViewController {
 
     private let scrollView = UIScrollView()
     private let stack = UIStackView()
-    private var observerId: UUID?
+    nonisolated(unsafe) private var observerId: UUID?
     private var clockTimer: Timer?
     private var arranging = false
     private var discarding = false
@@ -67,7 +67,7 @@ final class TodayViewController: UIViewController {
     }
 
     deinit {
-        if let id = observerId { TrackStore.shared.removeObserver(id) }
+        if let id = observerId { TrackStore.detachObserver(id) }
     }
 
     private func startClockIfNeeded() {

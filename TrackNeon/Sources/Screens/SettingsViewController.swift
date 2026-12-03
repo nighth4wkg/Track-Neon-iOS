@@ -8,7 +8,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
     private let contentStack = UIStackView()
     private let tabBar: NavPillView
     private var pinBehavior: PinHeaderBehavior!
-    private var observerId: UUID?
+    nonisolated(unsafe) private var observerId: UUID?
     private var selectedTab = 0 // 0=Training, 1=Data, 2=About
     private var copiedState: String? = nil
     private var isDirty = false
@@ -133,7 +133,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
     }
 
     deinit {
-        if let id = observerId { TrackStore.shared.removeObserver(id) }
+        if let id = observerId { TrackStore.detachObserver(id) }
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) { pinBehavior.scrollViewDidScroll(scrollView) }

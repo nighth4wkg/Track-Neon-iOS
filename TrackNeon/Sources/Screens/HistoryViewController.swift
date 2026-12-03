@@ -10,7 +10,7 @@ final class HistoryViewController: UIViewController {
     private let listHost = UIStackView()
     private let filterBtn = ControlButton(icon: Tokens.symbol("line.3.horizontal.decrease", size: Tokens.IconSize.regular))
     private let searchField = SearchFieldView(accessibilityLabel: "Search workouts or exercises")
-    private var observerId: UUID?
+    nonisolated(unsafe) private var observerId: UUID?
     private var isDirty = false
 
     private var query = ""
@@ -105,7 +105,7 @@ final class HistoryViewController: UIViewController {
     }
 
     deinit {
-        if let id = observerId { TrackStore.shared.removeObserver(id) }
+        if let id = observerId { TrackStore.detachObserver(id) }
     }
 
     private func renderAnimated(swapList: Bool = false) {

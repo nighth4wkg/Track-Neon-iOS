@@ -48,7 +48,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
     private let jumpBtn = ControlButton(icon: Tokens.symbol("chevron.up", size: Tokens.IconSize.regular, weight: .bold), surface: .float)
     private var jumpBottomConstraint: NSLayoutConstraint!
 
-    private var observerId: UUID?
+    nonisolated(unsafe) private var observerId: UUID?
     private var tickTimer: Timer?
     private var openedId: String?
     private var heldExerciseId: String?
@@ -131,7 +131,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
     }
 
     deinit {
-        if let id = observerId { TrackStore.shared.removeObserver(id) }
+        if let id = observerId { TrackStore.detachObserver(id) }
     }
 
     private func setupLayout() {

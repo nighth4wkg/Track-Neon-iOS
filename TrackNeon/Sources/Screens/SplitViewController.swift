@@ -9,7 +9,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
     private let dockBtn = PillButton(style: .primary, title: "Start workout", icon: Tokens.symbol("play.fill", size: Tokens.IconSize.small))
     private let fadeOverlay = BottomFadeView()
     private var pinBehavior: PinHeaderBehavior!
-    private var observerId: UUID?
+    nonisolated(unsafe) private var observerId: UUID?
     private var reorderController: StackReorderController?
 
     private var editingMode = false
@@ -113,7 +113,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
     }
 
     deinit {
-        if let id = observerId { TrackStore.shared.removeObserver(id) }
+        if let id = observerId { TrackStore.detachObserver(id) }
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) { pinBehavior.scrollViewDidScroll(scrollView) }

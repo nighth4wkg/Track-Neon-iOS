@@ -3,7 +3,7 @@ import UIKit
 final class RankViewController: UIViewController {
     private let scrollView = UIScrollView()
     private let stack = UIStackView()
-    private var observerId: UUID?
+    nonisolated(unsafe) private var observerId: UUID?
     private var openedMuscle: String?
     private var muscleTogglers: [String: (Bool) -> Void] = [:]
     private var isDirty = false
@@ -51,7 +51,7 @@ final class RankViewController: UIViewController {
     }
 
     deinit {
-        if let id = observerId { TrackStore.shared.removeObserver(id) }
+        if let id = observerId { TrackStore.detachObserver(id) }
     }
 
     private func toGo(_ rank: Int, _ progress: Double) -> String {
