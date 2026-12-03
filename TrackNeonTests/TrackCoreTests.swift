@@ -167,9 +167,15 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertEqual(done.sessions.first?.finishedAt, start)
     }
 
-    func testLimitsEnforcedOnSplits() {
+    func testUnlimitedSplitsAndLzfseCompression() throws {
         var state = Training.initial
-        state.splits = (0..<Limits.splits).map { Split(id: "sp\($0)", name: "Split \($0)") }
-        XCTAssertNotNil(TrainingEngine.canAddSplit(state))
+        state.splits = (0..<150).map { Split(id: "sp\($0)", name: "Split \($0)") }
+        XCTAssertNoThrow(try validateTraining(state))
+        let json = try JSONEncoder().encode(state)
+        let compressed = try (json as NSData).compressed(using: .lzfse) as Data
+        XCTAssertLessThan(compressed.count, json.count / 3)
+        let roundTrip = try (compressed as NSData).decompressed(using: .lzfse) as Data
+        let decoded = try JSONDecoder().decode(Training.self, from: roundTrip)
+        XCTAssertEqual(decoded.splits.count, 150)
     }
 }

@@ -359,7 +359,7 @@ enum CsvImport {
 
         var known = Set(existing.sessions.map { sessionKey(startedAt: $0.startedAt, name: $0.name) })
         let splitMap = Dictionary(uniqueKeysWithValues: existing.splits.map { ($0.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), $0.id) })
-        let room = max(0, Limits.sessions - existing.sessions.count)
+        let room = Int.max
         var skipped = 0, capped = 0
         var sessions: [Session] = []
 
@@ -419,8 +419,7 @@ enum CsvImport {
 
     static func addImported(existing: [Session], imported: [Session]) -> [Session] {
         let known = Set(existing.map { sessionKey(startedAt: $0.startedAt, name: $0.name) })
-        let room = max(0, Limits.sessions - existing.count)
-        let fresh = imported.filter { !known.contains(sessionKey(startedAt: $0.startedAt, name: $0.name)) }.prefix(room)
+        let fresh = imported.filter { !known.contains(sessionKey(startedAt: $0.startedAt, name: $0.name)) }
         return (existing + fresh).sorted { ($0.finishedAt ?? $0.startedAt) > ($1.finishedAt ?? $1.startedAt) }
     }
 }

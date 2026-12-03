@@ -20,13 +20,15 @@ final class TrackStore {
 
     private let ioQueue = DispatchQueue(label: "com.neon.trackios.storage", qos: .utility)
     private let fileURL: URL
+    private let legacyFileURL: URL
     private let unreadableURL: URL
     private var saveWorkItem: DispatchWorkItem?
     private var observers: [UUID: (mask: StoreChange, handler: (StoreChange) -> Void)] = [:]
 
     private init() {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-        self.fileURL = docs.appendingPathComponent("track-neon-data.json")
+        self.fileURL = docs.appendingPathComponent("track-neon-data.lzfse")
+        self.legacyFileURL = docs.appendingPathComponent("track-neon-data.json")
         self.unreadableURL = docs.appendingPathComponent("track-neon-unreadable.json")
         loadInitial()
     }
@@ -70,23 +72,41 @@ final class TrackStore {
             return
         }
         hasUnreadableCopy = FileManager.default.fileExists(atPath: unreadableURL.path)
-        guard FileManager.default.fileExists(atPath: fileURL.path) else {
+        let sourceURL: URL
+        let isCompressed: Bool
+        if FileManager.default.fileExists(atPath: fileURL.path) {
+            sourceURL = fileURL
+            isCompressed = true
+        } else if FileManager.default.fileExists(atPath: legacyFileURL.path) {
+            sourceURL = legacyFileURL
+            isCompressed = false
+        } else {
             state = .initial
             return
         }
         do {
-            let data = try Data(contentsOf: fileURL)
+            let raw = try Data(contentsOf: sourceURL)
+            let data: Data
+            if isCompressed {
+                data = try (raw as NSData).decompressed(using: .lzfse) as Data
+            } else {
+                data = raw
+            }
             let decoded = try JSONDecoder().decode(Training.self, from: data)
             try validateTraining(decoded)
             state = Metrics.prepareTraining(decoded)
+            if !isCompressed {
+                // Seamlessly migrate legacy plain JSON to LZFSE-compressed file (~85% smaller on disk)
+                scheduleSave(state)
+            }
         } catch {
             // Quarantine unreadable copy so nothing is ever lost; if one already exists, keep a timestamped copy too.
             if !hasUnreadableCopy {
-                try? FileManager.default.moveItem(at: fileURL, to: unreadableURL)
+                try? FileManager.default.moveItem(at: sourceURL, to: unreadableURL)
                 hasUnreadableCopy = FileManager.default.fileExists(atPath: unreadableURL.path)
             } else {
-                let backup = fileURL.deletingLastPathComponent().appendingPathComponent("track-neon-unreadable-\(nowMs()).json")
-                try? FileManager.default.moveItem(at: fileURL, to: backup)
+                let backup = sourceURL.deletingLastPathComponent().appendingPathComponent("track-neon-unreadable-\(nowMs()).json")
+                try? FileManager.default.moveItem(at: sourceURL, to: backup)
             }
             storageError = "Kept unreadable data in Settings › Data."
             state = .initial
@@ -148,10 +168,14 @@ final class TrackStore {
         let args = ProcessInfo.processInfo.arguments
         if args.contains("-demoData") || args.contains("-emptyData") { return }
         saveWorkItem?.cancel()
-        let work = DispatchWorkItem { [fileURL] in
+        let work = DispatchWorkItem { [fileURL, legacyFileURL] in
             do {
-                let data = try JSONEncoder().encode(snapshot)
-                try data.write(to: fileURL, options: .atomic)
+                let json = try JSONEncoder().encode(snapshot)
+                let compressed = try (json as NSData).compressed(using: .lzfse) as Data
+                try compressed.write(to: fileURL, options: .atomic)
+                if FileManager.default.fileExists(atPath: legacyFileURL.path) {
+                    try? FileManager.default.removeItem(at: legacyFileURL)
+                }
             } catch {
                 Task { @MainActor in
                     let msg = "Not saved on this device."
@@ -171,9 +195,13 @@ final class TrackStore {
         saveWorkItem?.cancel()
         saveWorkItem = nil
         let snapshot = state
-        ioQueue.sync { [fileURL] in
-            if let data = try? JSONEncoder().encode(snapshot) {
-                try? data.write(to: fileURL, options: .atomic)
+        ioQueue.sync { [fileURL, legacyFileURL] in
+            if let json = try? JSONEncoder().encode(snapshot),
+               let compressed = try? (json as NSData).compressed(using: .lzfse) as Data {
+                try? compressed.write(to: fileURL, options: .atomic)
+                if FileManager.default.fileExists(atPath: legacyFileURL.path) {
+                    try? FileManager.default.removeItem(at: legacyFileURL)
+                }
             }
         }
     }

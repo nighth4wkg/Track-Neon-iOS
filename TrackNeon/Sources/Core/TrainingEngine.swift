@@ -124,10 +124,6 @@ enum TrainingEngine {
             .first
     }
 
-    static func canAddSplit(_ state: Training) -> String? {
-        state.splits.count >= Limits.splits ? "You can keep up to \(Limits.splits) splits." : nil
-    }
-
     static func startSession(_ state: Training, split: Split, now: Int64 = nowMs(), carryOverProvided: Bool = false) throws -> Training {
         if state.active != nil { throw TrackError.message("Finish or discard your workout first.") }
         if split.exercises.isEmpty { throw TrackError.message("Add at least one exercise before starting.") }
@@ -192,9 +188,6 @@ enum TrainingEngine {
 
     static func finishSession(_ state: Training, now: Int64 = nowMs()) throws -> Training {
         guard let active = state.active else { throw TrackError.message("No active workout.") }
-        guard state.sessions.count < Limits.sessions else {
-            throw TrackError.message("You’ve reached the \(Limits.sessions)-workout limit. Export a backup in Settings.")
-        }
         if Sets.completedSets(active).isEmpty { throw TrackError.message("Mark at least one set done to save this workout.") }
 
         let finishedAt = max(now, active.startedAt)

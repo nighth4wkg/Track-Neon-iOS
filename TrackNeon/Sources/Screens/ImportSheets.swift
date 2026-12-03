@@ -272,9 +272,6 @@ final class AiImportSheetController: TrackSheetController, PHPickerViewControlle
     private func saveDraft() {
         guard let draft else { return }
         do {
-            if let limitErr = TrainingEngine.canAddSplit(TrackStore.shared.state) {
-                errorText = limitErr; render(); return
-            }
             let split = try AiImport.toImportedSplit(draft)
             if let taken = TrainingEngine.splitNameTaken(TrackStore.shared.state.splits, name: split.name) {
                 errorText = taken; render(); return

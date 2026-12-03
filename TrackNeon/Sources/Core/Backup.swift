@@ -32,7 +32,6 @@ enum Backup {
         if let active = here.active { ids.insert(active.id) }
         var splits = here.splits
         for split in backup.splits {
-            if splits.count >= Limits.splits { break }
             if !ids.contains(split.id) && TrainingEngine.splitNameTaken(splits, name: split.name) == nil {
                 splits.append(split)
             }

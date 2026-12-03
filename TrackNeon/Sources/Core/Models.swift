@@ -268,9 +268,6 @@ func newId() -> String {
 
 func validateTraining(_ state: Training) throws {
     guard state.version == 1 else { throw TrackError.message("Unsupported backup version.") }
-    guard state.splits.count <= Limits.splits, state.sessions.count <= Limits.sessions else {
-        throw TrackError.message("Backup exceeds Track limits.")
-    }
     guard state.settings.weeklyGoal >= Limits.weeklyGoalMin && state.settings.weeklyGoal <= Limits.weeklyGoalMax,
           state.settings.restSeconds >= Limits.restMin && state.settings.restSeconds <= Limits.restMax else {
         throw TrackError.message("Settings are out of range.")
