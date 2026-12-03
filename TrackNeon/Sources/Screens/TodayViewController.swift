@@ -321,8 +321,11 @@ final class TodayViewController: UIViewController {
 
         let close = CloseButton(accessibilityLabel: "Hide this")
         close.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
             UserDefaults.standard.set(true, forKey: Self.offerHiddenKey)
-            self?.render()
+            Motion.glideList(in: self.scrollView, views: { self.stack.arrangedSubviews }) {
+                self.render()
+            }
             ToastManager.shared.toast("Find it in Settings › Data.")
         }, for: .touchUpInside)
 

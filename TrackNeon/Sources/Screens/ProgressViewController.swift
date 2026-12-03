@@ -170,7 +170,7 @@ final class ProgressViewController: UIViewController {
             let orderSeg = SegControl(options: Order.allCases.map(\.label), selected: order.rawValue)
             orderSeg.onChange = { [weak self] idx in
                 self?.order = Order(rawValue: idx) ?? .recent
-                self?.render()
+                self?.renderAnimated()
             }
             bodyStack.addArrangedSubview(orderSeg)
             bodyStack.addArrangedSubview(spacer(Tokens.Space.s2))
@@ -214,7 +214,7 @@ final class ProgressViewController: UIViewController {
                 let allBtn = PillButton(style: .secondary, title: "Show all \(lifts.count)", wide: true)
                 allBtn.addAction(UIAction { [weak self] _ in
                     self?.showAllExercises = true
-                    self?.render()
+                    self?.renderAnimated()
                 }, for: .touchUpInside)
                 bodyStack.addArrangedSubview(allBtn)
             }

@@ -92,9 +92,16 @@ final class HistoryViewController: UIViewController {
         if let id = observerId { TrackStore.shared.removeObserver(id) }
     }
 
-    private func renderAnimated() {
+    private func renderAnimated(swapList: Bool = false) {
         Motion.glideList(in: scrollView, views: { self.contentStack.arrangedSubviews }) {
             self.render()
+        }
+        if swapList, !Motion.isReduced,
+           let listSection = contentStack.arrangedSubviews.first(where: { $0.accessibilityIdentifier == "history.listSection" }) {
+            listSection.alpha = 0
+            listSection.transform = CGAffineTransform(translationX: 0, y: Tokens.Space.s2)
+            Motion.animate(Motion.standard) { listSection.transform = .identity }
+            Motion.fade(Motion.standard) { listSection.alpha = 1 }
         }
     }
 
@@ -260,7 +267,7 @@ final class HistoryViewController: UIViewController {
         sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
         sheet.bodyStack.addArrangedSubview(doneBtn)
         if !currentKey.isEmpty {
-            let clearBtn = PillButton(style: .secondary, title: "Any day")
+            let clearBtn = PillButton(style: .secondary, title: "Any day", wide: true)
             clearBtn.addAction(UIAction { [weak sheet] _ in
                 sheet?.dismiss(animated: true) { onPick("") }
             }, for: .touchUpInside)
@@ -296,8 +303,9 @@ final class HistoryViewController: UIViewController {
         prevBtn.accessibilityLabel = "Previous month"
         prevBtn.addAction(UIAction { [weak self] _ in
             guard let self else { return }
+            Haptics.tap()
             self.displayedMonth = cal.date(byAdding: .month, value: -1, to: self.displayedMonth)!
-            self.render()
+            self.renderAnimated()
         }, for: .touchUpInside)
 
         let nextBtn = ControlButton(icon: Tokens.symbol("chevron.right", size: Tokens.IconSize.medium), flat: true)
@@ -305,8 +313,9 @@ final class HistoryViewController: UIViewController {
         nextBtn.isEnabled = displayedMonth < currentMonthStart
         nextBtn.addAction(UIAction { [weak self] _ in
             guard let self else { return }
+            Haptics.tap()
             self.displayedMonth = cal.date(byAdding: .month, value: 1, to: self.displayedMonth)!
-            self.render()
+            self.renderAnimated()
         }, for: .touchUpInside)
 
         let header = UIStackView(arrangedSubviews: [makeLabel(Format.monthYear(displayedMonth), font: Tokens.Font.t16), UIView(), prevBtn, nextBtn])
@@ -380,11 +389,12 @@ final class HistoryViewController: UIViewController {
                 if !isFuture {
                     cell.addAction(UIAction { [weak self] _ in
                         guard let self else { return }
+                        Haptics.tap()
                         let same = self.fromDate == key && self.toDate == key
                         self.fromDate = same ? "" : key
                         self.toDate = same ? "" : key
                         self.shownCount = 20
-                        self.render()
+                        self.renderAnimated(swapList: true)
                     }, for: .touchUpInside)
                 }
                 row.addArrangedSubview(cell)
