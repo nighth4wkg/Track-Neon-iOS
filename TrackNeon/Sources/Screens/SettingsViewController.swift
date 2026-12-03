@@ -212,11 +212,13 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
             TrackStore.shared.commit { s in var n = s; n.settings.weeklyGoal += 1; return n }
         }, for: .touchUpInside)
         let goalVal = makeLabel("\(settings.weeklyGoal)", font: Tokens.Font.t16Num)
+        goalVal.textAlignment = .center
+        goalVal.widthAnchor.constraint(equalToConstant: 28).isActive = true
         self.minusGoalBtn = minus
         self.plusGoalBtn = plus
         self.goalValLabel = goalVal
         let stepper = UIStackView(arrangedSubviews: [minus, goalVal, plus])
-        stepper.axis = .horizontal; stepper.alignment = .center; stepper.spacing = Tokens.Space.s3
+        stepper.axis = .horizontal; stepper.alignment = .center; stepper.spacing = Tokens.Space.s1
         genCard.addRow(ListRowButton(title: "Weekly goal", subtitle: "Days a week", trailingView: stepper, minHeight: Tokens.Size.rowControl))
         contentStack.addArrangedSubview(genCard)
 

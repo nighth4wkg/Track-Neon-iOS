@@ -36,6 +36,14 @@ final class ToastManager {
 
     private init() {
         NotificationCenter.default.addObserver(self, selector: #selector(typingChanged(_:)), name: .trackTypingChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboardDidHide), name: UIResponder.keyboardWillHideNotification, object: nil)
+    }
+
+    @objc private func keyboardDidHide() {
+        if isTyping {
+            isTyping = false
+            repositionPill(animated: true)
+        }
     }
 
     func attach(to scene: UIWindowScene) {

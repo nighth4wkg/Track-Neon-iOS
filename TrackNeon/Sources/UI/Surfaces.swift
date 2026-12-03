@@ -153,7 +153,7 @@ final class PillButton: UIControl {
             setContentCompressionResistancePriority(.required, for: .horizontal)
         }
 
-        NSLayoutConstraint.activate([
+        var constraints: [NSLayoutConstraint] = [
             heightAnchor.constraint(equalToConstant: h),
             bgView.topAnchor.constraint(equalTo: topAnchor),
             bgView.bottomAnchor.constraint(equalTo: bottomAnchor),
@@ -161,9 +161,16 @@ final class PillButton: UIControl {
             bgView.trailingAnchor.constraint(equalTo: trailingAnchor),
             stack.centerXAnchor.constraint(equalTo: centerXAnchor),
             stack.centerYAnchor.constraint(equalTo: centerYAnchor),
-            stack.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: pad),
-            stack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -pad),
-        ])
+        ]
+        if isCompact {
+            // Exact hug around label + horizontal padding (matches CSS width: auto; padding: 0 var(--pad-*))
+            constraints.append(stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: pad))
+            constraints.append(stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -pad))
+        } else {
+            constraints.append(stack.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: pad))
+            constraints.append(stack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -pad))
+        }
+        NSLayoutConstraint.activate(constraints)
         applyStyle()
     }
 

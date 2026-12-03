@@ -194,6 +194,13 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
         ToastManager.shared.updateSheetTop(surface.frame.minY)
     }
 
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        if isBeingDismissed {
+            ToastManager.shared.updateSheetTop(nil)
+        }
+    }
+
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         if isBeingDismissed {
@@ -372,6 +379,8 @@ final class AskSheetController: TrackSheetController {
     @objc private func confirmTapped() {
         answered = true
         if immediateConfirm {
+            // Clear sheetTop BEFORE onAnswer so any Undo toast enters at the bottom, never mid-screen
+            ToastManager.shared.updateSheetTop(nil)
             onAnswer(true)
             if !isBeingDismissed { dismiss(animated: true) }
         } else {

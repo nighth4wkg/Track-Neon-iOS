@@ -429,32 +429,33 @@ final class RingView: UIView {
         fillLayer.path = path.cgPath
     }
 
-    func setValue(_ v: CGFloat, animated: Bool) {
-        value = v
-        updateProgress(animated: animated)
-    }
-
-    private func updateProgress(animated: Bool) {
-        let clamped = min(1, max(0, value))
-        fillLayer.isHidden = clamped <= 0
-        if animated && !Motion.isReduced {
+    func setValue(_ v: CGFloat, animated: Bool, duration: TimeInterval? = nil, linear: Bool = false) {
+        let clamped = min(1, max(0, v))
+        let from = fillLayer.presentation()?.strokeEnd ?? fillLayer.strokeEnd
+        fillLayer.isHidden = clamped <= 0 && from <= 0
+        if animated && !Motion.isReduced && abs(clamped - from) > 0.001 {
             let anim = CABasicAnimation(keyPath: "strokeEnd")
-            anim.fromValue = fillLayer.presentation()?.strokeEnd ?? fillLayer.strokeEnd
+            anim.fromValue = from
             anim.toValue = clamped
-            anim.duration = Motion.standard
-            anim.timingFunction = Motion.caTiming
+            anim.duration = duration ?? Motion.standard
+            anim.timingFunction = linear ? CAMediaTimingFunction(name: .linear) : Motion.caTiming
             fillLayer.add(anim, forKey: "stroke")
+        } else {
+            fillLayer.removeAnimation(forKey: "stroke")
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         fillLayer.strokeEnd = clamped
         CATransaction.commit()
     }
+
+    private func updateProgress(animated: Bool) {
+        setValue(value, animated: animated)
+    }
 }
 
-/// 40x40 tile with rounded-rect progress stroke around its border (matches TileRing).
+/// 40x40 tile with rounded-rect progress stroke around its border (matches PWA TileRing: transparent fill, green stroke when progress > 0).
 final class TileRingView: UIView {
-    private let bg = GradientSurfaceView(kind: .control, radius: Tokens.Radius.inner)
     private let strokeLayer = CAShapeLayer()
     private let label = UILabel()
 
@@ -464,14 +465,6 @@ final class TileRingView: UIView {
         NSLayoutConstraint.activate([
             widthAnchor.constraint(equalToConstant: Tokens.Size.tile),
             heightAnchor.constraint(equalToConstant: Tokens.Size.tile),
-        ])
-        bg.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(bg)
-        NSLayoutConstraint.activate([
-            bg.topAnchor.constraint(equalTo: topAnchor),
-            bg.bottomAnchor.constraint(equalTo: bottomAnchor),
-            bg.leadingAnchor.constraint(equalTo: leadingAnchor),
-            bg.trailingAnchor.constraint(equalTo: trailingAnchor),
         ])
 
         strokeLayer.fillColor = UIColor.clear.cgColor

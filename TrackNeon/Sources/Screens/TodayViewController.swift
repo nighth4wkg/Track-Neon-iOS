@@ -70,7 +70,9 @@ final class TodayViewController: UIViewController {
 
     private func startClockIfNeeded() {
         clockTimer?.invalidate()
-        guard TrackStore.shared.state.active != nil else { return }
+        guard let active = TrackStore.shared.state.active else { return }
+        // Sync immediately on appear (zero 1-second lag when returning from Workout)
+        durationLabel?.text = Format.duration(max(0, Double(nowMs() - active.startedAt) / 1000))
         clockTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let active = TrackStore.shared.state.active else { return }

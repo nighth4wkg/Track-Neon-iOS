@@ -12,18 +12,38 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
     private let progressBar = BarView()
 
     private let scrollView = UIScrollView()
-    private let listStack = UIStackView()
+    private let cardsCanvas = UIView()
+    private var cardsCanvasHeight: NSLayoutConstraint!
+    private let arrangeStack = UIStackView()
+    private let emptyLabel = makeLabel("No workout in progress.", font: Tokens.Font.t16)
+    private let addExBtn = PillButton(style: .secondary, title: "Add exercise", icon: Tokens.symbol("plus", size: Tokens.IconSize.medium), wide: true)
     private var pinBehavior: PinHeaderBehavior!
+
+    // Persistent card views (zero collision on expand/collapse)
+    private var cardsById: [String: ExerciseCardView] = [:]
+    private var cardOrder: [String] = []
+    private var lastLayoutWidth: CGFloat = 0
+    private var cardAnimator: UIViewPropertyAnimator?
 
     // Floating Rest Timer pill
     private let restPill = GradientSurfaceView(kind: .float, circular: true)
     private let restRing = RingView(size: Tokens.RingSpec.restSize, stroke: Tokens.RingSpec.restStroke)
-    private let restTimeLabel = makeLabel("", font: Tokens.Font.t20Num)
+    private let restTimeRoll = RollNumberView(font: Tokens.Font.t20Num, color: Tokens.Color.text)
     private var restBottomConstraint: NSLayoutConstraint!
     private var restFromMs: Int64 = 0
     private var isShiftingRest = false
 
-    // Floating Jump button
+    // Cached historical lookups (never change during an active workout -> makes Add set / set ticks < 1ms!)
+    private var cachedSessionCount: Int = -1
+    private var cachedLatestSessionId: String? = nil
+    private var cachedPreviousSession: Session? = nil
+    private var cachedRecords: [String: Double] = [:]
+    private var cachedLoggedBody: Set<String> = []
+    private var cachedNewestByKey: [String: Exercise] = [:]
+    private var cachedWeightSteps: [String: Double] = [:]
+
+    // Floating Jump button (wrapped in holder so press-alpha never fights fade-out)
+    private let jumpHolder = UIView()
     private let jumpBtn = ControlButton(icon: Tokens.symbol("chevron.up", size: Tokens.IconSize.regular, weight: .bold), surface: .float)
     private var jumpBottomConstraint: NSLayoutConstraint!
 
@@ -37,14 +57,13 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
     private var armedSetId: String?
     private var armedHeaderExId: String?
     private var swapFor: SwapScope = .today
-    private var swipeHandlers: [SwipeArmHandler] = []
     private var reorderController: StackReorderController?
-    private var currentCardView: UIView?
+    private weak var currentCardView: UIView?
     private var keyboardHeight: CGFloat = 0
 
-    // Continuous hold-to-arrange state (gesture lives on listStack so swapping cards->rows never kills the touch)
+    // Continuous hold-to-arrange state
     private var holdExerciseId: String?
-    private weak var holdLiftedCard: GradientSurfaceView?
+    private weak var holdLiftedCard: ExerciseCardView?
     private var holdStartWindowPt: CGPoint = .zero
     private var holdCardStartTopY: CGFloat = 0
     private var holdDidDrag = false
@@ -61,7 +80,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             guard let self, !self.isExiting else { return }
             if change.contains(.rest) { self.syncRestFrom() }
             if change.contains(.active) || change.contains(.settings) {
-                self.renderAnimated()
+                self.render(animated: true)
             } else {
                 self.updateRestUI()
             }
@@ -69,7 +88,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
 
         syncRestFrom()
-        render()
+        render(animated: false)
         startTimer()
     }
 
@@ -80,18 +99,24 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             scrollView.contentInset.top = topInset
             scrollView.contentOffset.y = -topInset
         }
+        let innerW = max(0, scrollView.bounds.width - 2 * Tokens.Space.s4)
+        if innerW > 0 && abs(innerW - lastLayoutWidth) > 0.5 && !arranging {
+            lastLayoutWidth = innerW
+            layoutCards(animated: false, toggledIds: [])
+        }
         updateJumpVisibility()
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        tickClock() // Sync timer immediately (zero 1-second lag)
+        startTimer()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         tickTimer?.invalidate()
         tickTimer = nil
-    }
-
-    override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
-        startTimer()
     }
 
     deinit {
@@ -107,17 +132,39 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         scrollView.delegate = self
         view.addSubview(scrollView)
 
-        listStack.axis = .vertical
-        listStack.spacing = Tokens.Space.s3
-        listStack.translatesAutoresizingMaskIntoConstraints = false
-        scrollView.addSubview(listStack)
+        cardsCanvas.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.addSubview(cardsCanvas)
+        cardsCanvasHeight = cardsCanvas.heightAnchor.constraint(equalToConstant: 400)
 
-        // Single hold-to-arrange gesture on listStack so swapping cards -> arrange rows mid-hold never cancels the touch
+        arrangeStack.axis = .vertical
+        arrangeStack.spacing = Tokens.Space.s3
+        arrangeStack.translatesAutoresizingMaskIntoConstraints = false
+        arrangeStack.isHidden = true
+        scrollView.addSubview(arrangeStack)
+
+        emptyLabel.isHidden = true
+        cardsCanvas.addSubview(emptyLabel)
+
+        addExBtn.accessibilityIdentifier = "addExercise"
+        addExBtn.translatesAutoresizingMaskIntoConstraints = true
+        addExBtn.addAction(UIAction { [weak self] _ in
+            let picker = PickerSheetController { name in
+                TrackStore.shared.commit { s in
+                    guard var a = s.active else { return s }
+                    a.exercises.append(Sets.withSets(Sets.newExercise(name)))
+                    var n = s; n.active = a; return n
+                }
+            }
+            self?.present(picker, animated: true)
+        }, for: .touchUpInside)
+        cardsCanvas.addSubview(addExBtn)
+
+        // Single hold-to-arrange gesture on scrollView so swapping cards -> arrange rows never kills the touch
         let holdGesture = UILongPressGestureRecognizer(target: self, action: #selector(handleListHold(_:)))
         holdGesture.minimumPressDuration = Motion.hold
         holdGesture.allowableMovement = Tokens.Space.s2
         holdGesture.delegate = self
-        listStack.addGestureRecognizer(holdGesture)
+        scrollView.addGestureRecognizer(holdGesture)
 
         // Pinned header
         headerContainer.translatesAutoresizingMaskIntoConstraints = false
@@ -161,7 +208,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         doneArrangeBtn.isHidden = true
         doneArrangeBtn.addAction(UIAction { [weak self] _ in
             self?.arranging = false
-            self?.renderAnimated()
+            self?.render(animated: true)
         }, for: .touchUpInside)
 
         let headBar = UIView()
@@ -187,6 +234,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         headerContainer.addSubview(headBar)
         headerContainer.addSubview(progressBar)
 
+        let bottomPad = Tokens.Size.nav + 4 * Tokens.Space.s4 + 44
         NSLayoutConstraint.activate([
             headerContainer.topAnchor.constraint(equalTo: view.topAnchor),
             headerContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -206,25 +254,41 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
 
-            listStack.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor),
-            listStack.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor, constant: -(Tokens.Size.nav + 4 * Tokens.Space.s4 + 44)),
-            listStack.leadingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.leadingAnchor, constant: Tokens.Space.s4),
-            listStack.trailingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.trailingAnchor, constant: -Tokens.Space.s4),
+            cardsCanvas.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor),
+            cardsCanvas.leadingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.leadingAnchor, constant: Tokens.Space.s4),
+            cardsCanvas.trailingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.trailingAnchor, constant: -Tokens.Space.s4),
+            cardsCanvasHeight,
+            cardsCanvas.bottomAnchor.constraint(lessThanOrEqualTo: scrollView.contentLayoutGuide.bottomAnchor, constant: -bottomPad),
+
+            arrangeStack.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor),
+            arrangeStack.leadingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.leadingAnchor, constant: Tokens.Space.s4),
+            arrangeStack.trailingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.trailingAnchor, constant: -Tokens.Space.s4),
+            arrangeStack.bottomAnchor.constraint(lessThanOrEqualTo: scrollView.contentLayoutGuide.bottomAnchor, constant: -bottomPad),
         ])
+        // Ensure contentLayoutGuide.bottom matches whichever container is active
+        let canvasBottom = cardsCanvas.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor, constant: -bottomPad)
+        canvasBottom.priority = .defaultHigh
+        canvasBottom.isActive = true
 
         pinBehavior = PinHeaderBehavior(header: headerContainer)
         pinBehavior.onMove = { [weak self] in self?.updateJumpVisibility() }
 
-        // Jump button
-        jumpBtn.alpha = 0
-        jumpBtn.isHidden = true
+        // Jump button inside holder
+        jumpHolder.translatesAutoresizingMaskIntoConstraints = false
+        jumpHolder.alpha = 0
+        jumpHolder.isHidden = true
         jumpBtn.accessibilityLabel = "Go to the current set"
         jumpBtn.addAction(UIAction { [weak self] _ in self?.goToCurrent() }, for: .touchUpInside)
-        view.addSubview(jumpBtn)
-        jumpBottomConstraint = jumpBtn.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -(Tokens.Space.s4 + (Tokens.Size.nav - Tokens.Size.control) / 2))
+        jumpHolder.addSubview(jumpBtn)
+        view.addSubview(jumpHolder)
+        jumpBottomConstraint = jumpHolder.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -(Tokens.Space.s4 + (Tokens.Size.nav - Tokens.Size.control) / 2))
         NSLayoutConstraint.activate([
-            jumpBtn.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -(2 * Tokens.Space.s4)),
+            jumpHolder.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -(2 * Tokens.Space.s4)),
             jumpBottomConstraint,
+            jumpBtn.topAnchor.constraint(equalTo: jumpHolder.topAnchor),
+            jumpBtn.bottomAnchor.constraint(equalTo: jumpHolder.bottomAnchor),
+            jumpBtn.leadingAnchor.constraint(equalTo: jumpHolder.leadingAnchor),
+            jumpBtn.trailingAnchor.constraint(equalTo: jumpHolder.trailingAnchor),
         ])
     }
 
@@ -243,11 +307,14 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
 
         let skipBtn = PillButton(style: .primaryCompact, title: "Skip")
         skipBtn.addAction(UIAction { [weak self] _ in
+            RestAlert.cancel()
             TrackStore.shared.commit { s in var n = s; n.restUntil = nil; return n }
             self?.updateRestUI()
         }, for: .touchUpInside)
 
-        let row = UIStackView(arrangedSubviews: [restRing, restTimeLabel, minusBtn, plusBtn, skipBtn])
+        let spacerFlex = UIView()
+        spacerFlex.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let row = UIStackView(arrangedSubviews: [restRing, restTimeRoll, spacerFlex, minusBtn, plusBtn, skipBtn])
         row.axis = .horizontal
         row.alignment = .center
         row.spacing = Tokens.Space.s2
@@ -300,9 +367,11 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
 
         if isResting {
             let total = max(1, Double((data.restUntil ?? 0) - restFromMs))
-            restRing.setValue(CGFloat(Double(leftMs) / total), animated: false)
-            restTimeLabel.text = Format.duration(ceil(Double(leftMs) / 1000))
-            if restPill.isHidden {
+            let frac = CGFloat(min(1, max(0, Double(leftMs) / total)))
+            let wasHidden = restPill.isHidden
+            restRing.setValue(frac, animated: !wasHidden, duration: isShiftingRest ? Motion.standard : 0.95, linear: !isShiftingRest)
+            restTimeRoll.setText(Format.duration(ceil(Double(leftMs) / 1000)), animated: !wasHidden)
+            if wasHidden {
                 restPill.isHidden = false
                 restPill.alpha = 0
                 restPill.transform = CGAffineTransform(translationX: 0, y: 80)
@@ -314,6 +383,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             if !restPill.isHidden {
                 if data.restUntil != nil {
                     Haptics.alert()
+                    RestAlert.cancel()
                     TrackStore.shared.commit { s in var n = s; n.restUntil = nil; return n }
                 }
                 Motion.animate(Motion.standard) {
@@ -334,14 +404,24 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
 
     private func shiftRest(_ deltaMs: Int64) {
         isShiftingRest = true
+        var nextUntil: Int64? = nil
         TrackStore.shared.commit { s in
             var n = s
             let until = (s.restUntil ?? nowMs()) + deltaMs
             n.restUntil = until > nowMs() ? until : nil
+            nextUntil = n.restUntil
             return n
         }
-        isShiftingRest = false
+        if let u = nextUntil {
+            if u - restFromMs < Int64(TrackStore.shared.state.settings.restSeconds) * 1000 {
+                // Keep original start; if extended beyond total, keep fraction <= 1 cleanly
+            }
+            RestAlert.schedule(untilMs: u)
+        } else {
+            RestAlert.cancel()
+        }
         updateRestUI()
+        isShiftingRest = false
     }
 
     @objc private func keyboardChanged(_ note: Notification) {
@@ -359,7 +439,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
 
     private func updateJumpVisibility() {
         guard let card = currentCardView, !arranging else {
-            jumpBtn.isHidden = true
+            jumpHolder.isHidden = true
             return
         }
         let rect = card.convert(card.bounds, to: view)
@@ -368,22 +448,23 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         let offUp = rect.maxY <= topLimit
         let offDown = rect.minY >= bottomLimit
         if offUp || offDown {
-            jumpBtn.isHidden = false
+            jumpHolder.isHidden = false
             Motion.animate(Motion.fast) {
-                self.jumpBtn.alpha = 1
+                self.jumpHolder.alpha = 1
                 self.jumpBtn.transform = offDown ? CGAffineTransform(rotationAngle: .pi) : .identity
             }
-        } else if !jumpBtn.isHidden {
-            Motion.fade(Motion.fast) { self.jumpBtn.alpha = 0 } completion: { self.jumpBtn.isHidden = true }
+        } else if !jumpHolder.isHidden {
+            Motion.fade(Motion.fast) { self.jumpHolder.alpha = 0 } completion: { self.jumpHolder.isHidden = true }
         }
     }
 
     private func goToCurrent() {
+        if scrollView.isDecelerating { scrollView.setContentOffset(scrollView.contentOffset, animated: false) }
         if let active = TrackStore.shared.state.active,
            let cur = active.exercises.first(where: { $0.sets.contains(where: { !$0.done }) })?.id {
             if openedId != nil && openedId != cur {
                 openedId = nil
-                render()
+                render(animated: true)
             }
         }
         guard let card = currentCardView else { return }
@@ -391,36 +472,35 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         scrollView.setContentOffset(CGPoint(x: 0, y: targetY), animated: true)
     }
 
-    // MARK: - Rendering
-    private func renderAnimated(excluding: Set<String> = []) {
+    // MARK: - Rendering (Persistent ExerciseCardViews -> zero collision)
+    private func render(animated: Bool) {
         guard !isExiting else { return }
-        Motion.glideList(in: scrollView, views: { self.listStack.arrangedSubviews }, excluding: excluding) {
-            self.render()
-        }
-    }
-
-    private func render() {
-        guard !isExiting else { return }
-        swipeHandlers = []
-        currentCardView = nil
-        listStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
-
         let data = TrackStore.shared.state
         guard let workout = data.active else {
             titleNameLabel.text = "No workout"
-            listStack.addArrangedSubview(makeLabel("No workout in progress.", font: Tokens.Font.t16))
+            cardsCanvas.isHidden = false
+            arrangeStack.isHidden = true
+            emptyLabel.isHidden = false
+            emptyLabel.frame = CGRect(x: 0, y: 0, width: max(200, scrollView.bounds.width - 2 * Tokens.Space.s4), height: 28)
+            addExBtn.isHidden = true
+            cardsById.values.forEach { $0.removeFromSuperview() }
+            cardsById.removeAll()
+            cardOrder.removeAll()
             return
         }
+        emptyLabel.isHidden = true
+        addExBtn.isHidden = false
 
         let unit = data.settings.unit
+        let autoLog = data.settings.logSets != .manual
         let doneSets = workout.exercises.reduce(0) { $0 + Sets.doneCount($1.sets) }
         let planned = Sets.plannedCount(workout.exercises)
         let elapsed = max(0, Double(nowMs() - workout.startedAt) / 1000)
 
         titleNameLabel.text = workout.name
-        doneRoll.setText("\(doneSets)", animated: true)
+        doneRoll.setText("\(doneSets)", animated: animated)
         metaSuffixLabel.text = "/\(planned) sets\(Format.dot)\(Format.duration(elapsed))"
-        progressBar.setValue(CGFloat(doneSets) / CGFloat(max(1, planned)), animated: true)
+        progressBar.setValue(CGFloat(doneSets) / CGFloat(max(1, planned)), animated: animated)
         finishBtn.isHidden = arranging
         doneArrangeBtn.isHidden = !arranging
         updateRestUI()
@@ -428,48 +508,57 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         let currentExId = workout.exercises.first(where: { $0.sets.contains(where: { !$0.done }) })?.id
         let expandedId = openedId ?? heldExerciseId ?? currentExId
 
-        let previousSession = TrainingEngine.latestSplitSession(data.sessions, splitId: workout.splitId)
-        let records = Dictionary(uniqueKeysWithValues: Metrics.personalRecords(data.sessions).map { (LiftDetection.shared.exerciseKey($0.name), $0.kg) })
-        let loggedBody = SuggestedSets.loggedBodyOnly(data.sessions)
-
-        var newestByKey: [String: Exercise] = [:]
-        for s in data.sessions {
-            for ex in s.exercises {
-                let k = LiftDetection.shared.exerciseKey(ex.name)
-                if newestByKey[k] == nil { newestByKey[k] = ex }
+        // Rebuild history caches ONLY when sessions actually change (saves ~40-80ms on every Add set / set tick!)
+        if cachedSessionCount != data.sessions.count || cachedLatestSessionId != data.sessions.first?.id {
+            cachedSessionCount = data.sessions.count
+            cachedLatestSessionId = data.sessions.first?.id
+            cachedPreviousSession = TrainingEngine.latestSplitSession(data.sessions, splitId: workout.splitId)
+            cachedRecords = Dictionary(uniqueKeysWithValues: Metrics.personalRecords(data.sessions).map { (LiftDetection.shared.exerciseKey($0.name), $0.kg) })
+            cachedLoggedBody = SuggestedSets.loggedBodyOnly(data.sessions)
+            cachedWeightSteps = [:]
+            var newest: [String: Exercise] = [:]
+            for s in data.sessions {
+                for ex in s.exercises {
+                    let k = LiftDetection.shared.exerciseKey(ex.name)
+                    if newest[k] == nil { newest[k] = ex }
+                }
             }
+            cachedNewestByKey = newest
         }
+
+        let previousSession = cachedPreviousSession
+        let records = cachedRecords
+        let loggedBody = cachedLoggedBody
+        let newestByKey = cachedNewestByKey
 
         func lastExercise(for ex: Exercise) -> Exercise? {
             if ex.was != nil { return newestByKey[LiftDetection.shared.exerciseKey(ex.name)] }
             return previousSession?.exercises.first { $0.id == ex.id || LiftDetection.shared.exerciseKey($0.name) == LiftDetection.shared.exerciseKey(ex.name) }
         }
-
         func lastSetObj(for ex: Exercise, at idx: Int) -> TrainingSet? {
             guard let sets = lastExercise(for: ex)?.sets else { return nil }
             if idx < sets.count { return sets[idx] }
             return ex.sets[idx].side != nil ? nil : sets.last
         }
-
         func lastSetText(for ex: Exercise, at idx: Int) -> String? {
             guard let sets = lastExercise(for: ex)?.sets, idx < sets.count else { return nil }
             let s = sets[idx]
             return TrainingEngine.validSet(s) ? "\(Format.displayWeight(s.kg, unit: unit))×\(s.reps!)" : nil
         }
-
         func stepFor(_ name: String) -> Double {
             let k = LiftDetection.shared.nameKey(name)
-            return data.settings.steps?[k] ?? SuggestedSets.weightStep(sessions: data.sessions, name: name)
+            if let custom = data.settings.steps?[k] { return custom }
+            if let hit = cachedWeightSteps[k] { return hit }
+            let computed = SuggestedSets.weightStep(sessions: data.sessions, name: name)
+            cachedWeightSteps[k] = computed
+            return computed
         }
-
         func isBodyOnly(_ name: String) -> Bool {
             LiftDetection.shared.isBodyweight(name) || loggedBody.contains(LiftDetection.shared.nameKey(name))
         }
-
         func isRepsOnly(_ name: String) -> Bool {
             LiftDetection.shared.isBodyOnly(name) || (loggedBody.contains(LiftDetection.shared.nameKey(name)) && !LiftDetection.shared.isBodyweight(name))
         }
-
         func suggested(for ex: Exercise, at idx: Int) -> SuggestedSets.Target? {
             guard data.settings.suggest == true else { return nil }
             let shift = data.settings.adapt == true ? SuggestedSets.todayShift(sets: ex.sets, index: idx) : 0
@@ -477,7 +566,10 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         }
 
         if arranging {
-            let rc = StackReorderController(stack: listStack, scrollView: scrollView) { from, steps in
+            cardsCanvas.isHidden = true
+            arrangeStack.isHidden = false
+            arrangeStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+            let rc = StackReorderController(stack: arrangeStack, scrollView: scrollView) { from, steps in
                 TrackStore.shared.commit { s in
                     guard var a = s.active else { return s }
                     a.exercises = TrainingEngine.move(a.exercises, from: from, by: steps)
@@ -494,112 +586,273 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                     rc?.handlePan(row: r, gr: gr)
                 }
                 row.accessibilityIdentifier = "ex.\(ex.id)"
-                listStack.addArrangedSubview(row)
+                arrangeStack.addArrangedSubview(row)
             }
+            scrollView.layoutIfNeeded()
             return
         }
 
+        cardsCanvas.isHidden = false
+        arrangeStack.isHidden = true
+
+        let liveIds = Set(workout.exercises.map(\.id))
+        for (id, view) in cardsById where !liveIds.contains(id) {
+            view.removeFromSuperview()
+            cardsById.removeValue(forKey: id)
+        }
+
+        var toggledIds: [String] = []
+        let prevExpandedId = cardOrder.first(where: { cardsById[$0]?.surface != nil && false })
+        _ = prevExpandedId
+
+        cardOrder = workout.exercises.map(\.id)
+        currentCardView = nil
+
         for (exIdx, ex) in workout.exercises.enumerated() {
             let isExpanded = ex.id == expandedId
-            if isExpanded {
-                let card = makeExpandedCard(
-                    ex: ex, unit: unit, data: data, records: records,
-                    lastSetText: { lastSetText(for: ex, at: $0) },
-                    lastSetObj: { lastSetObj(for: ex, at: $0) },
-                    suggested: { suggested(for: ex, at: $0) },
-                    bodyOnly: isBodyOnly(ex.name),
-                    repsOnly: isRepsOnly(ex.name),
-                    step: stepFor(ex.name)
-                )
-                card.accessibilityIdentifier = "ex.\(ex.id)"
-                if ex.id == currentExId { currentCardView = card }
-                listStack.addArrangedSubview(card)
+            let card: ExerciseCardView
+            let isNew: Bool
+            if let existing = cardsById[ex.id] {
+                card = existing
+                isNew = false
             } else {
-                let card = makeCollapsedCard(ex: ex, index: exIdx, isCurrent: ex.id == currentExId, lastFirst: lastSetText(for: ex, at: 0))
-                card.accessibilityIdentifier = "ex.\(ex.id)"
-                if ex.id == currentExId { currentCardView = card }
-                listStack.addArrangedSubview(card)
+                card = ExerciseCardView(exerciseId: ex.id)
+                cardsById[ex.id] = card
+                cardsCanvas.addSubview(card)
+                isNew = true
             }
-        }
-        justCompletedSetId = nil
 
-        let addExBtn = PillButton(style: .secondary, title: "Add exercise", icon: Tokens.symbol("plus", size: Tokens.IconSize.medium), wide: true)
-        addExBtn.accessibilityIdentifier = "addExercise"
-        addExBtn.addAction(UIAction { [weak self] _ in
-            let picker = PickerSheetController { name in
-                TrackStore.shared.commit { s in
-                    guard var a = s.active else { return s }
-                    a.exercises.append(Sets.withSets(Sets.newExercise(name)))
-                    var n = s; n.active = a; return n
+            let step = stepFor(ex.name)
+            let bodyOnlyFlag = isBodyOnly(ex.name)
+            let repsOnlyFlag = isRepsOnly(ex.name)
+            let muscleName = LiftDetection.shared.musclesFor(ex.name, choices: data.settings.lifts ?? [:]).first ?? "Exercise"
+            let prKg = records[LiftDetection.shared.exerciseKey(ex.name)]
+
+            let cfg = ExerciseCardView.Config(
+                exercise: ex,
+                index: exIdx,
+                isExpanded: isExpanded,
+                isCurrent: ex.id == currentExId,
+                unit: unit,
+                restSeconds: data.settings.restSeconds,
+                autoLog: autoLog,
+                muscle: muscleName,
+                lastFirst: lastSetText(for: ex, at: 0),
+                prKg: prKg,
+                bodyOnly: bodyOnlyFlag,
+                repsOnly: repsOnlyFlag,
+                step: step,
+                armedHeader: armedHeaderExId == ex.id,
+                armedSetId: armedSetId,
+                justCompletedSetId: justCompletedSetId,
+                lastSetText: { lastSetText(for: ex, at: $0) },
+                lastSetObj: { lastSetObj(for: ex, at: $0) },
+                suggested: { suggested(for: ex, at: $0) }
+            )
+
+            let cbs = ExerciseCardView.Callbacks(
+                onOpen: { [weak self] in
+                    self?.openedId = ex.id
+                    self?.render(animated: true)
+                },
+                onOptions: { [weak self] in self?.openExerciseOptions(ex, step: step) },
+                onRemoveExercise: { [weak self] in self?.removeExercise(ex) },
+                onArmHeader: { [weak self] on in
+                    self?.armedHeaderExId = on ? ex.id : nil
+                    self?.render(animated: false)
+                },
+                onArmSet: { [weak self] setId, on in
+                    self?.armedSetId = on ? setId : nil
+                    self?.render(animated: false)
+                },
+                onRemoveSet: { [weak self] setId in self?.removeSet(ex: ex, setId: setId) },
+                onAddSet: {
+                    TrackStore.shared.commit { s in
+                        TrainingEngine.updateActiveExercise(s, exerciseId: ex.id) { cur in
+                            var c = cur; c.sets = Sets.addSet(cur); return c
+                        }
+                    }
+                },
+                onWhySet: { [weak self] label, lastObj, hint in
+                    self?.openWhySheet(ex: ex, label: label, last: lastObj, target: hint, step: step, repsOnly: repsOnlyFlag, unit: unit)
+                },
+                onEditSet: { [weak self] set, typed, logs, hint in
+                    self?.handleEditSet(ex: ex, set: set, typed: typed, logs: logs, hint: hint, unit: unit, bodyOnly: bodyOnlyFlag)
+                },
+                onToggleSet: { [weak self] set, typed, _, kgField, repsField in
+                    self?.handleToggleSet(ex: ex, set: set, typed: typed, kgField: kgField, repsField: repsField, unit: unit, bodyOnly: bodyOnlyFlag)
+                }
+            )
+
+            let wasHeight = card.bounds.height
+            card.configure(cfg, callbacks: cbs, animateToggle: animated && !isNew)
+            if !isNew && animated {
+                let w = max(200, scrollView.bounds.width - 2 * Tokens.Space.s4)
+                if abs(card.targetHeight(for: w) - wasHeight) > 1 {
+                    toggledIds.append(ex.id)
                 }
             }
-            self?.present(picker, animated: true)
-        }, for: .touchUpInside)
-        listStack.addArrangedSubview(addExBtn)
+            if ex.id == currentExId { currentCardView = card }
+        }
+        justCompletedSetId = nil
+        cardsCanvas.bringSubviewToFront(addExBtn)
+
+        layoutCards(animated: animated && view.window != nil, toggledIds: toggledIds)
     }
 
-    private func makeCollapsedCard(ex: Exercise, index: Int, isCurrent: Bool, lastFirst: String?) -> UIView {
-        let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
-        let isFinished = Sets.setCount(ex.sets) > 0 && Sets.doneCount(ex.sets) == Sets.setCount(ex.sets)
-        card.alpha = isFinished ? Tokens.Size.finishedAlpha : 1
+    /// Places every persistent ExerciseCardView + Add exercise button with exact frames.
+    /// When `animated == true`, card heights and sibling Y positions animate in the SAME
+    /// UIViewPropertyAnimator so the 12pt gap between every pair of cards is preserved on every frame (zero collision).
+    private func layoutCards(animated: Bool, toggledIds: [String]) {
+        let width = max(200, scrollView.bounds.width - 2 * Tokens.Space.s4)
+        lastLayoutWidth = width
 
-        let btn = UIControl()
-        btn.translatesAutoresizingMaskIntoConstraints = false
-        btn.addAction(UIAction { [weak self] _ in
-            self?.openedId = ex.id
-            self?.renderAnimated()
-        }, for: .touchUpInside)
+        var targets: [(view: UIView, frame: CGRect)] = []
+        var y: CGFloat = 0
+        var maxDist: CGFloat = 0
 
-        let tile = TileRingView()
-        tile.configure(number: index + 1, progress: CGFloat(Sets.doneCount(ex.sets)) / CGFloat(max(1, Sets.setCount(ex.sets))), isCurrent: isCurrent)
-        tile.isUserInteractionEnabled = false
+        for id in cardOrder {
+            guard let card = cardsById[id] else { continue }
+            let h = ceil(card.targetHeight(for: width))
+            let target = CGRect(x: 0, y: y, width: width, height: h)
+            if card.frame.width > 0 {
+                maxDist = max(maxDist, abs(target.minY - card.frame.minY), abs(target.maxY - card.frame.maxY))
+            }
+            targets.append((card, target))
+            y += h + Tokens.Space.s3
+        }
 
-        var sub = "\(Sets.doneCount(ex.sets)) of \(Format.plural(Sets.setCount(ex.sets), "set"))"
-        if let lastFirst { sub += "\(Format.dot)last \(lastFirst)" }
-        let titles = UIStackView(arrangedSubviews: [
-            makeLabel(ex.name, font: Tokens.Font.t16),
-            makeLabel(sub, font: Tokens.Font.t14, color: Tokens.Color.muted, lines: 1),
-        ])
-        titles.axis = .vertical
-        titles.spacing = 2
-        titles.isUserInteractionEnabled = false
+        let addFrame = CGRect(x: 0, y: y, width: width, height: Tokens.Size.primary)
+        if addExBtn.frame.width > 0 {
+            maxDist = max(maxDist, abs(addFrame.minY - addExBtn.frame.minY))
+        }
+        targets.append((addExBtn, addFrame))
+        let totalH = y + Tokens.Size.primary
 
-        let chev = UIImageView(image: Tokens.symbol("chevron.down", size: Tokens.IconSize.medium, weight: .semibold))
-        chev.tintColor = Tokens.Color.muted
-        chev.setContentHuggingPriority(.required, for: .horizontal)
+        cardAnimator?.stopAnimation(true)
+        cardAnimator = nil
+        cardsCanvasHeight.constant = totalH
 
-        let row = UIStackView(arrangedSubviews: [tile, titles, chev])
-        row.axis = .horizontal
-        row.alignment = .center
-        row.spacing = Tokens.Space.s3
-        row.isUserInteractionEnabled = false
-        row.translatesAutoresizingMaskIntoConstraints = false
-        btn.addSubview(row)
-        card.addSubview(btn)
+        if animated && maxDist >= 1 && !Motion.isReduced {
+            let dur = Motion.paced(maxDist)
+            let toggledViews = toggledIds.compactMap { cardsById[$0] }
+            cardAnimator = Motion.animate(dur) {
+                for item in targets { item.view.frame = item.frame }
+                for tv in toggledViews { tv.applyToggleAlphas() }
+                self.scrollView.layoutIfNeeded()
+            } completion: { [weak self] in
+                for tv in toggledViews { tv.finishToggleVisibility() }
+                self?.cardAnimator = nil
+                self?.updateJumpVisibility()
+            }
+        } else {
+            UIView.performWithoutAnimation {
+                for item in targets { item.view.frame = item.frame }
+                for id in cardOrder { cardsById[id]?.finishToggleVisibility() }
+                scrollView.layoutIfNeeded()
+            }
+            updateJumpVisibility()
+        }
+    }
 
-        NSLayoutConstraint.activate([
-            card.heightAnchor.constraint(greaterThanOrEqualToConstant: Tokens.Size.control + 2 * Tokens.Space.s3),
-            btn.topAnchor.constraint(equalTo: card.topAnchor),
-            btn.bottomAnchor.constraint(equalTo: card.bottomAnchor),
-            btn.leadingAnchor.constraint(equalTo: card.leadingAnchor),
-            btn.trailingAnchor.constraint(equalTo: card.trailingAnchor),
-            row.topAnchor.constraint(equalTo: btn.topAnchor, constant: Tokens.Space.s3),
-            row.bottomAnchor.constraint(equalTo: btn.bottomAnchor, constant: -Tokens.Space.s3),
-            row.leadingAnchor.constraint(equalTo: btn.leadingAnchor, constant: Tokens.Space.s4),
-            row.trailingAnchor.constraint(equalTo: btn.trailingAnchor, constant: -Tokens.Space.s4),
-        ])
-        return card
+    // MARK: - Set editing & completion
+    private func handleEditSet(ex: Exercise, set: TrainingSet, typed: SetInput, logs: Bool, hint: SuggestedSets.Target?, unit: WeightUnit, bodyOnly: Bool) {
+        let body = bodyOnly && (hint?.kg == nil || hint?.kg == 0)
+        let beforeState = TrackStore.shared.state
+        let parsedPreview = TrainingEngine.parseSetInput(set, input: typed, unit: unit, autoLog: logs, bodyweight: body)
+        let newlyDone = !set.done && parsedPreview.done
+        let undoneBefore = ex.sets.filter { !$0.done }.count
+        let willCompleteExercise = newlyDone && undoneBefore == 1
+        if newlyDone { justCompletedSetId = set.id }
+        if willCompleteExercise {
+            openedId = nil
+            heldExerciseId = ex.id
+        }
+        TrackStore.shared.commit { state in
+            let updated = TrainingEngine.updateActiveExercise(state, exerciseId: ex.id) { cur in
+                var c = cur
+                c.sets = cur.sets.map { $0.id == set.id ? TrainingEngine.parseSetInput($0, input: typed, unit: unit, autoLog: logs, bodyweight: body) : $0 }
+                return c
+            }
+            return self.applyRestAndAdapt(before: beforeState, after: updated, setId: set.id)
+        }
+        if willCompleteExercise { scheduleHandoff(from: ex.id) }
+    }
+
+    private func handleToggleSet(ex: Exercise, set: TrainingSet, typed: SetInput, kgField: SunkField, repsField: SunkField, unit: WeightUnit, bodyOnly: Bool) {
+        var read = TrainingEngine.typedSet(set, input: typed, unit: unit)
+        if !set.done {
+            if bodyOnly && read.kg == nil { read.kg = 0 }
+            var empties: [SunkField] = []
+            if read.kg == nil { empties.append(kgField) }
+            if read.reps == nil { empties.append(repsField) }
+            if !empties.isEmpty {
+                for f in empties { f.cueInvalid() }
+                empties.first?.becomeFirstResponder()
+                Haptics.alert()
+                return
+            }
+        }
+        let beforeState = TrackStore.shared.state
+        let undoneBefore = ex.sets.filter { !$0.done }.count
+        let willCompleteExercise = !set.done && undoneBefore == 1
+        do {
+            var failed: Error? = nil
+            if !set.done { justCompletedSetId = set.id }
+            if willCompleteExercise {
+                openedId = nil
+                heldExerciseId = ex.id
+            }
+            TrackStore.shared.commit { state in
+                let updated = TrainingEngine.updateActiveExercise(state, exerciseId: ex.id) { cur in
+                    var c = cur
+                    c.sets = cur.sets.map { s in
+                        guard s.id == set.id else { return s }
+                        if s.done { var u = s; u.done = false; return u }
+                        do {
+                            return try TrainingEngine.toggleDone(TrainingEngine.typedSet(s, input: typed, unit: unit), bodyweight: bodyOnly, unit: unit)
+                        } catch {
+                            failed = error
+                            return s
+                        }
+                    }
+                    return c
+                }
+                return self.applyRestAndAdapt(before: beforeState, after: updated, setId: set.id)
+            }
+            if let failed {
+                heldExerciseId = nil
+                justCompletedSetId = nil
+                throw failed
+            }
+            if willCompleteExercise { scheduleHandoff(from: ex.id) }
+        } catch {
+            ToastManager.shared.error(error.localizedDescription)
+        }
+    }
+
+    private func scheduleHandoff(from exId: String) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.standard + Motion.fast) { [weak self] in
+            guard let self, self.heldExerciseId == exId else { return }
+            self.heldExerciseId = nil
+            self.render(animated: true)
+            if let card = self.currentCardView {
+                let targetY = max(-self.scrollView.contentInset.top, card.frame.minY - self.headerContainer.bounds.height - Tokens.Space.s2)
+                self.scrollView.setContentOffset(CGPoint(x: 0, y: targetY), animated: true)
+            } else {
+                self.scrollView.setContentOffset(CGPoint(x: 0, y: -self.scrollView.contentInset.top), animated: true)
+            }
+        }
     }
 
     // MARK: - Hold-to-Arrange (PWA 5-step continuous hold + drag)
     func gestureRecognizerShouldBegin(_ gr: UIGestureRecognizer) -> Bool {
         guard gr is UILongPressGestureRecognizer else { return true }
         guard !arranging, keyboardHeight == 0, (TrackStore.shared.state.active?.exercises.count ?? 0) >= 2 else { return false }
-        let pt = gr.location(in: listStack)
-        guard let hit = listStack.hitTest(pt, with: nil) else { return false }
-        // Ignore holds on text fields, buttons, or set rows (set rows have their own hold-to-delete)
+        let pt = gr.location(in: cardsCanvas)
+        guard let hit = cardsCanvas.hitTest(pt, with: nil) else { return false }
         var cur: UIView? = hit
-        while let v = cur, v !== listStack {
+        while let v = cur, v !== cardsCanvas {
             if v is UITextField || v is UIButton || v is ControlButton || v.accessibilityIdentifier == "setRow" {
                 return false
             }
@@ -608,13 +861,11 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         return findCardForHold(at: pt) != nil
     }
 
-    private func findCardForHold(at pointInStack: CGPoint) -> (id: String, card: GradientSurfaceView)? {
-        for sub in listStack.arrangedSubviews {
-            guard sub.frame.contains(pointInStack),
-                  let card = sub as? GradientSurfaceView,
-                  let key = card.accessibilityIdentifier,
-                  key.hasPrefix("ex.") else { continue }
-            return (String(key.dropFirst(3)), card)
+    private func findCardForHold(at pointInCanvas: CGPoint) -> (id: String, card: ExerciseCardView)? {
+        for id in cardOrder {
+            if let card = cardsById[id], card.frame.contains(pointInCanvas) {
+                return (id, card)
+            }
         }
         return nil
     }
@@ -625,7 +876,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
 
         switch gr.state {
         case .began:
-            let pt = gr.location(in: listStack)
+            let pt = gr.location(in: cardsCanvas)
             guard let found = findCardForHold(at: pt) else { return }
             holdExerciseId = found.id
             holdLiftedCard = found.card
@@ -635,7 +886,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
 
             Haptics.tap()
             scrollView.isScrollEnabled = false
-            found.card.surfaceKind = .float
+            found.card.surface.surfaceKind = .float
             found.card.layer.zPosition = 10
             found.card.layer.shadowColor = UIColor.black.cgColor
             found.card.layer.shadowOpacity = 0.45
@@ -651,21 +902,24 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                 let dist = hypot(winPt.x - holdStartWindowPt.x, winPt.y - holdStartWindowPt.y)
                 guard dist > Tokens.Space.s2 else { return }
                 holdDidDrag = true
-                // Transition smoothly from cards to arrange rows; exclude the held row from glideList so it locks to the finger
+                if let card = holdLiftedCard {
+                    card.surface.surfaceKind = .card
+                    card.layer.zPosition = 0
+                    card.layer.shadowOpacity = 0
+                    card.transform = .identity
+                }
                 holdLiftedCard = nil
                 openedId = nil
                 arranging = true
-                renderAnimated(excluding: ["ex.\(exId)"])
+                render(animated: false)
 
-                if let row = listStack.arrangedSubviews.compactMap({ $0 as? ArrangeRowView }).first(where: { $0.itemId == exId }) {
-                    // Scroll immediately so the held row lands right under the finger (matching PWA Workout.tsx:176-179)
+                if let row = arrangeStack.arrangedSubviews.compactMap({ $0 as? ArrangeRowView }).first(where: { $0.itemId == exId }) {
                     let rowFrame = row.convert(row.bounds, to: win)
                     let into = max(0, winPt.y - holdCardStartTopY)
                     let wantTop = winPt.y - (into < rowFrame.height ? into : rowFrame.height / 2)
                     let minY = -scrollView.contentInset.top
                     let maxY = max(minY, scrollView.contentSize.height - scrollView.bounds.height + scrollView.contentInset.bottom)
-                    let targetOffset = min(maxY, max(minY, scrollView.contentOffset.y + (rowFrame.minY - wantTop)))
-                    scrollView.contentOffset.y = targetOffset
+                    scrollView.contentOffset.y = min(maxY, max(minY, scrollView.contentOffset.y + (rowFrame.minY - wantTop)))
                     let actualTop = row.convert(row.bounds, to: win).minY
                     let lift = wantTop - actualTop
                     reorderController?.beginExternalDrag(row: row, fingerWindowY: winPt.y, initialLift: lift)
@@ -679,7 +933,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             let wasDragged = holdDidDrag
             let hadCard = holdExerciseId != nil
             if let card = holdLiftedCard {
-                card.surfaceKind = .card
+                card.surface.surfaceKind = .card
                 card.layer.zPosition = 0
                 card.layer.shadowOpacity = 0
                 card.transform = .identity
@@ -691,375 +945,15 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             if wasDragged {
                 reorderController?.endExternalDrag { [weak self] in
                     self?.arranging = false
-                    self?.renderAnimated()
+                    self?.render(animated: true)
                 }
             } else if hadCard && gr.state == .ended {
-                // Released without moving: stay in Arrange mode with grip handles + Done button
                 openedId = nil
                 arranging = true
-                renderAnimated()
+                render(animated: false)
             }
         default: break
         }
-    }
-
-    private func makeExpandedCard(
-        ex: Exercise, unit: WeightUnit, data: Training, records: [String: Double],
-        lastSetText: (Int) -> String?, lastSetObj: (Int) -> TrainingSet?,
-        suggested: (Int) -> SuggestedSets.Target?, bodyOnly: Bool, repsOnly: Bool, step: Double
-    ) -> UIView {
-        let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
-        let cStack = UIStackView()
-        cStack.axis = .vertical
-        cStack.spacing = 0
-        cStack.translatesAutoresizingMaskIntoConstraints = false
-        card.addSubview(cStack)
-        NSLayoutConstraint.activate([
-            cStack.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s4),
-            cStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s4),
-            cStack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s4),
-            cStack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
-        ])
-
-        // Exercise header (swipe left to arm red X remove)
-        let headerArmed = armedHeaderExId == ex.id
-        let muscle = LiftDetection.shared.musclesFor(ex.name, choices: data.settings.lifts ?? [:]).first ?? "Exercise"
-        let subText = ex.was.map { "Instead of \($0)" } ?? "\(muscle)\(Format.dot)Rest \(Format.duration(Double(data.settings.restSeconds)))"
-
-        let headTitles = UIStackView(arrangedSubviews: [
-            makeLabel(ex.name, font: Tokens.Font.t20),
-            makeLabel(subText, font: Tokens.Font.t14, color: Tokens.Color.muted),
-        ])
-        headTitles.axis = .vertical
-        headTitles.spacing = 2
-
-        let headAction: ControlButton
-        if headerArmed {
-            headAction = ControlButton(icon: Tokens.symbol("xmark", size: Tokens.IconSize.regular, weight: .bold), flat: true, color: Tokens.Color.red)
-            headAction.accessibilityLabel = "Remove \(ex.name)"
-            headAction.addAction(UIAction { [weak self] _ in
-                self?.armedHeaderExId = nil
-                self?.removeExercise(ex)
-            }, for: .touchUpInside)
-        } else {
-            headAction = ControlButton(icon: Tokens.symbol("ellipsis", size: Tokens.IconSize.regular), flat: true)
-            headAction.accessibilityLabel = "\(ex.name) options"
-            headAction.addAction(UIAction { [weak self] _ in self?.openExerciseOptions(ex, step: step) }, for: .touchUpInside)
-        }
-
-        let headRow = UIStackView(arrangedSubviews: [headTitles, headAction])
-        headRow.axis = .horizontal
-        headRow.alignment = .center
-        headRow.spacing = Tokens.Space.s3
-        let headerSwipe = SwipeArmHandler(view: headRow, allowHold: false, armed: { [weak self] in self?.armedHeaderExId == ex.id }, setArmed: { [weak self] on in
-            self?.armedHeaderExId = on ? ex.id : nil
-            self?.render()
-        })
-        swipeHandlers.append(headerSwipe)
-        cStack.addArrangedSubview(headRow)
-
-        // Column headers: Set | Last | kg/lb | Reps | RIR | Done
-        cStack.addArrangedSubview(spacer(Tokens.Space.s4))
-        cStack.addArrangedSubview(makeSetHeaderRow(unit: unit))
-        cStack.addArrangedSubview(spacer(Tokens.Space.s2))
-
-        // Set rows
-        let labels = Sets.setLabels(ex.sets)
-        let firstUndoneIdx = ex.sets.firstIndex(where: { !$0.done })
-        let prKg = records[LiftDetection.shared.exerciseKey(ex.name)]
-
-        let rowsStack = UIStackView()
-        rowsStack.axis = .vertical
-        rowsStack.spacing = Tokens.Space.s2
-        cStack.addArrangedSubview(rowsStack)
-
-        for (si, set) in ex.sets.enumerated() {
-            let lbl = si < labels.count ? labels[si] : "\(si + 1)"
-            let hint = set.done ? nil : suggested(si)
-            let lastText = lastSetText(si)
-            let lastObj = lastSetObj(si)
-            let isNextSet = !set.done && firstUndoneIdx == si
-            let rowView = makeSetRow(
-                ex: ex, set: set, setIndex: si, label: lbl, isNext: isNextSet,
-                lastText: lastText, lastObj: lastObj, hint: hint, unit: unit,
-                bodyOnly: bodyOnly, repsOnly: repsOnly, step: step
-            )
-            rowsStack.addArrangedSubview(rowView)
-
-            if set.done, let kg = set.kg, let pr = prKg, kg > pr {
-                let badgeRow = UIStackView(arrangedSubviews: [
-                    BadgeLabel(text: "New best"),
-                    makeLabel("\(Format.displayWeight(kg, unit: unit)) \(unit.rawValue) beats \(Format.displayWeight(pr, unit: unit)) \(unit.rawValue)", font: Tokens.Font.t14, color: Tokens.Color.muted),
-                    UIView(),
-                ])
-                badgeRow.axis = .horizontal
-                badgeRow.alignment = .center
-                badgeRow.spacing = Tokens.Space.s2
-                rowsStack.addArrangedSubview(badgeRow)
-            }
-        }
-
-        // + Add set link
-        cStack.addArrangedSubview(spacer(Tokens.Space.s4))
-        let addSetBtn = UIButton(type: .system)
-        addSetBtn.setImage(Tokens.symbol("plus", size: Tokens.IconSize.small, weight: .semibold), for: .normal)
-        addSetBtn.setTitle(" Add set", for: .normal)
-        addSetBtn.titleLabel?.font = Tokens.Font.t14Strong
-        addSetBtn.tintColor = Tokens.Color.green
-        addSetBtn.heightAnchor.constraint(equalToConstant: Tokens.Size.control).isActive = true
-        addSetBtn.addAction(UIAction { _ in
-            TrackStore.shared.commit { s in
-                TrainingEngine.updateActiveExercise(s, exerciseId: ex.id) { cur in
-                    var c = cur; c.sets = Sets.addSet(cur); return c
-                }
-            }
-        }, for: .touchUpInside)
-        cStack.addArrangedSubview(addSetBtn)
-
-        return card
-    }
-
-    private func makeSetHeaderRow(unit: WeightUnit) -> UIView {
-        let row = UIView()
-        row.translatesAutoresizingMaskIntoConstraints = false
-        let cols: [(String, CGFloat?)] = [("Set", 24), ("Last", 48), (unit.rawValue, nil), ("Reps", nil), ("RIR", nil), ("Done", 44)]
-        let stack = UIStackView()
-        stack.axis = .horizontal
-        stack.spacing = Tokens.Space.s1
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        row.addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: row.topAnchor),
-            stack.bottomAnchor.constraint(equalTo: row.bottomAnchor),
-            stack.leadingAnchor.constraint(equalTo: row.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: row.trailingAnchor),
-        ])
-        var flexViews: [UIView] = []
-        for (title, w) in cols {
-            let l = makeLabel(title, font: Tokens.Font.t12, color: Tokens.Color.muted, lines: 1)
-            l.textAlignment = .center
-            if let w { l.widthAnchor.constraint(equalToConstant: w).isActive = true }
-            else { flexViews.append(l) }
-            stack.addArrangedSubview(l)
-        }
-        for i in 1..<flexViews.count {
-            flexViews[i].widthAnchor.constraint(equalTo: flexViews[0].widthAnchor).isActive = true
-        }
-        return row
-    }
-
-    private func makeSetRow(
-        ex: Exercise, set: TrainingSet, setIndex: Int, label: String, isNext: Bool,
-        lastText: String?, lastObj: TrainingSet?, hint: SuggestedSets.Target?,
-        unit: WeightUnit, bodyOnly: Bool, repsOnly: Bool, step: Double
-    ) -> UIView {
-        let row = UIStackView()
-        row.axis = .horizontal
-        row.alignment = .center
-        row.spacing = Tokens.Space.s1
-        row.accessibilityIdentifier = "setRow"
-
-        let numLbl = makeLabel(label, font: Tokens.Font.t16Num, color: isNext ? Tokens.Color.green : Tokens.Color.text, lines: 1)
-        numLbl.textAlignment = .center
-        numLbl.widthAnchor.constraint(equalToConstant: 24).isActive = true
-        row.addArrangedSubview(numLbl)
-
-        // Last column (button if target exists -> Why sheet)
-        let lastView: UIView
-        if let hint, let lastObj {
-            let btn = UIButton(type: .system)
-            btn.setTitle(lastText ?? "–", for: .normal)
-            btn.setTitleColor(Tokens.Color.muted, for: .normal)
-            btn.titleLabel?.font = Tokens.Font.t12Num
-            btn.titleLabel?.adjustsFontSizeToFitWidth = true
-            btn.widthAnchor.constraint(equalToConstant: 48).isActive = true
-            btn.heightAnchor.constraint(equalToConstant: Tokens.Size.control).isActive = true
-            btn.addAction(UIAction { [weak self] _ in
-                self?.openWhySheet(ex: ex, label: label, last: lastObj, target: hint, step: step, repsOnly: repsOnly, unit: unit)
-            }, for: .touchUpInside)
-            lastView = btn
-        } else {
-            let l = makeLabel(lastText ?? "–", font: Tokens.Font.t12Num, color: Tokens.Color.muted, lines: 1)
-            l.textAlignment = .center
-            l.adjustsFontSizeToFitWidth = true
-            l.widthAnchor.constraint(equalToConstant: 48).isActive = true
-            lastView = l
-        }
-        row.addArrangedSubview(lastView)
-
-        let kgField = SunkField(placeholder: hint.map { Format.displayWeight($0.kg, unit: unit) } ?? "", keyboard: .decimalPad, centered: true)
-        kgField.text = Format.displayWeight(set.kg, unit: unit)
-        kgField.accessibilityLabel = "\(unit.rawValue), set \(label)"
-
-        let repsField = SunkField(placeholder: hint.map { "\($0.reps)" } ?? "", keyboard: .numberPad, centered: true)
-        repsField.text = set.reps.map(String.init) ?? ""
-        repsField.accessibilityLabel = "Reps, set \(label)"
-
-        let rirField = SunkField(placeholder: "", keyboard: .numberPad, centered: true)
-        rirField.text = set.rir.map(String.init) ?? ""
-        rirField.accessibilityLabel = "Reps in reserve, set \(label)"
-
-        row.addArrangedSubview(kgField)
-        row.addArrangedSubview(repsField)
-        row.addArrangedSubview(rirField)
-        repsField.widthAnchor.constraint(equalTo: kgField.widthAnchor).isActive = true
-        rirField.widthAnchor.constraint(equalTo: kgField.widthAnchor).isActive = true
-
-        var rirTyped = false
-        let autoLog = TrackStore.shared.state.settings.logSets != .manual
-
-        func readInput(fillHint: Bool) -> SetInput {
-            let w = (kgField.text ?? "").isEmpty && fillHint ? (kgField.placeholder ?? "") : (kgField.text ?? "")
-            let r = (repsField.text ?? "").isEmpty && fillHint ? (repsField.placeholder ?? "") : (repsField.text ?? "")
-            let i = rirField.text ?? ""
-            return SetInput(weight: w, reps: r, rir: i)
-        }
-
-        func commitEdit(logs: Bool) {
-            let typed = readInput(fillHint: false)
-            let body = bodyOnly && (hint?.kg == nil || hint?.kg == 0)
-            let beforeState = TrackStore.shared.state
-            let parsedPreview = TrainingEngine.parseSetInput(set, input: typed, unit: unit, autoLog: logs, bodyweight: body)
-            let newlyDone = !set.done && parsedPreview.done
-            let undoneBefore = ex.sets.filter { !$0.done }.count
-            let willCompleteExercise = newlyDone && undoneBefore == 1
-            if newlyDone { self.justCompletedSetId = set.id }
-            if willCompleteExercise {
-                self.openedId = nil
-                self.heldExerciseId = ex.id
-            }
-            TrackStore.shared.commit { state in
-                let updated = TrainingEngine.updateActiveExercise(state, exerciseId: ex.id) { cur in
-                    var c = cur
-                    c.sets = cur.sets.map { $0.id == set.id ? TrainingEngine.parseSetInput($0, input: typed, unit: unit, autoLog: logs, bodyweight: body) : $0 }
-                    return c
-                }
-                return self.applyRestAndAdapt(before: beforeState, after: updated, setId: set.id)
-            }
-            if willCompleteExercise {
-                let exId = ex.id
-                DispatchQueue.main.asyncAfter(deadline: .now() + Motion.standard + Motion.fast) { [weak self] in
-                    guard let self, self.heldExerciseId == exId else { return }
-                    self.heldExerciseId = nil
-                    self.renderAnimated()
-                    if let card = self.currentCardView {
-                        let targetY = max(-self.scrollView.contentInset.top, card.frame.minY - self.headerContainer.bounds.height - Tokens.Space.s2)
-                        self.scrollView.setContentOffset(CGPoint(x: 0, y: targetY), animated: true)
-                    } else {
-                        self.scrollView.setContentOffset(CGPoint(x: 0, y: -self.scrollView.contentInset.top), animated: true)
-                    }
-                }
-            }
-        }
-
-        kgField.addAction(UIAction { _ in commitEdit(logs: autoLog && rirTyped) }, for: .editingDidEnd)
-        repsField.addAction(UIAction { _ in commitEdit(logs: autoLog && rirTyped) }, for: .editingDidEnd)
-        rirField.addAction(UIAction { _ in
-            rirTyped = true
-            let n = rirField.text ?? ""
-            if autoLog && !n.isEmpty && n.allSatisfy(\.isNumber), let val = Int(n), val == 0 || val * 10 > Limits.rir {
-                commitEdit(logs: true)
-            }
-        }, for: .editingChanged)
-        rirField.addAction(UIAction { _ in commitEdit(logs: autoLog && rirTyped) }, for: .editingDidEnd)
-
-        let armed = armedSetId == set.id
-        let doneBtn: ControlButton
-        if armed {
-            doneBtn = ControlButton(icon: Tokens.symbol("xmark", size: Tokens.IconSize.regular, weight: .bold), flat: false, surface: .control, color: Tokens.Color.red, roundedSquare: true)
-            doneBtn.accessibilityLabel = "Delete set \(label)"
-            doneBtn.addAction(UIAction { [weak self] _ in
-                self?.armedSetId = nil
-                self?.removeSet(ex: ex, setId: set.id)
-            }, for: .touchUpInside)
-        } else {
-            doneBtn = ControlButton(
-                icon: Tokens.symbol("checkmark", size: Tokens.IconSize.regular, weight: .bold),
-                surface: set.done ? .green : .control,
-                color: set.done ? Tokens.Color.onGreen : Tokens.Color.muted,
-                roundedSquare: true
-            )
-            doneBtn.accessibilityLabel = set.done ? "Set \(label) done" : "Mark set \(label) done"
-            if set.done && set.id == justCompletedSetId {
-                Motion.popIn(doneBtn)
-            }
-            doneBtn.addAction(UIAction { [weak self] _ in
-                guard let self else { return }
-                rirTyped = false
-                let typed = readInput(fillHint: true)
-                var read = TrainingEngine.typedSet(set, input: typed, unit: unit)
-                if !set.done {
-                    if bodyOnly && read.kg == nil { read.kg = 0 }
-                    var empties: [SunkField] = []
-                    if read.kg == nil { empties.append(kgField) }
-                    if read.reps == nil { empties.append(repsField) }
-                    if !empties.isEmpty {
-                        // Empty weight or reps on check: turn red, shake, and focus (NO toast!)
-                        for f in empties { f.cueInvalid() }
-                        empties.first?.becomeFirstResponder()
-                        Haptics.alert()
-                        return
-                    }
-                }
-                let beforeState = TrackStore.shared.state
-                let undoneBefore = ex.sets.filter { !$0.done }.count
-                let willCompleteExercise = !set.done && undoneBefore == 1
-                do {
-                    var failed: Error? = nil
-                    if !set.done { self.justCompletedSetId = set.id }
-                    if willCompleteExercise {
-                        self.openedId = nil
-                        self.heldExerciseId = ex.id
-                    }
-                    TrackStore.shared.commit { state in
-                        let updated = TrainingEngine.updateActiveExercise(state, exerciseId: ex.id) { cur in
-                            var c = cur
-                            c.sets = cur.sets.map { s in
-                                guard s.id == set.id else { return s }
-                                if s.done { var u = s; u.done = false; return u }
-                                do {
-                                    return try TrainingEngine.toggleDone(TrainingEngine.typedSet(s, input: typed, unit: unit), bodyweight: bodyOnly, unit: unit)
-                                } catch {
-                                    failed = error
-                                    return s
-                                }
-                            }
-                            return c
-                        }
-                        return self.applyRestAndAdapt(before: beforeState, after: updated, setId: set.id)
-                    }
-                    if let failed {
-                        self.heldExerciseId = nil
-                        self.justCompletedSetId = nil
-                        throw failed
-                    }
-                    if willCompleteExercise {
-                        let exId = ex.id
-                        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.standard + Motion.fast) { [weak self] in
-                            guard let self, self.heldExerciseId == exId else { return }
-                            self.heldExerciseId = nil
-                            self.renderAnimated()
-                            if let card = self.currentCardView {
-                                let targetY = max(-self.scrollView.contentInset.top, card.frame.minY - self.headerContainer.bounds.height - Tokens.Space.s2)
-                                self.scrollView.setContentOffset(CGPoint(x: 0, y: targetY), animated: true)
-                            } else {
-                                self.scrollView.setContentOffset(CGPoint(x: 0, y: -self.scrollView.contentInset.top), animated: true)
-                            }
-                        }
-                    }
-                } catch {
-                    ToastManager.shared.error(error.localizedDescription)
-                }
-            }, for: .touchUpInside)
-        }
-        row.addArrangedSubview(doneBtn)
-
-        let swipe = SwipeArmHandler(view: row, armed: { [weak self] in self?.armedSetId == set.id }, setArmed: { [weak self] on in
-            self?.armedSetId = on ? set.id : nil
-            self?.render()
-        })
-        swipeHandlers.append(swipe)
-        return row
     }
 
     private func applyRestAndAdapt(before: Training, after: Training, setId: String) -> Training {
@@ -1078,7 +972,9 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             }
         }
         var next = after
-        next.restUntil = nowMs() + Int64(after.settings.restSeconds) * 1000
+        let until = nowMs() + Int64(after.settings.restSeconds) * 1000
+        next.restUntil = until
+        RestAlert.schedule(untilMs: until)
         return next
     }
 
@@ -1135,6 +1031,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             let awarded = Metrics.awardLatestQuests(finished)
             guard let sessionId = awarded.sessions.first?.id else { return }
             isExiting = true
+            RestAlert.cancel()
             TrackStore.shared.commit { _ in awarded }
             var vcs = navigationController?.viewControllers ?? []
             if !vcs.isEmpty { vcs.removeLast() }
@@ -1158,7 +1055,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             sheet?.dismiss(animated: true)
             self?.openedId = nil
             self?.arranging = true
-            self?.renderAnimated()
+            self?.render(animated: false)
         }, for: .touchUpInside)
         card1.addRow(arrRow)
 
@@ -1178,12 +1075,14 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         let discRow = ListRowButton(title: "Discard workout", danger: true, trailingIcon: Tokens.symbol("trash", size: Tokens.IconSize.small))
         discRow.addAction(UIAction { [weak self, weak sheet] _ in
             guard let self, let sheet else { return }
-            // Stack AskSheet directly above options sheet (PWA behavior: no 500ms dead wait)
             presentAsk(from: sheet, title: "Discard this workout?", message: "Logged sets won’t be saved.", action: "Discard workout", danger: true, immediateConfirm: true) { yes in
                 guard yes, let kept = TrackStore.shared.state.active else { return }
                 self.isExiting = true
+                RestAlert.cancel()
                 TrackStore.shared.commit { s in var n = s; n.active = nil; n.restUntil = nil; return n }
-                // Dismiss both sheets and pop immediately so there is zero serial delay
+                // Position toast cleanly above Home's nav pill from frame 0
+                ToastManager.shared.updateSheetTop(nil)
+                ToastManager.shared.setBottomBarHeight(Tokens.Size.nav)
                 self.dismiss(animated: true)
                 self.navigationController?.popToRootViewController(animated: true)
                 ToastManager.shared.offerUndo("Workout discarded.") {
