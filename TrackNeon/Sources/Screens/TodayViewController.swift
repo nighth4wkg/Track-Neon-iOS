@@ -214,7 +214,7 @@ final class TodayViewController: UIViewController {
             countAttr.append(NSAttributedString(string: "/\(goal)", attributes: [.font: Tokens.Font.t14, .foregroundColor: Tokens.Color.muted]))
             let countLbl = UILabel()
             countLbl.attributedText = countAttr
-            let subLbl = makeLabel("this week", font: Tokens.Font.t12, color: Tokens.Color.muted)
+            let subLbl = makeLabel("week", font: Tokens.Font.t12, color: Tokens.Color.muted)
             let centerStack = UIStackView(arrangedSubviews: [countLbl, subLbl])
             centerStack.axis = .vertical
             centerStack.alignment = .center
@@ -267,8 +267,11 @@ final class TodayViewController: UIViewController {
                 cardStack.addArrangedSubview(btn)
             }
             let handler = SwipeArmHandler(view: card, armed: { [weak self] in self?.discarding ?? false }, setArmed: { [weak self] on in
-                self?.discarding = on
-                self?.render()
+                guard let self else { return }
+                UIView.transition(with: card, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
+                    self.discarding = on
+                    self.render()
+                }
             })
             swipeHandlers.append(handler)
         } else if let split = nextSplit {
@@ -397,6 +400,8 @@ final class TodayViewController: UIViewController {
         render()
         presentAsk(from: self, title: "Discard this workout?", message: "Logged sets won’t be saved.", action: "Discard workout", danger: true, immediateConfirm: true) { yes in
             guard yes, let active = TrackStore.shared.state.active else { return }
+            RestAlert.cancel()
+            RestLive.end()
             TrackStore.shared.commit { s in
                 var next = s; next.active = nil; next.restUntil = nil; return next
             }

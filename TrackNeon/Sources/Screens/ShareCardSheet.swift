@@ -273,7 +273,7 @@ final class ShareSheetController: TrackSheetController {
         self.stamp = stamp ?? Format.shortDayYear(nowMs())
         self.extraView = extraView
         self.buildSpec = build
-        super.init(title: title, subtitle: subtitle, tall: true)
+        super.init(title: title, subtitle: subtitle, tall: false)
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -336,11 +336,10 @@ final class ShareSheetController: TrackSheetController {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        if shape == .story && scrollView.bounds.height > Tokens.Size.shareMin {
-            let extraH = extraView?.bounds.height ?? 0
-            let avail = max(Tokens.Size.shareMin, scrollView.bounds.height - Tokens.Space.s3 - Tokens.Space.s4 - (extraH > 0 ? extraH + Tokens.Space.s3 : 0))
-            if abs(previewStoryConstraint.constant - avail) > 1 {
-                previewStoryConstraint.constant = avail
+        if shape == .story && view.bounds.height > 0 {
+            let targetH = max(Tokens.Size.shareMin, min(420, view.bounds.height * 0.46))
+            if abs(previewStoryConstraint.constant - targetH) > 1 {
+                previewStoryConstraint.constant = targetH
             }
         }
     }
@@ -349,11 +348,10 @@ final class ShareSheetController: TrackSheetController {
         let isSquare = shape == .square
         previewSquareConstraint.isActive = isSquare
         previewStoryConstraint.isActive = !isSquare
-        if !isSquare && scrollView.bounds.height > Tokens.Size.shareMin {
-            let extraH = extraView?.bounds.height ?? 0
-            previewStoryConstraint.constant = max(Tokens.Size.shareMin, scrollView.bounds.height - Tokens.Space.s3 - Tokens.Space.s4 - (extraH > 0 ? extraH + Tokens.Space.s3 : 0))
+        if !isSquare && view.bounds.height > 0 {
+            previewStoryConstraint.constant = max(Tokens.Size.shareMin, min(420, view.bounds.height * 0.46))
         }
-        setTall(!isSquare, animated: animated)
+        setTall(false, animated: animated)
     }
 
     func refreshPreview() {

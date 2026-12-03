@@ -45,7 +45,9 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
             guard let self else { return }
             if self.editingMode && self.nameProblem != nil { return }
             self.editingMode.toggle()
-            self.render()
+            Motion.glideList(in: self.scrollView, views: { self.stack.arrangedSubviews }) {
+                self.render()
+            }
         }, for: .touchUpInside)
         titleBar.addTrailing(editBtn)
         view.addSubview(titleBar)
@@ -193,7 +195,8 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
             } else {
                 for (i, ex) in split.exercises.enumerated() {
                     let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
-                    let tile = GradientSurfaceView(kind: .control, radius: Tokens.Radius.inner)
+                    card.accessibilityIdentifier = "splitEx.\(ex.id)"
+                    let tile = UIView()
                     tile.translatesAutoresizingMaskIntoConstraints = false
                     NSLayoutConstraint.activate([
                         tile.widthAnchor.constraint(equalToConstant: Tokens.Size.tile),

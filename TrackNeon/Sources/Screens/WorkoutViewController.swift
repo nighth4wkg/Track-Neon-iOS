@@ -308,6 +308,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         let skipBtn = PillButton(style: .primaryCompact, title: "Skip")
         skipBtn.addAction(UIAction { [weak self] _ in
             RestAlert.cancel()
+            RestLive.idle()
             TrackStore.shared.commit { s in var n = s; n.restUntil = nil; return n }
             self?.updateRestUI()
         }, for: .touchUpInside)
@@ -384,6 +385,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                 if data.restUntil != nil {
                     Haptics.alert()
                     RestAlert.cancel()
+                    RestLive.idle()
                     TrackStore.shared.commit { s in var n = s; n.restUntil = nil; return n }
                 }
                 Motion.animate(Motion.standard) {
@@ -413,12 +415,11 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             return n
         }
         if let u = nextUntil {
-            if u - restFromMs < Int64(TrackStore.shared.state.settings.restSeconds) * 1000 {
-                // Keep original start; if extended beyond total, keep fraction <= 1 cleanly
-            }
             RestAlert.schedule(untilMs: u)
+            RestLive.show(fromMs: restFromMs > 0 ? restFromMs : nowMs(), untilMs: u, workout: TrackStore.shared.state.active?.name ?? "Workout")
         } else {
             RestAlert.cancel()
+            RestLive.idle()
         }
         updateRestUI()
         isShiftingRest = false
@@ -684,13 +685,9 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                 }
             )
 
-            let wasHeight = card.bounds.height
-            card.configure(cfg, callbacks: cbs, animateToggle: animated && !isNew)
-            if !isNew && animated {
-                let w = max(200, scrollView.bounds.width - 2 * Tokens.Space.s4)
-                if abs(card.targetHeight(for: w) - wasHeight) > 1 {
-                    toggledIds.append(ex.id)
-                }
+            let didToggle = card.configure(cfg, callbacks: cbs, animateToggle: animated && !isNew)
+            if !isNew && animated && didToggle {
+                toggledIds.append(ex.id)
             }
             if ex.id == currentExId { currentCardView = card }
         }
@@ -853,7 +850,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         guard let hit = cardsCanvas.hitTest(pt, with: nil) else { return false }
         var cur: UIView? = hit
         while let v = cur, v !== cardsCanvas {
-            if v is UITextField || v is UIButton || v is ControlButton || v.accessibilityIdentifier == "setRow" {
+            if v is UITextField || v is UIButton || v is ControlButton || (v.accessibilityIdentifier?.hasPrefix("setRow") == true) {
                 return false
             }
             cur = v.superview
@@ -972,9 +969,11 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             }
         }
         var next = after
-        let until = nowMs() + Int64(after.settings.restSeconds) * 1000
+        let now = nowMs()
+        let until = now + Int64(after.settings.restSeconds) * 1000
         next.restUntil = until
         RestAlert.schedule(untilMs: until)
+        RestLive.show(fromMs: now, untilMs: until, workout: after.active?.name ?? "Workout")
         return next
     }
 
@@ -1032,6 +1031,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             guard let sessionId = awarded.sessions.first?.id else { return }
             isExiting = true
             RestAlert.cancel()
+            RestLive.end()
             TrackStore.shared.commit { _ in awarded }
             var vcs = navigationController?.viewControllers ?? []
             if !vcs.isEmpty { vcs.removeLast() }
@@ -1079,6 +1079,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                 guard yes, let kept = TrackStore.shared.state.active else { return }
                 self.isExiting = true
                 RestAlert.cancel()
+                RestLive.end()
                 TrackStore.shared.commit { s in var n = s; n.active = nil; n.restUntil = nil; return n }
                 // Position toast cleanly above Home's nav pill from frame 0
                 ToastManager.shared.updateSheetTop(nil)

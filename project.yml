@@ -25,6 +25,9 @@ targets:
       - path: TrackNeon/Resources
         excludes:
           - Info.plist
+    dependencies:
+      - target: TrackNeonWidgets
+        embed: true
     settings:
       base:
         INFOPLIST_FILE: TrackNeon/Resources/Info.plist
@@ -35,6 +38,24 @@ targets:
         CURRENT_PROJECT_VERSION: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: NO
+
+  TrackNeonWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: TrackNeonWidgets
+        excludes:
+          - Info.plist
+      - path: TrackNeon/Sources/Core/RestActivity.swift
+    settings:
+      base:
+        INFOPLIST_FILE: TrackNeonWidgets/Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: com.neon.trackios.widgets
+        PRODUCT_NAME: TrackNeonWidgets
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        SKIP_INSTALL: YES
 
   TrackNeonTests:
     type: bundle.unit-test

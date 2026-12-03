@@ -45,11 +45,11 @@ final class ProgressViewController: UIViewController {
         stack.addArrangedSubview(spacer(Tokens.Space.s4))
         periodSeg.onChange = { [weak self] idx in
             self?.period = ActivityPeriod.allCases[idx]
-            self?.render()
+            self?.renderAnimated()
         }
         measureSeg.onChange = { [weak self] idx in
             self?.measure = Measure(rawValue: idx) ?? .volume
-            self?.render()
+            self?.renderAnimated()
         }
         stack.addArrangedSubview(periodSeg)
         stack.addArrangedSubview(spacer(Tokens.Space.s3))
@@ -112,6 +112,12 @@ final class ProgressViewController: UIViewController {
             let b = cal.dateComponents([.year, .month], from: Date(timeIntervalSince1970: Double(time) / 1000))
             return a.year == b.year && a.month == b.month
         }
+    }
+
+    private func renderAnimated() {
+        render()
+        bodyStack.alpha = 0
+        Motion.fade(Motion.fast) { self.bodyStack.alpha = 1 }
     }
 
     private func render() {

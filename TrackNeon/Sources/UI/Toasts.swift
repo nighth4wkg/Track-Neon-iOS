@@ -57,13 +57,16 @@ final class ToastManager {
     }
 
     func setBottomBarHeight(_ height: CGFloat) {
-        bottomAnchorOffset = height > 0 ? height + Tokens.Space.s3 : 0
-        repositionPill(animated: false)
+        let next = height > 0 ? height + Tokens.Space.s3 : 0
+        guard abs(next - bottomAnchorOffset) > 0.5 else { return }
+        bottomAnchorOffset = next
+        repositionPill(animated: currentPill != nil)
     }
 
-    func updateSheetTop(_ topY: CGFloat?) {
+    func updateSheetTop(_ topY: CGFloat?, animated: Bool = false) {
+        guard sheetTopY != topY else { return }
         sheetTopY = topY
-        repositionPill(animated: false)
+        repositionPill(animated: animated && currentPill != nil)
     }
 
     func onScreenChanged() {
@@ -184,7 +187,7 @@ final class ToastManager {
         guard let pill = currentPill else { return }
         position(pill)
         if animated {
-            Motion.animate(Motion.fast) { self.rootVC.view.layoutIfNeeded() }
+            Motion.animate(Motion.standard) { self.rootVC.view.layoutIfNeeded() }
         } else {
             rootVC.view.layoutIfNeeded()
         }

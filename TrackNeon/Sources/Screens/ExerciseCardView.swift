@@ -69,6 +69,7 @@ final class ExerciseCardView: UIView {
     private var isHeaderArmed = false
     private var swipeHandlers: [SwipeArmHandler] = []
     private var lastConfig: Config?
+    private var renderedSetSignature: String = ""
 
     init(exerciseId: String) {
         self.exerciseId = exerciseId
@@ -235,8 +236,9 @@ final class ExerciseCardView: UIView {
         ])
     }
 
-    /// Updates card content and returns whether expanded state changed (for cross-fade animation).
-    func configure(_ cfg: Config, callbacks: Callbacks, animateToggle: Bool) {
+    /// Updates card content and returns true ONLY when expanded/collapsed state actually flipped.
+    @discardableResult
+    func configure(_ cfg: Config, callbacks: Callbacks, animateToggle: Bool) -> Bool {
         self.callbacks = callbacks
         self.lastConfig = cfg
         self.isHeaderArmed = cfg.armedHeader
@@ -264,9 +266,14 @@ final class ExerciseCardView: UIView {
         removeExBtn.isHidden = !cfg.armedHeader
         colUnitLabel.text = cfg.unit.rawValue
 
-        // Rebuild set rows only when open (or prebuilt when closing so closing edge covers real content!)
-        if cfg.isExpanded || rowsStack.arrangedSubviews.isEmpty {
-            rebuildSetRows(cfg)
+        // ONLY build/update set rows when this card is expanded (keeps Start/Continue workout instant!)
+        if cfg.isExpanded {
+            let sig = "\(cfg.unit.rawValue)|\(cfg.armedSetId ?? "")|\(cfg.justCompletedSetId ?? "")|" + ex.sets.map { "\($0.id):\($0.kg ?? -1):\($0.reps ?? -1):\($0.rir ?? -1):\($0.done):\($0.side?.rawValue ?? "")" }.joined(separator: ",")
+            if sig != renderedSetSignature {
+                let prevIds = Set(rowsStack.arrangedSubviews.compactMap(\.accessibilityIdentifier))
+                renderedSetSignature = sig
+                rebuildSetRows(cfg, fadeNewFrom: prevIds.isEmpty ? nil : prevIds)
+            }
         }
 
         closedBtn.isUserInteractionEnabled = !cfg.isExpanded
@@ -277,8 +284,7 @@ final class ExerciseCardView: UIView {
             closedBtn.isHidden = false
             openHeader.isHidden = false
             bodyContainer.isHidden = false
-            // Cross-fade happens inside the parent's synchronized frame animation block
-        } else {
+        } else if toggled || rowsStack.arrangedSubviews.isEmpty {
             closedBtn.isHidden = cfg.isExpanded
             closedBtn.alpha = cfg.isExpanded ? 0 : 1
             openHeader.isHidden = !cfg.isExpanded
@@ -286,6 +292,7 @@ final class ExerciseCardView: UIView {
             bodyContainer.isHidden = !cfg.isExpanded
             bodyContainer.alpha = cfg.isExpanded ? 1 : 0
         }
+        return toggled
     }
 
     /// Call inside the parent's `Motion.animate` block when `isExpanded` toggled.
@@ -327,7 +334,7 @@ final class ExerciseCardView: UIView {
         }
     }
 
-    private func rebuildSetRows(_ cfg: Config) {
+    private func rebuildSetRows(_ cfg: Config, fadeNewFrom existingIds: Set<String>? = nil) {
         swipeHandlers = []
         rowsStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
 
@@ -346,7 +353,7 @@ final class ExerciseCardView: UIView {
             row.axis = .horizontal
             row.alignment = .center
             row.spacing = Tokens.Space.s1
-            row.accessibilityIdentifier = "setRow"
+            row.accessibilityIdentifier = "setRow.\(set.id)"
 
             let numLbl = makeLabel(lbl, font: Tokens.Font.t16Num, color: isNext ? Tokens.Color.green : Tokens.Color.text, lines: 1)
             numLbl.textAlignment = .center
@@ -444,6 +451,10 @@ final class ExerciseCardView: UIView {
             })
             swipeHandlers.append(swipe)
             rowsStack.addArrangedSubview(row)
+            if let existingIds, !existingIds.contains("setRow.\(set.id)") {
+                row.alpha = 0
+                Motion.fade(Motion.fast) { row.alpha = 1 }
+            }
 
             if set.done, let kg = set.kg, let pr = cfg.prKg, kg > pr {
                 let badgeRow = UIStackView(arrangedSubviews: [
