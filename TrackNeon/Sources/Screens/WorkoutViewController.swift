@@ -392,9 +392,9 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
     }
 
     // MARK: - Rendering
-    private func renderAnimated() {
+    private func renderAnimated(excluding: Set<String> = []) {
         guard !isExiting else { return }
-        Motion.glideList(in: scrollView, views: { self.listStack.arrangedSubviews }) {
+        Motion.glideList(in: scrollView, views: { self.listStack.arrangedSubviews }, excluding: excluding) {
             self.render()
         }
     }
@@ -523,7 +523,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         }
         justCompletedSetId = nil
 
-        let addExBtn = PillButton(style: .secondary, title: "Add exercise", icon: Tokens.symbol("plus", size: Tokens.IconSize.medium))
+        let addExBtn = PillButton(style: .secondary, title: "Add exercise", icon: Tokens.symbol("plus", size: Tokens.IconSize.medium), wide: true)
         addExBtn.accessibilityIdentifier = "addExercise"
         addExBtn.addAction(UIAction { [weak self] _ in
             let picker = PickerSheetController { name in
@@ -651,15 +651,23 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                 let dist = hypot(winPt.x - holdStartWindowPt.x, winPt.y - holdStartWindowPt.y)
                 guard dist > Tokens.Space.s2 else { return }
                 holdDidDrag = true
-                // Transition smoothly from cards to arrange rows while keeping the held row under the finger
+                // Transition smoothly from cards to arrange rows; exclude the held row from glideList so it locks to the finger
                 holdLiftedCard = nil
                 openedId = nil
                 arranging = true
-                renderAnimated()
+                renderAnimated(excluding: ["ex.\(exId)"])
 
                 if let row = listStack.arrangedSubviews.compactMap({ $0 as? ArrangeRowView }).first(where: { $0.itemId == exId }) {
-                    let rowTopY = row.convert(row.bounds, to: win).minY
-                    let lift = holdCardStartTopY - rowTopY
+                    // Scroll immediately so the held row lands right under the finger (matching PWA Workout.tsx:176-179)
+                    let rowFrame = row.convert(row.bounds, to: win)
+                    let into = max(0, winPt.y - holdCardStartTopY)
+                    let wantTop = winPt.y - (into < rowFrame.height ? into : rowFrame.height / 2)
+                    let minY = -scrollView.contentInset.top
+                    let maxY = max(minY, scrollView.contentSize.height - scrollView.bounds.height + scrollView.contentInset.bottom)
+                    let targetOffset = min(maxY, max(minY, scrollView.contentOffset.y + (rowFrame.minY - wantTop)))
+                    scrollView.contentOffset.y = targetOffset
+                    let actualTop = row.convert(row.bounds, to: win).minY
+                    let lift = wantTop - actualTop
                     reorderController?.beginExternalDrag(row: row, fingerWindowY: winPt.y, initialLift: lift)
                 }
             } else {

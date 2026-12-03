@@ -393,7 +393,7 @@ final class TodayViewController: UIViewController {
     private func confirmDiscard() {
         discarding = false
         render()
-        presentAsk(from: self, title: "Discard this workout?", message: "Logged sets won’t be saved.", action: "Discard workout", danger: true) { yes in
+        presentAsk(from: self, title: "Discard this workout?", message: "Logged sets won’t be saved.", action: "Discard workout", danger: true, immediateConfirm: true) { yes in
             guard yes, let active = TrackStore.shared.state.active else { return }
             TrackStore.shared.commit { s in
                 var next = s; next.active = nil; next.restUntil = nil; return next
@@ -409,7 +409,7 @@ final class TodayViewController: UIViewController {
     private func confirmRemoveSplit(_ split: Split) {
         armedSplitId = nil
         render()
-        presentAsk(from: self, title: "Delete \(split.name)?", message: "Past workouts stay.", action: "Delete split", danger: true) { yes in
+        presentAsk(from: self, title: "Delete \(split.name)?", message: "Past workouts stay.", action: "Delete split", danger: true, immediateConfirm: true) { yes in
             guard yes else { return }
             let index = TrackStore.shared.state.splits.firstIndex(where: { $0.id == split.id }) ?? 0
             TrackStore.shared.commit { s in

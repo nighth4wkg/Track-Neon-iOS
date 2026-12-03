@@ -118,7 +118,7 @@ enum Motion {
 
     /// GPU FLIP list glider: snapshots keyed views (`accessibilityIdentifier`) before `changes`,
     /// runs one layout pass, then animates moved views via `transform` and fades new views in.
-    static func glideList(in container: UIView, views: () -> [UIView], changes: () -> Void) {
+    static func glideList(in container: UIView, views: () -> [UIView], excluding: Set<String> = [], changes: () -> Void) {
         if isReduced {
             changes()
             container.layoutIfNeeded()
@@ -138,7 +138,7 @@ enum Motion {
         var maxDist: CGFloat = 0
 
         for v in views() {
-            guard let key = v.accessibilityIdentifier, !key.isEmpty else { continue }
+            guard let key = v.accessibilityIdentifier, !key.isEmpty, !excluding.contains(key) else { continue }
             let after = v.convert(v.bounds, to: container)
             if let old = before[key] {
                 let dx = old.minX - after.minX
@@ -166,6 +166,24 @@ enum Motion {
             fade(fast) {
                 for v in added { v.alpha = 1 }
             }
+        }
+    }
+
+    /// Staggered rise-in + fade for celebration screens (Complete, Monthly Recap), matching `.celebrate > *`.
+    static func celebrate(_ views: [UIView], stepDelay: TimeInterval? = nil) {
+        guard !isReduced else { return }
+        let step = stepDelay ?? (fast / 2)
+        for (i, v) in views.enumerated() {
+            v.alpha = 0
+            v.transform = CGAffineTransform(translationX: 0, y: Tokens.Space.s6)
+            let delay = TimeInterval(i) * step
+            let moveAnim = UIViewPropertyAnimator(duration: standard, timingParameters: timing)
+            moveAnim.addAnimations { v.transform = .identity }
+            moveAnim.startAnimation(afterDelay: delay)
+
+            let fadeAnim = UIViewPropertyAnimator(duration: standard, timingParameters: fadeTiming)
+            fadeAnim.addAnimations { v.alpha = 1 }
+            fadeAnim.startAnimation(afterDelay: delay)
         }
     }
 }

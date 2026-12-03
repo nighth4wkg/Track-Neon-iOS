@@ -172,7 +172,7 @@ final class HistoryViewController: UIViewController {
             stack.addArrangedSubview(list)
             if results.count > shownCount {
                 stack.addArrangedSubview(spacer(Tokens.Space.s3))
-                let more = PillButton(style: .secondary, title: "Show more")
+                let more = PillButton(style: .secondary, title: "Show more", wide: true)
                 more.addAction(UIAction { [weak self] _ in
                     self?.shownCount += 20
                     self?.render()

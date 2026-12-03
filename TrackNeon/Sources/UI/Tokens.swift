@@ -8,17 +8,17 @@ enum Tokens {
         static let placeholder = UIColor(hex: 0x7D858C)
         static let faint       = UIColor(hex: 0x5A6066)
         static let green       = UIColor(hex: 0x48E58D)
-        static let greenWash   = UIColor(hex: 0x48E58D, alpha: 0.12)
-        static let greenPick   = UIColor(hex: 0x48E58D, alpha: 0.15)
+        static let greenWash   = UIColor(hex: 0x48E58D, alpha: 31.0 / 255.0) // #48E58D1f
+        static let greenPick   = UIColor(hex: 0x48E58D, alpha: 38.0 / 255.0) // #48E58D26
         static let onGreen     = UIColor(hex: 0x0B2A18)
         static let red         = UIColor(hex: 0xFF6B6B)
         static let well        = UIColor(hex: 0x0E1013)
         static let handle      = UIColor(hex: 0x6E757C)
         static let previous    = UIColor(hex: 0x30343B)
-        static let line        = UIColor(white: 1, alpha: 0.12)
-        static let wash        = UIColor(white: 1, alpha: 0.06)
-        static let scrim       = UIColor(white: 0, alpha: 0.65)
-        static let wellBorder  = UIColor(white: 1, alpha: 0.03)
+        static let line        = UIColor(white: 1, alpha: 31.0 / 255.0)      // #ffffff1f
+        static let wash        = UIColor(white: 1, alpha: 15.0 / 255.0)      // #ffffff0f
+        static let scrim       = UIColor(white: 0, alpha: 166.0 / 255.0)     // #000000a6
+        static let wellBorder  = UIColor(white: 1, alpha: 8.0 / 255.0)       // #ffffff08
 
         static let rank: [UIColor] = [
             UIColor(hex: 0xA9B0B6),

@@ -525,17 +525,17 @@ final class TileRingView: UIView {
     }
 }
 
-/// Horizontal progress bar (sunk track + rounded fill).
+/// Horizontal progress bar (sunk track + rounded fill, using --raised-green when green).
 final class BarView: UIView {
     private let track = SunkWellView(radius: Tokens.Size.bar / 2, circular: true)
-    private let fill = UIView()
+    private let fill = GradientSurfaceView(kind: .green, radius: Tokens.Size.bar / 2, circular: true)
     private var fillWidthConstraint: NSLayoutConstraint?
 
     var value: CGFloat = 0 {
         didSet { updateWidth(animated: false) }
     }
     var fillColor: UIColor = Tokens.Color.green {
-        didSet { fill.backgroundColor = fillColor }
+        didSet { applyFillColor() }
     }
 
     init(value: CGFloat = 0, color: UIColor = Tokens.Color.green) {
@@ -546,11 +546,9 @@ final class BarView: UIView {
         track.translatesAutoresizingMaskIntoConstraints = false
         addSubview(track)
 
-        fill.backgroundColor = color
-        fill.layer.cornerRadius = Tokens.Size.bar / 2
-        fill.layer.cornerCurve = .circular
         fill.translatesAutoresizingMaskIntoConstraints = false
         track.addSubview(fill)
+        applyFillColor()
 
         NSLayoutConstraint.activate([
             heightAnchor.constraint(equalToConstant: Tokens.Size.bar),
@@ -563,6 +561,14 @@ final class BarView: UIView {
             fill.leadingAnchor.constraint(equalTo: track.leadingAnchor),
         ])
         updateWidth(animated: false)
+    }
+
+    private func applyFillColor() {
+        if fillColor == Tokens.Color.green {
+            fill.gradientLayer.colors = [Tokens.Color.greenTop.cgColor, Tokens.Color.greenBot.cgColor]
+        } else {
+            fill.gradientLayer.colors = [fillColor.cgColor, fillColor.cgColor]
+        }
     }
 
     required init?(coder: NSCoder) { fatalError() }

@@ -235,7 +235,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
 
         if !live {
             stack.addArrangedSubview(spacer(Tokens.Space.s3))
-            let addBtn = PillButton(style: .secondary, title: "Add exercise", icon: Tokens.symbol("plus", size: Tokens.IconSize.medium))
+            let addBtn = PillButton(style: .secondary, title: "Add exercise", icon: Tokens.symbol("plus", size: Tokens.IconSize.medium), wide: true)
             addBtn.addAction(UIAction { [weak self] _ in
                 let picker = PickerSheetController { name in
                     self?.updateSplit { s in

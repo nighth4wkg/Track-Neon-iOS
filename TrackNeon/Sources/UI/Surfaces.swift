@@ -64,7 +64,7 @@ class SunkWellView: UIView {
         layer.borderColor = Tokens.Color.wellBorder.cgColor
         clipsToBounds = true
 
-        topShade.colors = [UIColor(white: 0, alpha: 0.55).cgColor, UIColor.clear.cgColor]
+        topShade.colors = [Tokens.Color.scrim.cgColor, UIColor.clear.cgColor]
         topShade.startPoint = CGPoint(x: 0.5, y: 0)
         topShade.endPoint = CGPoint(x: 0.5, y: 1)
         layer.addSublayer(topShade)
@@ -74,7 +74,7 @@ class SunkWellView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        topShade.frame = CGRect(x: 0, y: 0, width: bounds.width, height: 4)
+        topShade.frame = CGRect(x: 0, y: 0, width: bounds.width, height: 3)
     }
 }
 
@@ -116,7 +116,7 @@ final class PillButton: UIControl {
         }
     }
 
-    init(style: Style, title: String, icon: UIImage? = nil) {
+    init(style: Style, title: String, icon: UIImage? = nil, wide: Bool = false) {
         self.style = style
         self.bgView = GradientSurfaceView(kind: style == .primary || style == .primaryCompact ? .green : .control, circular: true)
         super.init(frame: .zero)
@@ -144,8 +144,14 @@ final class PillButton: UIControl {
         titleLabel.lineBreakMode = .byTruncatingTail
         stack.addArrangedSubview(titleLabel)
 
-        let h: CGFloat = (style == .primary || style == .discard) ? Tokens.Size.primary : Tokens.Size.control
+        let isPrimaryHeight = (style == .primary || style == .discard || (style == .secondary && wide))
+        let h: CGFloat = isPrimaryHeight ? Tokens.Size.primary : Tokens.Size.control
         let pad: CGFloat = (style == .primary || style == .primaryCompact || style == .discard) ? Tokens.Size.padPrimary : Tokens.Size.padSecondary
+        let isCompact = (style == .primaryCompact || (style == .secondary && !wide))
+        if isCompact {
+            setContentHuggingPriority(.required, for: .horizontal)
+            setContentCompressionResistancePriority(.required, for: .horizontal)
+        }
 
         NSLayoutConstraint.activate([
             heightAnchor.constraint(equalToConstant: h),
@@ -434,6 +440,7 @@ final class TrackSwitch: UIControl {
         knobLeading.constant = isOn ? 22 : 2
         let apply = {
             self.track.backgroundColor = self.isOn ? Tokens.Color.green : Tokens.Color.well
+            self.track.layer.sublayers?.first?.isHidden = self.isOn
             self.track.layoutIfNeeded()
         }
         if animated {
@@ -476,7 +483,7 @@ final class SunkField: UITextField {
             attributes: [.foregroundColor: Tokens.Color.placeholder]
         )
 
-        topShade.colors = [UIColor(white: 0, alpha: 0.55).cgColor, UIColor.clear.cgColor]
+        topShade.colors = [Tokens.Color.scrim.cgColor, UIColor.clear.cgColor]
         topShade.startPoint = CGPoint(x: 0.5, y: 0)
         topShade.endPoint = CGPoint(x: 0.5, y: 1)
         layer.addSublayer(topShade)
@@ -536,7 +543,7 @@ final class SunkField: UITextField {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        topShade.frame = CGRect(x: 0, y: 0, width: bounds.width, height: 4)
+        topShade.frame = CGRect(x: 0, y: 0, width: bounds.width, height: 3)
     }
 
     override func textRect(forBounds bounds: CGRect) -> CGRect {

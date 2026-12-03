@@ -21,6 +21,8 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
 
     private var surfaceBottomConstraint: NSLayoutConstraint!
     private var maxHeightConstraint: NSLayoutConstraint!
+    private var tallTopConstraint: NSLayoutConstraint!
+    private var scrollHeightConstraint: NSLayoutConstraint!
     private var keyboardHeight: CGFloat = 0
     var onDismissed: (() -> Void)?
 
@@ -104,10 +106,13 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
         surfaceBottomConstraint = surface.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         maxHeightConstraint = surface.topAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.topAnchor, constant: Tokens.Space.s2)
 
-        let scrollHeight = scrollView.heightAnchor.constraint(equalTo: bodyStack.heightAnchor)
-        scrollHeight.priority = isTall ? .defaultLow : .defaultHigh
+        scrollHeightConstraint = scrollView.heightAnchor.constraint(equalTo: bodyStack.heightAnchor)
+        scrollHeightConstraint.priority = isTall ? .defaultLow : .defaultHigh
+        tallTopConstraint = surface.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: Tokens.Space.s2)
+        tallTopConstraint.priority = .required
+        tallTopConstraint.isActive = isTall
 
-        var constraints: [NSLayoutConstraint] = [
+        let constraints: [NSLayoutConstraint] = [
             surface.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             surface.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             surfaceBottomConstraint,
@@ -135,7 +140,7 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
             scrollView.topAnchor.constraint(equalTo: pinnedContainer.bottomAnchor),
             scrollView.leadingAnchor.constraint(equalTo: surface.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: surface.trailingAnchor),
-            scrollHeight,
+            scrollHeightConstraint,
 
             bodyStack.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor),
             bodyStack.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor, constant: -Tokens.Space.s4),
@@ -147,19 +152,41 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
             footContainer.trailingAnchor.constraint(equalTo: surface.trailingAnchor, constant: -Tokens.Space.s4),
             footContainer.bottomAnchor.constraint(equalTo: surface.safeAreaLayoutGuide.bottomAnchor, constant: -Tokens.Space.s4),
         ]
-
-        if isTall {
-            let tallTop = surface.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: Tokens.Space.s2)
-            tallTop.priority = .required
-            constraints.append(tallTop)
-        }
         NSLayoutConstraint.activate(constraints)
+
+        // Tap anywhere outside the sheet surface (the dimmed area above it) to dismiss
+        let bgTap = UITapGestureRecognizer(target: self, action: #selector(closeTapped))
+        bgTap.cancelsTouchesInView = false
+        bgTap.delegate = self
+        view.addGestureRecognizer(bgTap)
 
         let pan = UIPanGestureRecognizer(target: self, action: #selector(handleDrag(_:)))
         pan.delegate = self
         grabZone.addGestureRecognizer(pan)
 
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+    }
+
+    func setTall(_ tall: Bool, animated: Bool) {
+        tallTopConstraint.isActive = tall
+        scrollHeightConstraint.priority = tall ? .defaultLow : .defaultHigh
+        if animated {
+            Motion.animate(Motion.standard) {
+                self.view.layoutIfNeeded()
+                ToastManager.shared.updateSheetTop(self.surface.frame.minY)
+            }
+        } else {
+            view.layoutIfNeeded()
+            ToastManager.shared.updateSheetTop(surface.frame.minY)
+        }
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        if gestureRecognizer is UITapGestureRecognizer {
+            // Only dismiss when tapping the dimmed space outside the sheet surface
+            return !surface.bounds.contains(touch.location(in: surface))
+        }
+        return true
     }
 
     override func viewDidLayoutSubviews() {
@@ -330,7 +357,7 @@ final class AskSheetController: TrackSheetController {
         bodyStack.addArrangedSubview(spacer(Tokens.Space.s4))
         bodyStack.addArrangedSubview(confirmBtn)
 
-        let cancelBtn = PillButton(style: .secondary, title: "Cancel")
+        let cancelBtn = PillButton(style: .secondary, title: "Cancel", wide: true)
         cancelBtn.addTarget(self, action: #selector(cancelTapped), for: .touchUpInside)
         bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
         bodyStack.addArrangedSubview(cancelBtn)

@@ -111,6 +111,7 @@ final class ArrangeRowView: GradientSurfaceView {
         ])
 
         let pan = UIPanGestureRecognizer(target: self, action: #selector(handleGripPan(_:)))
+        pan.cancelsTouchesInView = true
         gripButton.addGestureRecognizer(pan)
     }
 
@@ -192,8 +193,9 @@ final class StackReorderController {
         activeRow = row
         fromIndex = idx
         toIndex = idx
-        tops = rows.map(\.frame.minY)
-        heights = rows.map(\.frame.height)
+        // Use untransformed layout geometry (center/bounds), never `.frame` which includes active glide transforms
+        tops = rows.map { $0.center.y - $0.bounds.height / 2 }
+        heights = rows.map(\.bounds.height)
         gap = rows.count > 1 ? tops[1] - tops[0] - heights[0] : Tokens.Space.s3
 
         startFingerWindowY = fingerWindowY
@@ -201,6 +203,7 @@ final class StackReorderController {
         startScrollY = scrollView?.contentOffset.y ?? 0
         initialLiftOffset = min(offset(to: rows.count - 1), max(offset(to: 0), initialLift))
 
+        scrollView?.isScrollEnabled = false
         row.surfaceKind = .float
         row.layer.zPosition = 10
         row.layer.shadowColor = UIColor.black.cgColor
@@ -244,6 +247,7 @@ final class StackReorderController {
 
     private func endDrag(onSettled: (() -> Void)?) {
         stopEdgeScroll()
+        scrollView?.isScrollEnabled = true
         guard let row = activeRow else { onSettled?(); return }
         let finalTo = toIndex
         let finalFrom = fromIndex

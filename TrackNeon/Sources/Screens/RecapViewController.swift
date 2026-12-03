@@ -7,6 +7,7 @@ final class RecapViewController: UIViewController, UIScrollViewDelegate {
     private let scrollView = UIScrollView()
     private let stack = UIStackView()
     private var pinBehavior: PinHeaderBehavior!
+    private var hasCelebrated = false
 
     init(year: Int, month: Int) {
         self.year = year
@@ -74,6 +75,15 @@ final class RecapViewController: UIViewController, UIScrollViewDelegate {
         if scrollView.contentInset.top != topInset {
             scrollView.contentInset.top = topInset
             scrollView.contentOffset.y = -topInset
+        }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if !hasCelebrated {
+            hasCelebrated = true
+            let sections = stack.arrangedSubviews.filter { $0.bounds.height > 25 }
+            Motion.celebrate(sections, stepDelay: Motion.fast)
         }
     }
 

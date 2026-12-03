@@ -59,7 +59,7 @@ enum ShareCardRenderer {
             // Top radial accent glow
             cg.saveGState()
             let colors = [spec.accent.withAlphaComponent(0.22).cgColor, UIColor.clear.cgColor] as CFArray
-            if let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 0.7]) {
+            if let grad = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!, colors: colors, locations: [0, 0.7]) {
                 cg.translateBy(x: size.width / 2, y: 0)
                 cg.scaleBy(x: size.width * 1.2, y: size.height * 0.55)
                 cg.drawRadialGradient(grad, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: 1, options: [])
@@ -230,7 +230,7 @@ enum ShareCardRenderer {
         cg.saveGState()
         path.addClip()
         let colors = [Tokens.Color.cardTop.cgColor, Tokens.Color.cardBot.cgColor] as CFArray
-        if let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) {
+        if let grad = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!, colors: colors, locations: [0, 1]) {
             cg.drawLinearGradient(grad, start: CGPoint(x: rect.midX, y: rect.minY), end: CGPoint(x: rect.midX, y: rect.maxY), options: [])
         }
         cg.restoreGState()
@@ -262,7 +262,10 @@ final class ShareSheetController: TrackSheetController {
     private let buildSpec: (ShareShape) -> ShareCardSpec
     private let extraView: UIView?
     private let shapeSeg = SegControl(options: ["Story", "Square"], selected: 0)
+    private let previewBox = UIView()
     private let previewImage = UIImageView()
+    private var previewSquareConstraint: NSLayoutConstraint!
+    private var previewStoryConstraint: NSLayoutConstraint!
     private var shape: ShareShape = .story
     private var rendered: UIImage?
 
@@ -280,19 +283,34 @@ final class ShareSheetController: TrackSheetController {
         pinnedContainer.addArrangedSubview(spacer(Tokens.Space.s3))
         pinnedContainer.addArrangedSubview(shapeSeg)
         shapeSeg.onChange = { [weak self] idx in
-            self?.shape = idx == 0 ? .story : .square
-            self?.refreshPreview()
+            guard let self else { return }
+            self.shape = idx == 0 ? .story : .square
+            self.updateShapeLayout(animated: true)
+            self.refreshPreview()
         }
 
+        previewBox.translatesAutoresizingMaskIntoConstraints = false
         previewImage.contentMode = .scaleAspectFit
         previewImage.layer.cornerRadius = Tokens.Radius.card
         previewImage.layer.cornerCurve = .continuous
         previewImage.clipsToBounds = true
         previewImage.translatesAutoresizingMaskIntoConstraints = false
-        previewImage.heightAnchor.constraint(equalToConstant: 360).isActive = true
+        previewBox.addSubview(previewImage)
+
+        previewSquareConstraint = previewBox.heightAnchor.constraint(equalTo: previewBox.widthAnchor)
+        previewSquareConstraint.priority = .defaultHigh
+        previewStoryConstraint = previewBox.heightAnchor.constraint(greaterThanOrEqualToConstant: Tokens.Size.shareMin)
+
+        NSLayoutConstraint.activate([
+            previewImage.topAnchor.constraint(equalTo: previewBox.topAnchor),
+            previewImage.bottomAnchor.constraint(equalTo: previewBox.bottomAnchor),
+            previewImage.leadingAnchor.constraint(equalTo: previewBox.leadingAnchor),
+            previewImage.trailingAnchor.constraint(equalTo: previewBox.trailingAnchor),
+            previewStoryConstraint,
+        ])
 
         bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
-        bodyStack.addArrangedSubview(previewImage)
+        bodyStack.addArrangedSubview(previewBox)
         if let extraView {
             bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
             bodyStack.addArrangedSubview(extraView)
@@ -301,19 +319,43 @@ final class ShareSheetController: TrackSheetController {
         let shareBtn = PillButton(style: .primary, title: "Share", icon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small, weight: .bold))
         shareBtn.addAction(UIAction { [weak self] _ in self?.shareImage() }, for: .touchUpInside)
 
-        let saveBtn = PillButton(style: .secondary, title: "Save image")
+        let saveBtn = PillButton(style: .secondary, title: "Save image", wide: true)
         saveBtn.addAction(UIAction { [weak self] _ in self?.saveImage() }, for: .touchUpInside)
 
         footContainer.addArrangedSubview(shareBtn)
         footContainer.addArrangedSubview(saveBtn)
 
+        updateShapeLayout(animated: false)
         refreshPreview()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        if shape == .story {
+            let extraH = extraView?.bounds.height ?? 0
+            let avail = max(Tokens.Size.shareMin, scrollView.bounds.height - Tokens.Space.s3 - Tokens.Space.s4 - (extraH > 0 ? extraH + Tokens.Space.s3 : 0))
+            if abs(previewStoryConstraint.constant - avail) > 1 {
+                previewStoryConstraint.constant = avail
+            }
+        }
+    }
+
+    private func updateShapeLayout(animated: Bool) {
+        let isSquare = shape == .square
+        previewSquareConstraint.isActive = isSquare
+        previewStoryConstraint.isActive = !isSquare
+        if !isSquare {
+            previewStoryConstraint.constant = max(Tokens.Size.shareMin, scrollView.bounds.height - Tokens.Space.s3 - Tokens.Space.s4)
+        }
+        setTall(!isSquare, animated: animated)
     }
 
     func refreshPreview() {
         let img = ShareCardRenderer.render(shape: shape, stamp: stamp, spec: buildSpec(shape))
         rendered = img
-        previewImage.image = img
+        UIView.transition(with: previewImage, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
+            self.previewImage.image = img
+        }
     }
 
     private func shareImage() {

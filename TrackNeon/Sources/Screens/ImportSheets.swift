@@ -170,7 +170,7 @@ final class AiImportSheetController: TrackSheetController, PHPickerViewControlle
         let saveBtn = PillButton(style: .primary, title: "Save split")
         saveBtn.isEnabled = !current.exercises.isEmpty
         saveBtn.addAction(UIAction { [weak self] _ in self?.saveDraft() }, for: .touchUpInside)
-        let againBtn = PillButton(style: .secondary, title: "Another picture")
+        let againBtn = PillButton(style: .secondary, title: "Another picture", wide: true)
         againBtn.addAction(UIAction { [weak self] _ in
             self?.draft = nil; self?.errorText = ""; self?.render()
         }, for: .touchUpInside)

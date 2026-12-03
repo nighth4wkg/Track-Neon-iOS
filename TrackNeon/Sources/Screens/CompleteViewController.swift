@@ -10,6 +10,7 @@ final class CompleteViewController: UIViewController {
     private var xpRoll: RollNumberView?
     private var targetLevel = 1
     private var targetXP = 0
+    private var hasCelebrated = false
 
     init(sessionId: String) {
         self.sessionId = sessionId
@@ -69,6 +70,11 @@ final class CompleteViewController: UIViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         ToastManager.shared.setBottomBarHeight(Tokens.Size.primary)
+        if !hasCelebrated {
+            hasCelebrated = true
+            let sections = stack.arrangedSubviews.filter { $0.bounds.height > 25 }
+            Motion.celebrate(sections)
+        }
         // Roll digits up from before -> after
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
             guard let self else { return }

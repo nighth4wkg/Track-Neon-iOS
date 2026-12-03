@@ -205,7 +205,7 @@ final class ProgressViewController: UIViewController {
 
             if !showAllExercises && lifts.count > 5 {
                 bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
-                let allBtn = PillButton(style: .secondary, title: "Show all \(lifts.count)")
+                let allBtn = PillButton(style: .secondary, title: "Show all \(lifts.count)", wide: true)
                 allBtn.addAction(UIAction { [weak self] _ in
                     self?.showAllExercises = true
                     self?.render()

@@ -115,7 +115,7 @@ final class PickerSheetController: TrackSheetController {
 
         if results.count > shownCount {
             bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
-            let moreBtn = PillButton(style: .secondary, title: "Show more")
+            let moreBtn = PillButton(style: .secondary, title: "Show more", wide: true)
             moreBtn.addAction(UIAction { [weak self] _ in
                 self?.shownCount += 30
                 self?.rebuildList()
