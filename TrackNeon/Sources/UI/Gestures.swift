@@ -121,76 +121,181 @@ final class ArrangeRowView: GradientSurfaceView {
     }
 }
 
-/// Manages drag-to-reorder inside any vertical UIStackView of ArrangeRowViews.
+/// Manages drag-to-reorder inside any vertical UIStackView of ArrangeRowViews,
+/// supporting both grip-handle drags and continuous hold-to-drag handoff with edge auto-scroll.
 @MainActor
 final class StackReorderController {
     weak var stackView: UIStackView?
+    weak var scrollView: UIScrollView?
     var onMove: ((Int, Int) -> Void)? // (fromIndex, steps)
 
     private var rows: [ArrangeRowView] = []
+    private weak var activeRow: ArrangeRowView?
     private var fromIndex = 0
     private var toIndex = 0
     private var tops: [CGFloat] = []
     private var heights: [CGFloat] = []
     private var gap: CGFloat = Tokens.Space.s3
 
-    init(stack: UIStackView, onMove: @escaping (Int, Int) -> Void) {
+    private var startFingerWindowY: CGFloat = 0
+    private var currentFingerWindowY: CGFloat = 0
+    private var startScrollY: CGFloat = 0
+    private var initialLiftOffset: CGFloat = 0
+    private var displayLink: CADisplayLink?
+
+    init(stack: UIStackView, scrollView: UIScrollView? = nil, onMove: @escaping (Int, Int) -> Void) {
         self.stackView = stack
+        self.scrollView = scrollView ?? Self.findScrollView(for: stack)
         self.onMove = onMove
     }
 
+    private static func findScrollView(for view: UIView) -> UIScrollView? {
+        var cur = view.superview
+        while let v = cur {
+            if let sv = v as? UIScrollView { return sv }
+            cur = v.superview
+        }
+        return nil
+    }
+
     func handlePan(row: ArrangeRowView, gr: UIPanGestureRecognizer) {
-        guard let stack = stackView else { return }
+        guard let win = row.window else { return }
+        let fingerY = gr.location(in: win).y
         switch gr.state {
         case .began:
-            rows = stack.arrangedSubviews.compactMap { $0 as? ArrangeRowView }
-            guard let idx = rows.firstIndex(of: row) else { return }
-            fromIndex = idx
-            toIndex = idx
-            tops = rows.map(\.frame.minY)
-            heights = rows.map(\.frame.height)
-            gap = rows.count > 1 ? tops[1] - tops[0] - heights[0] : Tokens.Space.s3
-            row.surfaceKind = .float
-            row.layer.zPosition = 10
-            Haptics.tap()
+            beginDrag(row: row, fingerWindowY: fingerY, initialLift: 0)
         case .changed:
-            guard !rows.isEmpty else { return }
-            let ty = gr.translation(in: stack).y
-            let minOff = offset(to: 0)
-            let maxOff = offset(to: rows.count - 1)
-            let clamped = min(maxOff, max(minOff, ty))
-            row.transform = CGAffineTransform(translationX: 0, y: clamped)
-
-            var next = fromIndex
-            for i in rows.indices {
-                if abs(clamped - offset(to: i)) < abs(clamped - offset(to: next)) { next = i }
-            }
-            if next != toIndex {
-                toIndex = next
-                Haptics.tap()
-                let room = heights[fromIndex] + gap
-                Motion.animate(Motion.fast) {
-                    for (i, other) in self.rows.enumerated() where other !== row {
-                        let shift: CGFloat = (i > self.fromIndex && i <= self.toIndex) ? -room : (i < self.fromIndex && i >= self.toIndex) ? room : 0
-                        other.transform = shift == 0 ? .identity : CGAffineTransform(translationX: 0, y: shift)
-                    }
-                }
-            }
+            updateDrag(fingerWindowY: fingerY)
         case .ended, .cancelled:
-            let finalTo = toIndex
-            let finalFrom = fromIndex
-            let targetY = offset(to: finalTo)
+            endDrag(onSettled: nil)
+        default: break
+        }
+    }
+
+    /// Seamless handoff from a 500ms card hold directly into dragging its ArrangeRowView.
+    func beginExternalDrag(row: ArrangeRowView, fingerWindowY: CGFloat, initialLift: CGFloat = 0) {
+        beginDrag(row: row, fingerWindowY: fingerWindowY, initialLift: initialLift)
+    }
+
+    func updateExternalDrag(fingerWindowY: CGFloat) {
+        updateDrag(fingerWindowY: fingerWindowY)
+    }
+
+    func endExternalDrag(onSettled: (() -> Void)?) {
+        endDrag(onSettled: onSettled)
+    }
+
+    private func beginDrag(row: ArrangeRowView, fingerWindowY: CGFloat, initialLift: CGFloat) {
+        guard let stack = stackView else { return }
+        rows = stack.arrangedSubviews.compactMap { $0 as? ArrangeRowView }
+        guard let idx = rows.firstIndex(of: row) else { return }
+        activeRow = row
+        fromIndex = idx
+        toIndex = idx
+        tops = rows.map(\.frame.minY)
+        heights = rows.map(\.frame.height)
+        gap = rows.count > 1 ? tops[1] - tops[0] - heights[0] : Tokens.Space.s3
+
+        startFingerWindowY = fingerWindowY
+        currentFingerWindowY = fingerWindowY
+        startScrollY = scrollView?.contentOffset.y ?? 0
+        initialLiftOffset = min(offset(to: rows.count - 1), max(offset(to: 0), initialLift))
+
+        row.surfaceKind = .float
+        row.layer.zPosition = 10
+        row.layer.shadowColor = UIColor.black.cgColor
+        row.layer.shadowOpacity = 0.45
+        row.layer.shadowRadius = 16
+        row.layer.shadowOffset = CGSize(width: 0, height: 8)
+        Haptics.tap()
+
+        startEdgeScroll()
+        applyFollow()
+    }
+
+    private func updateDrag(fingerWindowY: CGFloat) {
+        currentFingerWindowY = fingerWindowY
+        applyFollow()
+    }
+
+    private func applyFollow() {
+        guard let row = activeRow, !rows.isEmpty else { return }
+        let scrollDelta = (scrollView?.contentOffset.y ?? 0) - startScrollY
+        let raw = initialLiftOffset + (currentFingerWindowY - startFingerWindowY) + scrollDelta
+        let clamped = min(offset(to: rows.count - 1), max(offset(to: 0), raw))
+        row.transform = CGAffineTransform(translationX: 0, y: clamped)
+
+        var next = fromIndex
+        for i in rows.indices {
+            if abs(clamped - offset(to: i)) < abs(clamped - offset(to: next)) { next = i }
+        }
+        if next != toIndex {
+            toIndex = next
+            Haptics.tap()
+            let room = heights[fromIndex] + gap
             Motion.animate(Motion.fast) {
-                row.transform = CGAffineTransform(translationX: 0, y: targetY)
-            } completion: {
-                for r in self.rows { r.transform = .identity }
-                row.surfaceKind = .card
-                row.layer.zPosition = 0
-                if finalTo != finalFrom {
-                    self.onMove?(finalFrom, finalTo - finalFrom)
+                for (i, other) in self.rows.enumerated() where other !== row {
+                    let shift: CGFloat = (i > self.fromIndex && i <= self.toIndex) ? -room : (i < self.fromIndex && i >= self.toIndex) ? room : 0
+                    other.transform = shift == 0 ? .identity : CGAffineTransform(translationX: 0, y: shift)
                 }
             }
-        default: break
+        }
+    }
+
+    private func endDrag(onSettled: (() -> Void)?) {
+        stopEdgeScroll()
+        guard let row = activeRow else { onSettled?(); return }
+        let finalTo = toIndex
+        let finalFrom = fromIndex
+        let targetY = offset(to: finalTo)
+        activeRow = nil
+
+        Motion.animate(Motion.fast) {
+            row.transform = CGAffineTransform(translationX: 0, y: targetY)
+        } completion: {
+            for r in self.rows { r.transform = .identity }
+            row.surfaceKind = .card
+            row.layer.zPosition = 0
+            row.layer.shadowOpacity = 0
+            if finalTo != finalFrom {
+                self.onMove?(finalFrom, finalTo - finalFrom)
+            }
+            onSettled?()
+        }
+    }
+
+    private func startEdgeScroll() {
+        stopEdgeScroll()
+        let dl = CADisplayLink(target: self, selector: #selector(edgeTick))
+        dl.add(to: .main, forMode: .common)
+        displayLink = dl
+    }
+
+    private func stopEdgeScroll() {
+        displayLink?.invalidate()
+        displayLink = nil
+    }
+
+    @objc private func edgeTick() {
+        guard let sv = scrollView, let win = sv.window else { return }
+        let svFrame = sv.convert(sv.bounds, to: win)
+        let zone: CGFloat = Tokens.Size.row
+        let topZone = svFrame.minY + sv.adjustedContentInset.top + zone
+        let bottomZone = svFrame.maxY - Tokens.Size.nav - Tokens.Space.s4 - zone
+
+        var push: CGFloat = 0
+        if currentFingerWindowY > bottomZone && currentFingerWindowY - startFingerWindowY > zone * 0.5 {
+            push = min(currentFingerWindowY - bottomZone, zone) * 0.25
+        } else if currentFingerWindowY < topZone && startFingerWindowY - currentFingerWindowY > zone * 0.5 {
+            push = -min(topZone - currentFingerWindowY, zone) * 0.25
+        }
+        guard abs(push) > 0.5 else { return }
+        let minY = -sv.adjustedContentInset.top
+        let maxY = max(minY, sv.contentSize.height - sv.bounds.height + sv.adjustedContentInset.bottom)
+        let nextY = min(maxY, max(minY, sv.contentOffset.y + push))
+        if abs(nextY - sv.contentOffset.y) > 0.5 {
+            sv.contentOffset.y = nextY
+            applyFollow()
         }
     }
 

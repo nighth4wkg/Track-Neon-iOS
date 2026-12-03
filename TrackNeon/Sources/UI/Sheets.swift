@@ -300,13 +300,15 @@ final class AskSheetController: TrackSheetController {
     private let message: String
     private let actionTitle: String
     private let danger: Bool
+    private let immediateConfirm: Bool
     private let onAnswer: (Bool) -> Void
     private var answered = false
 
-    init(title: String, message: String, action: String, danger: Bool = false, onAnswer: @escaping (Bool) -> Void) {
+    init(title: String, message: String, action: String, danger: Bool = false, immediateConfirm: Bool = false, onAnswer: @escaping (Bool) -> Void) {
         self.message = message
         self.actionTitle = action
         self.danger = danger
+        self.immediateConfirm = immediateConfirm
         self.onAnswer = onAnswer
         super.init(title: title, bare: true)
     }
@@ -342,7 +344,12 @@ final class AskSheetController: TrackSheetController {
 
     @objc private func confirmTapped() {
         answered = true
-        dismiss(animated: true) { self.onAnswer(true) }
+        if immediateConfirm {
+            onAnswer(true)
+            if !isBeingDismissed { dismiss(animated: true) }
+        } else {
+            dismiss(animated: true) { self.onAnswer(true) }
+        }
     }
 
     @objc private func cancelTapped() {
@@ -411,7 +418,8 @@ final class ListRowButton: UIControl {
         self.trailingView = trailingView
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
-        if trailingView == nil {
+        let trailingInteractive = trailingView?.isUserInteractionEnabled == true
+        if !trailingInteractive {
             isAccessibilityElement = true
             accessibilityTraits = .button
             accessibilityLabel = title
@@ -438,7 +446,7 @@ final class ListRowButton: UIControl {
         row.axis = .horizontal
         row.alignment = .center
         row.spacing = Tokens.Space.s3
-        row.isUserInteractionEnabled = trailingView != nil
+        row.isUserInteractionEnabled = trailingInteractive
         row.translatesAutoresizingMaskIntoConstraints = false
         addSubview(row)
 
@@ -451,6 +459,8 @@ final class ListRowButton: UIControl {
             row.addArrangedSubview(valueLabel)
         }
         if let trailingView {
+            trailingView.setContentHuggingPriority(.required, for: .horizontal)
+            trailingView.setContentCompressionResistancePriority(.required, for: .horizontal)
             row.addArrangedSubview(trailingView)
         } else if let trailingIcon {
             let iv = UIImageView(image: trailingIcon)

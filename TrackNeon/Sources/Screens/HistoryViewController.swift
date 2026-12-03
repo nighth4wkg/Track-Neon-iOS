@@ -5,6 +5,7 @@ final class HistoryViewController: UIViewController {
     private let stack = UIStackView()
     private let searchField = SearchFieldView(accessibilityLabel: "Search workouts or exercises")
     private var observerId: UUID?
+    private var isDirty = false
 
     private var query = ""
     private var fromDate = ""
@@ -51,9 +52,19 @@ final class HistoryViewController: UIViewController {
         }
 
         observerId = TrackStore.shared.observe([.sessions, .settings]) { [weak self] _ in
-            self?.render()
+            guard let self else { return }
+            if self.view.window == nil { self.isDirty = true; return }
+            self.render()
         }
         render()
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        if isDirty {
+            isDirty = false
+            render()
+        }
     }
 
     deinit {

@@ -115,6 +115,59 @@ enum Motion {
         anim.timingFunction = CAMediaTimingFunction(name: .linear)
         view.layer.add(anim, forKey: "track.shake")
     }
+
+    /// GPU FLIP list glider: snapshots keyed views (`accessibilityIdentifier`) before `changes`,
+    /// runs one layout pass, then animates moved views via `transform` and fades new views in.
+    static func glideList(in container: UIView, views: () -> [UIView], changes: () -> Void) {
+        if isReduced {
+            changes()
+            container.layoutIfNeeded()
+            return
+        }
+        var before: [String: CGRect] = [:]
+        for v in views() {
+            if let key = v.accessibilityIdentifier, !key.isEmpty {
+                before[key] = v.convert(v.bounds, to: container)
+            }
+        }
+        changes()
+        container.layoutIfNeeded()
+
+        var moves: [(view: UIView, dx: CGFloat, dy: CGFloat)] = []
+        var added: [UIView] = []
+        var maxDist: CGFloat = 0
+
+        for v in views() {
+            guard let key = v.accessibilityIdentifier, !key.isEmpty else { continue }
+            let after = v.convert(v.bounds, to: container)
+            if let old = before[key] {
+                let dx = old.minX - after.minX
+                let dy = old.minY - after.minY
+                if abs(dx) >= 1 || abs(dy) >= 1 {
+                    moves.append((v, dx, dy))
+                    maxDist = max(maxDist, abs(dx), abs(dy))
+                }
+            } else {
+                added.append(v)
+            }
+        }
+
+        if !moves.isEmpty {
+            let dur = paced(maxDist)
+            for m in moves {
+                m.view.transform = CGAffineTransform(translationX: m.dx, y: m.dy)
+            }
+            animate(dur) {
+                for m in moves { m.view.transform = .identity }
+            }
+        }
+        if !added.isEmpty {
+            for v in added { v.alpha = 0 }
+            fade(fast) {
+                for v in added { v.alpha = 1 }
+            }
+        }
+    }
 }
 
 @MainActor

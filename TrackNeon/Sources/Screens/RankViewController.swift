@@ -5,6 +5,7 @@ final class RankViewController: UIViewController {
     private let stack = UIStackView()
     private var observerId: UUID?
     private var openedMuscle: String?
+    private var isDirty = false
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -32,8 +33,20 @@ final class RankViewController: UIViewController {
             stack.trailingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.trailingAnchor, constant: -Tokens.Space.s4),
         ])
 
-        observerId = TrackStore.shared.observe([.sessions, .settings]) { [weak self] _ in self?.render() }
+        observerId = TrackStore.shared.observe([.sessions, .settings]) { [weak self] _ in
+            guard let self else { return }
+            if self.view.window == nil { self.isDirty = true; return }
+            self.render()
+        }
         render()
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        if isDirty {
+            isDirty = false
+            render()
+        }
     }
 
     deinit {
@@ -149,9 +162,11 @@ final class RankViewController: UIViewController {
 
         let counted = MuscleRanks.countedNames(data.sessions, choices: choices)
         let musclesStack = UIStackView(); musclesStack.axis = .vertical; musclesStack.spacing = Tokens.Space.s3
+        musclesStack.accessibilityIdentifier = "musclesStack"
         for rank in ranks {
             let isOpen = openedMuscle == rank.muscle
             let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
+            card.accessibilityIdentifier = "muscle.\(rank.muscle)"
             let cStack = UIStackView(); cStack.axis = .vertical; cStack.spacing = 0
             cStack.translatesAutoresizingMaskIntoConstraints = false
             card.addSubview(cStack)
@@ -166,8 +181,13 @@ final class RankViewController: UIViewController {
             headBtn.accessibilityTraits = .button
             headBtn.accessibilityLabel = rank.muscle
             headBtn.addAction(UIAction { [weak self] _ in
-                self?.openedMuscle = isOpen ? nil : rank.muscle
-                self?.render()
+                guard let self else { return }
+                Motion.glideList(in: self.scrollView, views: {
+                    (self.stack.arrangedSubviews.first(where: { $0.accessibilityIdentifier == "musclesStack" }) as? UIStackView)?.arrangedSubviews ?? []
+                }) {
+                    self.openedMuscle = isOpen ? nil : rank.muscle
+                    self.render()
+                }
             }, for: .touchUpInside)
             let chev = UIImageView(image: Tokens.symbol(isOpen ? "chevron.up" : "chevron.down", size: Tokens.IconSize.small, weight: .semibold))
             chev.tintColor = Tokens.Color.muted

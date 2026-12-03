@@ -5,11 +5,29 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
     private let titleBar = TitleBarView(title: "Settings")
     private let scrollView = UIScrollView()
     private let stack = UIStackView()
+    private let contentStack = UIStackView()
     private let tabBar: NavPillView
     private var pinBehavior: PinHeaderBehavior!
     private var observerId: UUID?
     private var selectedTab = 0 // 0=Training, 1=Data, 2=About
     private var copiedState: String? = nil
+    private var isDirty = false
+    private var contentFade: UIViewPropertyAnimator?
+
+    // Persistent Training controls so toggles & segmented knobs animate uninterrupted
+    private var trainingBuilt = false
+    private var unitSeg: SegControl?
+    private var minusGoalBtn: ControlButton?
+    private var plusGoalBtn: ControlButton?
+    private var goalValLabel: UILabel?
+    private var restRow: ListRowButton?
+    private var logRow: ListRowButton?
+    private var logSeg: SegControl?
+    private var sugSwitch: TrackSwitch?
+    private var adaptSwitch: TrackSwitch?
+    private var adaptRow: ListRowButton?
+    private var adaptDivider: HairlineView?
+    private var workoutCard: CardGroupView?
 
     private let restPresets = [60, 90, 120, 150, 180, 240, 300]
 
@@ -39,6 +57,14 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         stack.translatesAutoresizingMaskIntoConstraints = false
         scrollView.addSubview(stack)
 
+        // Keep tabBar permanently mounted at the top of stack so its knob never glitches on switch
+        stack.addArrangedSubview(tabBar)
+
+        contentStack.axis = .vertical
+        contentStack.spacing = 0
+        contentStack.translatesAutoresizingMaskIntoConstraints = false
+        stack.addArrangedSubview(contentStack)
+
         titleBar.backButton.addAction(UIAction { [weak self] _ in
             self?.navigationController?.popViewController(animated: true)
         }, for: .touchUpInside)
@@ -46,8 +72,10 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         pinBehavior = PinHeaderBehavior(header: titleBar)
 
         tabBar.onSelect = { [weak self] idx in
-            self?.selectedTab = idx
-            self?.render()
+            guard let self, idx != self.selectedTab else { return }
+            self.selectedTab = idx
+            self.trainingBuilt = false
+            self.renderContent(fade: true)
         }
 
         NSLayoutConstraint.activate([
@@ -66,8 +94,20 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
             stack.trailingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.trailingAnchor, constant: -Tokens.Space.s4),
         ])
 
-        observerId = TrackStore.shared.observe([.settings, .sessions]) { [weak self] _ in self?.render() }
-        render()
+        observerId = TrackStore.shared.observe([.settings, .sessions]) { [weak self] _ in
+            guard let self else { return }
+            if self.view.window == nil { self.isDirty = true; return }
+            self.renderContent(fade: false)
+        }
+        renderContent(fade: false)
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        if isDirty {
+            isDirty = false
+            renderContent(fade: false)
+        }
     }
 
     override func viewDidLayoutSubviews() {
@@ -93,29 +133,72 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { pinBehavior.scrollViewDidEndDecelerating(scrollView) }
 
     private func render() {
-        stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        stack.addArrangedSubview(tabBar)
+        renderContent(fade: false)
+    }
+
+    private func renderContent(fade: Bool) {
+        if selectedTab == 0 && trainingBuilt && !fade {
+            syncTrainingValues()
+            return
+        }
+        contentFade?.stopAnimation(true)
+        contentFade = nil
+        contentStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        trainingBuilt = false
 
         switch selectedTab {
         case 0: renderTraining()
         case 1: renderData()
         default: renderAbout()
         }
+
+        if fade {
+            contentStack.alpha = 0
+            contentFade = Motion.fade(Motion.fast) { self.contentStack.alpha = 1 }
+        } else {
+            contentStack.alpha = 1
+        }
+    }
+
+    private func syncTrainingValues() {
+        let settings = TrackStore.shared.state.settings
+        unitSeg?.setSelected(settings.unit == .kg ? 0 : 1, animated: true)
+        minusGoalBtn?.isEnabled = settings.weeklyGoal > Limits.weeklyGoalMin
+        plusGoalBtn?.isEnabled = settings.weeklyGoal < Limits.weeklyGoalMax
+        goalValLabel?.text = "\(settings.weeklyGoal)"
+        restRow?.valueLabel.text = "\(Format.duration(Double(settings.restSeconds))) min"
+        let logMode = settings.logSets ?? .auto
+        logSeg?.setSelected(logMode == .auto ? 0 : 1, animated: true)
+        logRow?.subtitleLabel.text = logMode == .manual ? "Tap ✓ to log each set" : "Typing RIR logs the set"
+        let showSuggest = settings.suggest == true
+        if let sw = sugSwitch, sw.isOn != showSuggest { sw.setOn(showSuggest, animated: true) }
+        if let asw = adaptSwitch, asw.isOn != (settings.adapt == true) { asw.setOn(settings.adapt == true, animated: true) }
+
+        if let adaptRow, let adaptDivider, adaptRow.isHidden == showSuggest {
+            Motion.animate(Motion.standard) {
+                adaptDivider.isHidden = !showSuggest
+                adaptRow.isHidden = !showSuggest
+                adaptRow.alpha = showSuggest ? 1 : 0
+                self.workoutCard?.layoutIfNeeded()
+                self.contentStack.layoutIfNeeded()
+            }
+        }
     }
 
     private func renderTraining() {
         let settings = TrackStore.shared.state.settings
 
-        stack.addArrangedSubview(spacer(Tokens.Space.s3))
-        stack.addArrangedSubview(makeLabel("General", font: Tokens.Font.t14, color: Tokens.Color.muted))
-        stack.addArrangedSubview(spacer(Tokens.Space.s3))
+        contentStack.addArrangedSubview(spacer(Tokens.Space.s3))
+        contentStack.addArrangedSubview(makeLabel("General", font: Tokens.Font.t14, color: Tokens.Color.muted))
+        contentStack.addArrangedSubview(spacer(Tokens.Space.s3))
 
         let genCard = CardGroupView()
-        let unitSeg = SegControl(options: ["kg", "lb"], selected: settings.unit == .kg ? 0 : 1, compact: true)
-        unitSeg.onChange = { idx in
+        let uSeg = SegControl(options: ["kg", "lb"], selected: settings.unit == .kg ? 0 : 1, compact: true)
+        uSeg.onChange = { idx in
             TrackStore.shared.commit { s in var n = s; n.settings.unit = idx == 0 ? .kg : .lb; return n }
         }
-        genCard.addRow(ListRowButton(title: "Weight unit", trailingView: unitSeg, minHeight: Tokens.Size.rowControl))
+        self.unitSeg = uSeg
+        genCard.addRow(ListRowButton(title: "Weight unit", trailingView: uSeg, minHeight: Tokens.Size.rowControl))
 
         let minus = ControlButton(icon: Tokens.symbol("minus", size: Tokens.IconSize.medium), flat: true)
         minus.isEnabled = settings.weeklyGoal > Limits.weeklyGoalMin
@@ -128,51 +211,70 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
             TrackStore.shared.commit { s in var n = s; n.settings.weeklyGoal += 1; return n }
         }, for: .touchUpInside)
         let goalVal = makeLabel("\(settings.weeklyGoal)", font: Tokens.Font.t16Num)
+        self.minusGoalBtn = minus
+        self.plusGoalBtn = plus
+        self.goalValLabel = goalVal
         let stepper = UIStackView(arrangedSubviews: [minus, goalVal, plus])
         stepper.axis = .horizontal; stepper.alignment = .center; stepper.spacing = Tokens.Space.s3
         genCard.addRow(ListRowButton(title: "Weekly goal", subtitle: "Days a week", trailingView: stepper, minHeight: Tokens.Size.rowControl))
-        stack.addArrangedSubview(genCard)
+        contentStack.addArrangedSubview(genCard)
 
-        stack.addArrangedSubview(spacer(Tokens.Space.s6))
-        stack.addArrangedSubview(makeLabel("Workout", font: Tokens.Font.t14, color: Tokens.Color.muted))
-        stack.addArrangedSubview(spacer(Tokens.Space.s3))
+        contentStack.addArrangedSubview(spacer(Tokens.Space.s6))
+        contentStack.addArrangedSubview(makeLabel("Workout", font: Tokens.Font.t14, color: Tokens.Color.muted))
+        contentStack.addArrangedSubview(spacer(Tokens.Space.s3))
 
         let wkCard = CardGroupView()
-        let restRow = ListRowButton(title: "Rest timer", value: "\(Format.duration(Double(settings.restSeconds))) min", trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small), minHeight: Tokens.Size.rowControl)
-        restRow.addAction(UIAction { [weak self] _ in self?.openRestSheet() }, for: .touchUpInside)
-        wkCard.addRow(restRow)
+        self.workoutCard = wkCard
+        let rRow = ListRowButton(title: "Rest timer", value: "\(Format.duration(Double(settings.restSeconds))) min", trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small), minHeight: Tokens.Size.rowControl)
+        rRow.addAction(UIAction { [weak self] _ in self?.openRestSheet() }, for: .touchUpInside)
+        self.restRow = rRow
+        wkCard.addRow(rRow)
 
         let logMode = settings.logSets ?? .auto
-        let logSeg = SegControl(options: ["Auto", "Tap"], selected: logMode == .auto ? 0 : 1, compact: true)
-        logSeg.onChange = { idx in
+        let lSeg = SegControl(options: ["Auto", "Tap"], selected: logMode == .auto ? 0 : 1, compact: true)
+        lSeg.onChange = { idx in
             TrackStore.shared.commit { s in var n = s; n.settings.logSets = idx == 0 ? .auto : .manual; return n }
         }
-        wkCard.addRow(ListRowButton(title: "Log sets", subtitle: logMode == .manual ? "Tap ✓ to log each set" : "Typing RIR logs the set", trailingView: logSeg, minHeight: Tokens.Size.rowControl))
+        self.logSeg = lSeg
+        let lRow = ListRowButton(title: "Log sets", subtitle: logMode == .manual ? "Tap ✓ to log each set" : "Typing RIR logs the set", trailingView: lSeg, minHeight: Tokens.Size.rowControl)
+        self.logRow = lRow
+        wkCard.addRow(lRow)
 
-        let sugSwitch = TrackSwitch(isOn: settings.suggest == true)
-        sugSwitch.addAction(UIAction { [weak sugSwitch] _ in
-            let on = sugSwitch?.isOn ?? false
+        let sSwitch = TrackSwitch(isOn: settings.suggest == true)
+        sSwitch.addAction(UIAction { [weak sSwitch] _ in
+            let on = sSwitch?.isOn ?? false
             TrackStore.shared.commit { s in var n = s; n.settings.suggest = on; return n }
         }, for: .valueChanged)
-        wkCard.addRow(ListRowButton(title: "Suggest weights", subtitle: "From last time", trailingView: sugSwitch, minHeight: Tokens.Size.rowControl))
+        self.sugSwitch = sSwitch
+        wkCard.addRow(ListRowButton(title: "Suggest weights", subtitle: "From last time", trailingView: sSwitch, minHeight: Tokens.Size.rowControl))
 
-        if settings.suggest == true {
-            let adaptSwitch = TrackSwitch(isOn: settings.adapt == true)
-            adaptSwitch.addAction(UIAction { [weak adaptSwitch] _ in
-                let on = adaptSwitch?.isOn ?? false
-                TrackStore.shared.commit { s in var n = s; n.settings.adapt = on; return n }
-            }, for: .valueChanged)
-            wkCard.addRow(ListRowButton(title: "Auto-adjust", subtitle: "Hard set, go lighter", trailingView: adaptSwitch, minHeight: Tokens.Size.rowControl))
-        }
-        stack.addArrangedSubview(wkCard)
+        let aDiv = HairlineView()
+        let aSwitch = TrackSwitch(isOn: settings.adapt == true)
+        aSwitch.addAction(UIAction { [weak aSwitch] _ in
+            let on = aSwitch?.isOn ?? false
+            TrackStore.shared.commit { s in var n = s; n.settings.adapt = on; return n }
+        }, for: .valueChanged)
+        let aRow = ListRowButton(title: "Auto-adjust", subtitle: "Hard set, go lighter", trailingView: aSwitch, minHeight: Tokens.Size.rowControl)
+        let showAdapt = settings.suggest == true
+        aDiv.isHidden = !showAdapt
+        aRow.isHidden = !showAdapt
+        aRow.alpha = showAdapt ? 1 : 0
+        self.adaptDivider = aDiv
+        self.adaptSwitch = aSwitch
+        self.adaptRow = aRow
+        wkCard.stack.addArrangedSubview(aDiv)
+        wkCard.stack.addArrangedSubview(aRow)
+
+        contentStack.addArrangedSubview(wkCard)
+        trainingBuilt = true
     }
 
     private func renderData() {
         let sessions = TrackStore.shared.state.sessions
 
-        stack.addArrangedSubview(spacer(Tokens.Space.s3))
-        stack.addArrangedSubview(makeLabel("Import", font: Tokens.Font.t14, color: Tokens.Color.muted))
-        stack.addArrangedSubview(spacer(Tokens.Space.s3))
+        contentStack.addArrangedSubview(spacer(Tokens.Space.s3))
+        contentStack.addArrangedSubview(makeLabel("Import", font: Tokens.Font.t14, color: Tokens.Color.muted))
+        contentStack.addArrangedSubview(spacer(Tokens.Space.s3))
 
         let impCard = CardGroupView()
         let aiRow = ListRowButton(title: "AI import", trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small), minHeight: Tokens.Size.rowControl)
@@ -193,11 +295,11 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
                 impCard.addRow(row)
             }
         }
-        stack.addArrangedSubview(impCard)
+        contentStack.addArrangedSubview(impCard)
 
-        stack.addArrangedSubview(spacer(Tokens.Space.s6))
-        stack.addArrangedSubview(makeLabel("Backup", font: Tokens.Font.t14, color: Tokens.Color.muted))
-        stack.addArrangedSubview(spacer(Tokens.Space.s3))
+        contentStack.addArrangedSubview(spacer(Tokens.Space.s6))
+        contentStack.addArrangedSubview(makeLabel("Backup", font: Tokens.Font.t14, color: Tokens.Color.muted))
+        contentStack.addArrangedSubview(spacer(Tokens.Space.s3))
 
         let bakCard = CardGroupView()
         let expRow = ListRowButton(title: "Export backup", trailingIcon: Tokens.symbol("arrow.down.to.line", size: Tokens.IconSize.small), minHeight: Tokens.Size.rowControl)
@@ -217,11 +319,11 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
             remUnread.addAction(UIAction { [weak self] _ in self?.confirmRemoveUnreadable() }, for: .touchUpInside)
             bakCard.addRow(remUnread)
         }
-        stack.addArrangedSubview(bakCard)
+        contentStack.addArrangedSubview(bakCard)
     }
 
     private func renderAbout() {
-        stack.addArrangedSubview(spacer(Tokens.Space.s3))
+        contentStack.addArrangedSubview(spacer(Tokens.Space.s3))
         let card = CardGroupView()
 
         let contactRow = ListRowButton(title: "Found a problem?", subtitle: "n1ghthawq on Discord", value: copiedState ?? "Copy", minHeight: Tokens.Size.rowControl)
@@ -229,10 +331,10 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
             UIPasteboard.general.string = "n1ghthawq"
             Haptics.tap()
             self?.copiedState = "Copied"
-            self?.render()
+            self?.renderContent(fade: false)
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
                 self?.copiedState = nil
-                self?.render()
+                self?.renderContent(fade: false)
             }
         }, for: .touchUpInside)
         card.addRow(contactRow)
@@ -254,7 +356,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         verRow.suppressHighlight = true
         card.addRow(verRow)
 
-        stack.addArrangedSubview(card)
+        contentStack.addArrangedSubview(card)
     }
 
     private func openRestSheet() {
@@ -489,6 +591,15 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
     private func greenCheck() -> UIView {
         let iv = UIImageView(image: Tokens.symbol("checkmark", size: Tokens.IconSize.medium, weight: .bold))
         iv.tintColor = Tokens.Color.green
+        iv.contentMode = .scaleAspectFit
+        iv.isUserInteractionEnabled = false
+        iv.translatesAutoresizingMaskIntoConstraints = false
+        iv.setContentHuggingPriority(.required, for: .horizontal)
+        iv.setContentCompressionResistancePriority(.required, for: .horizontal)
+        NSLayoutConstraint.activate([
+            iv.widthAnchor.constraint(equalToConstant: Tokens.IconSize.medium),
+            iv.heightAnchor.constraint(equalToConstant: Tokens.IconSize.medium),
+        ])
         return iv
     }
 }

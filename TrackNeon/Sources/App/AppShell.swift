@@ -63,6 +63,8 @@ final class RootTabController: UIViewController {
 
     private(set) var selectedIndex = 0
     private var currentVC: UIViewController?
+    private var transitionToken = 0
+    private var activeFade: UIViewPropertyAnimator?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -118,32 +120,59 @@ final class RootTabController: UIViewController {
             }
             return
         }
+
+        // Cancel any in-flight tab fade so spamming tabs never leaves blank or orphaned views
+        transitionToken += 1
+        let token = transitionToken
+        activeFade?.stopAnimation(true)
+        activeFade = nil
+
         let next = tabVCs[index]
         let prev = currentVC
         selectedIndex = index
         navPill.setSelected(index, animated: animated)
         ToastManager.shared.onScreenChanged()
 
-        addChild(next)
-        next.view.frame = contentContainer.bounds
-        next.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        contentContainer.addSubview(next.view)
-        next.didMove(toParent: self)
+        // Clean up any stale child VCs left from interrupted transitions
+        for child in children where child !== prev && child !== next {
+            child.willMove(toParent: nil)
+            child.view.removeFromSuperview()
+            child.removeFromParent()
+        }
+
+        if next.parent !== self {
+            addChild(next)
+            next.view.frame = contentContainer.bounds
+            next.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            contentContainer.addSubview(next.view)
+            next.didMove(toParent: self)
+        } else {
+            next.view.frame = contentContainer.bounds
+            contentContainer.bringSubviewToFront(next.view)
+        }
         currentVC = next
 
-        if animated && prev != nil {
+        if animated, let prev, prev !== next {
+            prev.view.alpha = 1
             next.view.alpha = 0
-            Motion.fade(Motion.fast) {
+            activeFade = Motion.fade(Motion.fast) {
                 next.view.alpha = 1
-            } completion: {
-                prev?.willMove(toParent: nil)
-                prev?.view.removeFromSuperview()
-                prev?.removeFromParent()
+            } completion: { [weak self] in
+                guard let self, self.transitionToken == token else { return }
+                self.activeFade = nil
+                if prev !== self.currentVC {
+                    prev.willMove(toParent: nil)
+                    prev.view.removeFromSuperview()
+                    prev.removeFromParent()
+                }
             }
         } else {
-            prev?.willMove(toParent: nil)
-            prev?.view.removeFromSuperview()
-            prev?.removeFromParent()
+            next.view.alpha = 1
+            if let prev, prev !== next {
+                prev.willMove(toParent: nil)
+                prev.view.removeFromSuperview()
+                prev.removeFromParent()
+            }
         }
     }
 }
@@ -162,8 +191,8 @@ final class BottomFadeView: UIView {
 
 /// Helper for presenting AskSheet above any active screen or sheet.
 @MainActor
-func presentAsk(from vc: UIViewController, title: String, message: String, action: String, danger: Bool = false, completion: @escaping (Bool) -> Void) {
-    let ask = AskSheetController(title: title, message: message, action: action, danger: danger, onAnswer: completion)
+func presentAsk(from vc: UIViewController, title: String, message: String, action: String, danger: Bool = false, immediateConfirm: Bool = false, completion: @escaping (Bool) -> Void) {
+    let ask = AskSheetController(title: title, message: message, action: action, danger: danger, immediateConfirm: immediateConfirm, onAnswer: completion)
     var presenter = vc
     while let p = presenter.presentedViewController { presenter = p }
     presenter.present(ask, animated: true)

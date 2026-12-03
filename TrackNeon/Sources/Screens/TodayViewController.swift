@@ -13,6 +13,7 @@ final class TodayViewController: UIViewController {
     private var swipeHandlers: [SwipeArmHandler] = []
     private var reorderController: StackReorderController?
     private weak var durationLabel: UILabel?
+    private var isDirty = false
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -41,14 +42,19 @@ final class TodayViewController: UIViewController {
         ])
 
         observerId = TrackStore.shared.observe([.splits, .sessions, .active, .settings]) { [weak self] _ in
-            self?.render()
+            guard let self else { return }
+            if self.view.window == nil { self.isDirty = true; return }
+            self.render()
         }
         render()
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        render()
+        if isDirty {
+            isDirty = false
+            render()
+        }
         startClockIfNeeded()
     }
 

@@ -16,7 +16,11 @@ final class ProgressViewController: UIViewController {
 
     private let scrollView = UIScrollView()
     private let stack = UIStackView()
+    private let bodyStack = UIStackView()
+    private lazy var periodSeg = SegControl(options: ["D", "W", "M"], selected: ActivityPeriod.allCases.firstIndex(of: period) ?? 1)
+    private lazy var measureSeg = SegControl(options: Measure.allCases.map(\.label), selected: measure.rawValue)
     private var observerId: UUID?
+    private var isDirty = false
 
     private var period: ActivityPeriod = .week
     private var measure: Measure = .volume
@@ -37,6 +41,25 @@ final class ProgressViewController: UIViewController {
         stack.translatesAutoresizingMaskIntoConstraints = false
         scrollView.addSubview(stack)
 
+        stack.addArrangedSubview(makeLabel("Progress", font: Tokens.Font.t32))
+        stack.addArrangedSubview(spacer(Tokens.Space.s4))
+        periodSeg.onChange = { [weak self] idx in
+            self?.period = ActivityPeriod.allCases[idx]
+            self?.render()
+        }
+        measureSeg.onChange = { [weak self] idx in
+            self?.measure = Measure(rawValue: idx) ?? .volume
+            self?.render()
+        }
+        stack.addArrangedSubview(periodSeg)
+        stack.addArrangedSubview(spacer(Tokens.Space.s3))
+        stack.addArrangedSubview(measureSeg)
+
+        bodyStack.axis = .vertical
+        bodyStack.spacing = 0
+        bodyStack.translatesAutoresizingMaskIntoConstraints = false
+        stack.addArrangedSubview(bodyStack)
+
         NSLayoutConstraint.activate([
             scrollView.topAnchor.constraint(equalTo: view.topAnchor),
             scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
@@ -49,8 +72,20 @@ final class ProgressViewController: UIViewController {
             stack.trailingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.trailingAnchor, constant: -Tokens.Space.s4),
         ])
 
-        observerId = TrackStore.shared.observe([.sessions, .settings]) { [weak self] _ in self?.render() }
+        observerId = TrackStore.shared.observe([.sessions, .settings]) { [weak self] _ in
+            guard let self else { return }
+            if self.view.window == nil { self.isDirty = true; return }
+            self.render()
+        }
         render()
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        if isDirty {
+            isDirty = false
+            render()
+        }
     }
 
     deinit {
@@ -80,34 +115,17 @@ final class ProgressViewController: UIViewController {
     }
 
     private func render() {
-        stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        bodyStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let data = TrackStore.shared.state
         let unit = data.settings.unit
         let now = nowMs()
 
-        stack.addArrangedSubview(makeLabel("Progress", font: Tokens.Font.t32))
-        stack.addArrangedSubview(spacer(Tokens.Space.s4))
-
-        let periodSeg = SegControl(options: ["D", "W", "M"], selected: ActivityPeriod.allCases.firstIndex(of: period) ?? 1)
-        periodSeg.onChange = { [weak self] idx in
-            self?.period = ActivityPeriod.allCases[idx]
-            self?.render()
-        }
-        let measureSeg = SegControl(options: Measure.allCases.map(\.label), selected: measure.rawValue)
-        measureSeg.onChange = { [weak self] idx in
-            self?.measure = Measure(rawValue: idx) ?? .volume
-            self?.render()
-        }
-        stack.addArrangedSubview(periodSeg)
-        stack.addArrangedSubview(spacer(Tokens.Space.s3))
-        stack.addArrangedSubview(measureSeg)
-
         // Chart card
-        stack.addArrangedSubview(spacer(Tokens.Space.s3))
-        stack.addArrangedSubview(makeChartCard(sessions: data.sessions, unit: unit, now: now))
+        bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+        bodyStack.addArrangedSubview(makeChartCard(sessions: data.sessions, unit: unit, now: now))
 
         // 2x2 Highlights
-        stack.addArrangedSubview(spacer(Tokens.Space.s3))
+        bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
         let prog = Metrics.progression(data.sessions)
         let badges = Metrics.questProgress(data.sessions)
         let doneBadges = badges.filter { $0.completed != nil }.count
@@ -126,30 +144,30 @@ final class ProgressViewController: UIViewController {
         }
         let r2 = UIStackView(arrangedSubviews: [levelTile, badgesTile])
         r2.axis = .horizontal; r2.distribution = .fillEqually; r2.spacing = Tokens.Space.s3
-        stack.addArrangedSubview(r1)
-        stack.addArrangedSubview(spacer(Tokens.Space.s3))
-        stack.addArrangedSubview(r2)
+        bodyStack.addArrangedSubview(r1)
+        bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+        bodyStack.addArrangedSubview(r2)
 
         // Trained exercises list
         let lifts = computeLifts(data.sessions)
         if !lifts.isEmpty {
-            stack.addArrangedSubview(spacer(Tokens.Space.s6))
+            bodyStack.addArrangedSubview(spacer(Tokens.Space.s6))
             let exHead = UIStackView(arrangedSubviews: [
                 makeLabel("Exercises", font: Tokens.Font.t20),
                 UIView(),
                 makeLabel("\(lifts.count) trained", font: Tokens.Font.t14, color: Tokens.Color.muted),
             ])
             exHead.axis = .horizontal; exHead.alignment = .center
-            stack.addArrangedSubview(exHead)
-            stack.addArrangedSubview(spacer(Tokens.Space.s3))
+            bodyStack.addArrangedSubview(exHead)
+            bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
 
             let orderSeg = SegControl(options: Order.allCases.map(\.label), selected: order.rawValue)
             orderSeg.onChange = { [weak self] idx in
                 self?.order = Order(rawValue: idx) ?? .recent
                 self?.render()
             }
-            stack.addArrangedSubview(orderSeg)
-            stack.addArrangedSubview(spacer(Tokens.Space.s2))
+            bodyStack.addArrangedSubview(orderSeg)
+            bodyStack.addArrangedSubview(spacer(Tokens.Space.s2))
 
             let sorted: [LiftSummary]
             switch order {
@@ -183,16 +201,16 @@ final class ProgressViewController: UIViewController {
                 ])
                 list.addArrangedSubview(card)
             }
-            stack.addArrangedSubview(list)
+            bodyStack.addArrangedSubview(list)
 
             if !showAllExercises && lifts.count > 5 {
-                stack.addArrangedSubview(spacer(Tokens.Space.s3))
+                bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
                 let allBtn = PillButton(style: .secondary, title: "Show all \(lifts.count)")
                 allBtn.addAction(UIAction { [weak self] _ in
                     self?.showAllExercises = true
                     self?.render()
                 }, for: .touchUpInside)
-                stack.addArrangedSubview(allBtn)
+                bodyStack.addArrangedSubview(allBtn)
             }
         }
     }

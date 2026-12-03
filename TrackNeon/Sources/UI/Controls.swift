@@ -16,6 +16,7 @@ final class SegControl: UIView {
     private var dragStartX: CGFloat = 0
     private var isDraggingKnob = false
     private var nearIndex: Int?
+    private var knobAnimator: UIViewPropertyAnimator?
 
     init(options: [String], selected: Int = 0, columns: Int = 0, compact: Bool = false) {
         self.columns = columns
@@ -43,6 +44,8 @@ final class SegControl: UIView {
             btn.setTitle(title, for: .normal)
             btn.titleLabel?.font = Tokens.Font.t14Strong
             btn.tag = i
+            btn.addTarget(self, action: #selector(pressedDown(_:)), for: .touchDown)
+            btn.addTarget(self, action: #selector(pressCancelled(_:)), for: [.touchCancel, .touchUpOutside])
             btn.addTarget(self, action: #selector(tapped(_:)), for: .touchUpInside)
             well.addSubview(btn)
             buttons.append(btn)
@@ -87,17 +90,28 @@ final class SegControl: UIView {
                 height: cellH
             )
         }
-        if !isDraggingKnob, selectedIndex < buttons.count {
+        if !isDraggingKnob && knobAnimator?.isRunning != true, selectedIndex < buttons.count {
             knob.frame = buttons[selectedIndex].frame
         }
     }
 
-    @objc private func tapped(_ sender: UIButton) {
-        guard sender.tag != selectedIndex else { return }
-        selectedIndex = sender.tag
-        Haptics.tap()
+    @objc private func pressedDown(_ sender: UIButton) {
+        guard !isDraggingKnob, sender.tag < buttons.count else { return }
+        updateColors(highlight: sender.tag)
+        animateKnob(to: buttons[sender.tag].frame, animated: true)
+    }
+
+    @objc private func pressCancelled(_ sender: UIButton) {
+        guard !isDraggingKnob else { return }
         updateSelection(animated: true)
-        onChange?(selectedIndex)
+    }
+
+    @objc private func tapped(_ sender: UIButton) {
+        let changed = sender.tag != selectedIndex
+        selectedIndex = sender.tag
+        if changed { Haptics.tap() }
+        updateSelection(animated: true)
+        if changed { onChange?(selectedIndex) }
     }
 
     @objc private func handlePan(_ gr: UIPanGestureRecognizer) {
@@ -105,6 +119,8 @@ final class SegControl: UIView {
         let loc = gr.location(in: well)
         switch gr.state {
         case .began:
+            knobAnimator?.stopAnimation(true)
+            knobAnimator = nil
             isDraggingKnob = true
             dragStartX = loc.x
             nearIndex = selectedIndex
@@ -143,16 +159,26 @@ final class SegControl: UIView {
         updateSelection(animated: animated)
     }
 
-    private func updateSelection(animated: Bool) {
-        updateColors()
-        guard selectedIndex < buttons.count else { return }
-        let target = buttons[selectedIndex].frame
+    private func animateKnob(to target: CGRect, animated: Bool) {
         guard target.width > 0 else { return }
+        if let live = knob.layer.presentation()?.frame, knobAnimator?.isRunning == true {
+            knobAnimator?.stopAnimation(true)
+            knob.frame = live
+        } else {
+            knobAnimator?.stopAnimation(true)
+        }
+        knobAnimator = nil
         if animated {
-            Motion.animate(Motion.fast) { self.knob.frame = target }
+            knobAnimator = Motion.animate(Motion.fast) { self.knob.frame = target }
         } else {
             knob.frame = target
         }
+    }
+
+    private func updateSelection(animated: Bool) {
+        updateColors()
+        guard selectedIndex < buttons.count else { return }
+        animateKnob(to: buttons[selectedIndex].frame, animated: animated)
     }
 
     private func updateColors(highlight: Int? = nil) {
@@ -182,6 +208,7 @@ final class NavPillView: UIView {
 
     private var isDragging = false
     private var nearIndex: Int?
+    private var knobAnimator: UIViewPropertyAnimator?
 
     init(items: [Item], selected: Int = 0) {
         self.selectedIndex = selected
@@ -207,6 +234,8 @@ final class NavPillView: UIView {
             btn.isAccessibilityElement = true
             btn.accessibilityTraits = .button
             btn.accessibilityLabel = item.label
+            btn.addTarget(self, action: #selector(tabDown(_:)), for: .touchDown)
+            btn.addTarget(self, action: #selector(tabCancel(_:)), for: [.touchCancel, .touchUpOutside])
             btn.addTarget(self, action: #selector(tabTapped(_:)), for: .touchUpInside)
 
             let stack = UIStackView()
@@ -261,8 +290,24 @@ final class NavPillView: UIView {
         for (i, tv) in tabViews.enumerated() {
             tv.button.frame = CGRect(x: pad + CGFloat(i) * (w + pad), y: pad, width: w, height: h)
         }
-        if !isDragging, selectedIndex < tabViews.count {
+        if !isDragging && knobAnimator?.isRunning != true, selectedIndex < tabViews.count {
             knob.frame = tabViews[selectedIndex].button.frame
+        }
+    }
+
+    private func animateKnob(to target: CGRect, animated: Bool) {
+        guard target.width > 0 else { return }
+        if let live = knob.layer.presentation()?.frame, knobAnimator?.isRunning == true {
+            knobAnimator?.stopAnimation(true)
+            knob.frame = live
+        } else {
+            knobAnimator?.stopAnimation(true)
+        }
+        knobAnimator = nil
+        if animated {
+            knobAnimator = Motion.animate(Motion.fast) { self.knob.frame = target }
+        } else {
+            knob.frame = target
         }
     }
 
@@ -270,13 +315,18 @@ final class NavPillView: UIView {
         selectedIndex = index
         applyColors()
         guard index < tabViews.count else { return }
-        let target = tabViews[index].button.frame
-        guard target.width > 0 else { return }
-        if animated {
-            Motion.animate(Motion.fast) { self.knob.frame = target }
-        } else {
-            knob.frame = target
-        }
+        animateKnob(to: tabViews[index].button.frame, animated: animated)
+    }
+
+    @objc private func tabDown(_ sender: UIControl) {
+        guard !isDragging, sender.tag < tabViews.count else { return }
+        applyColors(highlight: sender.tag)
+        animateKnob(to: tabViews[sender.tag].button.frame, animated: true)
+    }
+
+    @objc private func tabCancel(_ sender: UIControl) {
+        guard !isDragging else { return }
+        setSelected(selectedIndex, animated: true)
     }
 
     @objc private func tabTapped(_ sender: UIControl) {
@@ -284,8 +334,8 @@ final class NavPillView: UIView {
         if idx != selectedIndex {
             selectedIndex = idx
             Haptics.tap()
-            setSelected(idx, animated: true)
         }
+        setSelected(idx, animated: true)
         onSelect?(idx)
     }
 
@@ -294,6 +344,8 @@ final class NavPillView: UIView {
         let loc = gr.location(in: bg)
         switch gr.state {
         case .began:
+            knobAnimator?.stopAnimation(true)
+            knobAnimator = nil
             isDragging = true
             nearIndex = selectedIndex
         case .changed:

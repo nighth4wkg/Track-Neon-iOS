@@ -149,7 +149,8 @@ final class TrackStore: @unchecked Sendable {
             }
         }
         saveWorkItem = work
-        ioQueue.async(execute: work)
+        // Coalesce rapid taps (150ms) off the main thread; flushSync() writes immediately on backgrounding.
+        ioQueue.asyncAfter(deadline: .now() + 0.15, execute: work)
     }
 
     func flushSync() {
