@@ -1,0 +1,38 @@
+{
+  "name": "Track Neon",
+  "identifier": "com.neon.trackios.source",
+  "subtitle": "Native UIKit build of Track for iPhone.",
+  "description": "Local-only native iOS 26 build of Track with UIKit animations, swipe gestures, and full PWA feature parity.",
+  "iconURL": "https://raw.githubusercontent.com/nighth4wkg/Track-Neon-iOS/main/TrackNeon/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+  "tintColor": "#4ADE80",
+  "apps": [
+    {
+      "name": "Track Neon",
+      "bundleIdentifier": "com.neon.trackios",
+      "developerName": "Neon",
+      "subtitle": "Minimal workout tracker for iPhone",
+      "localizedDescription": "Native UIKit iOS 26 build of Track. Local-only storage, smooth Core Animation transitions, continuous hold-to-arrange, swipe gestures, rest timer, muscle ranks, XP, and CSV/AI import.",
+      "iconURL": "https://raw.githubusercontent.com/nighth4wkg/Track-Neon-iOS/main/TrackNeon/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+      "tintColor": "#4ADE80",
+      "category": "utilities",
+      "versions": [
+        {
+          "version": "1.0",
+          "buildVersion": "1",
+          "date": "2026-12-03T09:35:00Z",
+          "localizedDescription": "Nav pill spam fix, Settings tab/checkmark/safe-area fixes, fast Finish & Discard, PWA hold-drag rearrange, FLIP/pop animations, and PWA app icon.",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.1/TrackNeon.ipa",
+          "size": 1284313,
+          "minOSVersion": "26.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSPhotoLibraryUsageDescription": "Choose a workout photo to import with AI."
+        }
+      }
+    }
+  ],
+  "news": []
+}
