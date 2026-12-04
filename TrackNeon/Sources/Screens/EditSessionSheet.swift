@@ -60,7 +60,11 @@ final class EditSessionSheetController: TrackSheetController {
                 cs.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s4),
                 cs.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
             ])
-            cs.addArrangedSubview(makeLabel(ex.name, font: Tokens.Font.t16, lines: 1))
+            // Same title, column header, set labels and Add set as the workout card; only Done becomes delete.
+            let title = makeLabel(ex.name, font: Tokens.Font.t20)
+            cs.addArrangedSubview(title)
+            cs.setCustomSpacing(Tokens.Space.s4, after: title)
+            cs.addArrangedSubview(columnHeader())
 
             let labels = Sets.setLabels(ex.sets)
             for (si, set) in ex.sets.enumerated() {
@@ -68,46 +72,55 @@ final class EditSessionSheetController: TrackSheetController {
                 let typed = texts[set.id] ?? Self.text(for: set, unit: unit)
                 let setId = set.id
 
-                let wField = SunkField(placeholder: unit.rawValue, keyboard: .decimalPad, centered: true)
+                let wField = SunkField(placeholder: "", keyboard: .decimalPad, centered: true)
                 wField.text = typed.weight
-                wField.accessibilityLabel = "Set \(label) weight"
+                wField.accessibilityLabel = "\(unit.rawValue), set \(label)"
                 wField.addAction(UIAction { [weak self, weak wField] _ in
                     self?.texts[setId]?.weight = wField?.text ?? ""
                 }, for: .editingChanged)
 
-                let rField = SunkField(placeholder: "Reps", keyboard: .numberPad, centered: true)
+                let rField = SunkField(placeholder: "", keyboard: .numberPad, centered: true)
                 rField.text = typed.reps
-                rField.accessibilityLabel = "Set \(label) reps"
+                rField.accessibilityLabel = "Reps, set \(label)"
                 rField.addAction(UIAction { [weak self, weak rField] _ in
                     self?.texts[setId]?.reps = rField?.text ?? ""
                 }, for: .editingChanged)
 
-                let rirField = SunkField(placeholder: "RIR", keyboard: .numberPad, centered: true)
+                let rirField = SunkField(placeholder: "", keyboard: .numberPad, centered: true)
                 rirField.text = typed.rir
-                rirField.accessibilityLabel = "Set \(label) RIR"
+                rirField.accessibilityLabel = "Reps in reserve, set \(label)"
                 rirField.addAction(UIAction { [weak self, weak rirField] _ in
                     self?.texts[setId]?.rir = rirField?.text ?? ""
                 }, for: .editingChanged)
 
-                let remSet = ControlButton(icon: Tokens.symbol("xmark", size: Tokens.IconSize.small), flat: true)
-                remSet.accessibilityLabel = "Remove set \(label)"
+                let remSet = ControlButton(icon: Tokens.symbol("xmark", size: Tokens.IconSize.regular, weight: .bold), flat: false, surface: .control, color: Tokens.Color.red, roundedSquare: true)
+                remSet.accessibilityLabel = "Delete set \(label)"
                 remSet.addAction(UIAction { [weak self] _ in self?.removeSet(setId, from: ei) }, for: .touchUpInside)
+                NSLayoutConstraint.activate([
+                    remSet.widthAnchor.constraint(equalToConstant: Tokens.Size.colDone),
+                    remSet.heightAnchor.constraint(equalToConstant: Tokens.Size.control),
+                ])
 
-                let idxLbl = makeLabel(label, font: Tokens.Font.t14Num, color: Tokens.Color.muted)
-                idxLbl.widthAnchor.constraint(equalToConstant: Tokens.Size.colIndex).isActive = true
+                let idxLbl = makeLabel(label, font: Tokens.Font.t16Num, lines: 1)
+                idxLbl.textAlignment = .center
+                idxLbl.widthAnchor.constraint(equalToConstant: Tokens.Size.colSet).isActive = true
                 let row = UIStackView(arrangedSubviews: [idxLbl, wField, rField, rirField, remSet])
-                row.axis = .horizontal; row.alignment = .center; row.spacing = Tokens.Space.s2
-                wField.widthAnchor.constraint(equalTo: rField.widthAnchor).isActive = true
-                rField.widthAnchor.constraint(equalTo: rirField.widthAnchor).isActive = true
+                row.axis = .horizontal; row.alignment = .center; row.spacing = Tokens.Space.s1
+                rField.widthAnchor.constraint(equalTo: wField.widthAnchor).isActive = true
+                rirField.widthAnchor.constraint(equalTo: wField.widthAnchor).isActive = true
                 cs.addArrangedSubview(row)
                 fields[setId] = (wField, rField, rirField)
             }
 
-            let addBtn = PillButton(style: .secondary, title: "Add set", icon: Tokens.symbol("plus", size: Tokens.IconSize.small, weight: .bold))
+            let addBtn = UIButton(type: .system)
+            addBtn.setImage(Tokens.symbol("plus", size: Tokens.IconSize.small, weight: .semibold), for: .normal)
+            addBtn.setTitle(" Add set", for: .normal)
+            addBtn.titleLabel?.font = Tokens.Font.t14Strong
+            addBtn.tintColor = Tokens.Color.green
+            addBtn.heightAnchor.constraint(equalToConstant: Tokens.Size.control).isActive = true
             addBtn.addAction(UIAction { [weak self] _ in self?.addSet(to: ei) }, for: .touchUpInside)
-            let addRow = UIStackView(arrangedSubviews: [addBtn, UIView()])
-            addRow.axis = .horizontal
-            cs.addArrangedSubview(addRow)
+            if let lastRow = cs.arrangedSubviews.last { cs.setCustomSpacing(Tokens.Space.s4, after: lastRow) }
+            cs.addArrangedSubview(addBtn)
 
             bodyStack.addArrangedSubview(card)
             bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
@@ -117,6 +130,26 @@ final class EditSessionSheetController: TrackSheetController {
             bodyStack.addArrangedSubview(makeLabel(errorText, font: Tokens.Font.t14, color: Tokens.Color.red))
             bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
         }
+    }
+
+    /// The workout card's column header, with the Done column left blank above the delete buttons.
+    private func columnHeader() -> UIView {
+        let setLbl = makeLabel("Set", font: Tokens.Font.t12, color: Tokens.Color.muted, lines: 1)
+        let unitLbl = makeLabel(unit.rawValue, font: Tokens.Font.t12, color: Tokens.Color.muted, lines: 1)
+        let repsLbl = makeLabel("Reps", font: Tokens.Font.t12, color: Tokens.Color.muted, lines: 1)
+        let rirLbl = makeLabel("RIR", font: Tokens.Font.t12, color: Tokens.Color.muted, lines: 1)
+        let doneGap = UIView()
+        let stack = UIStackView(arrangedSubviews: [setLbl, unitLbl, repsLbl, rirLbl, doneGap])
+        stack.axis = .horizontal
+        stack.spacing = Tokens.Space.s1
+        for l in [setLbl, unitLbl, repsLbl, rirLbl] { l.textAlignment = .center }
+        NSLayoutConstraint.activate([
+            setLbl.widthAnchor.constraint(equalToConstant: Tokens.Size.colSet),
+            doneGap.widthAnchor.constraint(equalToConstant: Tokens.Size.colDone),
+            repsLbl.widthAnchor.constraint(equalTo: unitLbl.widthAnchor),
+            rirLbl.widthAnchor.constraint(equalTo: unitLbl.widthAnchor),
+        ])
+        return stack
     }
 
     private func addSet(to ei: Int) {
