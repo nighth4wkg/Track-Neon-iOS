@@ -11,18 +11,25 @@ struct TrackNeonWidgetBundle: WidgetBundle {
 }
 
 private enum WidgetPalette {
-    static let bg       = Color(red: 0x12 / 255.0, green: 0x14 / 255.0, blue: 0x18 / 255.0)
-    static let cardTop  = Color(red: 0x22 / 255.0, green: 0x25 / 255.0, blue: 0x2B / 255.0)
-    static let cardBot  = Color(red: 0x1A / 255.0, green: 0x1D / 255.0, blue: 0x22 / 255.0)
-    static let ctrlTop  = Color(red: 0x33 / 255.0, green: 0x38 / 255.0, blue: 0x40 / 255.0)
-    static let ctrlBot  = Color(red: 0x26 / 255.0, green: 0x2A / 255.0, blue: 0x31 / 255.0)
-    static let greenTop = Color(red: 0x5A / 255.0, green: 0xEE / 255.0, blue: 0x9A / 255.0)
-    static let greenBot = Color(red: 0x44 / 255.0, green: 0xDC / 255.0, blue: 0x87 / 255.0)
-    static let onGreen  = Color(red: 0x0B / 255.0, green: 0x2A / 255.0, blue: 0x18 / 255.0)
-    static let well     = Color(red: 0x0E / 255.0, green: 0x10 / 255.0, blue: 0x13 / 255.0)
-    static let green    = Color(red: 0x48 / 255.0, green: 0xE5 / 255.0, blue: 0x8D / 255.0)
-    static let text     = Color(red: 0xF7 / 255.0, green: 0xF8 / 255.0, blue: 0xF6 / 255.0)
-    static let muted    = Color(red: 0xA9 / 255.0, green: 0xB0 / 255.0, blue: 0xB6 / 255.0)
+    private static func hex(_ value: UInt32) -> Color {
+        Color(
+            red: Double((value >> 16) & 0xFF) / 255.0,
+            green: Double((value >> 8) & 0xFF) / 255.0,
+            blue: Double(value & 0xFF) / 255.0
+        )
+    }
+    static let bg       = hex(PaletteHex.bg)
+    static let cardTop  = hex(PaletteHex.cardTop)
+    static let cardBot  = hex(PaletteHex.cardBot)
+    static let ctrlTop  = hex(PaletteHex.controlTop)
+    static let ctrlBot  = hex(PaletteHex.controlBot)
+    static let greenTop = hex(PaletteHex.greenTop)
+    static let greenBot = hex(PaletteHex.greenBot)
+    static let onGreen  = hex(PaletteHex.onGreen)
+    static let well     = hex(PaletteHex.well)
+    static let green    = hex(PaletteHex.green)
+    static let text     = hex(PaletteHex.text)
+    static let muted    = hex(PaletteHex.muted)
     static let hairline = Color.white.opacity(0.11)
 }
 

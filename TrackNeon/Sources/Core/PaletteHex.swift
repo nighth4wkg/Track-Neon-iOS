@@ -1,0 +1,29 @@
+import Foundation
+
+/// Single source of truth for Track Neon's hex palette shared by the main app (`Tokens.Color`) and `TrackNeonWidgets`.
+enum PaletteHex {
+    static let bg: UInt32         = 0x121418
+    static let text: UInt32       = 0xF7F8F6
+    static let muted: UInt32      = 0xA9B0B6
+    static let placeholder: UInt32 = 0x7D858C
+    static let faint: UInt32      = 0x5A6066
+    static let green: UInt32      = 0x48E58D
+    static let onGreen: UInt32    = 0x0B2A18
+    static let red: UInt32        = 0xFF6B6B
+    static let well: UInt32       = 0x0E1013
+    static let handle: UInt32     = 0x6E757C
+    static let previous: UInt32   = 0x30343B
+
+    static let cardTop: UInt32    = 0x22252B
+    static let cardBot: UInt32    = 0x1C1F24
+    static let sheetTop: UInt32   = 0x25292F
+    static let sheetBot: UInt32   = 0x1E2126
+    static let navTop: UInt32     = 0x24272D
+    static let navBot: UInt32     = 0x1D2025
+    static let floatTop: UInt32   = 0x292D33
+    static let floatBot: UInt32   = 0x22252B
+    static let controlTop: UInt32 = 0x30343B
+    static let controlBot: UInt32 = 0x272B31
+    static let greenTop: UInt32   = 0x5AEE9A
+    static let greenBot: UInt32   = 0x44DC87
+}

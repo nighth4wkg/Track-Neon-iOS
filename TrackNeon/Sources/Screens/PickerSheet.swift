@@ -18,6 +18,7 @@ final class PickerSheetController: TrackSheetController {
     private var addedNames: [String] = []
     private let usage: [String: Int]
     private let library: [String]
+    private let recents: [String]
 
     init(title: String? = nil, subtitle: String? = nil, top: UIView? = nil, match: String? = nil, like: String? = nil, detail: ((String) -> String?)? = nil, onPick: @escaping (String) -> Void) {
         self.isAdding = title == nil
@@ -27,9 +28,24 @@ final class PickerSheetController: TrackSheetController {
         self.topView = top
         self.onPick = onPick
         let state = TrackStore.shared.state
+        let ld = LiftDetection.shared
         self.usage = ExerciseSearch.usageScores(splits: state.splits, sessions: state.sessions)
-        self.library = LiftDetection.shared.withOwnNames(state)
-        self.muscles = ["All"] + LiftDetection.shared.groups
+        let lib = ld.withOwnNames(state)
+        self.library = lib
+        let libByKey = Dictionary(lib.map { (ld.exerciseKey($0), $0) }, uniquingKeysWith: { first, _ in first })
+        var seen = Set<String>()
+        var recentOut: [String] = []
+        outer: for s in state.sessions {
+            for ex in s.exercises {
+                let k = ld.exerciseKey(ex.name)
+                if seen.insert(k).inserted, let match = libByKey[k] {
+                    recentOut.append(match)
+                    if recentOut.count >= 3 { break outer }
+                }
+            }
+        }
+        self.recents = recentOut
+        self.muscles = ["All"] + ld.groups
         self.muscleSeg = SegControl(options: self.muscles, selected: 0, columns: 3)
         super.init(title: title ?? "Add exercise", subtitle: subtitle, bare: false, tall: true)
     }
@@ -88,7 +104,6 @@ final class PickerSheetController: TrackSheetController {
 
         // Recent (when adding)
         if matchMuscle == nil && trimmed.isEmpty && selectedMuscle == "All" {
-            let recents = recentExercises()
             if !recents.isEmpty {
                 bodyStack.addArrangedSubview(spacer(Tokens.Space.s6))
                 bodyStack.addArrangedSubview(makeLabel("Recent", font: Tokens.Font.t14, color: Tokens.Color.muted))
@@ -122,24 +137,6 @@ final class PickerSheetController: TrackSheetController {
             }, for: .touchUpInside)
             bodyStack.addArrangedSubview(moreBtn)
         }
-    }
-
-    private func recentExercises() -> [String] {
-        let ld = LiftDetection.shared
-        var seen = Set<String>()
-        var out: [String] = []
-        for s in TrackStore.shared.state.sessions {
-            for ex in s.exercises {
-                let k = ld.exerciseKey(ex.name)
-                if seen.insert(k).inserted {
-                    if let match = library.first(where: { ld.exerciseKey($0) == k }) {
-                        out.append(match)
-                        if out.count >= 3 { return out }
-                    }
-                }
-            }
-        }
-        return out
     }
 
     private func bestMatches(muscle: String, choices: [String: String]) -> [String] {

@@ -2,26 +2,26 @@ import UIKit
 
 enum Tokens {
     enum Color {
-        static let bg          = UIColor(hex: 0x121418)
-        static let text        = UIColor(hex: 0xF7F8F6)
-        static let muted       = UIColor(hex: 0xA9B0B6)
-        static let placeholder = UIColor(hex: 0x7D858C)
-        static let faint       = UIColor(hex: 0x5A6066)
-        static let green       = UIColor(hex: 0x48E58D)
-        static let greenWash   = UIColor(hex: 0x48E58D, alpha: 31.0 / 255.0) // #48E58D1f
-        static let greenPick   = UIColor(hex: 0x48E58D, alpha: 38.0 / 255.0) // #48E58D26
-        static let onGreen     = UIColor(hex: 0x0B2A18)
-        static let red         = UIColor(hex: 0xFF6B6B)
-        static let well        = UIColor(hex: 0x0E1013)
-        static let handle      = UIColor(hex: 0x6E757C)
-        static let previous    = UIColor(hex: 0x30343B)
-        static let line        = UIColor(white: 1, alpha: 31.0 / 255.0)      // #ffffff1f
-        static let wash        = UIColor(white: 1, alpha: 15.0 / 255.0)      // #ffffff0f
-        static let scrim       = UIColor(white: 0, alpha: 166.0 / 255.0)     // #000000a6
-        static let wellBorder  = UIColor(white: 1, alpha: 8.0 / 255.0)       // #ffffff08
+        static let bg          = UIColor(hex: PaletteHex.bg)
+        static let text        = UIColor(hex: PaletteHex.text)
+        static let muted       = UIColor(hex: PaletteHex.muted)
+        static let placeholder = UIColor(hex: PaletteHex.placeholder)
+        static let faint       = UIColor(hex: PaletteHex.faint)
+        static let green       = UIColor(hex: PaletteHex.green)
+        static let greenWash   = UIColor(hex: PaletteHex.green, alpha: 31.0 / 255.0)
+        static let greenPick   = UIColor(hex: PaletteHex.green, alpha: 38.0 / 255.0)
+        static let onGreen     = UIColor(hex: PaletteHex.onGreen)
+        static let red         = UIColor(hex: PaletteHex.red)
+        static let well        = UIColor(hex: PaletteHex.well)
+        static let handle      = UIColor(hex: PaletteHex.handle)
+        static let previous    = UIColor(hex: PaletteHex.previous)
+        static let line        = UIColor(white: 1, alpha: 31.0 / 255.0)
+        static let wash        = UIColor(white: 1, alpha: 15.0 / 255.0)
+        static let scrim       = UIColor(white: 0, alpha: 166.0 / 255.0)
+        static let wellBorder  = UIColor(white: 1, alpha: 8.0 / 255.0)
 
         static let rank: [UIColor] = [
-            UIColor(hex: 0xA9B0B6),
+            UIColor(hex: PaletteHex.muted),
             UIColor(hex: 0x5AA7EC),
             UIColor(hex: 0x4CC38A),
             UIColor(hex: 0xE8A93A),
@@ -29,18 +29,18 @@ enum Tokens {
         ]
 
         // Raised surface gradients (top -> bottom)
-        static let cardTop      = UIColor(hex: 0x22252B)
-        static let cardBot      = UIColor(hex: 0x1C1F24)
-        static let sheetTop     = UIColor(hex: 0x25292F)
-        static let sheetBot     = UIColor(hex: 0x1E2126)
-        static let navTop       = UIColor(hex: 0x24272D)
-        static let navBot       = UIColor(hex: 0x1D2025)
-        static let floatTop     = UIColor(hex: 0x292D33)
-        static let floatBot     = UIColor(hex: 0x22252B)
-        static let controlTop   = UIColor(hex: 0x30343B)
-        static let controlBot   = UIColor(hex: 0x272B31)
-        static let greenTop     = UIColor(hex: 0x5AEE9A)
-        static let greenBot     = UIColor(hex: 0x44DC87)
+        static let cardTop      = UIColor(hex: PaletteHex.cardTop)
+        static let cardBot      = UIColor(hex: PaletteHex.cardBot)
+        static let sheetTop     = UIColor(hex: PaletteHex.sheetTop)
+        static let sheetBot     = UIColor(hex: PaletteHex.sheetBot)
+        static let navTop       = UIColor(hex: PaletteHex.navTop)
+        static let navBot       = UIColor(hex: PaletteHex.navBot)
+        static let floatTop     = UIColor(hex: PaletteHex.floatTop)
+        static let floatBot     = UIColor(hex: PaletteHex.floatBot)
+        static let controlTop   = UIColor(hex: PaletteHex.controlTop)
+        static let controlBot   = UIColor(hex: PaletteHex.controlBot)
+        static let greenTop     = UIColor(hex: PaletteHex.greenTop)
+        static let greenBot     = UIColor(hex: PaletteHex.greenBot)
     }
 
     enum Space {

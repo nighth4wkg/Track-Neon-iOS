@@ -287,13 +287,50 @@ func validateTraining(_ state: Training) throws {
     if let rg = state.settings.repGoal, rg < Limits.repGoalMin || rg > Limits.repGoalMax {
         throw TrackError.message("Rep goal is out of range.")
     }
+
+    func validateExercises(_ exercises: [Exercise]) throws {
+        var exIds = Set<String>()
+        for ex in exercises {
+            guard !ex.id.isEmpty, exIds.insert(ex.id).inserted else {
+                throw TrackError.message("Exercise identifiers must be unique.")
+            }
+            let name = ex.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty, ex.name.count <= Limits.name else {
+                throw TrackError.message("Exercise name is invalid.")
+            }
+            var setIds = Set<String>()
+            for set in ex.sets {
+                guard !set.id.isEmpty, setIds.insert(set.id).inserted else {
+                    throw TrackError.message("Set identifiers must be unique.")
+                }
+                if let kg = set.kg, !kg.isFinite || kg < 0 || kg > Limits.kg {
+                    throw TrackError.message("Set weight is out of range.")
+                }
+                if let reps = set.reps, reps < 1 || reps > Limits.reps {
+                    throw TrackError.message("Set reps are out of range.")
+                }
+                if let rir = set.rir, rir < 0 || rir > Limits.rir {
+                    throw TrackError.message("Set RIR is out of range.")
+                }
+            }
+        }
+    }
+
     let splitIds = Set(state.splits.map(\.id))
     guard splitIds.count == state.splits.count else { throw TrackError.message("Split identifiers must be unique.") }
+    for sp in state.splits {
+        let name = sp.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, sp.name.count <= Limits.name else { throw TrackError.message("Split name is invalid.") }
+        try validateExercises(sp.exercises)
+    }
+
     let sessionIds = Set(state.sessions.map(\.id))
     guard sessionIds.count == state.sessions.count else { throw TrackError.message("Session identifiers must be unique.") }
     if let active = state.active {
         guard active.finishedAt == nil else { throw TrackError.message("An active workout cannot already be finished.") }
         guard !sessionIds.contains(active.id) else { throw TrackError.message("Session identifiers must be unique.") }
+        if let notes = active.notes, notes.count > Limits.notes { throw TrackError.message("Workout notes are too long.") }
+        try validateExercises(active.exercises)
     }
     for s in state.sessions {
         guard let fin = s.finishedAt, fin >= s.startedAt else {
@@ -302,5 +339,7 @@ func validateTraining(_ state: Training) throws {
         guard s.exercises.contains(where: { $0.sets.contains(where: \.done) }) else {
             throw TrackError.message("Completed sessions must have done sets.")
         }
+        if let notes = s.notes, notes.count > Limits.notes { throw TrackError.message("Workout notes are too long.") }
+        try validateExercises(s.exercises)
     }
 }

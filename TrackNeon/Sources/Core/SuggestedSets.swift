@@ -203,19 +203,6 @@ enum SuggestedSets {
         return suggestedSet(last: lastSessionSet, step: step, shift: 0, repGoal: repGoal, bodyOnly: bodyOnly)
     }
 
-    static func todayShift(sets: [TrainingSet], index: Int, repGoal: Int = Limits.repGoalDefault) -> Int {
-        guard index >= 0 && index < sets.count else { return 0 }
-        let targetId = sets[index].id
-        var shift = 0
-        for group in Sets.setGroups(sets) {
-            if group.contains(where: { $0.id == targetId }) { break }
-            if !group.allSatisfy(\.done) { continue }
-            let isRough = group.contains { ($0.rir ?? aim) <= hard && ($0.reps ?? 0) < repGoal }
-            if isRough { shift -= 1 }
-        }
-        return shift
-    }
-
     static func loggedBodyOnly(_ sessions: [Session]) -> Set<String> {
         var newest: [String: (at: Int64, zero: Bool)] = [:]
         for session in sessions {

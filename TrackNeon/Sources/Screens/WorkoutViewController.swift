@@ -44,9 +44,9 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
     private var restAnimToken = 0
     private var wasPillExpanded = false
 
-    // Cached historical lookups (never change during an active workout -> makes Add set / set ticks < 1ms!)
-    private var cachedSessionCount: Int = -1
-    private var cachedLatestSessionId: String? = nil
+    // Cached historical lookups (invalidated on any `.sessions` change -> makes Add set / set ticks < 1ms!)
+    private var sessionsRevision: Int = 0
+    private var cachedSessionsRevision: Int = -1
     private var cachedPreviousSession: Session? = nil
     private var cachedRecords: [String: Double] = [:]
     private var cachedLoggedBody: Set<String> = []
@@ -87,10 +87,11 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         setupLayout()
         setupRestPill()
 
-        observerId = TrackStore.shared.observe([.active, .settings, .rest]) { [weak self] change in
+        observerId = TrackStore.shared.observe([.active, .sessions, .settings, .rest]) { [weak self] change in
             guard let self, !self.isExiting else { return }
+            if change.contains(.sessions) { self.sessionsRevision += 1 }
             if change.contains(.rest) { self.syncRestFrom() }
-            if change.contains(.active) || change.contains(.settings) {
+            if change.contains(.active) || change.contains(.settings) || change.contains(.sessions) {
                 self.render(animated: true)
             } else {
                 self.updateRestUI()
@@ -605,9 +606,8 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         let expandedId = openedId ?? heldExerciseId ?? currentExId
 
         // Rebuild history caches ONLY when sessions actually change (saves ~40-80ms on every Add set / set tick!)
-        if cachedSessionCount != data.sessions.count || cachedLatestSessionId != data.sessions.first?.id {
-            cachedSessionCount = data.sessions.count
-            cachedLatestSessionId = data.sessions.first?.id
+        if cachedSessionsRevision != sessionsRevision {
+            cachedSessionsRevision = sessionsRevision
             cachedPreviousSession = TrainingEngine.latestSplitSession(data.sessions, splitId: workout.splitId)
             cachedRecords = Dictionary(uniqueKeysWithValues: Metrics.personalRecords(data.sessions).map { (LiftDetection.shared.exerciseKey($0.name), $0.kg) })
             cachedLoggedBody = SuggestedSets.loggedBodyOnly(data.sessions)
@@ -645,7 +645,11 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             let k = LiftDetection.shared.nameKey(ex.name)
             if let custom = data.settings.steps?[k] { return custom }
             let currentKg = ex.sets.compactMap(\.kg).last ?? lastExercise(for: ex)?.sets.compactMap(\.kg).last
-            return SuggestedSets.weightStep(sessions: data.sessions, active: workout, name: ex.name, unit: unit, currentKg: currentKg)
+            let cacheKey = "\(k)|\(unit.rawValue)|\(Int((currentKg ?? -1) * 10))"
+            if let hit = cachedWeightSteps[cacheKey] { return hit }
+            let computed = SuggestedSets.weightStep(sessions: data.sessions, active: workout, name: ex.name, unit: unit, currentKg: currentKg)
+            cachedWeightSteps[cacheKey] = computed
+            return computed
         }
         func isBodyOnly(_ name: String) -> Bool {
             LiftDetection.shared.isBodyweight(name) || loggedBody.contains(LiftDetection.shared.nameKey(name))

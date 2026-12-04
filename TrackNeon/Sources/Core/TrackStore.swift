@@ -18,11 +18,26 @@ final class TrackStore {
     private(set) var hasUnreadableCopy: Bool = false
     private(set) var storageError: String? = nil
 
+    /// Lightweight live state stored separately from completed session history
+    /// so tapping sets during a workout never re-encodes or re-compresses years of past workouts.
+    private struct LiveSnapshot: Codable {
+        var version: Int
+        var splits: [Split]
+        var questVersion: Int
+        var active: Session?
+        var settings: Settings
+        var restUntil: Int64?
+        var editedAt: Int64?
+    }
+
     private let ioQueue = DispatchQueue(label: "com.neon.trackios.storage", qos: .utility)
+    private let liveFileURL: URL
+    private let sessionsFileURL: URL
     private let fileURL: URL
     private let legacyFileURL: URL
     private let unreadableURL: URL
     private var saveWorkItem: DispatchWorkItem?
+    private var sessionsDirty = false
     private var observers: [UUID: (mask: StoreChange, handler: (StoreChange) -> Void)] = [:]
 
     private convenience init() {
@@ -31,6 +46,8 @@ final class TrackStore {
     }
 
     init(directory: URL, ignoreLaunchArgs: Bool = true) {
+        self.liveFileURL = directory.appendingPathComponent("track-neon-live.lzfse")
+        self.sessionsFileURL = directory.appendingPathComponent("track-neon-sessions.lzfse")
         self.fileURL = directory.appendingPathComponent("track-neon-data.lzfse")
         self.legacyFileURL = directory.appendingPathComponent("track-neon-data.json")
         self.unreadableURL = directory.appendingPathComponent("track-neon-unreadable.json")
@@ -61,7 +78,17 @@ final class TrackStore {
         }
     }
 
+    private func isTestLaunch() -> Bool {
+        #if DEBUG
+        let args = ProcessInfo.processInfo.arguments
+        return args.contains("-demoData") || args.contains("-emptyData")
+        #else
+        return false
+        #endif
+    }
+
     private func loadInitial(ignoreLaunchArgs: Bool = false) {
+        #if DEBUG
         if !ignoreLaunchArgs {
             let args = ProcessInfo.processInfo.arguments
             if let idx = args.firstIndex(of: "-demoData"), idx + 1 < args.count {
@@ -77,13 +104,47 @@ final class TrackStore {
                 return
             }
         }
+        #endif
         hasUnreadableCopy = FileManager.default.fileExists(atPath: unreadableURL.path)
+        let fm = FileManager.default
+        if fm.fileExists(atPath: liveFileURL.path) {
+            do {
+                let liveRaw = try Data(contentsOf: liveFileURL)
+                let liveJson = try (liveRaw as NSData).decompressed(using: .lzfse) as Data
+                let live = try JSONDecoder().decode(LiveSnapshot.self, from: liveJson)
+                let sessions: [Session]
+                if fm.fileExists(atPath: sessionsFileURL.path) {
+                    let sRaw = try Data(contentsOf: sessionsFileURL)
+                    let sJson = try (sRaw as NSData).decompressed(using: .lzfse) as Data
+                    sessions = try JSONDecoder().decode([Session].self, from: sJson)
+                } else {
+                    sessions = []
+                }
+                let decoded = Training(
+                    version: live.version,
+                    splits: live.splits,
+                    sessions: sessions,
+                    questVersion: live.questVersion,
+                    active: live.active,
+                    settings: live.settings,
+                    restUntil: live.restUntil,
+                    editedAt: live.editedAt
+                )
+                try validateTraining(decoded)
+                state = Metrics.prepareTraining(decoded)
+                return
+            } catch {
+                quarantineUnreadable(sourceURL: liveFileURL, isCompressed: true)
+                return
+            }
+        }
+
         let sourceURL: URL
         let isCompressed: Bool
-        if FileManager.default.fileExists(atPath: fileURL.path) {
+        if fm.fileExists(atPath: fileURL.path) {
             sourceURL = fileURL
             isCompressed = true
-        } else if FileManager.default.fileExists(atPath: legacyFileURL.path) {
+        } else if fm.fileExists(atPath: legacyFileURL.path) {
             sourceURL = legacyFileURL
             isCompressed = false
         } else {
@@ -92,41 +153,39 @@ final class TrackStore {
         }
         do {
             let raw = try Data(contentsOf: sourceURL)
-            let data: Data
-            if isCompressed {
-                data = try (raw as NSData).decompressed(using: .lzfse) as Data
-            } else {
-                data = raw
-            }
+            let data: Data = isCompressed ? (try (raw as NSData).decompressed(using: .lzfse) as Data) : raw
             let decoded = try JSONDecoder().decode(Training.self, from: data)
             try validateTraining(decoded)
             state = Metrics.prepareTraining(decoded)
-            if !isCompressed {
-                // Seamlessly migrate legacy plain JSON to LZFSE-compressed file (~85% smaller on disk)
-                scheduleSave(state)
-            }
+            // Seamlessly migrate single-file storage into split live + sessions LZFSE files
+            sessionsDirty = true
+            scheduleSave(state)
         } catch {
-            // Quarantine unreadable copy as readable JSON when LZFSE-valid, so Export unreadable data is always inspectable.
-            let rawBytes = try? Data(contentsOf: sourceURL)
-            let readableBytes: Data? = isCompressed
-                ? (rawBytes.flatMap { try? ($0 as NSData).decompressed(using: .lzfse) as Data } ?? rawBytes)
-                : rawBytes
-            let destURL: URL
-            if !hasUnreadableCopy {
-                destURL = unreadableURL
-            } else {
-                destURL = sourceURL.deletingLastPathComponent().appendingPathComponent("track-neon-unreadable-\(nowMs()).json")
-            }
-            if let readableBytes {
-                try? readableBytes.write(to: destURL, options: .atomic)
-                try? FileManager.default.removeItem(at: sourceURL)
-            } else {
-                try? FileManager.default.moveItem(at: sourceURL, to: destURL)
-            }
-            hasUnreadableCopy = FileManager.default.fileExists(atPath: unreadableURL.path)
-            storageError = "Kept unreadable data in Settings › Data."
-            state = .initial
+            quarantineUnreadable(sourceURL: sourceURL, isCompressed: isCompressed)
         }
+    }
+
+    private func quarantineUnreadable(sourceURL: URL, isCompressed: Bool) {
+        // Quarantine unreadable copy as readable JSON when LZFSE-valid, so Export unreadable data is always inspectable.
+        let rawBytes = try? Data(contentsOf: sourceURL)
+        let readableBytes: Data? = isCompressed
+            ? (rawBytes.flatMap { try? ($0 as NSData).decompressed(using: .lzfse) as Data } ?? rawBytes)
+            : rawBytes
+        let destURL: URL
+        if !hasUnreadableCopy {
+            destURL = unreadableURL
+        } else {
+            destURL = sourceURL.deletingLastPathComponent().appendingPathComponent("track-neon-unreadable-\(nowMs()).json")
+        }
+        if let readableBytes {
+            try? readableBytes.write(to: destURL, options: .atomic)
+            try? FileManager.default.removeItem(at: sourceURL)
+        } else {
+            try? FileManager.default.moveItem(at: sourceURL, to: destURL)
+        }
+        hasUnreadableCopy = FileManager.default.fileExists(atPath: unreadableURL.path)
+        storageError = "Kept unreadable data in Settings › Data."
+        state = .initial
     }
 
     private func decodeAndShiftDemo(_ data: Data) throws -> Training {
@@ -176,41 +235,97 @@ final class TrackStore {
         if next.restUntil != current.restUntil { diff.insert(.rest) }
 
         state = next
+        if diff.contains(.sessions) { sessionsDirty = true }
         if !diff.isEmpty { notify(diff) }
         scheduleSave(next)
     }
 
     private func scheduleSave(_ snapshot: Training) {
-        let args = ProcessInfo.processInfo.arguments
-        if args.contains("-demoData") || args.contains("-emptyData") { return }
+        if isTestLaunch() { return }
         saveWorkItem?.cancel()
-        let work = Self.makeSaveWorkItem(snapshot: snapshot, fileURL: fileURL, legacyFileURL: legacyFileURL)
+        let writeSessions = sessionsDirty || !FileManager.default.fileExists(atPath: sessionsFileURL.path)
+        let work = Self.makeSplitSaveWorkItem(
+            snapshot: snapshot,
+            liveURL: liveFileURL,
+            sessionsURL: sessionsFileURL,
+            writeSessions: writeSessions,
+            legacyURLs: [fileURL, legacyFileURL]
+        )
+        sessionsDirty = false
         saveWorkItem = work
         // Coalesce rapid taps (150ms) off the main thread; flushSync() writes immediately on backgrounding.
         ioQueue.asyncAfter(deadline: .now() + 0.15, execute: work)
     }
 
     func flushSync() {
-        let args = ProcessInfo.processInfo.arguments
-        if args.contains("-demoData") || args.contains("-emptyData") { return }
+        if isTestLaunch() { return }
         saveWorkItem?.cancel()
         saveWorkItem = nil
         let snapshot = state
-        let target = fileURL
-        let legacy = legacyFileURL
-        Self.writeSync(on: ioQueue, snapshot: snapshot, fileURL: target, legacyFileURL: legacy)
+        let writeSessions = sessionsDirty || !FileManager.default.fileExists(atPath: sessionsFileURL.path)
+        sessionsDirty = false
+        Self.writeSplitSync(
+            on: ioQueue,
+            snapshot: snapshot,
+            liveURL: liveFileURL,
+            sessionsURL: sessionsFileURL,
+            writeSessions: writeSessions,
+            legacyURLs: [fileURL, legacyFileURL]
+        )
     }
 
     /// Must stay `nonisolated` so Swift 6 does not attach a `@MainActor` executor assertion to the `ioQueue` closure.
     nonisolated static func makeSaveWorkItem(snapshot: Training, fileURL: URL, legacyFileURL: URL) -> DispatchWorkItem {
+        let dir = fileURL.deletingLastPathComponent()
+        return makeSplitSaveWorkItem(
+            snapshot: snapshot,
+            liveURL: fileURL,
+            sessionsURL: dir.appendingPathComponent("track-neon-sessions.lzfse"),
+            writeSessions: true,
+            legacyURLs: [legacyFileURL]
+        )
+    }
+
+    nonisolated private static func persistSplit(
+        snapshot: Training,
+        liveURL: URL,
+        sessionsURL: URL,
+        writeSessions: Bool,
+        legacyURLs: [URL]
+    ) throws {
+        let enc = JSONEncoder()
+        let live = LiveSnapshot(
+            version: snapshot.version,
+            splits: snapshot.splits,
+            questVersion: snapshot.questVersion,
+            active: snapshot.active,
+            settings: snapshot.settings,
+            restUntil: snapshot.restUntil,
+            editedAt: snapshot.editedAt
+        )
+        let liveData = try (enc.encode(live) as NSData).compressed(using: .lzfse) as Data
+        try liveData.write(to: liveURL, options: .atomic)
+        if writeSessions {
+            let sessData = try (enc.encode(snapshot.sessions) as NSData).compressed(using: .lzfse) as Data
+            try sessData.write(to: sessionsURL, options: .atomic)
+        }
+        for old in legacyURLs where old != liveURL && old != sessionsURL {
+            if FileManager.default.fileExists(atPath: old.path) {
+                try? FileManager.default.removeItem(at: old)
+            }
+        }
+    }
+
+    nonisolated private static func makeSplitSaveWorkItem(
+        snapshot: Training,
+        liveURL: URL,
+        sessionsURL: URL,
+        writeSessions: Bool,
+        legacyURLs: [URL]
+    ) -> DispatchWorkItem {
         DispatchWorkItem {
             do {
-                let json = try JSONEncoder().encode(snapshot)
-                let compressed = try (json as NSData).compressed(using: .lzfse) as Data
-                try compressed.write(to: fileURL, options: .atomic)
-                if FileManager.default.fileExists(atPath: legacyFileURL.path) {
-                    try? FileManager.default.removeItem(at: legacyFileURL)
-                }
+                try persistSplit(snapshot: snapshot, liveURL: liveURL, sessionsURL: sessionsURL, writeSessions: writeSessions, legacyURLs: legacyURLs)
             } catch {
                 Task { @MainActor in
                     let msg = "Not saved on this device."
@@ -221,13 +336,22 @@ final class TrackStore {
         }
     }
 
-    nonisolated private static func writeSync(on queue: DispatchQueue, snapshot: Training, fileURL: URL, legacyFileURL: URL) {
+    nonisolated private static func writeSplitSync(
+        on queue: DispatchQueue,
+        snapshot: Training,
+        liveURL: URL,
+        sessionsURL: URL,
+        writeSessions: Bool,
+        legacyURLs: [URL]
+    ) {
         queue.sync {
-            if let json = try? JSONEncoder().encode(snapshot),
-               let compressed = try? (json as NSData).compressed(using: .lzfse) as Data {
-                try? compressed.write(to: fileURL, options: .atomic)
-                if FileManager.default.fileExists(atPath: legacyFileURL.path) {
-                    try? FileManager.default.removeItem(at: legacyFileURL)
+            do {
+                try persistSplit(snapshot: snapshot, liveURL: liveURL, sessionsURL: sessionsURL, writeSessions: writeSessions, legacyURLs: legacyURLs)
+            } catch {
+                Task { @MainActor in
+                    let msg = "Not saved on this device."
+                    TrackStore.shared.storageError = msg
+                    ToastManager.shared.error(msg)
                 }
             }
         }

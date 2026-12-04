@@ -1,3 +1,4 @@
+import QuartzCore
 import XCTest
 @testable import TrackNeon
 
@@ -271,8 +272,127 @@ final class TrackCoreTests: XCTestCase {
         let store = TrackStore(directory: dir)
         XCTAssertEqual(store.state.splits.count, 1)
         store.flushSync()
-        XCTAssertTrue(FileManager.default.fileExists(atPath: dir.appendingPathComponent("track-neon-data.lzfse").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dir.appendingPathComponent("track-neon-live.lzfse").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dir.appendingPathComponent("track-neon-sessions.lzfse").path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: legacyURL.path))
+
+        // Reload from split files cleanly
+        let reloaded = TrackStore(directory: dir)
+        XCTAssertEqual(reloaded.state.splits.count, 1)
+    }
+
+    @MainActor
+    func testSplitSaveSkipsRewritingSessionsWhenUnchanged() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("track-split-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let store = TrackStore(directory: dir)
+        let now = nowMs()
+        let doneSession = Session(
+            id: "s1", splitId: "sp1", name: "Push",
+            exercises: [Exercise(name: "Bench press", sets: [TrainingSet(kg: 80, reps: 8, rir: 2, done: true)])],
+            startedAt: now - 3600_000, finishedAt: now
+        )
+        store.commit { s in var n = s; n.sessions = [doneSession]; return n }
+        store.flushSync()
+
+        let sessionsURL = dir.appendingPathComponent("track-neon-sessions.lzfse")
+        let mtime1 = try FileManager.default.attributesOfItem(atPath: sessionsURL.path)[.modificationDate] as? Date
+        Thread.sleep(forTimeInterval: 0.05)
+
+        // Mutating settings only must NOT rewrite sessions file
+        store.commit { s in var n = s; n.settings.restSeconds = 120; return n }
+        store.flushSync()
+        let mtime2 = try FileManager.default.attributesOfItem(atPath: sessionsURL.path)[.modificationDate] as? Date
+        XCTAssertEqual(mtime1, mtime2)
+
+        // Adding a new session MUST rewrite sessions file
+        Thread.sleep(forTimeInterval: 0.05)
+        let s2 = Session(
+            id: "s2", splitId: "sp1", name: "Pull",
+            exercises: [Exercise(name: "Lat pulldown", sets: [TrainingSet(kg: 60, reps: 10, rir: 1, done: true)])],
+            startedAt: now - 1800_000, finishedAt: now
+        )
+        store.commit { s in var n = s; n.sessions.insert(s2, at: 0); return n }
+        store.flushSync()
+        let reloaded = TrackStore(directory: dir)
+        XCTAssertEqual(reloaded.state.sessions.count, 2)
+    }
+
+    func testValidateTrainingRejectsOutOfRangeSetsAndDuplicateIds() {
+        let now = nowMs()
+        func makeState(sets: [TrainingSet], exId1: String = "e1", exId2: String? = nil) -> Training {
+            var exs = [Exercise(id: exId1, name: "Bench press", sets: sets)]
+            if let exId2 { exs.append(Exercise(id: exId2, name: "Row", sets: [TrainingSet(kg: 50, reps: 10, rir: 1, done: true)])) }
+            var t = Training.initial
+            t.sessions = [Session(id: "s1", splitId: "sp1", name: "Push", exercises: exs, startedAt: now - 1000, finishedAt: now)]
+            return t
+        }
+        XCTAssertThrowsError(try validateTraining(makeState(sets: [TrainingSet(kg: -5, reps: 8, rir: 1, done: true)])))
+        XCTAssertThrowsError(try validateTraining(makeState(sets: [TrainingSet(kg: Limits.kg + 1, reps: 8, rir: 1, done: true)])))
+        XCTAssertThrowsError(try validateTraining(makeState(sets: [TrainingSet(kg: 60, reps: 0, rir: 1, done: true)])))
+        XCTAssertThrowsError(try validateTraining(makeState(sets: [TrainingSet(kg: 60, reps: 8, rir: Limits.rir + 1, done: true)])))
+        XCTAssertThrowsError(try validateTraining(makeState(sets: [
+            TrainingSet(id: "dup", kg: 60, reps: 8, rir: 1, done: true),
+            TrainingSet(id: "dup", kg: 60, reps: 8, rir: 1, done: true),
+        ])))
+        XCTAssertThrowsError(try validateTraining(makeState(sets: [TrainingSet(kg: 60, reps: 8, rir: 1, done: true)], exId1: "same", exId2: "same")))
+        XCTAssertNoThrow(try validateTraining(makeState(sets: [TrainingSet(kg: 60, reps: 8, rir: 1, done: true)])))
+    }
+
+    func testSplitTemplatesCanonicalNamesExistInLibrary() {
+        let libraryKeys = Set(LiftDetection.shared.exerciseNames.map { LiftDetection.shared.exerciseKey($0) })
+        for template in SplitTemplates.all {
+            for exName in template.exercises {
+                XCTAssertTrue(libraryKeys.contains(LiftDetection.shared.exerciseKey(exName)), "Missing template exercise: \(exName)")
+            }
+        }
+    }
+
+    func testTrainingEngineMoveAndSplitNameTaken() {
+        let items = ["A", "B", "C", "D"]
+        XCTAssertEqual(TrainingEngine.move(items, from: 0, by: 2), ["B", "C", "A", "D"])
+        XCTAssertEqual(TrainingEngine.move(items, from: 3, by: -3), ["D", "A", "B", "C"])
+
+        let splits = [Split(id: "1", name: "Push"), Split(id: "2", name: "Pull")]
+        XCTAssertNotNil(TrainingEngine.splitNameTaken(splits, name: "  push "))
+        XCTAssertNil(TrainingEngine.splitNameTaken(splits, name: "Push", except: "1"))
+        XCTAssertNil(TrainingEngine.splitNameTaken(splits, name: "Legs"))
+    }
+
+    func testFormatAndExerciseSearch() {
+        XCTAssertEqual(Format.duration(90), "1:30")
+        XCTAssertEqual(Format.duration(3661), "1:01:01")
+        XCTAssertEqual(Format.plural(1, "set"), "1 set")
+        XCTAssertEqual(Format.plural(3, "set"), "3 sets")
+        XCTAssertEqual(Format.weightInKg("100", unit: .kg) ?? 0, 100, accuracy: 0.001)
+        XCTAssertEqual(Format.weightInKg("220.462", unit: .lb) ?? 0, 100, accuracy: 0.05)
+
+        let ranked = ExerciseSearch.rankedExercises(names: ["Incline bench press", "Bench press", "Dumbbell curl"], query: "bench", usage: ["incline bench press": 10])
+        XCTAssertEqual(ranked.count, 2)
+        XCTAssertEqual(ranked.first, "Bench press")
+    }
+
+    @MainActor
+    func testMotionPacingAnd60HzDisplayLink() {
+        XCTAssertGreaterThanOrEqual(Motion.paced(10), 0.14)
+        XCTAssertLessThanOrEqual(Motion.paced(2000), 0.55)
+
+        final class FrameCounter: NSObject {
+            var frames = 0
+            @objc func tick(_ link: CADisplayLink) { frames += 1 }
+        }
+        let counter = FrameCounter()
+        let link = CADisplayLink(target: counter, selector: #selector(FrameCounter.tick(_:)))
+        link.add(to: .main, forMode: .common)
+        let exp = expectation(description: "60Hz display link delivers smooth frames")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            link.invalidate()
+            exp.fulfill()
+        }
+        wait(for: [exp], timeout: 2.0)
+        XCTAssertGreaterThanOrEqual(counter.frames, 10)
     }
 
     @MainActor

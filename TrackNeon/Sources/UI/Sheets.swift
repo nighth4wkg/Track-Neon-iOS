@@ -24,6 +24,7 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
     private var tallTopConstraint: NSLayoutConstraint!
     private var scrollHeightConstraint: NSLayoutConstraint!
     private var keyboardHeight: CGFloat = 0
+    private var dismissDurationOverride: TimeInterval?
     var onDismissed: (() -> Void)?
 
     init(title: String, subtitle: String? = nil, bare: Bool = false, tall: Bool = false) {
@@ -226,6 +227,9 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
             ToastManager.shared.updateSheetTop(surface.frame.minY, animated: false)
         case .ended, .cancelled:
             if gr.state == .ended && (dy > surface.bounds.height * 0.4 || vy > 1200) {
+                let remaining = max(1, surface.bounds.height + 60 - dy)
+                let speed = max(vy, 700)
+                dismissDurationOverride = Motion.isReduced ? 0 : min(Motion.travel, max(0.14, TimeInterval(remaining / speed)))
                 dismiss(animated: true)
             } else {
                 Motion.animate(Motion.fast) {
@@ -256,7 +260,9 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
     }
 
     func animationController(forDismissed dismissed: UIViewController) -> UIViewControllerAnimatedTransitioning? {
-        SheetTransitionAnimator(presenting: false)
+        let dur = dismissDurationOverride
+        dismissDurationOverride = nil
+        return SheetTransitionAnimator(presenting: false, durationOverride: dur)
     }
 }
 
@@ -295,10 +301,14 @@ private final class TrackSheetPresentationController: UIPresentationController {
 
 private final class SheetTransitionAnimator: NSObject, UIViewControllerAnimatedTransitioning {
     let presenting: Bool
-    init(presenting: Bool) { self.presenting = presenting }
+    let durationOverride: TimeInterval?
+    init(presenting: Bool, durationOverride: TimeInterval? = nil) {
+        self.presenting = presenting
+        self.durationOverride = durationOverride
+    }
 
     func transitionDuration(using ctx: UIViewControllerContextTransitioning?) -> TimeInterval {
-        Motion.travel
+        durationOverride ?? Motion.travel
     }
 
     func animateTransition(using ctx: UIViewControllerContextTransitioning) {
