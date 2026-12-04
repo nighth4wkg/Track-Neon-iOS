@@ -88,15 +88,18 @@ struct RestLiveWidget: Widget {
                         }
 
                         VStack(alignment: .leading, spacing: 2) {
+                            // The set count sits above the name; REST joins it only while resting ("Go" already says ready).
                             HStack(spacing: 6) {
-                                Text(activeRest ? "REST" : "READY")
-                                    .font(.system(size: 11, weight: .bold))
-                                    .tracking(0.8)
-                                    .foregroundStyle(WidgetPalette.green)
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 2)
-                                    .background(Capsule().fill(WidgetPalette.green.opacity(0.15)))
-                                    .animation(Motion.settle.delay(Motion.step), value: activeRest)
+                                if activeRest {
+                                    Text("REST")
+                                        .font(.system(size: 11, weight: .bold))
+                                        .tracking(0.8)
+                                        .foregroundStyle(WidgetPalette.green)
+                                        .padding(.horizontal, 7)
+                                        .padding(.vertical, 2)
+                                        .background(Capsule().fill(WidgetPalette.green.opacity(0.15)))
+                                        .transition(Motion.lead)
+                                }
                                 setCount(context.state, size: 12)
                             }
                             Text(context.attributes.workout)
@@ -159,18 +162,22 @@ struct RestLiveWidget: Widget {
                             }
                         }
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(activeRest ? "Rest" : "Ready")
-                                .font(.system(size: 15, weight: .bold))
-                                .foregroundStyle(activeRest ? WidgetPalette.text : WidgetPalette.green)
-                                .lineLimit(1)
-                                .animation(Motion.settle.delay(Motion.step), value: activeRest)
-                            // The island is narrow: the set count takes the workout name's line when there is one.
-                            if context.state.setsPlanned ?? 0 > 0 {
+                            // Two lines fit: Rest over the set count while resting, the set count over the name when ready.
+                            let hasCount = context.state.setsPlanned ?? 0 > 0
+                            if activeRest {
+                                Text("Rest")
+                                    .font(.system(size: 15, weight: .bold))
+                                    .foregroundStyle(WidgetPalette.text)
+                                    .lineLimit(1)
+                                    .transition(Motion.lead)
+                            }
+                            if hasCount {
                                 setCount(context.state, size: 12)
-                            } else {
+                            }
+                            if !activeRest || !hasCount {
                                 Text(context.attributes.workout)
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundStyle(WidgetPalette.muted)
+                                    .font(.system(size: activeRest ? 12 : 15, weight: activeRest ? .medium : .bold))
+                                    .foregroundStyle(activeRest ? WidgetPalette.muted : WidgetPalette.text)
                                     .lineLimit(1)
                             }
                         }
