@@ -38,7 +38,21 @@ enum SplitTemplates {
             "Hip thrust",
             "Standing calf raise",
         ]),
-        Template(name: "Full body", exercises: ["Back squat", "Bench press", "Barbell row", "Overhead press", "Romanian deadlift"]),
+        Template(name: "Full body", exercises: [
+            "Bench press",
+            "Incline bench press",
+            "Lat pulldown",
+            "Dumbbell row",
+            "Dumbbell shoulder press",
+            "Reverse fly machine",
+            "Back squat",
+            "Romanian deadlift",
+            "Hip thrust",
+            "Machine triceps extension",
+            "Cable overhead triceps extension",
+            "Dumbbell curl",
+            "Reverse curl",
+        ]),
     ]
 
     static func makeSplit(_ template: Template) -> Split {
