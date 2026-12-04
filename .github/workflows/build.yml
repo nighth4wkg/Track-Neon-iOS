@@ -41,7 +41,10 @@ jobs:
             -only-testing:TrackNeonTests \
             CODE_SIGNING_ALLOWED=NO
 
+      # The full tour (~5 min) runs only when asked: "[tour]" in the commit message, or a manual run.
+      # Every push still builds and runs the unit tests, which cover what each change adds or fixes.
       - name: Run UI Screenshot Tour (iPhone 16)
+        if: contains(github.event.head_commit.message, '[tour]') || github.event_name == 'workflow_dispatch'
         run: |
           SIM=$(xcrun simctl list devices available | grep "iPhone 16 (" | tail -1 | sed -E 's/.*\(([0-9A-F-]+)\).*/\1/')
           mkdir -p /tmp/track-neon-shots
