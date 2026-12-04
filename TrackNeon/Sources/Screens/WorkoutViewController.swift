@@ -1100,7 +1100,8 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         let until = now + Int64(after.settings.restSeconds) * 1000
         next.restUntil = until
         RestAlert.schedule(untilMs: until)
-        RestLive.show(fromMs: now, untilMs: until, workout: after.active?.name ?? "Workout")
+        let exercises = after.active?.exercises ?? []
+        RestLive.show(fromMs: now, untilMs: until, workout: after.active?.name ?? "Workout", sets: (Sets.loggedCount(exercises), Sets.plannedCount(exercises)))
         return next
     }
 

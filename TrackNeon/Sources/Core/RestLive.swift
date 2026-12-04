@@ -5,14 +5,20 @@ import Foundation
 enum RestLive {
     nonisolated(unsafe) private static var pending: Task<Void, Never>?
 
-    static func show(fromMs: Int64, untilMs: Int64, workout: String) {
+    /// `sets` nil keeps the count already shown (a ±15s nudge doesn't change it).
+    static func show(fromMs: Int64, untilMs: Int64, workout: String, sets: (done: Int, planned: Int)? = nil) {
         enqueue {
             guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
             let start = Date(timeIntervalSince1970: Double(fromMs) / 1000.0)
             let end = Date(timeIntervalSince1970: Double(untilMs) / 1000.0)
-            let state = RestAttributes.ContentState(startedAt: start, until: end, resting: true)
-            let content = ActivityContent(state: state, staleDate: end)
             let active = liveActivities
+            let shown = active.first?.content.state
+            let state = RestAttributes.ContentState(
+                startedAt: start, until: end, resting: true,
+                setsDone: sets?.done ?? shown?.setsDone,
+                setsPlanned: sets?.planned ?? shown?.setsPlanned
+            )
+            let content = ActivityContent(state: state, staleDate: end)
             if active.isEmpty {
                 _ = try? Activity.request(attributes: RestAttributes(workout: workout), content: content)
             } else {
@@ -24,9 +30,13 @@ enum RestLive {
     static func idle() {
         enqueue {
             let now = Date()
-            let state = RestAttributes.ContentState(startedAt: now, until: now, resting: false)
-            let content = ActivityContent(state: state, staleDate: nil)
-            for a in liveActivities { await a.update(content) }
+            for a in liveActivities {
+                var state = a.content.state
+                state.startedAt = now
+                state.until = now
+                state.resting = false
+                await a.update(ActivityContent(state: state, staleDate: nil))
+            }
         }
     }
 

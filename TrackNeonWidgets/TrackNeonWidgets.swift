@@ -33,6 +33,21 @@ private enum WidgetPalette {
     static let hairline = Color.white.opacity(0.11)
 }
 
+/// Update motion, measured from a reference film: small things spring with a little overshoot,
+/// big moves ease out with none, and each part follows the one before by a frame or two.
+/// The system only animates on an update and caps each animation at 2 seconds.
+private enum Motion {
+    static let step = 0.05
+    static let settle = Animation.spring(duration: 0.3, bounce: 0)
+    static let spring = Animation.spring(duration: 0.17, bounce: 0.2)
+    /// The timer and ring lead: they slide out first when rest ends.
+    static let lead = AnyTransition.push(from: .bottom).animation(settle)
+    /// "Go" and the checkmark pop in after the lead, `after` steps later.
+    static func pop(after steps: Int) -> AnyTransition {
+        AnyTransition.scale(scale: 0.6).combined(with: .opacity).animation(spring.delay(step * Double(steps)))
+    }
+}
+
 struct RestLiveWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: RestAttributes.self) { context in
@@ -63,10 +78,12 @@ struct RestLiveWidget: Widget {
                                 .progressViewStyle(.circular)
                                 .tint(WidgetPalette.green)
                                 .frame(width: 30, height: 30)
+                                .transition(Motion.lead)
                             } else {
                                 Image(systemName: "checkmark")
                                     .font(.system(size: 18, weight: .bold))
                                     .foregroundStyle(WidgetPalette.green)
+                                    .transition(Motion.pop(after: 2))
                             }
                         }
 
@@ -79,6 +96,8 @@ struct RestLiveWidget: Widget {
                                     .padding(.horizontal, 7)
                                     .padding(.vertical, 2)
                                     .background(Capsule().fill(WidgetPalette.green.opacity(0.15)))
+                                    .animation(Motion.settle.delay(Motion.step), value: activeRest)
+                                setCount(context.state, size: 12)
                             }
                             Text(context.attributes.workout)
                                 .font(.system(size: 16, weight: .bold))
@@ -94,10 +113,12 @@ struct RestLiveWidget: Widget {
                                 .foregroundStyle(WidgetPalette.text)
                                 .multilineTextAlignment(.trailing)
                                 .lineLimit(1)
+                                .transition(Motion.lead)
                         } else {
                             Text("Go")
                                 .font(.system(size: 28, weight: .bold))
                                 .foregroundStyle(WidgetPalette.green)
+                                .transition(Motion.pop(after: 1))
                         }
                     }
 
@@ -129,10 +150,12 @@ struct RestLiveWidget: Widget {
                                 .progressViewStyle(.circular)
                                 .tint(WidgetPalette.green)
                                 .frame(width: 24, height: 24)
+                                .transition(Motion.lead)
                             } else {
                                 Image(systemName: "checkmark")
                                     .font(.system(size: 15, weight: .bold))
                                     .foregroundStyle(WidgetPalette.green)
+                                    .transition(Motion.pop(after: 2))
                             }
                         }
                         VStack(alignment: .leading, spacing: 1) {
@@ -140,10 +163,16 @@ struct RestLiveWidget: Widget {
                                 .font(.system(size: 15, weight: .bold))
                                 .foregroundStyle(activeRest ? WidgetPalette.text : WidgetPalette.green)
                                 .lineLimit(1)
-                            Text(context.attributes.workout)
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(WidgetPalette.muted)
-                                .lineLimit(1)
+                                .animation(Motion.settle.delay(Motion.step), value: activeRest)
+                            // The island is narrow: the set count takes the workout name's line when there is one.
+                            if context.state.setsPlanned ?? 0 > 0 {
+                                setCount(context.state, size: 12)
+                            } else {
+                                Text(context.attributes.workout)
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(WidgetPalette.muted)
+                                    .lineLimit(1)
+                            }
                         }
                     }
                     .padding(.leading, 4)
@@ -157,10 +186,12 @@ struct RestLiveWidget: Widget {
                                 .foregroundStyle(WidgetPalette.text)
                                 .multilineTextAlignment(.trailing)
                                 .lineLimit(1)
+                                .transition(Motion.lead)
                         } else {
                             Text("Go")
                                 .font(.system(size: 28, weight: .bold))
                                 .foregroundStyle(WidgetPalette.green)
+                                .transition(Motion.pop(after: 1))
                         }
                     }
                     .padding(.trailing, 4)
@@ -183,10 +214,12 @@ struct RestLiveWidget: Widget {
                     .progressViewStyle(.circular)
                     .tint(WidgetPalette.green)
                     .frame(width: 19, height: 19)
+                    .transition(Motion.lead)
                 } else {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 15, weight: .bold))
                         .foregroundStyle(WidgetPalette.green)
+                        .transition(Motion.pop(after: 0))
                 }
             } compactTrailing: {
                 if activeRest {
@@ -195,10 +228,12 @@ struct RestLiveWidget: Widget {
                         .foregroundStyle(WidgetPalette.green)
                         .multilineTextAlignment(.trailing)
                         .frame(maxWidth: 46)
+                        .transition(Motion.lead)
                 } else {
                     Text("Go")
                         .font(.system(size: 13, weight: .bold))
                         .foregroundStyle(WidgetPalette.green)
+                        .transition(Motion.pop(after: 1))
                 }
             } minimal: {
                 if activeRest {
@@ -210,13 +245,28 @@ struct RestLiveWidget: Widget {
                     .progressViewStyle(.circular)
                     .tint(WidgetPalette.green)
                     .frame(width: 19, height: 19)
+                    .transition(Motion.lead)
                 } else {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(WidgetPalette.green)
+                        .transition(Motion.pop(after: 0))
                 }
             }
             .keylineTint(WidgetPalette.green)
+        }
+    }
+
+    /// "3 of 12 sets": the number rolls to the next digit each time a set is logged.
+    @ViewBuilder
+    private func setCount(_ state: RestAttributes.ContentState, size: CGFloat) -> some View {
+        if let done = state.setsDone, let planned = state.setsPlanned, planned > 0 {
+            Text("\(done) of \(planned) sets")
+                .font(.system(size: size, weight: .semibold).monospacedDigit())
+                .foregroundStyle(WidgetPalette.muted)
+                .lineLimit(1)
+                .contentTransition(.numericText(value: Double(done)))
+                .animation(Motion.settle, value: done)
         }
     }
 
