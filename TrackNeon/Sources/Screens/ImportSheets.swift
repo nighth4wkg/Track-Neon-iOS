@@ -170,13 +170,49 @@ final class AiImportSheetController: TrackSheetController, PHPickerViewControlle
 
             for (si, s) in ex.sets.enumerated() {
                 let kgVal = s.weight.map { s.unit == .lb ? $0 / Limits.lbPerKg : $0 }
-                let wStr = Format.displayWeight(kgVal, unit: unit)
-                let row = UIStackView(arrangedSubviews: [
-                    makeLabel("\(si + 1)", font: Tokens.Font.t14Num, color: Tokens.Color.muted),
-                    makeLabel("\(wStr.isEmpty ? "—" : wStr) \(unit.rawValue) × \(s.reps.map(String.init) ?? "—") · RIR \(s.rir.map(String.init) ?? "—")", font: Tokens.Font.t14Num),
-                    UIView(),
-                ])
-                row.axis = .horizontal; row.alignment = .center; row.spacing = Tokens.Space.s3
+                let wField = SunkField(placeholder: unit.rawValue, keyboard: .decimalPad)
+                wField.text = Format.displayWeight(kgVal, unit: unit)
+                wField.textAlignment = .center
+                wField.addAction(UIAction { [weak self, weak wField] _ in
+                    guard let self, ei < (self.draft?.exercises.count ?? 0), si < (self.draft?.exercises[ei].sets.count ?? 0) else { return }
+                    let val = Double((wField?.text ?? "").replacingOccurrences(of: ",", with: "."))
+                    self.draft?.exercises[ei].sets[si].weight = val
+                    self.draft?.exercises[ei].sets[si].unit = self.unit
+                }, for: .editingChanged)
+
+                let rField = SunkField(placeholder: "Reps", keyboard: .numberPad)
+                rField.text = s.reps.map(String.init) ?? ""
+                rField.textAlignment = .center
+                rField.addAction(UIAction { [weak self, weak rField] _ in
+                    guard let self, ei < (self.draft?.exercises.count ?? 0), si < (self.draft?.exercises[ei].sets.count ?? 0) else { return }
+                    self.draft?.exercises[ei].sets[si].reps = Int(rField?.text ?? "")
+                }, for: .editingChanged)
+
+                let rirField = SunkField(placeholder: "RIR", keyboard: .numberPad)
+                rirField.text = s.rir.map(String.init) ?? ""
+                rirField.textAlignment = .center
+                rirField.addAction(UIAction { [weak self, weak rirField] _ in
+                    guard let self, ei < (self.draft?.exercises.count ?? 0), si < (self.draft?.exercises[ei].sets.count ?? 0) else { return }
+                    self.draft?.exercises[ei].sets[si].rir = Int(rirField?.text ?? "")
+                }, for: .editingChanged)
+
+                let remSet = ControlButton(icon: Tokens.symbol("xmark", size: Tokens.IconSize.small), flat: true)
+                remSet.accessibilityLabel = "Remove set \(si + 1)"
+                remSet.addAction(UIAction { [weak self] _ in
+                    guard let self, ei < (self.draft?.exercises.count ?? 0), si < (self.draft?.exercises[ei].sets.count ?? 0) else { return }
+                    self.draft?.exercises[ei].sets.remove(at: si)
+                    if self.draft?.exercises[ei].sets.isEmpty == true {
+                        self.draft?.exercises.remove(at: ei)
+                    }
+                    self.render()
+                }, for: .touchUpInside)
+
+                let idxLbl = makeLabel("\(si + 1)", font: Tokens.Font.t14Num, color: Tokens.Color.muted)
+                idxLbl.widthAnchor.constraint(equalToConstant: 20).isActive = true
+                let row = UIStackView(arrangedSubviews: [idxLbl, wField, rField, rirField, remSet])
+                row.axis = .horizontal; row.alignment = .center; row.spacing = Tokens.Space.s2
+                wField.widthAnchor.constraint(equalTo: rField.widthAnchor).isActive = true
+                rField.widthAnchor.constraint(equalTo: rirField.widthAnchor).isActive = true
                 cs.addArrangedSubview(row)
             }
             bodyStack.addArrangedSubview(card)
@@ -268,7 +304,6 @@ final class AiImportSheetController: TrackSheetController, PHPickerViewControlle
                 let result = try await AiImport.extractWorkout(imageData: data, mimeType: mt, apiKey: key, unit: u)
                 await MainActor.run {
                     self.busy = false
-                    self.apiKey = ""
                     self.imageData = nil
                     self.previewImage = nil
                     self.draft = result

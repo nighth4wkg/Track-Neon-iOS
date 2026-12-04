@@ -12,7 +12,6 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
     private var selectedTab = 0 // 0=Training, 1=Data, 2=About
     private var copiedState: String? = nil
     private var isDirty = false
-    private var hasSetInitialInset = false
     private var contentFade: UIViewPropertyAnimator?
 
     // Persistent Training controls so toggles & segmented knobs animate uninterrupted
@@ -21,6 +20,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
     private var minusGoalBtn: ControlButton?
     private var plusGoalBtn: ControlButton?
     private var goalValLabel: UILabel?
+    private var bodyweightRow: ListRowButton?
     private var restRow: ListRowButton?
     private var logRow: ListRowButton?
     private var logSeg: SegControl?
@@ -114,15 +114,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        let topInset = titleBar.bounds.height
-        let oldTop = scrollView.contentInset.top
-        let delta = topInset - oldTop
-        if abs(delta) > 0.5 {
-            let wasAtTop = !hasSetInitialInset || scrollView.contentOffset.y <= -oldTop + 1
-            scrollView.contentInset.top = topInset
-            hasSetInitialInset = true
-            scrollView.contentOffset.y = wasAtTop ? -topInset : max(-topInset, scrollView.contentOffset.y - delta)
-        }
+        pinBehavior.syncTopInset(for: scrollView)
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -172,6 +164,8 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         minusGoalBtn?.isEnabled = settings.weeklyGoal > Limits.weeklyGoalMin
         plusGoalBtn?.isEnabled = settings.weeklyGoal < Limits.weeklyGoalMax
         goalValLabel?.text = "\(settings.weeklyGoal)"
+        let bwStr = Format.displayWeight(settings.bodyweight, unit: settings.unit)
+        bodyweightRow?.valueLabel.text = bwStr.isEmpty ? "Not set" : "\(bwStr) \(settings.unit.rawValue)"
         restRow?.valueLabel.text = "\(Format.duration(Double(settings.restSeconds))) min"
         let logMode = settings.logSets ?? .auto
         logSeg?.setSelected(logMode == .auto ? 0 : 1, animated: true)
@@ -225,6 +219,22 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         let stepper = UIStackView(arrangedSubviews: [minus, goalVal, plus])
         stepper.axis = .horizontal; stepper.alignment = .center; stepper.spacing = Tokens.Space.s1
         genCard.addRow(ListRowButton(title: "Weekly goal", subtitle: "Days a week", trailingView: stepper, minHeight: Tokens.Size.rowControl))
+
+        let bwStr = Format.displayWeight(settings.bodyweight, unit: settings.unit)
+        let bwRow = ListRowButton(
+            title: "Bodyweight",
+            value: bwStr.isEmpty ? "Not set" : "\(bwStr) \(settings.unit.rawValue)",
+            trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small),
+            minHeight: Tokens.Size.rowControl
+        )
+        bwRow.addAction(UIAction { [weak self] _ in
+            let sheet = TrackSheetController(title: "Bodyweight")
+            sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+            sheet.bodyStack.addArrangedSubview(RankViewController.makeBodyweightForm { [weak sheet] in sheet?.dismiss(animated: true) })
+            self?.present(sheet, animated: true)
+        }, for: .touchUpInside)
+        self.bodyweightRow = bwRow
+        genCard.addRow(bwRow)
         contentStack.addArrangedSubview(genCard)
 
         contentStack.addArrangedSubview(spacer(Tokens.Space.s6))

@@ -6,7 +6,9 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         RestIntent.change = { seconds in
             await MainActor.run {
                 _ = RestTimer.shift(deltaSeconds: seconds)
+                TrackStore.shared.flushSync()
             }
+            await RestLive.awaitPending()
         }
         return true
     }
@@ -161,6 +163,9 @@ final class RootTabController: UIViewController {
         } else {
             next.view.frame = contentContainer.bounds
             contentContainer.bringSubviewToFront(next.view)
+        }
+        if prev !== next, let sv = next.view.subviews.compactMap({ $0 as? UIScrollView }).first {
+            sv.setContentOffset(CGPoint(x: 0, y: -sv.adjustedContentInset.top), animated: false)
         }
         currentVC = next
 

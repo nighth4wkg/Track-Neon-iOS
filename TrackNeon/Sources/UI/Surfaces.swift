@@ -464,17 +464,14 @@ final class TrackSwitch: UIControl {
 
 /// Sunk input field with focus green ring, invalid red ring + shake, and auto-select on numeric focus.
 final class SunkField: UITextField {
+    static weak var activeField: SunkField?
     var horizontalPadding: CGFloat = Tokens.Size.padField
     var isInvalid: Bool = false {
         didSet { updateBorder() }
     }
-    var selectAllOnBegin: Bool = false
-    /// Optional action for the "Next" button on the numeric keyboard bar.
-    var onNextField: (() -> Void)? {
-        didSet { rebuildAccessoryIfNeeded() }
-    }
+    /// Optional action for the floating "Next" button in WorkoutViewController.
+    var onNextField: (() -> Void)?
     private let topShade = CAGradientLayer()
-    private var nextAccessoryBtn: UIButton?
 
     init(placeholder: String = "", keyboard: UIKeyboardType = .default, centered: Bool = false) {
         super.init(frame: .zero)
@@ -492,7 +489,6 @@ final class SunkField: UITextField {
         layer.cornerCurve = .continuous
         clipsToBounds = true
         horizontalPadding = centered ? 0 : Tokens.Size.padField
-        selectAllOnBegin = (keyboard == .decimalPad || keyboard == .numberPad)
 
         attributedPlaceholder = NSAttributedString(
             string: placeholder,
@@ -508,82 +504,10 @@ final class SunkField: UITextField {
         addTarget(self, action: #selector(onBegin), for: .editingDidBegin)
         addTarget(self, action: #selector(onEnd), for: .editingDidEnd)
         addTarget(self, action: #selector(onChanged), for: .editingChanged)
-        if keyboard == .decimalPad || keyboard == .numberPad {
-            installKeyboardBar()
-        }
         updateBorder()
     }
 
     required init?(coder: NSCoder) { fatalError() }
-
-    private func installKeyboardBar() {
-        let bar = UIView(frame: CGRect(x: 0, y: 0, width: 393, height: 48))
-        bar.backgroundColor = Tokens.Color.sheetBot
-        bar.autoresizingMask = [.flexibleWidth]
-
-        let topLine = UIView()
-        topLine.backgroundColor = Tokens.Color.line
-        topLine.translatesAutoresizingMaskIntoConstraints = false
-        bar.addSubview(topLine)
-
-        let nextBtn = UIButton(type: .system)
-        nextBtn.setTitle("Next", for: .normal)
-        nextBtn.setTitleColor(Tokens.Color.onGreen, for: .normal)
-        nextBtn.titleLabel?.font = Tokens.Font.t14Strong
-        nextBtn.backgroundColor = Tokens.Color.green
-        nextBtn.layer.cornerRadius = 16
-        nextBtn.layer.cornerCurve = .continuous
-        nextBtn.contentEdgeInsets = UIEdgeInsets(top: 6, left: 16, bottom: 6, right: 16)
-        nextBtn.translatesAutoresizingMaskIntoConstraints = false
-        nextBtn.addTarget(self, action: #selector(handleNextKey), for: .touchUpInside)
-        nextBtn.isHidden = (onNextField == nil)
-        self.nextAccessoryBtn = nextBtn
-
-        let doneBtn = UIButton(type: .system)
-        doneBtn.setTitle("Done", for: .normal)
-        doneBtn.setTitleColor(Tokens.Color.text, for: .normal)
-        doneBtn.titleLabel?.font = Tokens.Font.t14Strong
-        doneBtn.backgroundColor = Tokens.Color.controlTop
-        doneBtn.layer.cornerRadius = 16
-        doneBtn.layer.cornerCurve = .continuous
-        doneBtn.contentEdgeInsets = UIEdgeInsets(top: 6, left: 16, bottom: 6, right: 16)
-        doneBtn.translatesAutoresizingMaskIntoConstraints = false
-        doneBtn.addTarget(self, action: #selector(handleDoneKey), for: .touchUpInside)
-
-        let row = UIStackView(arrangedSubviews: [UIView(), nextBtn, doneBtn])
-        row.axis = .horizontal
-        row.alignment = .center
-        row.spacing = Tokens.Space.s2
-        row.translatesAutoresizingMaskIntoConstraints = false
-        bar.addSubview(row)
-
-        NSLayoutConstraint.activate([
-            topLine.topAnchor.constraint(equalTo: bar.topAnchor),
-            topLine.leadingAnchor.constraint(equalTo: bar.leadingAnchor),
-            topLine.trailingAnchor.constraint(equalTo: bar.trailingAnchor),
-            topLine.heightAnchor.constraint(equalToConstant: 1),
-
-            row.topAnchor.constraint(equalTo: bar.topAnchor, constant: 6),
-            row.bottomAnchor.constraint(equalTo: bar.bottomAnchor, constant: -6),
-            row.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: Tokens.Space.s4),
-            row.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -Tokens.Space.s4),
-        ])
-        inputAccessoryView = bar
-    }
-
-    private func rebuildAccessoryIfNeeded() {
-        nextAccessoryBtn?.isHidden = (onNextField == nil)
-    }
-
-    @objc private func handleNextKey() {
-        Haptics.tap()
-        onNextField?()
-    }
-
-    @objc private func handleDoneKey() {
-        Haptics.tap()
-        resignFirstResponder()
-    }
 
     func setPlaceholder(_ text: String) {
         attributedPlaceholder = NSAttributedString(
@@ -598,18 +522,15 @@ final class SunkField: UITextField {
     }
 
     @objc private func onBegin() {
+        Self.activeField = self
         updateBorder()
-        NotificationCenter.default.post(name: .trackTypingChanged, object: nil, userInfo: ["typing": true])
-        if selectAllOnBegin {
-            DispatchQueue.main.async { [weak self] in
-                self?.selectAll(nil)
-            }
-        }
+        NotificationCenter.default.post(name: .trackTypingChanged, object: self, userInfo: ["typing": true])
     }
 
     @objc private func onEnd() {
+        if Self.activeField === self { Self.activeField = nil }
         updateBorder()
-        NotificationCenter.default.post(name: .trackTypingChanged, object: nil, userInfo: ["typing": false])
+        NotificationCenter.default.post(name: .trackTypingChanged, object: self, userInfo: ["typing": false])
     }
 
     @objc private func onChanged() {

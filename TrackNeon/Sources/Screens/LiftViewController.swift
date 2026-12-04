@@ -10,7 +10,6 @@ final class LiftViewController: UIViewController, UIScrollViewDelegate {
     private lazy var periodSeg = SegControl(options: ["D", "W", "M"], selected: ActivityPeriod.allCases.firstIndex(of: period) ?? 1)
     private var pinBehavior: PinHeaderBehavior!
     private var period: ActivityPeriod = .week
-    private var hasSetInitialInset = false
     private var cachedEntries: [(session: Session, sets: [TrainingSet])] = []
 
     init(exerciseName: String) {
@@ -77,15 +76,7 @@ final class LiftViewController: UIViewController, UIScrollViewDelegate {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        let topInset = titleBar.bounds.height
-        let oldTop = scrollView.contentInset.top
-        let delta = topInset - oldTop
-        if abs(delta) > 0.5 {
-            let wasAtTop = !hasSetInitialInset || scrollView.contentOffset.y <= -oldTop + 1
-            scrollView.contentInset.top = topInset
-            hasSetInitialInset = true
-            scrollView.contentOffset.y = wasAtTop ? -topInset : max(-topInset, scrollView.contentOffset.y - delta)
-        }
+        pinBehavior.syncTopInset(for: scrollView)
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) { pinBehavior.scrollViewDidScroll(scrollView) }

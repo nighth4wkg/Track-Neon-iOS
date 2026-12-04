@@ -2,9 +2,16 @@ import Foundation
 
 enum Backup {
     static func parse(_ data: Data) throws -> Training {
+        let jsonData: Data
+        if let decompressed = try? (data as NSData).decompressed(using: .lzfse) as Data,
+           (try? JSONDecoder().decode(Training.self, from: data)) == nil {
+            jsonData = decompressed
+        } else {
+            jsonData = data
+        }
         let decoded: Training
         do {
-            decoded = try JSONDecoder().decode(Training.self, from: data)
+            decoded = try JSONDecoder().decode(Training.self, from: jsonData)
         } catch {
             throw TrackError.message("This file is not a valid Track backup.")
         }

@@ -124,8 +124,20 @@ enum Motion {
             container.layoutIfNeeded()
             return
         }
+        func keyedViews(from roots: [UIView]) -> [UIView] {
+            var out: [UIView] = []
+            func walk(_ v: UIView) {
+                if let key = v.accessibilityIdentifier, !key.isEmpty {
+                    out.append(v)
+                    return
+                }
+                for sub in v.subviews { walk(sub) }
+            }
+            for r in roots { walk(r) }
+            return out
+        }
         var before: [String: CGRect] = [:]
-        for v in views() {
+        for v in keyedViews(from: views()) {
             if let key = v.accessibilityIdentifier, !key.isEmpty {
                 before[key] = v.convert(v.bounds, to: container)
             }
@@ -137,7 +149,7 @@ enum Motion {
         var added: [UIView] = []
         var maxDist: CGFloat = 0
 
-        for v in views() {
+        for v in keyedViews(from: views()) {
             guard let key = v.accessibilityIdentifier, !key.isEmpty, !excluding.contains(key) else { continue }
             let after = v.convert(v.bounds, to: container)
             if let old = before[key] {

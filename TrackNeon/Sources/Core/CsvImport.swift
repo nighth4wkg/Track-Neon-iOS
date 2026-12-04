@@ -359,7 +359,6 @@ enum CsvImport {
 
         var known = Set(existing.sessions.map { sessionKey(startedAt: $0.startedAt, name: $0.name) })
         let splitMap = Dictionary(existing.splits.map { ($0.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), $0.id) }, uniquingKeysWith: { first, _ in first })
-        let room = Int.max
         var skipped = 0, capped = 0
         var sessions: [Session] = []
 
@@ -368,8 +367,10 @@ enum CsvImport {
             let k = sessionKey(startedAt: draft.startedAt, name: draft.name)
             if known.contains(k) { skipped += 1; continue }
             known.insert(k)
+            var trimmed = false
             let exercises: [Exercise] = draft.exOrder.compactMap { key in
                 guard let entry = draft.exercises[key], !entry.sets.isEmpty else { return nil }
+                if entry.sets.count > Limits.sets { trimmed = true }
                 return Exercise(
                     id: newId(),
                     name: entry.name,
@@ -377,7 +378,8 @@ enum CsvImport {
                 )
             }
             if exercises.isEmpty { continue }
-            if sessions.count >= room { capped += 1; continue }
+            if exercises.count > Limits.exercises { trimmed = true }
+            if trimmed { capped += 1 }
             let splitId = splitMap[draft.name.lowercased()] ?? "imported:\(draft.name)"
             sessions.append(Session(
                 id: newId(),

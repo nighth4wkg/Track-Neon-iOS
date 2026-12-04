@@ -35,8 +35,15 @@ final class ToastManager {
     private var sheetTopY: CGFloat? = nil
 
     private init() {
-        NotificationCenter.default.addObserver(self, selector: #selector(typingChanged(_:)), name: .trackTypingChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboardWillShow), name: UIResponder.keyboardWillShowNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardDidHide), name: UIResponder.keyboardWillHideNotification, object: nil)
+    }
+
+    @objc private func keyboardWillShow() {
+        if !isTyping {
+            isTyping = true
+            repositionPill(animated: true)
+        }
     }
 
     @objc private func keyboardDidHide() {
@@ -76,11 +83,6 @@ final class ToastManager {
             setAsideUndo = nil
             dismissCurrent(replaced: false)
         }
-    }
-
-    @objc private func typingChanged(_ note: Notification) {
-        isTyping = (note.userInfo?["typing"] as? Bool) ?? false
-        repositionPill(animated: true)
     }
 
     func toast(_ message: String) {

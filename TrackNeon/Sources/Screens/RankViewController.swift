@@ -99,7 +99,7 @@ final class RankViewController: UIViewController {
                 cStack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
             ])
             cStack.addArrangedSubview(makeLabel("Unlock your ranks", font: Tokens.Font.t20))
-            cStack.addArrangedSubview(makeBodyweightForm(onDone: nil))
+            cStack.addArrangedSubview(Self.makeBodyweightForm(onDone: nil))
             stack.addArrangedSubview(card)
             return
         }
@@ -307,10 +307,11 @@ final class RankViewController: UIViewController {
         return s
     }
 
-    private func makeBodyweightForm(onDone: (() -> Void)?) -> UIView {
+    static func makeBodyweightForm(onDone: (() -> Void)?) -> UIView {
         let unit = TrackStore.shared.state.settings.unit
+        let current = TrackStore.shared.state.settings.bodyweight
         let field = SunkField(placeholder: "Bodyweight in \(unit.rawValue)", keyboard: .decimalPad)
-        field.text = Format.displayWeight(TrackStore.shared.state.settings.bodyweight, unit: unit)
+        field.text = Format.displayWeight(current, unit: unit)
         let errLbl = makeLabel("Enter \(Format.wholeRange(min: Limits.bodyweightMin, max: Limits.bodyweightMax, unit: unit)).", font: Tokens.Font.t14, color: Tokens.Color.red)
         errLbl.isHidden = true
         let saveBtn = PillButton(style: .primary, title: "Save")
@@ -335,7 +336,17 @@ final class RankViewController: UIViewController {
             onDone?()
         }, for: .touchUpInside)
 
-        let form = UIStackView(arrangedSubviews: [field, errLbl, saveBtn])
+        var items: [UIView] = [field, errLbl, saveBtn]
+        if current != nil {
+            let clearBtn = PillButton(style: .discard, title: "Remove bodyweight")
+            clearBtn.addAction(UIAction { _ in
+                TrackStore.shared.commit { s in var n = s; n.settings.bodyweight = nil; return n }
+                onDone?()
+            }, for: .touchUpInside)
+            items.append(clearBtn)
+        }
+
+        let form = UIStackView(arrangedSubviews: items)
         form.axis = .vertical; form.spacing = Tokens.Space.s3
         return form
     }
@@ -343,7 +354,7 @@ final class RankViewController: UIViewController {
     private func openBodyweightSheet() {
         let sheet = TrackSheetController(title: "Bodyweight")
         sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
-        sheet.bodyStack.addArrangedSubview(makeBodyweightForm { [weak sheet] in sheet?.dismiss(animated: true) })
+        sheet.bodyStack.addArrangedSubview(Self.makeBodyweightForm { [weak sheet] in sheet?.dismiss(animated: true) })
         present(sheet, animated: true)
     }
 

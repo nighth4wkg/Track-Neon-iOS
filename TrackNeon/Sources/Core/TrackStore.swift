@@ -25,12 +25,16 @@ final class TrackStore {
     private var saveWorkItem: DispatchWorkItem?
     private var observers: [UUID: (mask: StoreChange, handler: (StoreChange) -> Void)] = [:]
 
-    private init() {
+    private convenience init() {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-        self.fileURL = docs.appendingPathComponent("track-neon-data.lzfse")
-        self.legacyFileURL = docs.appendingPathComponent("track-neon-data.json")
-        self.unreadableURL = docs.appendingPathComponent("track-neon-unreadable.json")
-        loadInitial()
+        self.init(directory: docs, ignoreLaunchArgs: false)
+    }
+
+    init(directory: URL, ignoreLaunchArgs: Bool = true) {
+        self.fileURL = directory.appendingPathComponent("track-neon-data.lzfse")
+        self.legacyFileURL = directory.appendingPathComponent("track-neon-data.json")
+        self.unreadableURL = directory.appendingPathComponent("track-neon-unreadable.json")
+        loadInitial(ignoreLaunchArgs: ignoreLaunchArgs)
     }
 
     /// Subscribes only to the slices in `mask`, preventing unrelated screens from waking up.
@@ -57,19 +61,21 @@ final class TrackStore {
         }
     }
 
-    private func loadInitial() {
-        let args = ProcessInfo.processInfo.arguments
-        if let idx = args.firstIndex(of: "-demoData"), idx + 1 < args.count {
-            let path = args[idx + 1]
-            if let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
-               let demo = try? decodeAndShiftDemo(data) {
-                state = Metrics.prepareTraining(demo)
+    private func loadInitial(ignoreLaunchArgs: Bool = false) {
+        if !ignoreLaunchArgs {
+            let args = ProcessInfo.processInfo.arguments
+            if let idx = args.firstIndex(of: "-demoData"), idx + 1 < args.count {
+                let path = args[idx + 1]
+                if let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
+                   let demo = try? decodeAndShiftDemo(data) {
+                    state = Metrics.prepareTraining(demo)
+                    return
+                }
+            }
+            if args.contains("-emptyData") {
+                state = .initial
                 return
             }
-        }
-        if args.contains("-emptyData") {
-            state = .initial
-            return
         }
         hasUnreadableCopy = FileManager.default.fileExists(atPath: unreadableURL.path)
         let sourceURL: URL
@@ -100,14 +106,24 @@ final class TrackStore {
                 scheduleSave(state)
             }
         } catch {
-            // Quarantine unreadable copy so nothing is ever lost; if one already exists, keep a timestamped copy too.
+            // Quarantine unreadable copy as readable JSON when LZFSE-valid, so Export unreadable data is always inspectable.
+            let rawBytes = try? Data(contentsOf: sourceURL)
+            let readableBytes: Data? = isCompressed
+                ? (rawBytes.flatMap { try? ($0 as NSData).decompressed(using: .lzfse) as Data } ?? rawBytes)
+                : rawBytes
+            let destURL: URL
             if !hasUnreadableCopy {
-                try? FileManager.default.moveItem(at: sourceURL, to: unreadableURL)
-                hasUnreadableCopy = FileManager.default.fileExists(atPath: unreadableURL.path)
+                destURL = unreadableURL
             } else {
-                let backup = sourceURL.deletingLastPathComponent().appendingPathComponent("track-neon-unreadable-\(nowMs()).json")
-                try? FileManager.default.moveItem(at: sourceURL, to: backup)
+                destURL = sourceURL.deletingLastPathComponent().appendingPathComponent("track-neon-unreadable-\(nowMs()).json")
             }
+            if let readableBytes {
+                try? readableBytes.write(to: destURL, options: .atomic)
+                try? FileManager.default.removeItem(at: sourceURL)
+            } else {
+                try? FileManager.default.moveItem(at: sourceURL, to: destURL)
+            }
+            hasUnreadableCopy = FileManager.default.fileExists(atPath: unreadableURL.path)
             storageError = "Kept unreadable data in Settings › Data."
             state = .initial
         }
@@ -230,6 +246,12 @@ final class TrackStore {
     func removeUnreadable() -> Data? {
         let kept = unreadableData()
         try? FileManager.default.removeItem(at: unreadableURL)
+        let dir = unreadableURL.deletingLastPathComponent()
+        if let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) {
+            for f in files where f.lastPathComponent.hasPrefix("track-neon-unreadable-") {
+                try? FileManager.default.removeItem(at: f)
+            }
+        }
         hasUnreadableCopy = false
         notify(.settings)
         return kept

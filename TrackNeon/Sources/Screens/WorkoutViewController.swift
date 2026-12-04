@@ -24,12 +24,18 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
     private var cardOrder: [String] = []
     private var lastLayoutWidth: CGFloat = 0
     private var hasSetInitialInset = false
+    private var hasScrolledToInitialActive = false
     private var cardAnimator: UIViewPropertyAnimator?
 
-    // Floating Rest Timer pill
+    // Floating Rest Timer + Keyboard Next/Done pill
     private let restPill = GradientSurfaceView(kind: .float, circular: true)
     private let restRing = RingView(size: Tokens.RingSpec.restSize, stroke: Tokens.RingSpec.restStroke)
     private let restTimeRoll = RollNumberView(font: Tokens.Font.t20Num, color: Tokens.Color.text)
+    private let minusRestBtn = ControlButton(label: "−15s")
+    private let plusRestBtn = ControlButton(label: "+15s")
+    private let skipRestBtn = PillButton(style: .primaryCompact, title: "Skip")
+    private let kbNextBtn = PillButton(style: .secondary, title: "Next")
+    private let kbDoneBtn = PillButton(style: .primaryCompact, title: "Done")
     private var restBottomConstraint: NSLayoutConstraint!
     private var restFromMs: Int64 = 0
     private var isShiftingRest = false
@@ -88,6 +94,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             }
         }
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(activeFieldChanged(_:)), name: .trackTypingChanged, object: nil)
 
         syncRestFrom()
         render(animated: false)
@@ -113,6 +120,18 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         if innerW > 0 && abs(innerW - lastLayoutWidth) > 0.5 && !arranging {
             lastLayoutWidth = innerW
             layoutCards(animated: false, toggledIds: [])
+        }
+        // Smart scroll on Continue workout: land directly on the active undone exercise right below the header
+        if !hasScrolledToInitialActive && hasSetInitialInset && lastLayoutWidth > 0 {
+            hasScrolledToInitialActive = true
+            if let card = currentCardView, card.frame.minY > 4 {
+                scrollView.layoutIfNeeded()
+                let minY = -scrollView.contentInset.top
+                let maxY = max(minY, scrollView.contentSize.height - scrollView.bounds.height + scrollView.contentInset.bottom)
+                let cardTopInScroll = card.convert(CGPoint.zero, to: scrollView).y
+                let targetY = min(maxY, max(minY, cardTopInScroll - scrollView.contentInset.top - Tokens.Space.s2))
+                scrollView.setContentOffset(CGPoint(x: 0, y: targetY), animated: false)
+            }
         }
         updateJumpVisibility()
     }
@@ -307,32 +326,42 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         restPill.isHidden = true
         view.addSubview(restPill)
 
-        let minusBtn = ControlButton(label: "−15s")
-        minusBtn.accessibilityLabel = "15 seconds less"
-        minusBtn.addAction(UIAction { [weak self] _ in self?.shiftRest(-15_000) }, for: .touchUpInside)
+        minusRestBtn.accessibilityLabel = "15 seconds less"
+        minusRestBtn.addAction(UIAction { [weak self] _ in self?.shiftRest(-15_000) }, for: .touchUpInside)
 
-        let plusBtn = ControlButton(label: "+15s")
-        plusBtn.accessibilityLabel = "15 seconds more"
-        plusBtn.addAction(UIAction { [weak self] _ in self?.shiftRest(15_000) }, for: .touchUpInside)
+        plusRestBtn.accessibilityLabel = "15 seconds more"
+        plusRestBtn.addAction(UIAction { [weak self] _ in self?.shiftRest(15_000) }, for: .touchUpInside)
 
-        let skipBtn = PillButton(style: .primaryCompact, title: "Skip")
-        skipBtn.addAction(UIAction { [weak self] _ in
+        skipRestBtn.addAction(UIAction { [weak self] _ in
             RestAlert.cancel()
             RestLive.idle()
             TrackStore.shared.commit { s in var n = s; n.restUntil = nil; return n }
             self?.updateRestUI()
         }, for: .touchUpInside)
 
+        kbNextBtn.isHidden = true
+        kbNextBtn.addAction(UIAction { [weak self] _ in
+            Haptics.tap()
+            SunkField.activeField?.onNextField?()
+            self?.updateRestUI()
+        }, for: .touchUpInside)
+
+        kbDoneBtn.isHidden = true
+        kbDoneBtn.addAction(UIAction { [weak self] _ in
+            Haptics.tap()
+            self?.view.endEditing(true)
+        }, for: .touchUpInside)
+
         let spacerFlex = UIView()
         spacerFlex.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let row = UIStackView(arrangedSubviews: [restRing, restTimeRoll, spacerFlex, minusBtn, plusBtn, skipBtn])
+        let row = UIStackView(arrangedSubviews: [restRing, restTimeRoll, spacerFlex, minusRestBtn, plusRestBtn, skipRestBtn, kbNextBtn, kbDoneBtn])
         row.axis = .horizontal
         row.alignment = .center
         row.spacing = Tokens.Space.s2
         row.translatesAutoresizingMaskIntoConstraints = false
         restPill.addSubview(row)
 
-        restBottomConstraint = restPill.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -Tokens.Space.s4)
+        restBottomConstraint = restPill.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -20)
         let maxW = restPill.widthAnchor.constraint(lessThanOrEqualToConstant: Tokens.Size.navWidth)
         let idealW = restPill.widthAnchor.constraint(equalTo: view.widthAnchor, constant: -2 * Tokens.Space.s4)
         idealW.priority = .defaultHigh
@@ -376,12 +405,35 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         let leftMs = max(0, (data.restUntil ?? 0) - now)
         let isResting = leftMs > 0
 
+        let isTyping = keyboardHeight > 0
+        let shouldShowPill = isResting || isTyping
+
         if isResting {
             let total = max(1, Double((data.restUntil ?? 0) - restFromMs))
             let frac = CGFloat(min(1, max(0, Double(leftMs) / total)))
             let wasHidden = restPill.isHidden
             restRing.setValue(frac, animated: !wasHidden, duration: isShiftingRest ? Motion.standard : 0.95, linear: !isShiftingRest)
             restTimeRoll.setText(Format.duration(ceil(Double(leftMs) / 1000)), animated: !wasHidden)
+        } else if data.restUntil != nil {
+            Haptics.alert()
+            RestAlert.cancel()
+            RestLive.idle()
+            TrackStore.shared.commit { s in var n = s; n.restUntil = nil; return n }
+        }
+
+        // Unified Claude-style floating pill:
+        // Typing: [ Ring 2:58 (if resting)   Next  Done ]
+        // Idle + Resting: [ Ring 2:55   −15s  +15s  Skip ]
+        restRing.isHidden = !isResting
+        restTimeRoll.isHidden = !isResting
+        minusRestBtn.isHidden = isTyping || !isResting
+        plusRestBtn.isHidden = isTyping || !isResting
+        skipRestBtn.isHidden = isTyping || !isResting
+        kbNextBtn.isHidden = !isTyping || (SunkField.activeField?.onNextField == nil)
+        kbDoneBtn.isHidden = !isTyping
+
+        if shouldShowPill {
+            let wasHidden = restPill.isHidden
             if wasHidden || restPill.alpha < 0.99 {
                 restAnimToken += 1
                 if wasHidden {
@@ -395,12 +447,6 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             ToastManager.shared.setBottomBarHeight(Tokens.Size.nav)
         } else {
             if !restPill.isHidden {
-                if data.restUntil != nil {
-                    Haptics.alert()
-                    RestAlert.cancel()
-                    RestLive.idle()
-                    TrackStore.shared.commit { s in var n = s; n.restUntil = nil; return n }
-                }
                 restAnimToken += 1
                 let token = restAnimToken
                 Motion.animate(Motion.standard) {
@@ -416,7 +462,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             }
             ToastManager.shared.setBottomBarHeight(0)
         }
-        let extra = isResting ? (Tokens.Size.nav + Tokens.Space.s3) : 0
+        let extra = shouldShowPill ? (Tokens.Size.nav + Tokens.Space.s3) : 0
         jumpBottomConstraint.constant = -(keyboardHeight + Tokens.Space.s4 + (Tokens.Size.nav - Tokens.Size.control) / 2 + extra)
     }
 
@@ -430,13 +476,26 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         isShiftingRest = false
     }
 
+    @objc private func activeFieldChanged(_ note: Notification) {
+        updateRestUI()
+        if keyboardHeight > 0, let field = note.object as? SunkField, field.isFirstResponder {
+            let rect = field.convert(field.bounds, to: scrollView).insetBy(dx: 0, dy: -(Tokens.Space.s4 + Tokens.Size.nav))
+            scrollView.scrollRectToVisible(rect, animated: true)
+        }
+    }
+
     @objc private func keyboardChanged(_ note: Notification) {
         guard let endFrame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
         keyboardHeight = max(0, view.bounds.height - endFrame.minY)
-        restBottomConstraint.constant = -(keyboardHeight + Tokens.Space.s4)
-        scrollView.contentInset.bottom = keyboardHeight
+        restBottomConstraint.constant = -(keyboardHeight > 0 ? keyboardHeight + Tokens.Space.s2 : 20)
+        scrollView.contentInset.bottom = keyboardHeight > 0 ? (keyboardHeight + Tokens.Size.nav + Tokens.Space.s4) : 0
+        scrollView.verticalScrollIndicatorInsets.bottom = scrollView.contentInset.bottom
         updateRestUI()
         Motion.animate(Motion.fast) { self.view.layoutIfNeeded() }
+        if keyboardHeight > 0, let field = SunkField.activeField, field.isFirstResponder {
+            let rect = field.convert(field.bounds, to: scrollView).insetBy(dx: 0, dy: -(Tokens.Space.s4 + Tokens.Size.nav))
+            scrollView.scrollRectToVisible(rect, animated: true)
+        }
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) { pinBehavior.scrollViewDidScroll(scrollView) }
@@ -833,6 +892,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
     private func scheduleHandoff(from exId: String) {
         DispatchQueue.main.asyncAfter(deadline: .now() + Motion.standard + Motion.fast) { [weak self] in
             guard let self, self.heldExerciseId == exId else { return }
+            self.view.endEditing(true)
             self.heldExerciseId = nil
             self.render(animated: true)
             if let card = self.currentCardView {

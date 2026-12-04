@@ -221,10 +221,25 @@ final class PinHeaderBehavior {
     private var lastY: CGFloat = 0
     private var offset: CGFloat = 0
     private var wentUp = false
+    private var hasSetInitialInset = false
     var onMove: (() -> Void)?
 
     init(header: UIView) {
         self.headerView = header
+    }
+
+    /// Keeps `scrollView.contentInset.top` synced to the pinned header height without shifting scroll position.
+    func syncTopInset(for scrollView: UIScrollView) {
+        guard let header = headerView else { return }
+        let topInset = header.bounds.height
+        let oldTop = scrollView.contentInset.top
+        let delta = topInset - oldTop
+        if abs(delta) > 0.5 {
+            let wasAtTop = !hasSetInitialInset || scrollView.contentOffset.y <= -oldTop + 1
+            scrollView.contentInset.top = topInset
+            hasSetInitialInset = true
+            scrollView.contentOffset.y = wasAtTop ? -topInset : max(-topInset, scrollView.contentOffset.y - delta)
+        }
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {

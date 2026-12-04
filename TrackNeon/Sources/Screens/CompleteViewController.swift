@@ -8,6 +8,8 @@ final class CompleteViewController: UIViewController {
     private let fadeOverlay = BottomFadeView()
     private var levelRoll: RollNumberView?
     private var xpRoll: RollNumberView?
+    private var levelRing: RingView?
+    private var targetRingValue: CGFloat = 0
     private var targetLevel = 1
     private var targetXP = 0
     private var hasCelebrated = false
@@ -70,15 +72,23 @@ final class CompleteViewController: UIViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         if !hasCelebrated && !Motion.isReduced {
-            hasCelebrated = true
-            let sections = stack.arrangedSubviews.filter { type(of: $0) != UIView.self }
-            Motion.celebrate(sections)
+            for v in stack.arrangedSubviews where type(of: v) != UIView.self {
+                v.alpha = 0
+            }
         }
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         ToastManager.shared.setBottomBarHeight(Tokens.Size.primary)
+        if !hasCelebrated {
+            hasCelebrated = true
+            if !Motion.isReduced {
+                let sections = stack.arrangedSubviews.filter { type(of: $0) != UIView.self }
+                Motion.celebrate(sections)
+                levelRing?.setValue(targetRingValue, animated: true)
+            }
+        }
         // Roll digits up from before -> after
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
             guard let self else { return }
@@ -114,7 +124,10 @@ final class CompleteViewController: UIViewController {
         // XP Card
         stack.addArrangedSubview(spacer(Tokens.Space.s4))
         let xpCard = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
-        let ring = RingView(size: Tokens.RingSpec.levelSize, stroke: Tokens.RingSpec.levelStroke, value: CGFloat(level.current) / CGFloat(max(1, level.required)))
+        let ringTarget = CGFloat(level.current) / CGFloat(max(1, level.required))
+        self.targetRingValue = ringTarget
+        let ring = RingView(size: Tokens.RingSpec.levelSize, stroke: Tokens.RingSpec.levelStroke, value: Motion.isReduced ? ringTarget : 0)
+        self.levelRing = ring
         let lvlRoll = RollNumberView(font: Tokens.Font.t28, color: Tokens.Color.text)
         lvlRoll.setText("\(levelBefore)", animated: false)
         self.levelRoll = lvlRoll

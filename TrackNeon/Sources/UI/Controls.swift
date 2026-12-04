@@ -162,7 +162,8 @@ final class SegControl: UIView, UIGestureRecognizerDelegate {
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         if let pan = gestureRecognizer as? UIPanGestureRecognizer {
             let v = pan.velocity(in: self)
-            return abs(v.x) > abs(v.y) && abs(v.x) > 40
+            if columns > 0 { return abs(v.x) > 0 || abs(v.y) > 0 }
+            return abs(v.x) > abs(v.y)
         }
         return true
     }
@@ -312,7 +313,7 @@ final class NavPillView: UIView, UIGestureRecognizerDelegate {
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         if let pan = gestureRecognizer as? UIPanGestureRecognizer {
             let v = pan.velocity(in: self)
-            return abs(v.x) > abs(v.y) && abs(v.x) > 40
+            return abs(v.x) > abs(v.y)
         }
         return true
     }

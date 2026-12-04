@@ -192,13 +192,21 @@ final class PickerSheetController: TrackSheetController {
         titles.spacing = 2
         titles.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
+        let hit = UIControl()
+        hit.translatesAutoresizingMaskIntoConstraints = false
+        hit.isAccessibilityElement = true
+        hit.accessibilityTraits = .button
+        hit.accessibilityLabel = "\(isAdding ? "Add" : "Use") \(name)"
+        card.addSubview(hit)
+
         let btn = ControlButton(
             icon: Tokens.symbol(added ? "checkmark" : "plus", size: Tokens.IconSize.medium, weight: .bold),
             surface: added ? .green : .card,
             color: added ? Tokens.Color.onGreen : Tokens.Color.text
         )
-        btn.accessibilityLabel = "\(isAdding ? "Add" : "Use") \(name)"
-        btn.addAction(UIAction { [weak self, weak btn, weak metaLbl] _ in
+        btn.isUserInteractionEnabled = false
+
+        let pickAction = UIAction { [weak self, weak btn, weak metaLbl] _ in
             guard let self else { return }
             if self.isAdding && self.addedNames.contains(name) { return }
             self.onPick(name)
@@ -214,21 +222,27 @@ final class PickerSheetController: TrackSheetController {
             } else {
                 self.dismiss(animated: true)
             }
-        }, for: .touchUpInside)
+        }
+        hit.addAction(pickAction, for: .touchUpInside)
 
         let row = UIStackView(arrangedSubviews: [titles, btn])
         row.axis = .horizontal
         row.alignment = .center
         row.spacing = Tokens.Space.s3
+        row.isUserInteractionEnabled = false
         row.translatesAutoresizingMaskIntoConstraints = false
-        card.addSubview(row)
+        hit.addSubview(row)
 
         NSLayoutConstraint.activate([
             card.heightAnchor.constraint(greaterThanOrEqualToConstant: Tokens.Size.row),
-            row.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s3),
-            row.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s3),
-            row.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s4),
-            row.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
+            hit.topAnchor.constraint(equalTo: card.topAnchor),
+            hit.bottomAnchor.constraint(equalTo: card.bottomAnchor),
+            hit.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+            hit.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+            row.topAnchor.constraint(equalTo: hit.topAnchor, constant: Tokens.Space.s3),
+            row.bottomAnchor.constraint(equalTo: hit.bottomAnchor, constant: -Tokens.Space.s3),
+            row.leadingAnchor.constraint(equalTo: hit.leadingAnchor, constant: Tokens.Space.s4),
+            row.trailingAnchor.constraint(equalTo: hit.trailingAnchor, constant: -Tokens.Space.s4),
         ])
         return card
     }

@@ -13,7 +13,9 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
     private var reorderController: StackReorderController?
 
     private var editingMode = false
-    private var hasSetInitialInset = false
+    private var expandedExId: String?
+    private var armedExId: String?
+    private var swipeHandlers: [SwipeArmHandler] = []
     private var nameProblem: String?
 
     init(splitId: String) {
@@ -95,15 +97,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        let topInset = titleBar.bounds.height
-        let oldTop = scrollView.contentInset.top
-        let delta = topInset - oldTop
-        if abs(delta) > 0.5 {
-            let wasAtTop = !hasSetInitialInset || scrollView.contentOffset.y <= -oldTop + 1
-            scrollView.contentInset.top = topInset
-            hasSetInitialInset = true
-            scrollView.contentOffset.y = wasAtTop ? -topInset : max(-topInset, scrollView.contentOffset.y - delta)
-        }
+        pinBehavior.syncTopInset(for: scrollView)
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -120,6 +114,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { pinBehavior.scrollViewDidEndDecelerating(scrollView) }
 
     private func render() {
+        swipeHandlers.removeAll()
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let data = TrackStore.shared.state
         guard let split = data.splits.first(where: { $0.id == splitId }) else {
@@ -196,12 +191,15 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                     let row = ArrangeRowView(id: ex.id, name: ex.name, detail: detail, extraTrailing: trash) { [weak rc] r, gr in
                         rc?.handlePan(row: r, gr: gr)
                     }
+                    row.accessibilityIdentifier = "splitEx.\(ex.id)"
                     listStack.addArrangedSubview(row)
                 }
             } else {
                 for (i, ex) in split.exercises.enumerated() {
                     let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
                     card.accessibilityIdentifier = "splitEx.\(ex.id)"
+                    let isExpanded = !live && expandedExId == ex.id
+
                     let tile = UIView()
                     tile.translatesAutoresizingMaskIntoConstraints = false
                     NSLayoutConstraint.activate([
@@ -217,25 +215,162 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                     ])
 
                     let top = topSetText(ex, last: lastSession, unit: unit)
+                    let sidesSuffix = Sets.usesSides(ex) ? "\(Format.dot)\(Sets.sidesMode(ex) == .left ? "L/R" : "R/L")" : ""
                     let titles = UIStackView(arrangedSubviews: [
                         makeLabel(ex.name, font: Tokens.Font.t16),
-                        makeLabel("\(Format.plural(Sets.setCount(ex.sets), "set"))\(Format.dot)\(top)", font: Tokens.Font.t14, color: Tokens.Color.muted, lines: 1),
+                        makeLabel("\(Format.plural(Sets.setCount(ex.sets), "set"))\(sidesSuffix)\(Format.dot)\(top)", font: Tokens.Font.t14, color: Tokens.Color.muted, lines: 1),
                     ])
                     titles.axis = .vertical
                     titles.spacing = 2
 
-                    let row = UIStackView(arrangedSubviews: [tile, titles])
-                    row.axis = .horizontal
-                    row.alignment = .center
-                    row.spacing = Tokens.Space.s3
-                    row.translatesAutoresizingMaskIntoConstraints = false
-                    card.addSubview(row)
+                    let isArmed = armedExId == ex.id
+                    let trashBtn = ControlButton(icon: Tokens.symbol("trash", size: Tokens.IconSize.medium), flat: true)
+                    trashBtn.accessibilityLabel = "Remove \(ex.name)"
+                    trashBtn.isHidden = !isArmed
+                    trashBtn.addAction(UIAction { [weak self] _ in
+                        self?.armedExId = nil
+                        self?.confirmRemoveExercise(ex)
+                    }, for: .touchUpInside)
+
+                    let topRow = UIStackView(arrangedSubviews: [tile, titles, trashBtn])
+                    topRow.axis = .horizontal
+                    topRow.alignment = .center
+                    topRow.spacing = Tokens.Space.s3
+
+                    let headTap = UIControl()
+                    headTap.translatesAutoresizingMaskIntoConstraints = false
+                    topRow.isUserInteractionEnabled = false
+                    // Keep trashBtn tappable above headTap
+                    let topWrap = UIView()
+                    topWrap.translatesAutoresizingMaskIntoConstraints = false
+                    topWrap.addSubview(headTap)
+                    topWrap.addSubview(topRow)
+                    topRow.translatesAutoresizingMaskIntoConstraints = false
+                    trashBtn.removeFromSuperview()
+                    topWrap.addSubview(trashBtn)
+                    trashBtn.translatesAutoresizingMaskIntoConstraints = false
+                    NSLayoutConstraint.activate([
+                        headTap.topAnchor.constraint(equalTo: topWrap.topAnchor),
+                        headTap.bottomAnchor.constraint(equalTo: topWrap.bottomAnchor),
+                        headTap.leadingAnchor.constraint(equalTo: topWrap.leadingAnchor),
+                        headTap.trailingAnchor.constraint(equalTo: topWrap.trailingAnchor),
+                        topRow.topAnchor.constraint(equalTo: topWrap.topAnchor),
+                        topRow.bottomAnchor.constraint(equalTo: topWrap.bottomAnchor),
+                        topRow.leadingAnchor.constraint(equalTo: topWrap.leadingAnchor),
+                        topRow.trailingAnchor.constraint(equalTo: trashBtn.leadingAnchor, constant: -Tokens.Space.s2),
+                        trashBtn.centerYAnchor.constraint(equalTo: topWrap.centerYAnchor),
+                        trashBtn.trailingAnchor.constraint(equalTo: topWrap.trailingAnchor),
+                    ])
+
+                    if !live {
+                        headTap.addAction(UIAction { [weak self] _ in
+                            guard let self else { return }
+                            if let armed = self.armedExId {
+                                self.armedExId = nil
+                                self.render()
+                                if armed == ex.id { return }
+                            }
+                            self.expandedExId = (self.expandedExId == ex.id) ? nil : ex.id
+                            Motion.glideList(in: self.scrollView, views: { self.stack.arrangedSubviews }) {
+                                self.render()
+                            }
+                        }, for: .touchUpInside)
+                        let handler = SwipeArmHandler(
+                            view: card,
+                            armed: { [weak self] in self?.armedExId == ex.id },
+                            setArmed: { [weak self, weak trashBtn] on in
+                                guard let self else { return }
+                                self.armedExId = on ? ex.id : nil
+                                trashBtn?.isHidden = !on
+                            }
+                        )
+                        swipeHandlers.append(handler)
+                    }
+
+                    let cardStack = UIStackView(arrangedSubviews: [topWrap])
+                    cardStack.axis = .vertical
+                    cardStack.spacing = Tokens.Space.s3
+                    cardStack.translatesAutoresizingMaskIntoConstraints = false
+
+                    if isExpanded {
+                        cardStack.addArrangedSubview(HairlineView())
+                        let count = Sets.setCount(ex.sets)
+                        let minus = ControlButton(icon: Tokens.symbol("minus", size: Tokens.IconSize.medium), flat: true)
+                        minus.isEnabled = count > 1
+                        minus.addAction(UIAction { [weak self] _ in
+                            self?.updateSplit { s in
+                                var c = s
+                                if let idx = c.exercises.firstIndex(where: { $0.id == ex.id }) {
+                                    let drop = Sets.lastGroup(c.exercises[idx]).count
+                                    if drop > 0 && c.exercises[idx].sets.count > drop {
+                                        c.exercises[idx].sets.removeLast(drop)
+                                    }
+                                }
+                                return c
+                            }
+                        }, for: .touchUpInside)
+                        let countLbl = makeLabel("\(count) \(count == 1 ? "set" : "sets")", font: Tokens.Font.t14Num)
+                        countLbl.textAlignment = .center
+                        let plus = ControlButton(icon: Tokens.symbol("plus", size: Tokens.IconSize.medium), flat: true)
+                        plus.isEnabled = count < Limits.sets
+                        plus.addAction(UIAction { [weak self] _ in
+                            self?.updateSplit { s in
+                                var c = s
+                                if let idx = c.exercises.firstIndex(where: { $0.id == ex.id }) {
+                                    c.exercises[idx].sets = Sets.addSet(c.exercises[idx])
+                                }
+                                return c
+                            }
+                        }, for: .touchUpInside)
+                        let stepper = UIStackView(arrangedSubviews: [minus, countLbl, plus])
+                        stepper.axis = .horizontal; stepper.alignment = .center; stepper.spacing = Tokens.Space.s1
+
+                        let modeTitle: String = {
+                            switch Sets.sidesMode(ex) {
+                            case .both: return "Both"
+                            case .left: return "L / R"
+                            case .right: return "R / L"
+                            }
+                        }()
+                        let sidesBtn = PillButton(style: .secondary, title: modeTitle)
+                        sidesBtn.addAction(UIAction { [weak self] _ in
+                            self?.updateSplit { s in
+                                var c = s
+                                if let idx = c.exercises.firstIndex(where: { $0.id == ex.id }) {
+                                    c.exercises[idx] = Sets.cycleSides(c.exercises[idx])
+                                }
+                                return c
+                            }
+                        }, for: .touchUpInside)
+
+                        let swapBtn = PillButton(style: .secondary, title: "Swap")
+                        swapBtn.addAction(UIAction { [weak self] _ in
+                            let picker = PickerSheetController { newName in
+                                self?.updateSplit { s in
+                                    var c = s
+                                    if let idx = c.exercises.firstIndex(where: { $0.id == ex.id }) {
+                                        c.exercises[idx].name = String(newName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Limits.name))
+                                    }
+                                    return c
+                                }
+                            }
+                            self?.present(picker, animated: true)
+                        }, for: .touchUpInside)
+
+                        let controls = UIStackView(arrangedSubviews: [stepper, UIView(), sidesBtn, swapBtn])
+                        controls.axis = .horizontal
+                        controls.alignment = .center
+                        controls.spacing = Tokens.Space.s2
+                        cardStack.addArrangedSubview(controls)
+                    }
+
+                    card.addSubview(cardStack)
                     NSLayoutConstraint.activate([
                         card.heightAnchor.constraint(greaterThanOrEqualToConstant: Tokens.Size.control + 2 * Tokens.Space.s3),
-                        row.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s3),
-                        row.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s3),
-                        row.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s4),
-                        row.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
+                        cardStack.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s3),
+                        cardStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s3),
+                        cardStack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s4),
+                        cardStack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
                     ])
                     listStack.addArrangedSubview(card)
                 }

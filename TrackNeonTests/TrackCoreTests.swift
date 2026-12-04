@@ -202,4 +202,67 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: target.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: legacy.path))
     }
+
+    @MainActor
+    func testLegacyJsonMigratesToLzfse() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("track-migrate-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        var initial = Training.initial
+        initial.splits = [SplitTemplates.makeSplit(SplitTemplates.all[0])]
+        let legacyURL = dir.appendingPathComponent("track-neon-data.json")
+        try JSONEncoder().encode(initial).write(to: legacyURL)
+
+        let store = TrackStore(directory: dir)
+        XCTAssertEqual(store.state.splits.count, 1)
+        store.flushSync()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dir.appendingPathComponent("track-neon-data.lzfse").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: legacyURL.path))
+    }
+
+    @MainActor
+    func testUnreadableLzfseQuarantinesAsReadableJson() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("track-quarantine-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let badJson = Data("{\"version\": 999, \"broken\": true}".utf8)
+        let compressed = try (badJson as NSData).compressed(using: .lzfse) as Data
+        try compressed.write(to: dir.appendingPathComponent("track-neon-data.lzfse"))
+
+        let store = TrackStore(directory: dir)
+        XCTAssertTrue(store.hasUnreadableCopy)
+        let quarantined = store.unreadableData()
+        XCTAssertEqual(quarantined, badJson)
+        _ = store.removeUnreadable()
+        XCTAssertFalse(store.hasUnreadableCopy)
+    }
+
+    func testBackupParseAcceptsLzfseData() throws {
+        var state = Training.initial
+        state.splits = [SplitTemplates.makeSplit(SplitTemplates.all[0])]
+        let json = try JSONEncoder().encode(state)
+        let compressed = try (json as NSData).compressed(using: .lzfse) as Data
+        let parsed = try Backup.parse(compressed)
+        XCTAssertEqual(parsed.splits.count, 1)
+    }
+
+    @MainActor
+    func testRestTimerShiftAddSubtractAndSkip() {
+        let base = nowMs() + 60_000
+        TrackStore.shared.commit { s in var n = s; n.restUntil = base; return n }
+        let added = RestTimer.shift(deltaSeconds: 15)
+        XCTAssertNotNil(added)
+        XCTAssertGreaterThanOrEqual(added!.untilMs, base + 14_000)
+
+        let ended = RestTimer.shift(deltaSeconds: -120)
+        XCTAssertNil(ended)
+        XCTAssertNil(TrackStore.shared.state.restUntil)
+
+        TrackStore.shared.commit { s in var n = s; n.restUntil = nowMs() + 60_000; return n }
+        let skipped = RestTimer.shift(deltaSeconds: 0)
+        XCTAssertNil(skipped)
+        XCTAssertNil(TrackStore.shared.state.restUntil)
+    }
 }

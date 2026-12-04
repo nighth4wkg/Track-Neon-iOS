@@ -146,9 +146,12 @@ final class TodayViewController: UIViewController {
                 let arrBtn = ControlButton(icon: Tokens.symbol(arranging ? "checkmark" : "arrow.up.arrow.down", size: Tokens.IconSize.medium))
                 arrBtn.accessibilityLabel = arranging ? "Done arranging splits" : "Arrange splits"
                 arrBtn.addAction(UIAction { [weak self] _ in
-                    self?.arranging.toggle()
-                    self?.armedSplitId = nil
-                    self?.render()
+                    guard let self else { return }
+                    self.arranging.toggle()
+                    self.armedSplitId = nil
+                    Motion.glideList(in: self.scrollView, views: { self.stack.arrangedSubviews }) {
+                        self.render()
+                    }
                 }, for: .touchUpInside)
                 pair.addArrangedSubview(arrBtn)
             }
@@ -183,6 +186,7 @@ final class TodayViewController: UIViewController {
                     let row = ArrangeRowView(id: split.id, name: split.name, detail: detail) { [weak rc] r, gr in
                         rc?.handlePan(row: r, gr: gr)
                     }
+                    row.accessibilityIdentifier = "split.\(split.id)"
                     listStack.addArrangedSubview(row)
                 }
             } else {
@@ -370,6 +374,7 @@ final class TodayViewController: UIViewController {
 
     private func makeSplitCard(_ split: Split) -> UIView {
         let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
+        card.accessibilityIdentifier = "split.\(split.id)"
         let armed = armedSplitId == split.id
 
         let detail = "\(Format.plural(split.exercises.count, "exercise"))\(Format.dot)\(Format.plural(Sets.plannedCount(split.exercises), "set"))"

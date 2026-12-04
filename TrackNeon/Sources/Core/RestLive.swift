@@ -42,6 +42,10 @@ enum RestLive {
         Activity<RestAttributes>.activities.filter { $0.activityState == .active || $0.activityState == .stale }
     }
 
+    static func awaitPending() async {
+        await pending?.value
+    }
+
     private static func enqueue(_ work: @escaping @Sendable () async -> Void) {
         let prev = pending
         pending = Task.detached(priority: .userInitiated) {

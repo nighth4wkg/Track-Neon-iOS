@@ -8,7 +8,6 @@ final class RecapViewController: UIViewController, UIScrollViewDelegate {
     private let stack = UIStackView()
     private var pinBehavior: PinHeaderBehavior!
     private var hasCelebrated = false
-    private var hasSetInitialInset = false
 
     init(year: Int, month: Int) {
         self.year = year
@@ -74,23 +73,26 @@ final class RecapViewController: UIViewController, UIScrollViewDelegate {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        let topInset = titleBar.bounds.height
-        let oldTop = scrollView.contentInset.top
-        let delta = topInset - oldTop
-        if abs(delta) > 0.5 {
-            let wasAtTop = !hasSetInitialInset || scrollView.contentOffset.y <= -oldTop + 1
-            scrollView.contentInset.top = topInset
-            hasSetInitialInset = true
-            scrollView.contentOffset.y = wasAtTop ? -topInset : max(-topInset, scrollView.contentOffset.y - delta)
-        }
+        pinBehavior.syncTopInset(for: scrollView)
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         if !hasCelebrated && !Motion.isReduced {
+            for v in stack.arrangedSubviews where type(of: v) != UIView.self {
+                v.alpha = 0
+            }
+        }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if !hasCelebrated {
             hasCelebrated = true
-            let sections = stack.arrangedSubviews.filter { type(of: $0) != UIView.self }
-            Motion.celebrate(sections, stepDelay: Motion.fast)
+            if !Motion.isReduced {
+                let sections = stack.arrangedSubviews.filter { type(of: $0) != UIView.self }
+                Motion.celebrate(sections, stepDelay: Motion.fast)
+            }
         }
     }
 

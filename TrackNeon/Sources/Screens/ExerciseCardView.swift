@@ -511,7 +511,9 @@ private final class SetRowView: UIStackView {
         }, for: .editingChanged)
         rirField.addAction(UIAction { [weak self] _ in
             guard let self, let set = self.currentSet else { return }
-            let auto = self.currentAutoLog && self.rirTyped
+            let n = self.rirField.text ?? ""
+            let auto = self.currentAutoLog && self.rirTyped && !n.isEmpty
+            self.rirTyped = false
             self.callbacks?.onEditSet(set, self.readInput(fillHint: auto), auto, self.currentHint)
         }, for: .editingDidEnd)
 

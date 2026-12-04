@@ -11,7 +11,6 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
     nonisolated(unsafe) private var observerId: UUID?
     private var openedExId: String?
     private var exTogglers: [String: (Bool) -> Void] = [:]
-    private var hasSetInitialInset = false
     private weak var noteCardView: UIView?
     private weak var noteDoneBtn: UIButton?
     private weak var noteView: UITextView?
@@ -83,21 +82,14 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
         ])
 
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboardShown(_:)), name: UIResponder.keyboardWillShowNotification, object: nil)
         observerId = TrackStore.shared.observe([.sessions, .settings]) { [weak self] _ in self?.render() }
         render()
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        let topInset = titleBar.bounds.height
-        let oldTop = scrollView.contentInset.top
-        let delta = topInset - oldTop
-        if abs(delta) > 0.5 {
-            let wasAtTop = !hasSetInitialInset || scrollView.contentOffset.y <= -oldTop + 1
-            scrollView.contentInset.top = topInset
-            hasSetInitialInset = true
-            scrollView.contentOffset.y = wasAtTop ? -topInset : max(-topInset, scrollView.contentOffset.y - delta)
-        }
+        pinBehavior.syncTopInset(for: scrollView)
     }
 
     @objc private func keyboardChanged(_ note: Notification) {
@@ -105,11 +97,13 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
         let overlap = max(0, view.bounds.height - endFrame.minY)
         scrollView.contentInset.bottom = overlap
         scrollView.verticalScrollIndicatorInsets.bottom = overlap
-        if overlap > 0, let card = noteCardView {
-            let rect = card.convert(card.bounds, to: scrollView).insetBy(dx: 0, dy: -Tokens.Space.s3)
-            Motion.animate(Motion.fast) {
-                self.scrollView.scrollRectToVisible(rect, animated: false)
-            }
+    }
+
+    @objc private func keyboardShown(_ note: Notification) {
+        guard let card = noteCardView else { return }
+        let rect = card.convert(card.bounds, to: scrollView).insetBy(dx: 0, dy: -Tokens.Space.s3)
+        Motion.animate(Motion.fast) {
+            self.scrollView.scrollRectToVisible(rect, animated: false)
         }
     }
 
