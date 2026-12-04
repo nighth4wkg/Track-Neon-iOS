@@ -181,6 +181,13 @@ enum Format {
         return a == b ? a : "\(a) – \(b)"
     }
 
+    /// Short workout length: `52m`, `1h 50m`, `2h`.
+    static func hoursMinutes(_ minutes: Int) -> String {
+        let h = minutes / 60, m = minutes % 60
+        if h == 0 { return "\(m)m" }
+        return m == 0 ? "\(h)h" : "\(h)h \(m)m"
+    }
+
     static func plural(_ count: Int, _ word: String) -> String {
         "\(count) \(count == 1 ? word : "\(word)s")"
     }

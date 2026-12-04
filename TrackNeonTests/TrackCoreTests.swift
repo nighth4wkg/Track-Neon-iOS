@@ -652,6 +652,8 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertEqual(lines.volume, Format.total(1000, unit: .kg))
         XCTAssertEqual(lines.unit, "kg")
         XCTAssertEqual(lines.bottom, "2 exercises · 2 sets · 1 PR")
+        XCTAssertEqual(Format.hoursMinutes(110), "1h 50m")
+        XCTAssertEqual(Format.hoursMinutes(120), "2h")
     }
 
     func testWorkoutStickerIsTightAndSeeThrough() {

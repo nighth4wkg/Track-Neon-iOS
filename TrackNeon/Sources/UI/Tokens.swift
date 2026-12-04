@@ -95,6 +95,7 @@ enum Tokens {
         static let scrollTail: CGFloat = 24
         static let sharePreviewMax: CGFloat = 380
         static let sharePreviewShare: CGFloat = 0.44
+        static let checker: CGFloat = 8
         static let switchWidth: CGFloat = 52
         static let switchKnob: CGFloat = 28
         static let colSet: CGFloat = 24

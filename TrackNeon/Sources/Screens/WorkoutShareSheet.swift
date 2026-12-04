@@ -7,18 +7,20 @@ enum WorkoutShareRenderer {
     static let size = CGSize(width: 1080, height: 1920)
     private static let scale: CGFloat = 3
     private static let pad: CGFloat = 24 * scale
-    // Story apps cover the top and bottom of the picture with their own bars.
-    private static let storySafe: CGFloat = 80 * scale
+    // Story apps cover the top and bottom of the picture with their own bars; the mark and text share this inset.
+    private static let storySafe: CGFloat = 56 * scale
     private static let stickerPad: CGFloat = 16 * scale
     private static let markSize: CGFloat = 28 * scale
     private static let markGap: CGFloat = 6 * scale
     private static let labelGap: CGFloat = 8 * scale
     private static let numberGap: CGFloat = 3 * scale
-    private static let unitGap: CGFloat = 3 * scale
+    private static let unitGap: CGFloat = 6 * scale
     private static let bottomGap: CGFloat = 12 * scale
     private static let opticalShift: CGFloat = 1 * scale
-    private static let fadeStart: CGFloat = 0.5
-    private static let fadeAlpha: CGFloat = 0.65
+    private static let fadeStart: CGFloat = 0.45
+    private static let fadeAlpha: CGFloat = 0.8
+    private static let markShadowBlur: CGFloat = 6 * scale
+    private static let markShadowAlpha: CGFloat = 0.45
     private static let markAlpha: CGFloat = 0.75
     private static let inlineMarkAlpha: CGFloat = 0.65
     private static let topSize: CGFloat = 11 * scale
@@ -49,7 +51,11 @@ enum WorkoutShareRenderer {
                 cg.drawLinearGradient(grad, start: CGPoint(x: 0, y: size.height * fadeStart), end: CGPoint(x: 0, y: size.height), options: [])
             }
 
+            // A soft shadow keeps the white mark visible over bright walls and sky.
+            cg.saveGState()
+            cg.setShadow(offset: .zero, blur: markShadowBlur, color: UIColor.black.withAlphaComponent(markShadowAlpha).cgColor)
             drawMark(in: CGRect(x: size.width - pad - markSize, y: storySafe, width: markSize, height: markSize), color: UIColor.white.withAlphaComponent(markAlpha))
+            cg.restoreGState()
             let block = lockup(lines, color: .white, mark: false)
             block.draw(CGPoint(x: pad, y: size.height - storySafe - block.size.height))
         }
@@ -94,7 +100,9 @@ enum WorkoutShareRenderer {
         let unitFont = UIFont.systemFont(ofSize: unitSize, weight: .regular)
         let top = text(lines.top, font: .systemFont(ofSize: topSize, weight: .semibold), color: color.withAlphaComponent(topAlpha), track: capsTrack)
         let label = text(lines.label, font: .systemFont(ofSize: labelSize, weight: .semibold), color: color.withAlphaComponent(labelAlpha), track: capsTrack)
-        let number = text(lines.volume, font: numFont, color: color, track: numberTrack)
+        let number = NSMutableAttributedString(attributedString: text(lines.volume, font: numFont, color: color, track: numberTrack))
+        // Tracking after the last digit would eat the gap before the unit.
+        if number.length > 0 { number.removeAttribute(.kern, range: NSRange(location: number.length - 1, length: 1)) }
         let unit = text(lines.unit, font: unitFont, color: color.withAlphaComponent(unitAlpha), track: 0)
         let bottom = text(lines.bottom, font: .systemFont(ofSize: bottomSize, weight: .regular), color: color.withAlphaComponent(bottomAlpha), track: 0)
 
@@ -151,8 +159,7 @@ final class WorkoutShareSheetController: TrackSheetController, PHPickerViewContr
 
     init(sessionId: String) {
         self.sessionId = sessionId
-        let name = TrackStore.shared.state.sessions.first { $0.id == sessionId }?.name ?? ""
-        super.init(title: "Share workout", subtitle: name, tall: false)
+        super.init(title: "Share workout", tall: false)
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -195,11 +202,11 @@ final class WorkoutShareSheetController: TrackSheetController, PHPickerViewContr
         photoRow.distribution = .fillEqually
         photoRow.spacing = Tokens.Space.s3
         if UIImagePickerController.isSourceTypeAvailable(.camera) {
-            let cameraBtn = PillButton(style: .secondary, title: "Take photo", icon: Tokens.symbol("camera", size: Tokens.IconSize.small, weight: .bold), wide: true)
+            let cameraBtn = PillButton(style: .secondary, title: "Camera", icon: Tokens.symbol("camera", size: Tokens.IconSize.small, weight: .bold), wide: true)
             cameraBtn.addAction(UIAction { [weak self] _ in self?.takePhoto() }, for: .touchUpInside)
             photoRow.addArrangedSubview(cameraBtn)
         }
-        let libraryBtn = PillButton(style: .secondary, title: "Choose photo", icon: Tokens.symbol("photo", size: Tokens.IconSize.small, weight: .bold), wide: true)
+        let libraryBtn = PillButton(style: .secondary, title: "Photos", icon: Tokens.symbol("photo", size: Tokens.IconSize.small, weight: .bold), wide: true)
         libraryBtn.addAction(UIAction { [weak self] _ in self?.pickPhoto() }, for: .touchUpInside)
         photoRow.addArrangedSubview(libraryBtn)
 
@@ -242,11 +249,27 @@ final class WorkoutShareSheetController: TrackSheetController, PHPickerViewContr
         storyAspect.isActive = !isSticker
         widthFill.isActive = isSticker
         previewImage.contentMode = isSticker ? .scaleAspectFit : .scaleAspectFill
-        // The sticker is see-through; show it on a backdrop its text stands out on.
-        previewImage.backgroundColor = isSticker ? (dark ? Tokens.Color.text : Tokens.Color.well) : .clear
+        // Checks say "see-through" at a glance; light ones behind black text, dark ones behind white.
+        previewImage.backgroundColor = isSticker ? Self.checker(light: dark) : .clear
         UIView.transition(with: previewImage, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
             self.previewImage.image = img
         }
+    }
+
+    private static let checkerTint: CGFloat = 0.3
+
+    private static func checker(light: Bool) -> UIColor {
+        let cell = Tokens.Size.checker
+        let base = light ? Tokens.Color.text : Tokens.Color.well
+        let tint = light ? Tokens.Color.muted.withAlphaComponent(checkerTint) : Tokens.Color.line
+        let tile = UIGraphicsImageRenderer(size: CGSize(width: cell * 2, height: cell * 2)).image { ctx in
+            base.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: cell * 2, height: cell * 2))
+            tint.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: cell, height: cell))
+            ctx.fill(CGRect(x: cell, y: cell, width: cell, height: cell))
+        }
+        return UIColor(patternImage: tile)
     }
 
     private func share() {
