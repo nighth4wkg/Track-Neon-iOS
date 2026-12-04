@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.29",
+          "buildVersion": "29",
+          "date": "2026-12-04T02:38:22Z",
+          "localizedDescription": "Unified floating Rest+Next/Done pill, smart scroll, and Carbon audit fixes",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.29/TrackNeon.ipa",
+          "size": 1466686,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.28",
           "buildVersion": "28",
           "date": "2026-12-04T02:06:25Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Fix ShareCard preview intrinsic sizing so Story and Square cards render cleanly",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.13/TrackNeon.ipa",
           "size": 1291065,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0",
-          "buildVersion": "12",
-          "date": "2026-12-03T10:14:20Z",
-          "localizedDescription": "Fix exact colors, PWA button sizes, tap-outside sheet dismiss, ShareCard Story/Square sizing, hold-drag rearrange, instant discard, and celebrate animations",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.12/TrackNeon.ipa",
-          "size": 1290944,
           "minOSVersion": "26.0"
         }
       ],
