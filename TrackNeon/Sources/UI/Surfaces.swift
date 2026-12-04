@@ -116,7 +116,8 @@ final class PillButton: UIControl {
         }
     }
 
-    init(style: Style, title: String, icon: UIImage? = nil, wide: Bool = false) {
+    /// `slim` keeps a wide secondary at control height so it reads below the primary action.
+    init(style: Style, title: String, icon: UIImage? = nil, wide: Bool = false, slim: Bool = false) {
         self.style = style
         self.bgView = GradientSurfaceView(kind: style == .primary || style == .primaryCompact ? .green : .control, circular: true)
         super.init(frame: .zero)
@@ -144,7 +145,7 @@ final class PillButton: UIControl {
         titleLabel.lineBreakMode = .byTruncatingTail
         stack.addArrangedSubview(titleLabel)
 
-        let isPrimaryHeight = (style == .primary || style == .discard || (style == .secondary && wide))
+        let isPrimaryHeight = (style == .primary || style == .discard || (style == .secondary && wide && !slim))
         let h: CGFloat = isPrimaryHeight ? Tokens.Size.primary : Tokens.Size.control
         let pad: CGFloat = (style == .primary || style == .primaryCompact || style == .discard) ? Tokens.Size.padPrimary : Tokens.Size.padSecondary
         let isCompact = (style == .primaryCompact || (style == .secondary && !wide))

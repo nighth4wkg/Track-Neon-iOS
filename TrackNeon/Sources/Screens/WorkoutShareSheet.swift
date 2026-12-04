@@ -54,7 +54,9 @@ enum WorkoutShareRenderer {
             // A soft shadow keeps the white mark visible over bright walls and sky.
             cg.saveGState()
             cg.setShadow(offset: .zero, blur: markShadowBlur, color: UIColor.black.withAlphaComponent(markShadowAlpha).cgColor)
-            drawMark(in: CGRect(x: size.width - pad - markSize, y: storySafe, width: markSize, height: markSize), color: UIColor.white.withAlphaComponent(markAlpha))
+            // Place by the drawn shape, not its box, so its top/right gaps equal the text's bottom/left gaps.
+            let ink = TrackMarkView.markPath(side: markSize).bounds
+            drawMark(in: CGRect(x: size.width - pad - ink.maxX, y: storySafe - ink.minY, width: markSize, height: markSize), color: UIColor.white.withAlphaComponent(markAlpha))
             cg.restoreGState()
             let block = lockup(lines, color: .white, mark: false)
             block.draw(CGPoint(x: pad, y: size.height - storySafe - block.size.height))
@@ -202,11 +204,11 @@ final class WorkoutShareSheetController: TrackSheetController, PHPickerViewContr
         photoRow.distribution = .fillEqually
         photoRow.spacing = Tokens.Space.s3
         if UIImagePickerController.isSourceTypeAvailable(.camera) {
-            let cameraBtn = PillButton(style: .secondary, title: "Camera", icon: Tokens.symbol("camera", size: Tokens.IconSize.small, weight: .bold), wide: true)
+            let cameraBtn = PillButton(style: .secondary, title: "Camera", icon: Tokens.symbol("camera", size: Tokens.IconSize.small, weight: .bold), wide: true, slim: true)
             cameraBtn.addAction(UIAction { [weak self] _ in self?.takePhoto() }, for: .touchUpInside)
             photoRow.addArrangedSubview(cameraBtn)
         }
-        let libraryBtn = PillButton(style: .secondary, title: "Photos", icon: Tokens.symbol("photo", size: Tokens.IconSize.small, weight: .bold), wide: true)
+        let libraryBtn = PillButton(style: .secondary, title: "Photos", icon: Tokens.symbol("photo", size: Tokens.IconSize.small, weight: .bold), wide: true, slim: true)
         libraryBtn.addAction(UIAction { [weak self] _ in self?.pickPhoto() }, for: .touchUpInside)
         photoRow.addArrangedSubview(libraryBtn)
 
@@ -215,6 +217,7 @@ final class WorkoutShareSheetController: TrackSheetController, PHPickerViewContr
         bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
         bodyStack.addArrangedSubview(photoRow)
         bodyStack.addArrangedSubview(inkSeg)
+        bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
 
         let shareBtn = PillButton(style: .primary, title: "Share", icon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small, weight: .bold))
         shareBtn.addAction(UIAction { [weak self] _ in self?.share() }, for: .touchUpInside)

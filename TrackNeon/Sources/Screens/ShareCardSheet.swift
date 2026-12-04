@@ -359,6 +359,7 @@ final class ShareSheetController: TrackSheetController {
             bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
             bodyStack.addArrangedSubview(extraView)
         }
+        bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
 
         let shareBtn = PillButton(style: .primary, title: "Share", icon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small, weight: .bold))
         shareBtn.addAction(UIAction { [weak self] _ in self?.shareImage() }, for: .touchUpInside)
