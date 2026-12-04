@@ -593,7 +593,7 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertEqual(edited.xpEarned, xp)
         XCTAssertEqual(edited.exercises.map(\.id), ["e1"])
         XCTAssertEqual(Sets.loggedCount(edited.exercises), 3)
-        XCTAssertEqual(Metrics.volume(edited), 80 * 8 + 60 * 8 + 60 * 8, accuracy: 0.001)
+        XCTAssertEqual(Metrics.volume(edited), 1600, accuracy: 0.001) // 80x8 + 60x8 + 60x8
         XCTAssertNil(Metrics.editHistorySession([s1], id: "missing", exercises: []).before)
     }
 
