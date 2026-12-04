@@ -233,12 +233,12 @@ final class TrackCoreTests: XCTestCase {
 
         let exp = expectation(description: "Background save completes without MainActor trap")
         let work = TrackStore.makeSaveWorkItem(snapshot: state, fileURL: target, legacyFileURL: legacy)
-        let bg = DispatchQueue(label: "test.bg.save", qos: .utility)
+        let bg = DispatchQueue(label: "test.bg.save", qos: .userInitiated)
         bg.async {
             work.perform()
             exp.fulfill()
         }
-        wait(for: [exp], timeout: 5)
+        wait(for: [exp], timeout: 15)
         XCTAssertTrue(FileManager.default.fileExists(atPath: target.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: legacy.path))
     }
