@@ -37,7 +37,8 @@ final class TrackStore {
     private let legacyFileURL: URL
     private let unreadableURL: URL
     private var saveWorkItem: DispatchWorkItem?
-    private var sessionsDirty = false
+    private var sessionsRevision: UInt64 = 0
+    private var persistedSessionsRevision: UInt64 = 0
     private var observers: [UUID: (mask: StoreChange, handler: (StoreChange) -> Void)] = [:]
 
     private convenience init() {
@@ -110,35 +111,42 @@ final class TrackStore {
         if fm.fileExists(atPath: liveFileURL.path) {
             // If sessions file is missing while a legacy single-file backup still exists, recover from legacy instead of wiping history.
             if fm.fileExists(atPath: sessionsFileURL.path) || (!fm.fileExists(atPath: fileURL.path) && !fm.fileExists(atPath: legacyFileURL.path)) {
-                var failingURL = liveFileURL
                 do {
                     let liveRaw = try Data(contentsOf: liveFileURL)
                     let liveJson = try (liveRaw as NSData).decompressed(using: .lzfse) as Data
                     let live = try JSONDecoder().decode(LiveSnapshot.self, from: liveJson)
                     let sessions: [Session]
                     if fm.fileExists(atPath: sessionsFileURL.path) {
-                        failingURL = sessionsFileURL
                         let sRaw = try Data(contentsOf: sessionsFileURL)
                         let sJson = try (sRaw as NSData).decompressed(using: .lzfse) as Data
                         sessions = try JSONDecoder().decode([Session].self, from: sJson)
                     } else {
                         sessions = []
                     }
+                    // Crash recovery: if a crash happened between writing sessions and live after finishing a workout,
+                    // the finished workout is already safely in `sessions`, so drop the duplicate `active`.
+                    var active = live.active
+                    var recoveredCrash = false
+                    if let act = active, sessions.contains(where: { $0.id == act.id }) {
+                        active = nil
+                        recoveredCrash = true
+                    }
                     let decoded = Training(
                         version: live.version,
                         splits: live.splits,
                         sessions: sessions,
                         questVersion: live.questVersion,
-                        active: live.active,
+                        active: active,
                         settings: live.settings,
                         restUntil: live.restUntil,
                         editedAt: live.editedAt
                     )
                     try validateTraining(decoded)
                     state = Metrics.prepareTraining(decoded)
+                    if recoveredCrash { scheduleSave(state) }
                     return
                 } catch {
-                    quarantineUnreadable(sourceURL: failingURL, isCompressed: true)
+                    quarantineSplitUnreadable()
                     return
                 }
             }
@@ -163,11 +171,37 @@ final class TrackStore {
             try validateTraining(decoded)
             state = Metrics.prepareTraining(decoded)
             // Seamlessly migrate single-file storage into split live + sessions LZFSE files
-            sessionsDirty = true
+            sessionsRevision += 1
             scheduleSave(state)
         } catch {
             quarantineUnreadable(sourceURL: sourceURL, isCompressed: isCompressed)
         }
+    }
+
+    /// Quarantines BOTH `liveFileURL` and `sessionsFileURL` together into a single readable JSON backup
+    /// so neither file is ever orphaned or overwritten by a subsequent save.
+    private func quarantineSplitUnreadable() {
+        func readableJSONObject(from url: URL) -> Any? {
+            guard let raw = try? Data(contentsOf: url) else { return nil }
+            let bytes = (try? (raw as NSData).decompressed(using: .lzfse) as Data) ?? raw
+            if let obj = try? JSONSerialization.jsonObject(with: bytes) { return obj }
+            return String(data: bytes, encoding: .utf8) ?? bytes.base64EncodedString()
+        }
+        var bundle: [String: Any] = [:]
+        if let liveObj = readableJSONObject(from: liveFileURL) { bundle["live"] = liveObj }
+        if let sessObj = readableJSONObject(from: sessionsFileURL) { bundle["sessions"] = sessObj }
+
+        let destURL: URL = !hasUnreadableCopy
+            ? unreadableURL
+            : liveFileURL.deletingLastPathComponent().appendingPathComponent("track-neon-unreadable-\(nowMs()).json")
+        if let data = try? JSONSerialization.data(withJSONObject: bundle, options: [.prettyPrinted, .sortedKeys]) {
+            try? data.write(to: destURL, options: .atomic)
+        }
+        try? FileManager.default.removeItem(at: liveFileURL)
+        try? FileManager.default.removeItem(at: sessionsFileURL)
+        hasUnreadableCopy = FileManager.default.fileExists(atPath: unreadableURL.path)
+        storageError = "Kept unreadable data in Settings › Data."
+        state = .initial
     }
 
     private func quarantineUnreadable(sourceURL: URL, isCompressed: Bool) {
@@ -240,7 +274,7 @@ final class TrackStore {
         if next.restUntil != current.restUntil { diff.insert(.rest) }
 
         state = next
-        if diff.contains(.sessions) { sessionsDirty = true }
+        if diff.contains(.sessions) { sessionsRevision += 1 }
         if !diff.isEmpty { notify(diff) }
         scheduleSave(next)
     }
@@ -248,7 +282,8 @@ final class TrackStore {
     private func scheduleSave(_ snapshot: Training) {
         if isTestLaunch() { return }
         saveWorkItem?.cancel()
-        let writeSessions = sessionsDirty || !FileManager.default.fileExists(atPath: sessionsFileURL.path)
+        let targetRev = sessionsRevision
+        let writeSessions = (targetRev > persistedSessionsRevision) || !FileManager.default.fileExists(atPath: sessionsFileURL.path)
         let work = Self.makeSplitSaveWorkItem(
             snapshot: snapshot,
             liveURL: liveFileURL,
@@ -256,7 +291,8 @@ final class TrackStore {
             writeSessions: writeSessions,
             legacyURLs: [fileURL, legacyFileURL]
         ) { [weak self] wroteSessions in
-            if wroteSessions { self?.sessionsDirty = false }
+            guard let self, wroteSessions else { return }
+            self.persistedSessionsRevision = max(self.persistedSessionsRevision, targetRev)
         }
         saveWorkItem = work
         // Coalesce rapid taps (150ms) off the main thread; flushSync() writes immediately on backgrounding.
@@ -268,7 +304,8 @@ final class TrackStore {
         saveWorkItem?.cancel()
         saveWorkItem = nil
         let snapshot = state
-        let writeSessions = sessionsDirty || !FileManager.default.fileExists(atPath: sessionsFileURL.path)
+        let targetRev = sessionsRevision
+        let writeSessions = (targetRev > persistedSessionsRevision) || !FileManager.default.fileExists(atPath: sessionsFileURL.path)
         let ok = Self.writeSplitSync(
             on: ioQueue,
             snapshot: snapshot,
@@ -277,7 +314,9 @@ final class TrackStore {
             writeSessions: writeSessions,
             legacyURLs: [fileURL, legacyFileURL]
         )
-        if ok && writeSessions { sessionsDirty = false }
+        if ok && writeSessions {
+            persistedSessionsRevision = max(persistedSessionsRevision, targetRev)
+        }
     }
 
     /// Must stay `nonisolated` so Swift 6 does not attach a `@MainActor` executor assertion to the `ioQueue` closure.

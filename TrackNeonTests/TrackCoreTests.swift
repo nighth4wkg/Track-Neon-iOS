@@ -322,6 +322,92 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertEqual(reloaded.state.sessions.count, 2)
     }
 
+    @MainActor
+    func testMidSaveCrashRecoveryDropsDuplicateActive() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("track-crash-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let now = nowMs()
+        let sharedId = "wk-crash-1"
+        let finishedSession = Session(
+            id: sharedId, splitId: "sp1", name: "Push",
+            exercises: [Exercise(name: "Bench press", sets: [TrainingSet(kg: 80, reps: 8, rir: 2, done: true)])],
+            startedAt: now - 3600_000, finishedAt: now
+        )
+        let staleActive = Session(
+            id: sharedId, splitId: "sp1", name: "Push",
+            exercises: [Exercise(name: "Bench press", sets: [TrainingSet(kg: 80, reps: 8, rir: 2, done: true)])],
+            startedAt: now - 3600_000, finishedAt: nil
+        )
+
+        // First persist valid live with staleActive, then overwrite sessions with finishedSession (simulating crash between writes)
+        let store = TrackStore(directory: dir)
+        store.commit { s in var n = s; n.active = staleActive; return n }
+        store.flushSync()
+        let sessData = try (JSONEncoder().encode([finishedSession]) as NSData).compressed(using: .lzfse) as Data
+        try sessData.write(to: dir.appendingPathComponent("track-neon-sessions.lzfse"), options: .atomic)
+
+        let recovered = TrackStore(directory: dir)
+        XCTAssertFalse(recovered.hasUnreadableCopy)
+        XCTAssertNil(recovered.state.active)
+        XCTAssertEqual(recovered.state.sessions.count, 1)
+        XCTAssertEqual(recovered.state.sessions.first?.id, sharedId)
+    }
+
+    @MainActor
+    func testDamagedSplitQuarantinesBothFilesTogether() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("track-both-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let store = TrackStore(directory: dir)
+        let now = nowMs()
+        let s1 = Session(
+            id: "s1", splitId: "sp1", name: "Push",
+            exercises: [Exercise(name: "Bench press", sets: [TrainingSet(kg: 80, reps: 8, rir: 2, done: true)])],
+            startedAt: now - 3600_000, finishedAt: now
+        )
+        store.commit { s in var n = s; n.sessions = [s1]; return n }
+        store.flushSync()
+
+        // Corrupt live file while sessions file is intact
+        try Data("not-valid-lzfse".utf8).write(to: dir.appendingPathComponent("track-neon-live.lzfse"), options: .atomic)
+
+        let reloaded = TrackStore(directory: dir)
+        XCTAssertTrue(reloaded.hasUnreadableCopy)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent("track-neon-live.lzfse").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent("track-neon-sessions.lzfse").path))
+        let quarantined = try XCTUnwrap(reloaded.unreadableData())
+        let text = String(data: quarantined, encoding: .utf8) ?? ""
+        XCTAssertTrue(text.contains("\"live\""))
+        XCTAssertTrue(text.contains("\"sessions\""))
+        XCTAssertTrue(text.contains("Bench press"))
+    }
+
+    @MainActor
+    func testMissingSessionsFallsBackToLegacyFile() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("track-fallback-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let now = nowMs()
+        var legacy = Training.initial
+        legacy.sessions = [Session(
+            id: "s1", splitId: "sp1", name: "Legs",
+            exercises: [Exercise(name: "Back squat", sets: [TrainingSet(kg: 100, reps: 5, rir: 2, done: true)])],
+            startedAt: now - 3600_000, finishedAt: now
+        )]
+        let legacyCompressed = try (JSONEncoder().encode(legacy) as NSData).compressed(using: .lzfse) as Data
+        try legacyCompressed.write(to: dir.appendingPathComponent("track-neon-data.lzfse"), options: .atomic)
+        // Simulate orphaned live file with missing sessions file
+        try Data("{}".utf8).write(to: dir.appendingPathComponent("track-neon-live.lzfse"), options: .atomic)
+
+        let recovered = TrackStore(directory: dir)
+        XCTAssertEqual(recovered.state.sessions.count, 1)
+        XCTAssertEqual(recovered.state.sessions.first?.name, "Legs")
+    }
+
     func testValidateTrainingRejectsOutOfRangeSetsAndDuplicateIds() {
         let now = nowMs()
         func makeState(sets: [TrainingSet], exId1: String = "e1", exId2: String? = nil) -> Training {
