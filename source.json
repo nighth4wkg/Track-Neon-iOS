@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.40",
+          "buildVersion": "40",
+          "date": "2026-12-04T05:32:35Z",
+          "localizedDescription": "Monotonic sessionsRevision counter, crash-dedup active on load, combined split quarantine + 3 tests",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.40/TrackNeon.ipa",
+          "size": 1490089,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.39",
           "buildVersion": "39",
           "date": "2026-12-04T05:11:26Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Bump MARKETING_VERSION and source.json version to 1.0.<build> for SideStore auto-updates",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.25/TrackNeon.ipa",
           "size": 1437750,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0",
-          "buildVersion": "24",
-          "date": "2026-12-03T13:05:40Z",
-          "localizedDescription": "Remove split/workout caps and add transparent LZFSE storage compression (~85% smaller)",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.24/TrackNeon.ipa",
-          "size": 1437738,
           "minOSVersion": "26.0"
         }
       ],
