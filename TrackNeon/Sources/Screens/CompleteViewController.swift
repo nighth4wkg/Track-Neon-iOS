@@ -43,7 +43,17 @@ final class CompleteViewController: UIViewController {
         continueBtn.addAction(UIAction { [weak self] _ in
             self?.navigationController?.popToRootViewController(animated: true)
         }, for: .touchUpInside)
-        view.addSubview(continueBtn)
+        let shareBtn = PillButton(style: .secondary, title: "Share", icon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small, weight: .bold), wide: true)
+        shareBtn.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            self.present(WorkoutShareSheetController(sessionId: self.sessionId), animated: true)
+        }, for: .touchUpInside)
+        let dock = UIStackView(arrangedSubviews: [shareBtn, continueBtn])
+        dock.axis = .horizontal
+        dock.distribution = .fillEqually
+        dock.spacing = Tokens.Space.s3
+        dock.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(dock)
 
         NSLayoutConstraint.activate([
             scrollView.topAnchor.constraint(equalTo: view.topAnchor),
@@ -61,9 +71,9 @@ final class CompleteViewController: UIViewController {
             fadeOverlay.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             fadeOverlay.heightAnchor.constraint(equalToConstant: Tokens.Size.primary + 2 * Tokens.Space.s4 + Tokens.Size.navFadeTail),
 
-            continueBtn.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Tokens.Space.s4),
-            continueBtn.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Tokens.Space.s4),
-            continueBtn.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -Tokens.Size.dockBottom),
+            dock.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Tokens.Space.s4),
+            dock.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Tokens.Space.s4),
+            dock.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -Tokens.Size.dockBottom),
         ])
 
         buildContent()
@@ -197,11 +207,10 @@ final class CompleteViewController: UIViewController {
         stack.addArrangedSubview(row2)
 
         // Best sets
-        let beforeMap = Dictionary(uniqueKeysWithValues: Metrics.personalRecords(data.sessions.filter { $0.id != sessionId }).map { (LiftDetection.shared.exerciseKey($0.name), $0.kg) })
+        let freshIds = Metrics.freshBestIds(data.sessions, session: session)
         let bests = session.exercises.compactMap { ex -> (name: String, set: TrainingSet, fresh: Bool)? in
             guard let best = Sets.bestSet(ex.sets) else { return nil }
-            let prev = beforeMap[LiftDetection.shared.exerciseKey(ex.name)]
-            return (ex.name, best, prev != nil && (best.kg ?? 0) > prev!)
+            return (ex.name, best, freshIds.contains(ex.id))
         }
 
         if !bests.isEmpty {

@@ -1,0 +1,319 @@
+import UIKit
+import PhotosUI
+
+/// Draws the post-workout share picture: a story-size photo card, or a tight transparent sticker
+/// to lay over the user's own photo in Instagram or any editor.
+enum WorkoutShareRenderer {
+    static let size = CGSize(width: 1080, height: 1920)
+    private static let scale: CGFloat = 3
+    private static let pad: CGFloat = 24 * scale
+    // Story apps cover the top and bottom of the picture with their own bars.
+    private static let storySafe: CGFloat = 80 * scale
+    private static let stickerPad: CGFloat = 16 * scale
+    private static let markSize: CGFloat = 28 * scale
+    private static let markGap: CGFloat = 6 * scale
+    private static let labelGap: CGFloat = 8 * scale
+    private static let numberGap: CGFloat = 3 * scale
+    private static let unitGap: CGFloat = 3 * scale
+    private static let bottomGap: CGFloat = 12 * scale
+    private static let opticalShift: CGFloat = 1 * scale
+    private static let fadeStart: CGFloat = 0.5
+    private static let fadeAlpha: CGFloat = 0.65
+    private static let markAlpha: CGFloat = 0.75
+    private static let inlineMarkAlpha: CGFloat = 0.65
+    private static let topSize: CGFloat = 11 * scale
+    private static let labelSize: CGFloat = 10 * scale
+    private static let numberSize: CGFloat = 44 * scale
+    private static let unitSize: CGFloat = 20 * scale
+    private static let bottomSize: CGFloat = 13 * scale
+    private static let capsTrack: CGFloat = 0.08
+    private static let numberTrack: CGFloat = -0.03
+    private static let topAlpha: CGFloat = 0.65
+    private static let labelAlpha: CGFloat = 0.5
+    private static let unitAlpha: CGFloat = 0.65
+    private static let bottomAlpha: CGFloat = 0.7
+
+    static func photo(_ lines: WorkoutShare.Lines, photo: UIImage?) -> UIImage {
+        let fmt = UIGraphicsImageRendererFormat()
+        fmt.scale = 1
+        fmt.opaque = true
+        return UIGraphicsImageRenderer(size: size, format: fmt).image { ctx in
+            let cg = ctx.cgContext
+            Tokens.Color.bg.setFill()
+            cg.fill(CGRect(origin: .zero, size: size))
+            if let photo { photo.draw(in: fillRect(photo.size, in: size)) }
+
+            // Clear at the middle, darkening to the bottom so white text reads on any photo.
+            let colors = [UIColor.black.withAlphaComponent(0).cgColor, UIColor.black.withAlphaComponent(fadeAlpha).cgColor] as CFArray
+            if let grad = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!, colors: colors, locations: [0, 1]) {
+                cg.drawLinearGradient(grad, start: CGPoint(x: 0, y: size.height * fadeStart), end: CGPoint(x: 0, y: size.height), options: [])
+            }
+
+            drawMark(in: CGRect(x: size.width - pad - markSize, y: storySafe, width: markSize, height: markSize), color: UIColor.white.withAlphaComponent(markAlpha))
+            let block = lockup(lines, color: .white, mark: false)
+            block.draw(CGPoint(x: pad, y: size.height - storySafe - block.size.height))
+        }
+    }
+
+    static func sticker(_ lines: WorkoutShare.Lines, dark: Bool) -> UIImage {
+        let block = lockup(lines, color: dark ? .black : .white, mark: true)
+        let canvas = CGSize(width: ceil(block.size.width + 2 * stickerPad), height: ceil(block.size.height + 2 * stickerPad))
+        let fmt = UIGraphicsImageRendererFormat()
+        fmt.scale = 1
+        fmt.opaque = false
+        return UIGraphicsImageRenderer(size: canvas, format: fmt).image { _ in
+            block.draw(CGPoint(x: stickerPad, y: stickerPad))
+        }
+    }
+
+    /// Shrinks a picked photo to the smallest size that still fills the card, so redraws stay quick.
+    static func fitted(_ image: UIImage) -> UIImage {
+        guard image.size.width > 0, image.size.height > 0 else { return image }
+        let ratio = max(size.width / image.size.width, size.height / image.size.height)
+        guard ratio < 1 else { return image }
+        let target = CGSize(width: ceil(image.size.width * ratio), height: ceil(image.size.height * ratio))
+        let fmt = UIGraphicsImageRendererFormat()
+        fmt.scale = 1
+        fmt.opaque = true
+        return UIGraphicsImageRenderer(size: target, format: fmt).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: target))
+        }
+    }
+
+    static func fillRect(_ image: CGSize, in box: CGSize) -> CGRect {
+        guard image.width > 0, image.height > 0 else { return CGRect(origin: .zero, size: box) }
+        let ratio = max(box.width / image.width, box.height / image.height)
+        let w = image.width * ratio
+        let h = image.height * ratio
+        return CGRect(x: (box.width - w) / 2, y: (box.height - h) / 2, width: w, height: h)
+    }
+
+    /// The three-line text block: top line, small VOLUME label over the number, and the counts line.
+    private static func lockup(_ lines: WorkoutShare.Lines, color: UIColor, mark: Bool) -> (size: CGSize, draw: (CGPoint) -> Void) {
+        let numFont = UIFont.monospacedDigitSystemFont(ofSize: numberSize, weight: .semibold)
+        let unitFont = UIFont.systemFont(ofSize: unitSize, weight: .regular)
+        let top = text(lines.top, font: .systemFont(ofSize: topSize, weight: .semibold), color: color.withAlphaComponent(topAlpha), track: capsTrack)
+        let label = text(lines.label, font: .systemFont(ofSize: labelSize, weight: .semibold), color: color.withAlphaComponent(labelAlpha), track: capsTrack)
+        let number = text(lines.volume, font: numFont, color: color, track: numberTrack)
+        let unit = text(lines.unit, font: unitFont, color: color.withAlphaComponent(unitAlpha), track: 0)
+        let bottom = text(lines.bottom, font: .systemFont(ofSize: bottomSize, weight: .regular), color: color.withAlphaComponent(bottomAlpha), track: 0)
+
+        let topBox = top.size()
+        let markSide = mark ? ceil(topBox.height) : 0
+        let topIndent = mark ? markSide + markGap : 0
+        let labelY = ceil(topBox.height) + labelGap
+        let numberY = labelY + ceil(label.size().height) + numberGap
+        let bottomY = numberY + ceil(number.size().height) + bottomGap
+        let numberW = number.size().width
+        let width = max(topIndent + topBox.width, label.size().width, numberW + unitGap + unit.size().width, bottom.size().width)
+        let height = bottomY + ceil(bottom.size().height)
+
+        return (CGSize(width: ceil(width), height: ceil(height)), { o in
+            if mark {
+                drawMark(in: CGRect(x: o.x, y: o.y, width: markSide, height: markSide), color: color.withAlphaComponent(inlineMarkAlpha))
+            }
+            top.draw(at: CGPoint(x: o.x + topIndent, y: o.y))
+            label.draw(at: CGPoint(x: o.x, y: o.y + labelY))
+            // Big digits carry side bearing; nudge left so they line up with the small text.
+            number.draw(at: CGPoint(x: o.x - opticalShift, y: o.y + numberY))
+            unit.draw(at: CGPoint(x: o.x - opticalShift + numberW + unitGap, y: o.y + numberY + numFont.ascender - unitFont.ascender))
+            bottom.draw(at: CGPoint(x: o.x, y: o.y + bottomY))
+        })
+    }
+
+    private static func text(_ s: String, font: UIFont, color: UIColor, track: CGFloat) -> NSAttributedString {
+        NSAttributedString(string: s, attributes: [.font: font, .foregroundColor: color, .kern: track * font.pointSize])
+    }
+
+    private static func drawMark(in rect: CGRect, color: UIColor) {
+        let path = TrackMarkView.markPath(side: rect.width)
+        path.apply(CGAffineTransform(translationX: rect.minX, y: rect.minY))
+        path.usesEvenOddFillRule = true
+        color.setFill()
+        path.fill()
+    }
+}
+
+/// Share a finished workout: a photo card (camera or library) or a transparent sticker.
+final class WorkoutShareSheetController: TrackSheetController, PHPickerViewControllerDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+    private let sessionId: String
+    private let modeSeg = SegControl(options: ["Photo", "Sticker"], selected: 0)
+    private let inkSeg = SegControl(options: ["White", "Black"], selected: 0)
+    private let previewBox = UIView()
+    private let previewImage = UIImageView()
+    private let photoRow = UIStackView()
+    private var previewHeightConstraint: NSLayoutConstraint!
+    private var storyAspect: NSLayoutConstraint!
+    private var widthFill: NSLayoutConstraint!
+    private var photo: UIImage?
+    private var rendered: UIImage?
+    private var isSticker: Bool { modeSeg.selectedIndex == 1 }
+
+    init(sessionId: String) {
+        self.sessionId = sessionId
+        let name = TrackStore.shared.state.sessions.first { $0.id == sessionId }?.name ?? ""
+        super.init(title: "Share workout", subtitle: name, tall: false)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        pinnedContainer.addArrangedSubview(spacer(Tokens.Space.s3))
+        pinnedContainer.addArrangedSubview(modeSeg)
+        modeSeg.onChange = { [weak self] _ in self?.refresh() }
+        inkSeg.onChange = { [weak self] _ in self?.refresh() }
+
+        previewBox.translatesAutoresizingMaskIntoConstraints = false
+        previewImage.layer.cornerRadius = Tokens.Radius.card
+        previewImage.layer.cornerCurve = .continuous
+        previewImage.clipsToBounds = true
+        previewImage.translatesAutoresizingMaskIntoConstraints = false
+        previewImage.setContentHuggingPriority(.defaultLow, for: .vertical)
+        previewImage.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        previewImage.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+        previewImage.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        previewBox.addSubview(previewImage)
+
+        previewHeightConstraint = previewBox.heightAnchor.constraint(equalToConstant: Tokens.Size.sharePreview)
+        storyAspect = previewImage.widthAnchor.constraint(equalTo: previewImage.heightAnchor, multiplier: WorkoutShareRenderer.size.width / WorkoutShareRenderer.size.height)
+        storyAspect.priority = .defaultHigh
+        widthFill = previewImage.widthAnchor.constraint(equalTo: previewBox.widthAnchor)
+        widthFill.priority = .defaultHigh
+        let hFill = previewImage.heightAnchor.constraint(equalTo: previewBox.heightAnchor)
+        hFill.priority = .defaultHigh
+        NSLayoutConstraint.activate([
+            previewHeightConstraint,
+            previewImage.centerXAnchor.constraint(equalTo: previewBox.centerXAnchor),
+            previewImage.centerYAnchor.constraint(equalTo: previewBox.centerYAnchor),
+            previewImage.heightAnchor.constraint(lessThanOrEqualTo: previewBox.heightAnchor),
+            previewImage.widthAnchor.constraint(lessThanOrEqualTo: previewBox.widthAnchor),
+            hFill,
+        ])
+
+        photoRow.axis = .horizontal
+        photoRow.distribution = .fillEqually
+        photoRow.spacing = Tokens.Space.s3
+        if UIImagePickerController.isSourceTypeAvailable(.camera) {
+            let cameraBtn = PillButton(style: .secondary, title: "Take photo", icon: Tokens.symbol("camera", size: Tokens.IconSize.small, weight: .bold), wide: true)
+            cameraBtn.addAction(UIAction { [weak self] _ in self?.takePhoto() }, for: .touchUpInside)
+            photoRow.addArrangedSubview(cameraBtn)
+        }
+        let libraryBtn = PillButton(style: .secondary, title: "Choose photo", icon: Tokens.symbol("photo", size: Tokens.IconSize.small, weight: .bold), wide: true)
+        libraryBtn.addAction(UIAction { [weak self] _ in self?.pickPhoto() }, for: .touchUpInside)
+        photoRow.addArrangedSubview(libraryBtn)
+
+        bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+        bodyStack.addArrangedSubview(previewBox)
+        bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+        bodyStack.addArrangedSubview(photoRow)
+        bodyStack.addArrangedSubview(inkSeg)
+
+        let shareBtn = PillButton(style: .primary, title: "Share", icon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small, weight: .bold))
+        shareBtn.addAction(UIAction { [weak self] _ in self?.share() }, for: .touchUpInside)
+        footContainer.addArrangedSubview(shareBtn)
+
+        refresh()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        if view.bounds.height > 0 {
+            let targetH = max(Tokens.Size.shareMin, min(Tokens.Size.sharePreviewMax, view.bounds.height * Tokens.Size.sharePreviewShare))
+            if abs(previewHeightConstraint.constant - targetH) > 1 {
+                previewHeightConstraint.constant = targetH
+            }
+        }
+    }
+
+    private func refresh() {
+        let state = TrackStore.shared.state
+        guard let session = state.sessions.first(where: { $0.id == sessionId }) else {
+            dismiss(animated: true)
+            return
+        }
+        let lines = WorkoutShare.lines(state.sessions, session: session, unit: state.settings.unit)
+        let dark = inkSeg.selectedIndex == 1
+        let img = isSticker ? WorkoutShareRenderer.sticker(lines, dark: dark) : WorkoutShareRenderer.photo(lines, photo: photo)
+        rendered = img
+
+        photoRow.isHidden = isSticker
+        inkSeg.isHidden = !isSticker
+        storyAspect.isActive = !isSticker
+        widthFill.isActive = isSticker
+        previewImage.contentMode = isSticker ? .scaleAspectFit : .scaleAspectFill
+        // The sticker is see-through; show it on a backdrop its text stands out on.
+        previewImage.backgroundColor = isSticker ? (dark ? Tokens.Color.text : Tokens.Color.well) : .clear
+        UIView.transition(with: previewImage, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
+            self.previewImage.image = img
+        }
+    }
+
+    private func share() {
+        // A PNG file keeps the sticker's transparency; sharing a UIImage can flatten it.
+        guard let data = rendered?.pngData() else {
+            ToastManager.shared.error("Could not make the picture. Try again.")
+            return
+        }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(isSticker ? "track-sticker.png" : "track-workout.png")
+        do {
+            try data.write(to: url, options: .atomic)
+        } catch {
+            ToastManager.shared.error("Could not make the picture. Try again.")
+            return
+        }
+        let act = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        present(act, animated: true)
+    }
+
+    private func takePhoto() {
+        guard UIImagePickerController.isSourceTypeAvailable(.camera) else { return }
+        let picker = UIImagePickerController()
+        picker.sourceType = .camera
+        picker.delegate = self
+        present(picker, animated: true)
+    }
+
+    func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+        picker.dismiss(animated: true)
+        guard let img = info[.originalImage] as? UIImage else { return }
+        photo = WorkoutShareRenderer.fitted(img)
+        refresh()
+    }
+
+    func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+        picker.dismiss(animated: true)
+    }
+
+    private func pickPhoto() {
+        var cfg = PHPickerConfiguration()
+        cfg.filter = .images
+        cfg.selectionLimit = 1
+        let picker = PHPickerViewController(configuration: cfg)
+        picker.delegate = self
+        present(picker, animated: true)
+    }
+
+    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+        picker.dismiss(animated: true)
+        guard let item = results.first?.itemProvider, item.canLoadObject(ofClass: UIImage.self) else { return }
+        Self.loadPhoto(from: item) { [weak self] img in
+            Task { @MainActor in
+                guard let self else { return }
+                guard let img else {
+                    ToastManager.shared.error("Couldn’t load that photo. Try another picture.")
+                    return
+                }
+                self.photo = img
+                self.refresh()
+            }
+        }
+    }
+
+    /// Runs `NSItemProvider.loadObject` outside `@MainActor` so Swift 6 never traps on its background callback queue.
+    nonisolated private static func loadPhoto(from item: NSItemProvider, completion: @escaping @Sendable (UIImage?) -> Void) {
+        item.loadObject(ofClass: UIImage.self) { obj, _ in
+            completion((obj as? UIImage).map(WorkoutShareRenderer.fitted))
+        }
+    }
+}

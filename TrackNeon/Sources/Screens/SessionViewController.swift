@@ -313,6 +313,22 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
         guard let session = TrackStore.shared.state.sessions.first(where: { $0.id == sessionId }) else { return }
         let sheet = TrackSheetController(title: session.name)
         let card = CardGroupView(inSheet: true)
+        let edit = ListRowButton(title: "Edit workout", trailingIcon: Tokens.symbol("pencil", size: Tokens.IconSize.small))
+        edit.addAction(UIAction { [weak self, weak sheet] _ in
+            sheet?.dismiss(animated: true) {
+                guard let self, let live = TrackStore.shared.state.sessions.first(where: { $0.id == self.sessionId }) else { return }
+                self.present(EditSessionSheetController(session: live), animated: true)
+            }
+        }, for: .touchUpInside)
+        card.addRow(edit)
+        let share = ListRowButton(title: "Share workout", trailingIcon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small))
+        share.addAction(UIAction { [weak self, weak sheet] _ in
+            sheet?.dismiss(animated: true) {
+                guard let self else { return }
+                self.present(WorkoutShareSheetController(sessionId: self.sessionId), animated: true)
+            }
+        }, for: .touchUpInside)
+        card.addRow(share)
         let del = ListRowButton(title: "Delete workout", danger: true, trailingIcon: Tokens.symbol("trash", size: Tokens.IconSize.small))
         del.addAction(UIAction { [weak self, weak sheet] _ in
             sheet?.dismiss(animated: true) { self?.confirmDelete() }

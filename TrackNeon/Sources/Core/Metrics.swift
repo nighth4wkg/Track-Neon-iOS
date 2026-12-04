@@ -462,4 +462,26 @@ enum Metrics {
         restored.insert(session, at: min(max(index, 0), restored.count))
         return restored
     }
+
+    /// Swaps a finished workout's exercises for an edited copy. Rewards are frozen first (same as delete),
+    /// so editing history never moves XP; volume, sets, RIR and bests are read from sets and follow the edit.
+    static func editHistorySession(_ sessions: [Session], id: String, exercises: [Exercise]) -> (sessions: [Session], before: Session?) {
+        guard let index = sessions.firstIndex(where: { $0.id == id }) else { return (sessions, nil) }
+        var stabilized = stabilizeSessionRewards(sessions)
+        let before = stabilized[index]
+        stabilized[index].exercises = exercises.filter { !$0.sets.isEmpty }
+        return (stabilized, before)
+    }
+
+    /// Exercise ids whose best set beats every workout finished BEFORE this one,
+    /// so a workout shared later from History still counts its own bests.
+    static func freshBestIds(_ sessions: [Session], session: Session) -> Set<String> {
+        let fin = session.finishedAt ?? Int64.max
+        let earlier = sessions.filter { $0.id != session.id && ($0.finishedAt ?? Int64.max) < fin }
+        let before = Dictionary(uniqueKeysWithValues: personalRecords(earlier).map { (LiftDetection.shared.exerciseKey($0.name), $0.kg) })
+        return Set(session.exercises.compactMap { ex in
+            guard let best = Sets.bestSet(ex.sets), let prev = before[LiftDetection.shared.exerciseKey(ex.name)] else { return nil }
+            return (best.kg ?? 0) > prev ? ex.id : nil
+        })
+    }
 }

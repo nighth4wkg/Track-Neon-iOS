@@ -1,4 +1,5 @@
 import QuartzCore
+import UIKit
 import XCTest
 @testable import TrackNeon
 
@@ -572,5 +573,87 @@ final class TrackCoreTests: XCTestCase {
         let skipped = RestTimer.shift(deltaSeconds: 0)
         XCTAssertNil(skipped)
         XCTAssertNil(TrackStore.shared.state.restUntil)
+    }
+
+    func testEditHistorySessionKeepsXPAndRecountsSets() {
+        let now = nowMs()
+        let s1 = Session(id: "s1", splitId: "sp1", name: "Push", exercises: [
+            Exercise(id: "e1", name: "Bench press", sets: [TrainingSet(kg: 60, reps: 8, rir: 2, done: true), TrainingSet(kg: 60, reps: 8, rir: 1, done: true)]),
+            Exercise(id: "e2", name: "Row", sets: [TrainingSet(kg: 40, reps: 10, rir: 1, done: true)]),
+        ], startedAt: now - 3_600_000, finishedAt: now)
+        let xp = Metrics.stabilizeSessionRewards([s1])[0].xpEarned
+        XCTAssertNotNil(xp)
+
+        var bench = s1.exercises[0]
+        bench.sets = Sets.repeatLastGroup(bench)
+        bench.sets[0].kg = 80
+        let result = Metrics.editHistorySession([s1], id: "s1", exercises: [bench, Exercise(id: "e2", name: "Row", sets: [])])
+        XCTAssertEqual(result.before?.exercises, s1.exercises)
+        let edited = result.sessions[0]
+        XCTAssertEqual(edited.xpEarned, xp)
+        XCTAssertEqual(edited.exercises.map(\.id), ["e1"])
+        XCTAssertEqual(Sets.loggedCount(edited.exercises), 3)
+        XCTAssertEqual(Metrics.volume(edited), 80 * 8 + 60 * 8 + 60 * 8, accuracy: 0.001)
+        XCTAssertNil(Metrics.editHistorySession([s1], id: "missing", exercises: []).before)
+    }
+
+    func testHistoryEditAddsAndRemovesWholeSidePairs() {
+        let ex = Exercise(name: "Lunge", sets: [
+            TrainingSet(id: "l1", kg: 20, reps: 10, rir: 1, done: true, side: .left),
+            TrainingSet(id: "r1", kg: 20, reps: 10, rir: 1, done: true, side: .right),
+        ])
+        let added = Sets.repeatLastGroup(ex)
+        XCTAssertEqual(added.count, 4)
+        XCTAssertEqual(added.suffix(2).map(\.side), [.left, .right])
+        XCTAssertTrue(added.allSatisfy(\.done))
+        XCTAssertEqual(Set(added.map(\.id)).count, 4)
+        XCTAssertEqual(Sets.loggedCount([Exercise(name: "Lunge", sets: added)]), 2)
+        XCTAssertEqual(Sets.removingGroup(added, containing: "r1").map(\.id), added.suffix(2).map(\.id))
+    }
+
+    func testFreshBestsCountOnlyEarlierWorkouts() {
+        let now = nowMs()
+        func session(_ id: String, kg: Double, at: Int64) -> Session {
+            Session(id: id, splitId: "sp1", name: "Push", exercises: [
+                Exercise(id: "e-\(id)", name: "Bench press", sets: [TrainingSet(kg: kg, reps: 5, rir: 1, done: true)]),
+            ], startedAt: at - 1000, finishedAt: at)
+        }
+        let all = [session("a", kg: 80, at: now - 200_000), session("b", kg: 90, at: now - 100_000), session("c", kg: 100, at: now)]
+        // A later heavier workout must not take the best away from the one being shared.
+        XCTAssertEqual(Metrics.freshBestIds(all, session: all[1]), ["e-b"])
+        XCTAssertEqual(Metrics.freshBestIds(all, session: all[0]), [])
+        XCTAssertEqual(Metrics.freshBestIds(all, session: all[2]), ["e-c"])
+    }
+
+    func testWorkoutShareLines() {
+        let now = nowMs()
+        let earlier = Session(id: "a", splitId: "sp1", name: "Push", exercises: [
+            Exercise(name: "Bench press", sets: [TrainingSet(kg: 80, reps: 5, rir: 1, done: true)]),
+        ], startedAt: now - 300_000_000, finishedAt: now - 299_000_000)
+        let s = Session(id: "b", splitId: "sp1", name: "Push", exercises: [
+            Exercise(name: "Bench press", sets: [TrainingSet(kg: 100, reps: 5, rir: 1, done: true)]),
+            Exercise(name: "Row", sets: [TrainingSet(kg: 50, reps: 10, rir: 1, done: true)]),
+        ], startedAt: now - 52 * 60_000, finishedAt: now)
+        let lines = WorkoutShare.lines([earlier, s], session: s, unit: .kg)
+        XCTAssertEqual(lines.top, "PUSH · \(Format.shortDay(now).uppercased()) · 52m")
+        XCTAssertEqual(lines.label, "VOLUME")
+        XCTAssertEqual(lines.volume, Format.total(1000, unit: .kg))
+        XCTAssertEqual(lines.unit, "kg")
+        XCTAssertEqual(lines.bottom, "2 exercises · 2 sets · 1 PR")
+    }
+
+    func testWorkoutStickerIsTightAndSeeThrough() {
+        let lines = WorkoutShare.Lines(top: "PUSH · DEC 4 · 52m", label: "VOLUME", volume: "8,420", unit: "kg", bottom: "6 exercises · 16 sets · 2 PRs")
+        XCTAssertEqual(WorkoutShareRenderer.photo(lines, photo: nil).size, WorkoutShareRenderer.size)
+        let img = WorkoutShareRenderer.sticker(lines, dark: false)
+        XCTAssertGreaterThan(img.size.width, img.size.height)
+        guard let cg = img.cgImage else { return XCTFail("sticker has no bitmap") }
+        // Draw only the top-left pixel into a known RGBA buffer and read its alpha.
+        var px = [UInt8](repeating: 0, count: 4)
+        px.withUnsafeMutableBytes { buf in
+            let ctx = CGContext(data: buf.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            ctx?.draw(cg, in: CGRect(x: 0, y: -CGFloat(cg.height - 1), width: CGFloat(cg.width), height: CGFloat(cg.height)))
+        }
+        XCTAssertEqual(px[3], 0)
     }
 }

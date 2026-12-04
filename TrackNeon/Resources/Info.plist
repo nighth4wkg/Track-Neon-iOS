@@ -60,8 +60,10 @@
   </array>
   <key>UIUserInterfaceStyle</key>
   <string>Dark</string>
+  <key>NSCameraUsageDescription</key>
+  <string>Take a photo for your workout share picture.</string>
   <key>NSPhotoLibraryAddUsageDescription</key>
-  <string>Save your rank and month recap images to Photos.</string>
+  <string>Save your rank, month recap and workout pictures to Photos.</string>
   <key>NSPhotoLibraryUsageDescription</key>
   <string>Pick a workout photo to import with AI.</string>
 </dict>

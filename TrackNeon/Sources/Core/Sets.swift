@@ -117,6 +117,21 @@ enum Sets {
         setGroups(exercise.sets).last ?? []
     }
 
+    /// History edit: repeats the last logged set (an L+R pair stays a pair) as already done, so it counts at once.
+    static func repeatLastGroup(_ exercise: Exercise) -> [TrainingSet] {
+        exercise.sets + lastGroup(exercise).map { set in
+            var copy = set
+            copy.id = UUID().uuidString.lowercased()
+            copy.done = true
+            return copy
+        }
+    }
+
+    /// Removes the whole set (both sides of an L+R pair) that holds `setId`.
+    static func removingGroup(_ sets: [TrainingSet], containing setId: String) -> [TrainingSet] {
+        setGroups(sets).filter { group in !group.contains { $0.id == setId } }.flatMap { $0 }
+    }
+
     static func newExercise(_ name: String) -> Exercise {
         let trimmed = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Limits.name))
         return Exercise(name: trimmed, sets: [TrainingSet(side: firstSide(trimmed))])

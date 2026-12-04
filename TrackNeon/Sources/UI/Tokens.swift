@@ -241,7 +241,13 @@ final class TrackMarkView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let s = min(bounds.width, bounds.height) / 24.0
+        shapeLayer.frame = bounds
+        shapeLayer.path = Self.markPath(side: min(bounds.width, bounds.height)).cgPath
+    }
+
+    /// The mark's outline in a `side`-point square at the origin; share pictures draw it with the even-odd rule.
+    nonisolated static func markPath(side: CGFloat) -> UIBezierPath {
+        let s = side / 24.0
         let path = UIBezierPath()
 
         func hexPlate(x0: CGFloat) {
@@ -271,7 +277,6 @@ final class TrackMarkView: UIView {
         t = t.rotated(by: -.pi / 4)
         t = t.translatedBy(x: -12, y: -12)
         path.apply(t)
-        shapeLayer.frame = bounds
-        shapeLayer.path = path.cgPath
+        return path
     }
 }

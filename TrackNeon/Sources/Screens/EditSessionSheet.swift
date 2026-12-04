@@ -1,0 +1,215 @@
+import UIKit
+
+/// Edit a finished workout from History: weight, reps and RIR per set, add or remove sets.
+/// XP stays as earned; volume, sets, Avg RIR and bests are read from the sets, so they follow the edit.
+final class EditSessionSheetController: TrackSheetController {
+    private let sessionId: String
+    private let unit: WeightUnit = TrackStore.shared.state.settings.unit
+    private let original: [Exercise]
+    private var exercises: [Exercise]
+    private var texts: [String: SetInput] = [:]
+    private var originalTexts: [String: SetInput] = [:]
+    private var fields: [String: (weight: SunkField, reps: SunkField, rir: SunkField)] = [:]
+    private var errorText = ""
+
+    init(session: Session) {
+        self.sessionId = session.id
+        self.original = session.exercises
+        self.exercises = session.exercises
+        super.init(title: "Edit workout", subtitle: session.name, tall: true)
+        for ex in session.exercises {
+            for set in ex.sets { texts[set.id] = Self.text(for: set, unit: unit) }
+        }
+        originalTexts = texts
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        let saveBtn = PillButton(style: .primary, title: "Save changes")
+        saveBtn.addAction(UIAction { [weak self] _ in self?.save() }, for: .touchUpInside)
+        footContainer.addArrangedSubview(saveBtn)
+        render()
+    }
+
+    private static func text(for set: TrainingSet, unit: WeightUnit) -> SetInput {
+        SetInput(
+            weight: Format.displayWeight(set.kg, unit: unit),
+            reps: set.reps.map(String.init) ?? "",
+            rir: set.rir.map(String.init) ?? ""
+        )
+    }
+
+    private static func same(_ a: SetInput?, _ b: SetInput?) -> Bool {
+        a?.weight == b?.weight && a?.reps == b?.reps && a?.rir == b?.rir
+    }
+
+    private func render() {
+        bodyStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        fields = [:]
+        bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+
+        for (ei, ex) in exercises.enumerated() {
+            let card = GradientSurfaceView(kind: .control, radius: Tokens.Radius.card)
+            let cs = UIStackView(); cs.axis = .vertical; cs.spacing = Tokens.Space.s2; cs.translatesAutoresizingMaskIntoConstraints = false
+            card.addSubview(cs)
+            NSLayoutConstraint.activate([
+                cs.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s4),
+                cs.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s4),
+                cs.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s4),
+                cs.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
+            ])
+            cs.addArrangedSubview(makeLabel(ex.name, font: Tokens.Font.t16, lines: 1))
+
+            let labels = Sets.setLabels(ex.sets)
+            for (si, set) in ex.sets.enumerated() {
+                let label = si < labels.count ? labels[si] : "\(si + 1)"
+                let typed = texts[set.id] ?? Self.text(for: set, unit: unit)
+                let setId = set.id
+
+                let wField = SunkField(placeholder: unit.rawValue, keyboard: .decimalPad, centered: true)
+                wField.text = typed.weight
+                wField.accessibilityLabel = "Set \(label) weight"
+                wField.addAction(UIAction { [weak self, weak wField] _ in
+                    self?.texts[setId]?.weight = wField?.text ?? ""
+                }, for: .editingChanged)
+
+                let rField = SunkField(placeholder: "Reps", keyboard: .numberPad, centered: true)
+                rField.text = typed.reps
+                rField.accessibilityLabel = "Set \(label) reps"
+                rField.addAction(UIAction { [weak self, weak rField] _ in
+                    self?.texts[setId]?.reps = rField?.text ?? ""
+                }, for: .editingChanged)
+
+                let rirField = SunkField(placeholder: "RIR", keyboard: .numberPad, centered: true)
+                rirField.text = typed.rir
+                rirField.accessibilityLabel = "Set \(label) RIR"
+                rirField.addAction(UIAction { [weak self, weak rirField] _ in
+                    self?.texts[setId]?.rir = rirField?.text ?? ""
+                }, for: .editingChanged)
+
+                let remSet = ControlButton(icon: Tokens.symbol("xmark", size: Tokens.IconSize.small), flat: true)
+                remSet.accessibilityLabel = "Remove set \(label)"
+                remSet.addAction(UIAction { [weak self] _ in self?.removeSet(setId, from: ei) }, for: .touchUpInside)
+
+                let idxLbl = makeLabel(label, font: Tokens.Font.t14Num, color: Tokens.Color.muted)
+                idxLbl.widthAnchor.constraint(equalToConstant: Tokens.Size.colIndex).isActive = true
+                let row = UIStackView(arrangedSubviews: [idxLbl, wField, rField, rirField, remSet])
+                row.axis = .horizontal; row.alignment = .center; row.spacing = Tokens.Space.s2
+                wField.widthAnchor.constraint(equalTo: rField.widthAnchor).isActive = true
+                rField.widthAnchor.constraint(equalTo: rirField.widthAnchor).isActive = true
+                cs.addArrangedSubview(row)
+                fields[setId] = (wField, rField, rirField)
+            }
+
+            let addBtn = PillButton(style: .secondary, title: "Add set", icon: Tokens.symbol("plus", size: Tokens.IconSize.small, weight: .bold))
+            addBtn.addAction(UIAction { [weak self] _ in self?.addSet(to: ei) }, for: .touchUpInside)
+            let addRow = UIStackView(arrangedSubviews: [addBtn, UIView()])
+            addRow.axis = .horizontal
+            cs.addArrangedSubview(addRow)
+
+            bodyStack.addArrangedSubview(card)
+            bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+        }
+
+        if !errorText.isEmpty {
+            bodyStack.addArrangedSubview(makeLabel(errorText, font: Tokens.Font.t14, color: Tokens.Color.red))
+            bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+        }
+    }
+
+    private func addSet(to ei: Int) {
+        guard ei < exercises.count else { return }
+        let source = Sets.lastGroup(exercises[ei])
+        let next = Sets.repeatLastGroup(exercises[ei])
+        // New sets start from what is typed in the set they repeat, not only what was saved.
+        for (src, added) in zip(source, next.suffix(source.count)) {
+            texts[added.id] = texts[src.id] ?? Self.text(for: src, unit: unit)
+        }
+        exercises[ei].sets = next
+        errorText = ""
+        render()
+    }
+
+    private func removeSet(_ setId: String, from ei: Int) {
+        guard ei < exercises.count else { return }
+        exercises[ei].sets = Sets.removingGroup(exercises[ei].sets, containing: setId)
+        if exercises[ei].sets.isEmpty { exercises.remove(at: ei) }
+        errorText = ""
+        render()
+    }
+
+    private func save() {
+        view.endEditing(true)
+        let originalIds = Set(original.flatMap { $0.sets.map(\.id) })
+        var problem: String?
+        var edited: [Exercise] = []
+
+        for ex in exercises {
+            let labels = Sets.setLabels(ex.sets)
+            var copy = ex
+            copy.sets = ex.sets.enumerated().map { si, set in
+                let typed = texts[set.id] ?? Self.text(for: set, unit: unit)
+                // Untouched saved sets stay exactly as logged (older imports may hold sets the editor would refuse).
+                if originalIds.contains(set.id) && Self.same(typed, originalTexts[set.id]) { return set }
+                let parsed = TrainingEngine.typedSet(set, input: typed, unit: unit)
+                if let issue = TrainingEngine.setProblem(parsed, unit: unit) {
+                    if let f = fields[set.id] {
+                        if parsed.kg == nil || !TrainingEngine.fitsKg(parsed.kg!) { f.weight.cueInvalid() }
+                        else if parsed.reps == nil || !TrainingEngine.fitsReps(parsed.reps!) { f.reps.cueInvalid() }
+                        else { f.rir.cueInvalid() }
+                    }
+                    if problem == nil { problem = "\(ex.name), set \(si < labels.count ? labels[si] : "\(si + 1)"): \(issue)" }
+                }
+                return parsed
+            }
+            edited.append(copy)
+        }
+
+        if problem == nil && edited.allSatisfy({ $0.sets.isEmpty }) {
+            problem = "Keep at least one set, or delete the workout instead."
+        }
+        if let problem {
+            Haptics.tap()
+            errorText = problem
+            render()
+            return
+        }
+        if edited == original {
+            dismiss(animated: true)
+            return
+        }
+
+        let state = TrackStore.shared.state
+        let result = Metrics.editHistorySession(state.sessions, id: sessionId, exercises: edited)
+        guard let before = result.before else {
+            errorText = "This workout was deleted."
+            render()
+            return
+        }
+        var candidate = state
+        candidate.sessions = result.sessions
+        // Same guard as restoring a backup: never save a history that would fail to load next launch.
+        do {
+            try validateTraining(candidate)
+        } catch {
+            errorText = error.localizedDescription
+            render()
+            return
+        }
+
+        let id = sessionId
+        TrackStore.shared.commit { s in
+            var n = s; n.sessions = Metrics.editHistorySession(s.sessions, id: id, exercises: edited).sessions; return n
+        }
+        dismiss(animated: true) {
+            ToastManager.shared.offerUndo("Workout updated.") {
+                TrackStore.shared.commit { s in
+                    var n = s; n.sessions = Metrics.editHistorySession(s.sessions, id: id, exercises: before.exercises).sessions; return n
+                }
+                return true
+            }
+        }
+    }
+}
