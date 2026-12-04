@@ -250,8 +250,9 @@ final class TrackStore {
             sessionsURL: sessionsFileURL,
             writeSessions: writeSessions,
             legacyURLs: [fileURL, legacyFileURL]
-        )
-        sessionsDirty = false
+        ) { [weak self] wroteSessions in
+            if wroteSessions { self?.sessionsDirty = false }
+        }
         saveWorkItem = work
         // Coalesce rapid taps (150ms) off the main thread; flushSync() writes immediately on backgrounding.
         ioQueue.asyncAfter(deadline: .now() + 0.15, execute: work)
@@ -263,8 +264,7 @@ final class TrackStore {
         saveWorkItem = nil
         let snapshot = state
         let writeSessions = sessionsDirty || !FileManager.default.fileExists(atPath: sessionsFileURL.path)
-        sessionsDirty = false
-        Self.writeSplitSync(
+        let ok = Self.writeSplitSync(
             on: ioQueue,
             snapshot: snapshot,
             liveURL: liveFileURL,
@@ -272,6 +272,7 @@ final class TrackStore {
             writeSessions: writeSessions,
             legacyURLs: [fileURL, legacyFileURL]
         )
+        if ok && writeSessions { sessionsDirty = false }
     }
 
     /// Must stay `nonisolated` so Swift 6 does not attach a `@MainActor` executor assertion to the `ioQueue` closure.
@@ -321,11 +322,15 @@ final class TrackStore {
         liveURL: URL,
         sessionsURL: URL,
         writeSessions: Bool,
-        legacyURLs: [URL]
+        legacyURLs: [URL],
+        onSuccess: (@MainActor @Sendable (Bool) -> Void)? = nil
     ) -> DispatchWorkItem {
         DispatchWorkItem {
             do {
                 try persistSplit(snapshot: snapshot, liveURL: liveURL, sessionsURL: sessionsURL, writeSessions: writeSessions, legacyURLs: legacyURLs)
+                if let onSuccess {
+                    Task { @MainActor in onSuccess(writeSessions) }
+                }
             } catch {
                 Task { @MainActor in
                     let msg = "Not saved on this device."
@@ -343,16 +348,18 @@ final class TrackStore {
         sessionsURL: URL,
         writeSessions: Bool,
         legacyURLs: [URL]
-    ) {
+    ) -> Bool {
         queue.sync {
             do {
                 try persistSplit(snapshot: snapshot, liveURL: liveURL, sessionsURL: sessionsURL, writeSessions: writeSessions, legacyURLs: legacyURLs)
+                return true
             } catch {
                 Task { @MainActor in
                     let msg = "Not saved on this device."
                     TrackStore.shared.storageError = msg
                     ToastManager.shared.error(msg)
                 }
+                return false
             }
         }
     }

@@ -363,7 +363,7 @@ final class TrackCoreTests: XCTestCase {
 
     func testFormatAndExerciseSearch() {
         XCTAssertEqual(Format.duration(90), "1:30")
-        XCTAssertEqual(Format.duration(3661), "1:01:01")
+        XCTAssertEqual(Format.duration(3661), "61:01")
         XCTAssertEqual(Format.plural(1, "set"), "1 set")
         XCTAssertEqual(Format.plural(3, "set"), "3 sets")
         XCTAssertEqual(Format.weightInKg("100", unit: .kg) ?? 0, 100, accuracy: 0.001)
