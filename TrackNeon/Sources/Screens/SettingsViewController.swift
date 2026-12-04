@@ -175,7 +175,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         let logMode = settings.logSets ?? .auto
         logSeg?.setSelected(logMode == .auto ? 0 : 1, animated: true)
         logRow?.subtitleLabel.text = logMode == .manual ? "Tap ✓ to log each set" : "Typing RIR logs the set"
-        let showSuggest = settings.suggest == true
+        let showSuggest = settings.resolvedSuggest
         if let sw = sugSwitch, sw.isOn != showSuggest { sw.setOn(showSuggest, animated: true) }
         let repGoal = settings.resolvedRepGoal
         minusRepGoalBtn?.isEnabled = repGoal > Limits.repGoalMin
@@ -270,7 +270,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         self.logRow = lRow
         wkCard.addRow(lRow)
 
-        let sSwitch = TrackSwitch(isOn: settings.suggest == true)
+        let sSwitch = TrackSwitch(isOn: settings.resolvedSuggest)
         sSwitch.addAction(UIAction { [weak sSwitch] _ in
             let on = sSwitch?.isOn ?? false
             TrackStore.shared.commit { s in var n = s; n.settings.suggest = on; return n }
@@ -278,7 +278,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         self.sugSwitch = sSwitch
         wkCard.addRow(ListRowButton(title: "Auto-increase weight", subtitle: "Add weight once rep goal is hit", trailingView: sSwitch, minHeight: Tokens.Size.rowControl))
 
-        let showAdapt = settings.suggest == true
+        let showAdapt = settings.resolvedSuggest
 
         let rgDiv = HairlineView()
         let repGoal = settings.resolvedRepGoal

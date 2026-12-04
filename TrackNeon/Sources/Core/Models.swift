@@ -180,6 +180,9 @@ struct Settings: Codable, Equatable {
     var repGoal: Int?
     var steps: [String: Double]?
 
+    /// Weight suggestions are the app's core feature, so they start ON until the user turns them off.
+    var resolvedSuggest: Bool { suggest ?? true }
+
     var resolvedRepGoal: Int {
         min(Limits.repGoalMax, max(Limits.repGoalMin, repGoal ?? Limits.repGoalDefault))
     }

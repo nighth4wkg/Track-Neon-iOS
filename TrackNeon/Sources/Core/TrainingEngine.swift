@@ -178,7 +178,7 @@ enum TrainingEngine {
             occurrences[k] = occ + 1
             let last = prevById[ex.id] ?? (prevByName[k].flatMap { occ < $0.count ? $0[occ] : nil })
             let sets: [TrainingSet] = ex.sets.enumerated().map { idx, routineSet in
-                if state.settings.suggest == true {
+                if state.settings.resolvedSuggest {
                     return TrainingSet(id: newId(), kg: nil, reps: nil, rir: nil, done: false, side: routineSet.side)
                 }
                 let prevSet = last.flatMap { idx < $0.sets.count ? $0.sets[idx] : nil }

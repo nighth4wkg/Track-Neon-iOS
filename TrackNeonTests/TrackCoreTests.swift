@@ -446,6 +446,13 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertEqual(recovered.state.sessions.first?.name, "Legs")
     }
 
+    func testSuggestionsDefaultOnUntilTurnedOff() {
+        var settings = Settings.default
+        XCTAssertTrue(settings.resolvedSuggest)
+        settings.suggest = false
+        XCTAssertFalse(settings.resolvedSuggest)
+    }
+
     func testValidateTrainingRejectsOutOfRangeSetsAndDuplicateIds() {
         let now = nowMs()
         func makeState(sets: [TrainingSet], exId1: String = "e1", exId2: String? = nil) -> Training {

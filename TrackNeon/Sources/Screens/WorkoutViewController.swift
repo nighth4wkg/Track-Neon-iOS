@@ -658,7 +658,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             LiftDetection.shared.isBodyOnly(name) || (loggedBody.contains(LiftDetection.shared.nameKey(name)) && !LiftDetection.shared.isBodyweight(name))
         }
         func suggested(for ex: Exercise, at idx: Int) -> SuggestedSets.Target? {
-            guard data.settings.suggest == true else { return nil }
+            guard data.settings.resolvedSuggest else { return nil }
             let repGoal = data.settings.resolvedRepGoal
             return SuggestedSets.targetForSet(
                 exercise: ex,
@@ -776,7 +776,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                             let prevCount = cur.sets.count
                             c.sets = Sets.addSet(cur)
                             // Keep newly added sets blank when Auto-increase weight is ON so smart targets show immediately
-                            if s.settings.suggest == true {
+                            if s.settings.resolvedSuggest {
                                 for i in prevCount..<c.sets.count {
                                     c.sets[i].kg = nil
                                     c.sets[i].reps = nil
@@ -1073,7 +1073,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         guard !wasDone, let isSet = nowSet, isSet.done else { return after }
         Haptics.done()
 
-        if after.settings.suggest == true,
+        if after.settings.resolvedSuggest,
            let ex = after.active?.exercises.first(where: { $0.sets.contains(where: { $0.id == setId }) }),
            let at = ex.sets.firstIndex(where: { $0.id == setId }) {
             let repGoal = after.settings.resolvedRepGoal
@@ -1333,7 +1333,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         }, for: .touchUpInside)
         card1.addRow(sidesRow)
 
-        if data.settings.suggest == true {
+        if data.settings.resolvedSuggest {
             let key = LiftDetection.shared.nameKey(ex.name)
             let isAuto = data.settings.steps?[key] == nil
             let stepRow = ListRowButton(title: "Weight step", value: "\(isAuto ? "Auto\(Format.dot)" : "")\(Format.displayWeight(step, unit: unit)) \(unit.rawValue)")
