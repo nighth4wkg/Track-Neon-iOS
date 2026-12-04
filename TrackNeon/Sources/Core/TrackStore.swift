@@ -194,11 +194,12 @@ final class TrackStore {
         let destURL: URL = !hasUnreadableCopy
             ? unreadableURL
             : liveFileURL.deletingLastPathComponent().appendingPathComponent("track-neon-unreadable-\(nowMs()).json")
+        var copied = false
         if let data = try? JSONSerialization.data(withJSONObject: bundle, options: [.prettyPrinted, .sortedKeys]) {
-            try? data.write(to: destURL, options: .atomic)
+            copied = (try? data.write(to: destURL, options: .atomic)) != nil
         }
-        try? FileManager.default.removeItem(at: liveFileURL)
-        try? FileManager.default.removeItem(at: sessionsFileURL)
+        setAside(liveFileURL, copied: copied)
+        setAside(sessionsFileURL, copied: copied)
         hasUnreadableCopy = FileManager.default.fileExists(atPath: unreadableURL.path)
         storageError = "Kept unreadable data in Settings › Data."
         state = .initial
@@ -216,8 +217,8 @@ final class TrackStore {
         } else {
             destURL = sourceURL.deletingLastPathComponent().appendingPathComponent("track-neon-unreadable-\(nowMs()).json")
         }
-        if let readableBytes {
-            try? readableBytes.write(to: destURL, options: .atomic)
+        let copied = readableBytes.map { (try? $0.write(to: destURL, options: .atomic)) != nil } ?? false
+        if copied {
             try? FileManager.default.removeItem(at: sourceURL)
         } else {
             try? FileManager.default.moveItem(at: sourceURL, to: destURL)
@@ -225,6 +226,19 @@ final class TrackStore {
         hasUnreadableCopy = FileManager.default.fileExists(atPath: unreadableURL.path)
         storageError = "Kept unreadable data in Settings › Data."
         state = .initial
+    }
+
+    /// Deletes an original only once its readable copy is on disk; otherwise renames it aside
+    /// (a rename needs no free space) so the next save can never overwrite it.
+    private func setAside(_ url: URL, copied: Bool) {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: url.path) else { return }
+        if copied {
+            try? fm.removeItem(at: url)
+        } else {
+            let kept = url.deletingLastPathComponent().appendingPathComponent("track-neon-unreadable-\(nowMs())-\(url.lastPathComponent)")
+            try? fm.moveItem(at: url, to: kept)
+        }
     }
 
     private func decodeAndShiftDemo(_ data: Data) throws -> Training {

@@ -11,7 +11,7 @@ enum Backup {
         }
         let decoded: Training
         do {
-            decoded = try JSONDecoder().decode(Training.self, from: jsonData)
+            decoded = try decodeTraining(jsonData)
         } catch {
             throw TrackError.message("This file is not a valid Track backup.")
         }
@@ -21,6 +21,33 @@ enum Backup {
             throw TrackError.message("This file is not a valid Track backup.")
         }
         return Metrics.prepareTraining(decoded)
+    }
+
+    /// Reads a normal backup, the `{"live", "sessions"}` bundle TrackStore sets aside when its split files
+    /// can't be read, or a bare sessions array, so "Export unreadable data" can always be restored in-app.
+    private static func decodeTraining(_ json: Data) throws -> Training {
+        if let full = try? JSONDecoder().decode(Training.self, from: json) { return full }
+        let root = try JSONSerialization.jsonObject(with: json)
+        let live: [String: Any]?
+        let sessions: [Any]?
+        if let bundle = root as? [String: Any], bundle["live"] != nil || bundle["sessions"] != nil {
+            live = bundle["live"] as? [String: Any]
+            sessions = bundle["sessions"] as? [Any]
+        } else {
+            live = nil
+            sessions = root as? [Any]
+        }
+        guard live != nil || sessions != nil else { throw TrackError.message("This file is not a valid Track backup.") }
+        // Either half may be the damaged part: fill what's missing from an empty state.
+        let base = try JSONSerialization.jsonObject(with: JSONEncoder().encode(Training.initial)) as? [String: Any] ?? [:]
+        var merged = base.merging(live ?? [:]) { _, fromLive in fromLive }
+        merged["sessions"] = sessions ?? []
+        var training = try JSONDecoder().decode(Training.self, from: JSONSerialization.data(withJSONObject: merged))
+        // Same crash recovery as TrackStore load: a finished workout already in history is no longer active.
+        if let act = training.active, training.sessions.contains(where: { $0.id == act.id }) {
+            training.active = nil
+        }
+        return training
     }
 
     static func addFromBackup(here: Training, backup: Training) throws -> Training {

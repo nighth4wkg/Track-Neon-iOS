@@ -383,6 +383,44 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertTrue(text.contains("\"live\""))
         XCTAssertTrue(text.contains("\"sessions\""))
         XCTAssertTrue(text.contains("Bench press"))
+
+        // The kept bundle must restore in-app through Restore backup.
+        let restored = try Backup.parse(quarantined)
+        XCTAssertEqual(restored.sessions.map(\.id), ["s1"])
+        XCTAssertEqual(restored.sessions.first?.exercises.first?.name, "Bench press")
+    }
+
+    func testBackupParseRestoresDamagedBundleHalves() throws {
+        let now = nowMs()
+        let s1 = Session(
+            id: "s1", splitId: "sp1", name: "Push",
+            exercises: [Exercise(name: "Bench press", sets: [TrainingSet(kg: 80, reps: 8, rir: 2, done: true)])],
+            startedAt: now - 3600_000, finishedAt: now
+        )
+        let sessionsJSON = try JSONSerialization.jsonObject(with: JSONEncoder().encode([s1]))
+
+        // Live half unreadable (kept as text), sessions half fine -> history comes back.
+        let liveBroken = try JSONSerialization.data(withJSONObject: ["live": "not-json", "sessions": sessionsJSON])
+        XCTAssertEqual(try Backup.parse(liveBroken).sessions.map(\.id), ["s1"])
+
+        // Older sessions-only copy (a bare array) also restores.
+        let bareArray = try JSONEncoder().encode([s1])
+        XCTAssertEqual(try Backup.parse(bareArray).sessions.map(\.id), ["s1"])
+
+        // Crash leftover: the finished workout is still active in live -> dropped on restore.
+        var live = try JSONSerialization.jsonObject(with: JSONEncoder().encode(Training.initial)) as? [String: Any] ?? [:]
+        live.removeValue(forKey: "sessions")
+        var stale = s1
+        stale.finishedAt = nil
+        live["active"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(stale))
+        let crashBundle = try JSONSerialization.data(withJSONObject: ["live": live, "sessions": sessionsJSON])
+        let recovered = try Backup.parse(crashBundle)
+        XCTAssertNil(recovered.active)
+        XCTAssertEqual(recovered.sessions.count, 1)
+
+        // Neither half readable -> rejected.
+        let nothing = try JSONSerialization.data(withJSONObject: ["live": "x", "sessions": "y"])
+        XCTAssertThrowsError(try Backup.parse(nothing))
     }
 
     @MainActor
