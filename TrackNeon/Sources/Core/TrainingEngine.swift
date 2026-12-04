@@ -13,9 +13,31 @@ enum SplitTemplates {
     }
 
     static let all: [Template] = [
-        Template(name: "Push", exercises: ["Bench press", "Overhead press", "Incline dumbbell press", "Dumbbell lateral raise", "Triceps pushdown"]),
-        Template(name: "Pull", exercises: ["Pull-up", "Barbell row", "Lat pulldown", "Face pull", "Dumbbell curl"]),
-        Template(name: "Legs", exercises: ["Back squat", "Romanian deadlift", "Leg press", "Lying leg curl", "Standing calf raise"]),
+        Template(name: "Push", exercises: [
+            "Bench press",
+            "Incline bench press",
+            "Dumbbell shoulder press",
+            "Dumbbell lateral raise",
+            "Triceps pushdown",
+            "Cable overhead triceps extension",
+        ]),
+        Template(name: "Pull", exercises: [
+            "Lat pulldown",
+            "Dumbbell row",
+            "Reverse fly machine",
+            "Wide-grip seated machine row",
+            "Dumbbell curl",
+        ]),
+        Template(name: "Legs", exercises: [
+            "Back squat",
+            "Leg extension",
+            "Romanian deadlift",
+            "Seated leg curl",
+            "Hip adduction machine",
+            "Hip abduction machine",
+            "Hip thrust",
+            "Standing calf raise",
+        ]),
         Template(name: "Full body", exercises: ["Back squat", "Bench press", "Barbell row", "Overhead press", "Romanian deadlift"]),
     ]
 
