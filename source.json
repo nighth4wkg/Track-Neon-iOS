@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.50",
+          "buildVersion": "50",
+          "date": "2026-12-04T11:49:16Z",
+          "localizedDescription": "Widget motion: lead transition is computed, AnyTransition isn't Sendable",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.50/TrackNeon.ipa",
+          "size": 1556726,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.48",
           "buildVersion": "48",
           "date": "2026-12-04T11:29:40Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Deflake background save unit test on slow CI runners",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.32/TrackNeon.ipa",
           "size": 1482669,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.30",
-          "buildVersion": "30",
-          "date": "2026-12-04T03:13:07Z",
-          "localizedDescription": "Redesign Suggest weights -> Auto-increase weight with Rep goal stepper & Auto back-off",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.30/TrackNeon.ipa",
-          "size": 1477630,
           "minOSVersion": "26.0"
         }
       ],
