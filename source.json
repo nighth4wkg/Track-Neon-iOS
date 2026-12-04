@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.36",
+          "buildVersion": "36",
+          "date": "2026-12-04T04:20:53Z",
+          "localizedDescription": "Update Full body split template",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.36/TrackNeon.ipa",
+          "size": 1482835,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.32",
           "buildVersion": "32",
           "date": "2026-12-04T03:52:38Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Update Rank, Session, History, and Lift sections in-place without full rebuilds",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.21/TrackNeon.ipa",
           "size": 1432249,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0",
-          "buildVersion": "17",
-          "date": "2026-12-03T11:46:05Z",
-          "localizedDescription": "Animate History calendar day/month taps, Progress sort/Show all, Today offer dismiss, and wide Any day button",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.17/TrackNeon.ipa",
-          "size": 1382163,
           "minOSVersion": "26.0"
         }
       ],
