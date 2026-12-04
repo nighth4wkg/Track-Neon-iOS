@@ -152,7 +152,7 @@ final class ToastManager {
         position(pill)
         rootVC.view.layoutIfNeeded()
 
-        let startY: CGFloat = isTyping ? -(pill.bounds.height + 60) : (pill.bounds.height + 80)
+        let startY: CGFloat = isTyping ? -(pill.bounds.height + Tokens.ToastTravel.enterAbove) : (pill.bounds.height + Tokens.ToastTravel.enterBelow)
         pill.transform = CGAffineTransform(translationX: 0, y: startY)
         pill.alpha = 0
         Motion.animate(Motion.standard) { pill.transform = .identity }
@@ -202,7 +202,7 @@ final class ToastManager {
 
         // Switching edges (bottom <-> top when keyboard opens/closes): hide off the old edge and pop in from the new edge.
         if wasTop != willBeTop && animated && !Motion.isReduced {
-            let exitDy: CGFloat = wasTop ? -(pill.bounds.height + 40) : (pill.bounds.height + 60)
+            let exitDy: CGFloat = wasTop ? -(pill.bounds.height + Tokens.ToastTravel.leaveAbove) : (pill.bounds.height + Tokens.ToastTravel.leaveBelow)
             Motion.animate(Motion.fast) {
                 pill.transform = CGAffineTransform(translationX: 0, y: exitDy)
             }
@@ -213,7 +213,7 @@ final class ToastManager {
                 pill.transform = .identity
                 self.position(pill)
                 self.rootVC.view.layoutIfNeeded()
-                let enterDy: CGFloat = self.isTyping ? -(pill.bounds.height + 50) : (pill.bounds.height + 60)
+                let enterDy: CGFloat = self.isTyping ? -(pill.bounds.height + Tokens.ToastTravel.swapAbove) : (pill.bounds.height + Tokens.ToastTravel.swapBelow)
                 pill.transform = CGAffineTransform(translationX: 0, y: enterDy)
                 Motion.animate(Motion.standard) { pill.transform = .identity }
                 Motion.fade(Motion.standard) { pill.alpha = 1 }
@@ -258,7 +258,7 @@ final class ToastManager {
             return
         }
 
-        let dy: CGFloat = pill.isTopPositioned ? -(pill.bounds.height + 40) : (pill.bounds.height + 60)
+        let dy: CGFloat = pill.isTopPositioned ? -(pill.bounds.height + Tokens.ToastTravel.leaveAbove) : (pill.bounds.height + Tokens.ToastTravel.leaveBelow)
         Motion.animate(Motion.standard) {
             pill.transform = CGAffineTransform(translationX: 0, y: dy)
         }

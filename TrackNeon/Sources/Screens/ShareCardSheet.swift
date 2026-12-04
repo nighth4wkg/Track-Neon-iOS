@@ -376,7 +376,7 @@ final class ShareSheetController: TrackSheetController {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         if view.bounds.height > 0 {
-            let maxSide = max(Tokens.Size.shareMin, min(380, view.bounds.height * 0.44))
+            let maxSide = max(Tokens.Size.shareMin, min(Tokens.Size.sharePreviewMax, view.bounds.height * Tokens.Size.sharePreviewShare))
             let targetH = previewBox.bounds.width > 0 ? min(maxSide, previewBox.bounds.width) : maxSide
             if abs(previewHeightConstraint.constant - targetH) > 1 {
                 previewHeightConstraint.constant = targetH

@@ -92,6 +92,9 @@ enum Tokens {
         static let dockBottom: CGFloat = 20
         static let navBottom: CGFloat = 18
         static let navFadeTail: CGFloat = 20
+        static let scrollTail: CGFloat = 24
+        static let sharePreviewMax: CGFloat = 380
+        static let sharePreviewShare: CGFloat = 0.44
         static let switchWidth: CGFloat = 52
         static let switchKnob: CGFloat = 28
         static let colSet: CGFloat = 24
@@ -120,6 +123,16 @@ enum Tokens {
         static let edgeOpacity: Float = 0.4
         static let edgeRadius: CGFloat = 24
         static let edgeOffset = CGSize(width: -8, height: 0)
+    }
+
+    /// How far a toast travels past its own height when it enters or leaves.
+    enum ToastTravel {
+        static let enterBelow: CGFloat = 80
+        static let enterAbove: CGFloat = 60
+        static let swapAbove: CGFloat = 50
+        static let swapBelow: CGFloat = 60
+        static let leaveBelow: CGFloat = 60
+        static let leaveAbove: CGFloat = 40
     }
 
     /// Finger thresholds for swipe-to-arm, swipe-back, sheet and toast drag-to-dismiss.
