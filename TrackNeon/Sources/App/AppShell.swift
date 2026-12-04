@@ -112,7 +112,7 @@ final class RootTabController: UIViewController {
             navPill.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             maxNavW,
             idealNavW,
-            navPill.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -Tokens.Space.s1),
+            navPill.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -18),
         ])
 
         selectTab(0, animated: false)

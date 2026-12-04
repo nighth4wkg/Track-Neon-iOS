@@ -1,22 +1,21 @@
 import UIKit
 
 /// Sliding, finger-draggable segmented control matching `.seg` (single row or 3-column wrap).
-final class SegControl: UIView {
+final class SegControl: UIView, UIGestureRecognizerDelegate {
     private let well: SunkWellView
     private let knob = GradientSurfaceView(kind: .control, circular: true)
     private var buttons: [UIButton] = []
     private let columns: Int
     private let compact: Bool
 
-    var selectedIndex: Int = 0 {
-        didSet { updateSelection(animated: false) }
-    }
+    var selectedIndex: Int = 0
     var onChange: ((Int) -> Void)?
 
     private var dragStartX: CGFloat = 0
     private var isDraggingKnob = false
     private var nearIndex: Int?
     private var knobAnimator: UIViewPropertyAnimator?
+    private var knobTargetFrame: CGRect = .zero
 
     init(options: [String], selected: Int = 0, columns: Int = 0, compact: Bool = false) {
         self.columns = columns
@@ -52,7 +51,8 @@ final class SegControl: UIView {
         }
 
         let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
-        pan.cancelsTouchesInView = false
+        pan.delegate = self
+        pan.cancelsTouchesInView = true
         addGestureRecognizer(pan)
         if compact {
             setContentHuggingPriority(.required, for: .horizontal)
@@ -159,8 +159,19 @@ final class SegControl: UIView {
         updateSelection(animated: animated)
     }
 
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        if let pan = gestureRecognizer as? UIPanGestureRecognizer {
+            let v = pan.velocity(in: self)
+            return abs(v.x) > abs(v.y) && abs(v.x) > 40
+        }
+        return true
+    }
+
     private func animateKnob(to target: CGRect, animated: Bool) {
         guard target.width > 0 else { return }
+        if animated && knobAnimator?.isRunning == true && knobTargetFrame == target {
+            return
+        }
         if let live = knob.layer.presentation()?.frame, knobAnimator?.isRunning == true {
             knobAnimator?.stopAnimation(true)
             knob.frame = live
@@ -168,6 +179,7 @@ final class SegControl: UIView {
             knobAnimator?.stopAnimation(true)
         }
         knobAnimator = nil
+        knobTargetFrame = target
         if animated {
             knobAnimator = Motion.animate(Motion.fast) { self.knob.frame = target }
         } else {
@@ -190,7 +202,7 @@ final class SegControl: UIView {
 }
 
 /// Floating nav pill (4 tabs) or Settings tab pill (3 tabs) with sliding/draggable raised knob.
-final class NavPillView: UIView {
+final class NavPillView: UIView, UIGestureRecognizerDelegate {
     struct Item {
         let label: String
         let icon: UIImage?
@@ -209,6 +221,7 @@ final class NavPillView: UIView {
     private var isDragging = false
     private var nearIndex: Int?
     private var knobAnimator: UIViewPropertyAnimator?
+    private var knobTargetFrame: CGRect = .zero
 
     init(items: [Item], selected: Int = 0) {
         self.selectedIndex = selected
@@ -258,8 +271,8 @@ final class NavPillView: UIView {
                 let iv = UIImageView(image: item.icon)
                 iv.contentMode = .scaleAspectFit
                 iv.translatesAutoresizingMaskIntoConstraints = false
-                iv.widthAnchor.constraint(equalToConstant: Tokens.IconSize.logo).isActive = true
-                iv.heightAnchor.constraint(equalToConstant: Tokens.IconSize.logo).isActive = true
+                iv.widthAnchor.constraint(equalToConstant: 22).isActive = true
+                iv.heightAnchor.constraint(equalToConstant: 22).isActive = true
                 stack.addArrangedSubview(iv)
                 imgView = iv
             }
@@ -274,7 +287,8 @@ final class NavPillView: UIView {
         }
 
         let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
-        pan.cancelsTouchesInView = false
+        pan.delegate = self
+        pan.cancelsTouchesInView = true
         addGestureRecognizer(pan)
         applyColors()
     }
@@ -295,8 +309,19 @@ final class NavPillView: UIView {
         }
     }
 
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        if let pan = gestureRecognizer as? UIPanGestureRecognizer {
+            let v = pan.velocity(in: self)
+            return abs(v.x) > abs(v.y) && abs(v.x) > 40
+        }
+        return true
+    }
+
     private func animateKnob(to target: CGRect, animated: Bool) {
         guard target.width > 0 else { return }
+        if animated && knobAnimator?.isRunning == true && knobTargetFrame == target {
+            return
+        }
         if let live = knob.layer.presentation()?.frame, knobAnimator?.isRunning == true {
             knobAnimator?.stopAnimation(true)
             knob.frame = live
@@ -304,6 +329,7 @@ final class NavPillView: UIView {
             knobAnimator?.stopAnimation(true)
         }
         knobAnimator = nil
+        knobTargetFrame = target
         if animated {
             knobAnimator = Motion.animate(Motion.fast) { self.knob.frame = target }
         } else {

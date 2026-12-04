@@ -12,6 +12,8 @@ final class SwipeArmHandler: NSObject, UIGestureRecognizerDelegate {
     private let getArmed: () -> Bool
     private let setArmed: (Bool) -> Void
     private let allowHold: Bool
+    private var pan: UIPanGestureRecognizer!
+    private var didTriggerInPan = false
 
     init(view: UIView, allowHold: Bool = true, armed: @escaping () -> Bool, setArmed: @escaping (Bool) -> Void) {
         self.view = view
@@ -22,7 +24,8 @@ final class SwipeArmHandler: NSObject, UIGestureRecognizerDelegate {
 
         let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
         pan.delegate = self
-        pan.cancelsTouchesInView = false
+        pan.cancelsTouchesInView = true
+        self.pan = pan
         view.addGestureRecognizer(pan)
 
         if allowHold {
@@ -53,7 +56,7 @@ final class SwipeArmHandler: NSObject, UIGestureRecognizerDelegate {
     func gestureRecognizerShouldBegin(_ gr: UIGestureRecognizer) -> Bool {
         if let pan = gr as? UIPanGestureRecognizer {
             let v = pan.velocity(in: view)
-            // Only claim horizontal swipes (left to arm, or right when already armed to disarm)
+            // Claim horizontal swipes (left to arm, or right when already armed to disarm)
             guard abs(v.x) > abs(v.y) else { return false }
             return v.x < 0 || getArmed()
         }
@@ -65,18 +68,45 @@ final class SwipeArmHandler: NSObject, UIGestureRecognizerDelegate {
         return true
     }
 
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        // Ensure ancestor UIScrollView pan & swipe-back wait for our horizontal swipe-to-arm decision;
+        // vertical drags fail immediately in gestureRecognizerShouldBegin with zero scroll lag.
+        gestureRecognizer === pan && otherGestureRecognizer is UIPanGestureRecognizer
+    }
+
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
         false
     }
 
     @objc private func handlePan(_ gr: UIPanGestureRecognizer) {
-        guard gr.state == .ended else { return }
         let tx = gr.translation(in: view).x
         let vx = gr.velocity(in: view).x
-        let shouldArm = abs(vx) > 300 ? vx < 0 : (tx <= -12 ? true : tx >= 12 ? false : getArmed())
-        if shouldArm != getArmed() {
-            Haptics.tap()
-            setArmed(shouldArm)
+        switch gr.state {
+        case .began:
+            didTriggerInPan = false
+        case .changed:
+            guard !didTriggerInPan else { return }
+            if tx <= -24 && !getArmed() {
+                didTriggerInPan = true
+                Haptics.tap()
+                setArmed(true)
+            } else if tx >= 24 && getArmed() {
+                didTriggerInPan = true
+                Haptics.tap()
+                setArmed(false)
+            }
+        case .ended:
+            if !didTriggerInPan {
+                let shouldArm = abs(vx) > 250 ? vx < 0 : (tx <= -12 ? true : tx >= 12 ? false : getArmed())
+                if shouldArm != getArmed() {
+                    Haptics.tap()
+                    setArmed(shouldArm)
+                }
+            }
+            didTriggerInPan = false
+        case .cancelled, .failed:
+            didTriggerInPan = false
+        default: break
         }
     }
 

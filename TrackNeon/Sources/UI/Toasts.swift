@@ -173,8 +173,8 @@ final class ToastManager {
             pill.positionConstraint = c
             pill.isTopPositioned = true
         } else {
-            let bottomBase = rootVC.view.safeAreaInsets.bottom
-            var offset = bottomBase + Tokens.Space.s2 + bottomAnchorOffset
+            let basePad: CGFloat = bottomAnchorOffset > 0 ? 20 : max(Tokens.Space.s4, rootVC.view.safeAreaInsets.bottom + Tokens.Space.s2)
+            var offset = basePad + bottomAnchorOffset
             if let sheetTop = sheetTopY {
                 let overSheet = rootVC.view.bounds.height - sheetTop + Tokens.Space.s2
                 offset = max(offset, overSheet)

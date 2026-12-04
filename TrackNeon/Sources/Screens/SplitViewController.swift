@@ -84,7 +84,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
 
             dockBtn.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Tokens.Space.s4),
             dockBtn.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Tokens.Space.s4),
-            dockBtn.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -Tokens.Space.s1),
+            dockBtn.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -20),
         ])
 
         observerId = TrackStore.shared.observe([.splits, .sessions, .active, .settings]) { [weak self] _ in

@@ -85,11 +85,11 @@ final class RecapViewController: UIViewController, UIScrollViewDelegate {
         }
     }
 
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-        if !hasCelebrated {
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        if !hasCelebrated && !Motion.isReduced {
             hasCelebrated = true
-            let sections = stack.arrangedSubviews.filter { $0.bounds.height > 25 }
+            let sections = stack.arrangedSubviews.filter { type(of: $0) != UIView.self }
             Motion.celebrate(sections, stepDelay: Motion.fast)
         }
     }

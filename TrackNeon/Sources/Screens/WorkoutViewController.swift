@@ -105,7 +105,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             hasSetInitialInset = true
             scrollView.contentOffset.y = wasAtTop ? -topInset : max(-topInset, scrollView.contentOffset.y - delta)
         }
-        let bottomPad = keyboardHeight > 0 ? keyboardHeight + Tokens.Space.s4 : max(Tokens.Space.s4, view.safeAreaInsets.bottom + Tokens.Space.s1)
+        let bottomPad = keyboardHeight > 0 ? keyboardHeight + Tokens.Space.s4 : 20
         if abs(restBottomConstraint.constant + bottomPad) > 0.5 {
             restBottomConstraint.constant = -bottomPad
         }

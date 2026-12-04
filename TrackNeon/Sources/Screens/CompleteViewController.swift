@@ -61,20 +61,24 @@ final class CompleteViewController: UIViewController {
 
             continueBtn.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Tokens.Space.s4),
             continueBtn.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Tokens.Space.s4),
-            continueBtn.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -Tokens.Space.s1),
+            continueBtn.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -20),
         ])
 
         buildContent()
     }
 
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        if !hasCelebrated && !Motion.isReduced {
+            hasCelebrated = true
+            let sections = stack.arrangedSubviews.filter { type(of: $0) != UIView.self }
+            Motion.celebrate(sections)
+        }
+    }
+
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         ToastManager.shared.setBottomBarHeight(Tokens.Size.primary)
-        if !hasCelebrated {
-            hasCelebrated = true
-            let sections = stack.arrangedSubviews.filter { $0.bounds.height > 25 }
-            Motion.celebrate(sections)
-        }
         // Roll digits up from before -> after
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
             guard let self else { return }
