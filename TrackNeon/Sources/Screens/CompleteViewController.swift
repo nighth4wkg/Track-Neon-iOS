@@ -43,17 +43,7 @@ final class CompleteViewController: UIViewController {
         continueBtn.addAction(UIAction { [weak self] _ in
             self?.navigationController?.popToRootViewController(animated: true)
         }, for: .touchUpInside)
-        let shareBtn = PillButton(style: .secondary, title: "Share", icon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small, weight: .bold), wide: true)
-        shareBtn.addAction(UIAction { [weak self] _ in
-            guard let self else { return }
-            self.present(WorkoutShareSheetController(sessionId: self.sessionId), animated: true)
-        }, for: .touchUpInside)
-        let dock = UIStackView(arrangedSubviews: [shareBtn, continueBtn])
-        dock.axis = .horizontal
-        dock.distribution = .fillEqually
-        dock.spacing = Tokens.Space.s3
-        dock.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(dock)
+        view.addSubview(continueBtn)
 
         NSLayoutConstraint.activate([
             scrollView.topAnchor.constraint(equalTo: view.topAnchor),
@@ -71,9 +61,9 @@ final class CompleteViewController: UIViewController {
             fadeOverlay.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             fadeOverlay.heightAnchor.constraint(equalToConstant: Tokens.Size.primary + 2 * Tokens.Space.s4 + Tokens.Size.navFadeTail),
 
-            dock.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Tokens.Space.s4),
-            dock.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Tokens.Space.s4),
-            dock.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -Tokens.Size.dockBottom),
+            continueBtn.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Tokens.Space.s4),
+            continueBtn.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Tokens.Space.s4),
+            continueBtn.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -Tokens.Size.dockBottom),
         ])
 
         buildContent()
@@ -129,7 +119,17 @@ final class CompleteViewController: UIViewController {
         ])
         head.axis = .vertical
         head.spacing = Tokens.Space.tight
-        stack.addArrangedSubview(head)
+        let shareBtn = ControlButton(icon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.regular))
+        shareBtn.accessibilityLabel = "Share workout"
+        shareBtn.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            self.present(WorkoutShareSheetController(sessionId: self.sessionId), animated: true)
+        }, for: .touchUpInside)
+        let headRow = UIStackView(arrangedSubviews: [head, shareBtn])
+        headRow.axis = .horizontal
+        headRow.alignment = .top
+        headRow.spacing = Tokens.Space.s3
+        stack.addArrangedSubview(headRow)
 
         // XP Card
         stack.addArrangedSubview(spacer(Tokens.Space.s4))
