@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.44",
+          "buildVersion": "44",
+          "date": "2026-12-04T08:48:00Z",
+          "localizedDescription": "Suggestions on: start blank only where last time gives a hint, first time keeps routine numbers + test",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.44/TrackNeon.ipa",
+          "size": 1534227,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.41",
           "buildVersion": "41",
           "date": "2026-12-04T07:14:48Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Fix toast/NavPill/hold-disarm, add Next/Done keyboard bar, redesign Live Activity, and fix 15 audited bugs",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.27/TrackNeon.ipa",
           "size": 1449789,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.26",
-          "buildVersion": "26",
-          "date": "2026-12-03T13:59:13Z",
-          "localizedDescription": "Fix Swift 6 MainActor crash on background TrackStore saves and clamp pinned-header top offset",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.26/TrackNeon.ipa",
-          "size": 1437869,
           "minOSVersion": "26.0"
         }
       ],
