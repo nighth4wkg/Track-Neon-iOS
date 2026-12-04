@@ -626,8 +626,9 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         }
         func suggested(for ex: Exercise, at idx: Int) -> SuggestedSets.Target? {
             guard data.settings.suggest == true else { return nil }
-            let shift = data.settings.adapt == true ? SuggestedSets.todayShift(sets: ex.sets, index: idx) : 0
-            return SuggestedSets.suggestedSet(last: lastSetObj(for: ex, at: idx), step: stepFor(ex.name), shift: shift, bodyOnly: isRepsOnly(ex.name))
+            let repGoal = data.settings.resolvedRepGoal
+            let shift = data.settings.adapt == true ? SuggestedSets.todayShift(sets: ex.sets, index: idx, repGoal: repGoal) : 0
+            return SuggestedSets.suggestedSet(last: lastSetObj(for: ex, at: idx), step: stepFor(ex.name), shift: shift, repGoal: repGoal, bodyOnly: isRepsOnly(ex.name))
         }
 
         if arranging {
@@ -1025,9 +1026,10 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
            let ex = after.active?.exercises.first(where: { $0.sets.contains(where: { $0.id == setId }) }),
            let at = ex.sets.firstIndex(where: { $0.id == setId }) {
             let rir = isSet.rir ?? SuggestedSets.aim
-            let way: String? = rir <= SuggestedSets.hard ? "lighter" : (rir >= SuggestedSets.easy ? "heavier" : nil)
-            if let way, ex.sets.enumerated().contains(where: { $0.offset > at && !$0.element.done && $0.element.kg == nil }) {
-                ToastManager.shared.toast("Next sets \(way).")
+            let reps = isSet.reps ?? 0
+            let isRough = rir <= SuggestedSets.hard && reps < after.settings.resolvedRepGoal
+            if isRough, ex.sets.enumerated().contains(where: { $0.offset > at && !$0.element.done && $0.element.kg == nil }) {
+                ToastManager.shared.toast("Back-off: next sets lighter.")
             }
         }
         var next = after
@@ -1212,21 +1214,22 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
     private func openWhySheet(ex: Exercise, label: String, last: TrainingSet, target: SuggestedSets.Target, step: Double, repsOnly: Bool, unit: WeightUnit) {
         let sheet = TrackSheetController(title: "Set \(label) target", subtitle: ex.name)
         let card = CardGroupView(inSheet: true)
+        let repGoal = TrackStore.shared.state.settings.resolvedRepGoal
         let kgStr = { (n: Double) in "\(Format.displayWeight(n, unit: unit)) \(unit.rawValue)" }
-        let baseTarget = SuggestedSets.suggestedSet(last: last, step: step, shift: 0, bodyOnly: repsOnly)!
+        let baseTarget = SuggestedSets.suggestedSet(last: last, step: step, shift: 0, repGoal: repGoal, bodyOnly: repsOnly)!
         let shift = target.kg - baseTarget.kg
-        let rule = SuggestedSets.nextRule(last: last, held: repsOnly && last.kg == 0)
+        let rule = SuggestedSets.nextRule(last: last, repGoal: repGoal, held: repsOnly && last.kg == 0)
         let ruleText: String
         switch rule {
-        case .weight: ruleText = "\(last.reps!) reps: +\(kgStr(step)), \(SuggestedSets.bottom) reps"
-        case .rep: ruleText = "\((last.rir ?? 0) < SuggestedSets.aim || (last.reps ?? 0) < SuggestedSets.top ? "RIR \(last.rir ?? 0)" : "\(last.reps!) reps"): one more rep"
-        case .same: ruleText = "RIR \(last.rir ?? 0): same again"
+        case .weight: ruleText = "Hit \(repGoal) reps: +\(kgStr(step)), \(SuggestedSets.resetReps(for: repGoal)) reps"
+        case .rep: ruleText = "Below \(repGoal) reps: +1 rep"
+        case .same: ruleText = "At max reps: same again"
         }
 
         card.addRow(ListRowButton(title: "Last time", value: "\(kgStr(last.kg!)) × \(last.reps!)\(Format.dot)RIR \(last.rir ?? 0)"))
         card.addRow(ListRowButton(title: "Rule", value: ruleText))
         if abs(shift) > 0.001 {
-            card.addRow(ListRowButton(title: "Today", value: "Earlier sets: \(shift > 0 ? "+" : "−")\(kgStr(abs(shift)))"))
+            card.addRow(ListRowButton(title: "Back-off", value: "Rough set: −\(kgStr(abs(shift)))"))
         }
         card.addRow(ListRowButton(title: "Target", value: "\(kgStr(target.kg)) × \(target.reps)", valueColor: Tokens.Color.green))
 

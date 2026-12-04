@@ -28,19 +28,26 @@ final class TrackCoreTests: XCTestCase {
     }
 
     func testSuggestedSetsProgressionAndAutoAdjust() {
-        let lastRep = TrainingSet(kg: 80, reps: 10, rir: 2, done: true)
-        let t1 = SuggestedSets.suggestedSet(last: lastRep, step: 2.5)
+        let lastRep = TrainingSet(kg: 80, reps: 10, rir: 0, done: true)
+        let t1 = SuggestedSets.suggestedSet(last: lastRep, step: 2.5, repGoal: 12)
         XCTAssertEqual(t1?.kg, 80)
         XCTAssertEqual(t1?.reps, 11)
 
-        let lastTop = TrainingSet(kg: 80, reps: 12, rir: 2, done: true)
-        let t2 = SuggestedSets.suggestedSet(last: lastTop, step: 2.5)
+        let lastTop = TrainingSet(kg: 80, reps: 12, rir: 0, done: true)
+        let t2 = SuggestedSets.suggestedSet(last: lastTop, step: 2.5, repGoal: 12)
         XCTAssertEqual(t2?.kg, 82.5)
         XCTAssertEqual(t2?.reps, 8)
 
-        let hardSet = TrainingSet(kg: 80, reps: 10, rir: 0, done: true)
+        let customGoal = TrainingSet(kg: 60, reps: 8, rir: 1, done: true)
+        let t3 = SuggestedSets.suggestedSet(last: customGoal, step: 2.5, repGoal: 8)
+        XCTAssertEqual(t3?.kg, 62.5)
+        XCTAssertEqual(t3?.reps, 4)
+
+        let roughSet = TrainingSet(kg: 80, reps: 10, rir: 0, done: true)
+        let hitGoalSet = TrainingSet(kg: 80, reps: 12, rir: 0, done: true)
         let nextSet = TrainingSet(kg: nil, reps: nil, rir: nil, done: false)
-        XCTAssertEqual(SuggestedSets.todayShift(sets: [hardSet, nextSet], index: 1), -1)
+        XCTAssertEqual(SuggestedSets.todayShift(sets: [roughSet, nextSet], index: 1, repGoal: 12), -1)
+        XCTAssertEqual(SuggestedSets.todayShift(sets: [hitGoalSet, nextSet], index: 1, repGoal: 12), 0)
     }
 
     func testLiftDetectionAndMuscleRanks() {

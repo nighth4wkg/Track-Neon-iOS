@@ -16,6 +16,9 @@ enum Limits {
     static let restMax: Int = 600
     static let weeklyGoalMin: Int = 1
     static let weeklyGoalMax: Int = 7
+    static let repGoalMin: Int = 1
+    static let repGoalMax: Int = 30
+    static let repGoalDefault: Int = 12
     static let liftChoices: Int = 500
     static let liftKey: Int = 1000
     static let lbPerKg: Double = 2.2046226218
@@ -174,7 +177,12 @@ struct Settings: Codable, Equatable {
     var lifts: [String: String]?
     var suggest: Bool?
     var adapt: Bool?
+    var repGoal: Int?
     var steps: [String: Double]?
+
+    var resolvedRepGoal: Int {
+        min(Limits.repGoalMax, max(Limits.repGoalMin, repGoal ?? Limits.repGoalDefault))
+    }
 
     static let `default` = Settings(
         unit: .kg,
@@ -186,6 +194,7 @@ struct Settings: Codable, Equatable {
         lifts: nil,
         suggest: nil,
         adapt: nil,
+        repGoal: nil,
         steps: nil
     )
 }
@@ -274,6 +283,9 @@ func validateTraining(_ state: Training) throws {
     }
     if let bw = state.settings.bodyweight, bw < Limits.bodyweightMin || bw > Limits.bodyweightMax {
         throw TrackError.message("Bodyweight is out of range.")
+    }
+    if let rg = state.settings.repGoal, rg < Limits.repGoalMin || rg > Limits.repGoalMax {
+        throw TrackError.message("Rep goal is out of range.")
     }
     let splitIds = Set(state.splits.map(\.id))
     guard splitIds.count == state.splits.count else { throw TrackError.message("Split identifiers must be unique.") }

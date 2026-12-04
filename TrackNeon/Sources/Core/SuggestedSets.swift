@@ -43,23 +43,35 @@ enum SuggestedSets {
         return gap.isFinite ? round2(gap) : defaultStep
     }
 
-    static func nextRule(last: TrainingSet, held: Bool) -> Rule {
-        if (last.rir ?? 0) < aim { return .same }
-        if (last.reps ?? 0) < top { return .rep }
-        if !held { return .weight }
-        return (last.reps ?? 0) < Limits.reps ? .rep : .same
+    static func resetReps(for repGoal: Int) -> Int {
+        max(1, repGoal - 4)
     }
 
-    static func suggestedSet(last: TrainingSet?, step: Double, shift: Int = 0, bodyOnly: Bool = false) -> Target? {
+    static func nextRule(last: TrainingSet, repGoal: Int = Limits.repGoalDefault, held: Bool) -> Rule {
+        let reps = last.reps ?? 0
+        if reps >= repGoal {
+            if !held { return .weight }
+            return reps < Limits.reps ? .rep : .same
+        }
+        return .rep
+    }
+
+    static func suggestedSet(
+        last: TrainingSet?,
+        step: Double,
+        shift: Int = 0,
+        repGoal: Int = Limits.repGoalDefault,
+        bodyOnly: Bool = false
+    ) -> Target? {
         guard let last, last.done, TrainingEngine.validSet(last), let kg = last.kg, let reps = last.reps else { return nil }
         let held = bodyOnly && kg == 0
-        let rule = nextRule(last: last, held: held)
+        let rule = nextRule(last: last, repGoal: repGoal, held: held)
         let nextKg: Double
         let nextReps: Int
         switch rule {
         case .weight:
             nextKg = kg + step
-            nextReps = bottom
+            nextReps = resetReps(for: repGoal)
         case .rep:
             nextKg = kg
             nextReps = reps + 1
@@ -71,16 +83,15 @@ enum SuggestedSets {
         return Target(kg: finalKg, reps: nextReps, rir: aim)
     }
 
-    static func todayShift(sets: [TrainingSet], index: Int) -> Int {
+    static func todayShift(sets: [TrainingSet], index: Int, repGoal: Int = Limits.repGoalDefault) -> Int {
         guard index >= 0 && index < sets.count else { return 0 }
         let targetId = sets[index].id
         var shift = 0
         for group in Sets.setGroups(sets) {
             if group.contains(where: { $0.id == targetId }) { break }
             if !group.allSatisfy(\.done) { continue }
-            let rir = group.map { $0.rir ?? aim }.min() ?? aim
-            if rir <= hard { shift -= 1 }
-            else if rir >= easy { shift += 1 }
+            let isRough = group.contains { ($0.rir ?? aim) <= hard && ($0.reps ?? 0) < repGoal }
+            if isRough { shift -= 1 }
         }
         return shift
     }

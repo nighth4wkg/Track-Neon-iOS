@@ -25,6 +25,11 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
     private var logRow: ListRowButton?
     private var logSeg: SegControl?
     private var sugSwitch: TrackSwitch?
+    private var minusRepGoalBtn: ControlButton?
+    private var plusRepGoalBtn: ControlButton?
+    private var repGoalValLabel: UILabel?
+    private var repGoalRow: ListRowButton?
+    private var repGoalDivider: HairlineView?
     private var adaptSwitch: TrackSwitch?
     private var adaptRow: ListRowButton?
     private var adaptDivider: HairlineView?
@@ -172,10 +177,17 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         logRow?.subtitleLabel.text = logMode == .manual ? "Tap ✓ to log each set" : "Typing RIR logs the set"
         let showSuggest = settings.suggest == true
         if let sw = sugSwitch, sw.isOn != showSuggest { sw.setOn(showSuggest, animated: true) }
+        let repGoal = settings.resolvedRepGoal
+        minusRepGoalBtn?.isEnabled = repGoal > Limits.repGoalMin
+        plusRepGoalBtn?.isEnabled = repGoal < Limits.repGoalMax
+        repGoalValLabel?.text = "\(repGoal)"
         if let asw = adaptSwitch, asw.isOn != (settings.adapt == true) { asw.setOn(settings.adapt == true, animated: true) }
 
-        if let adaptRow, let adaptDivider, adaptRow.isHidden == showSuggest {
+        if let adaptRow, let adaptDivider, let repGoalRow, let repGoalDivider, adaptRow.isHidden == showSuggest {
             Motion.animate(Motion.standard) {
+                repGoalDivider.isHidden = !showSuggest
+                repGoalRow.isHidden = !showSuggest
+                repGoalRow.alpha = showSuggest ? 1 : 0
                 adaptDivider.isHidden = !showSuggest
                 adaptRow.isHidden = !showSuggest
                 adaptRow.alpha = showSuggest ? 1 : 0
@@ -264,7 +276,46 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
             TrackStore.shared.commit { s in var n = s; n.settings.suggest = on; return n }
         }, for: .valueChanged)
         self.sugSwitch = sSwitch
-        wkCard.addRow(ListRowButton(title: "Suggest weights", subtitle: "From last time", trailingView: sSwitch, minHeight: Tokens.Size.rowControl))
+        wkCard.addRow(ListRowButton(title: "Auto-increase weight", subtitle: "Add weight once rep goal is hit", trailingView: sSwitch, minHeight: Tokens.Size.rowControl))
+
+        let showAdapt = settings.suggest == true
+
+        let rgDiv = HairlineView()
+        let repGoal = settings.resolvedRepGoal
+        let minusRep = ControlButton(icon: Tokens.symbol("minus", size: Tokens.IconSize.medium), flat: true)
+        minusRep.isEnabled = repGoal > Limits.repGoalMin
+        minusRep.addAction(UIAction { _ in
+            TrackStore.shared.commit { s in
+                var n = s
+                n.settings.repGoal = max(Limits.repGoalMin, s.settings.resolvedRepGoal - 1)
+                return n
+            }
+        }, for: .touchUpInside)
+        let plusRep = ControlButton(icon: Tokens.symbol("plus", size: Tokens.IconSize.medium), flat: true)
+        plusRep.isEnabled = repGoal < Limits.repGoalMax
+        plusRep.addAction(UIAction { _ in
+            TrackStore.shared.commit { s in
+                var n = s
+                n.settings.repGoal = min(Limits.repGoalMax, s.settings.resolvedRepGoal + 1)
+                return n
+            }
+        }, for: .touchUpInside)
+        let repGoalVal = makeLabel("\(repGoal)", font: Tokens.Font.t16Num)
+        repGoalVal.textAlignment = .center
+        repGoalVal.widthAnchor.constraint(equalToConstant: 28).isActive = true
+        self.minusRepGoalBtn = minusRep
+        self.plusRepGoalBtn = plusRep
+        self.repGoalValLabel = repGoalVal
+        let repStepper = UIStackView(arrangedSubviews: [minusRep, repGoalVal, plusRep])
+        repStepper.axis = .horizontal; repStepper.alignment = .center; repStepper.spacing = Tokens.Space.s1
+        let rgRow = ListRowButton(title: "Rep goal", subtitle: "Reps before adding weight", trailingView: repStepper, minHeight: Tokens.Size.rowControl)
+        rgDiv.isHidden = !showAdapt
+        rgRow.isHidden = !showAdapt
+        rgRow.alpha = showAdapt ? 1 : 0
+        self.repGoalDivider = rgDiv
+        self.repGoalRow = rgRow
+        wkCard.stack.addArrangedSubview(rgDiv)
+        wkCard.stack.addArrangedSubview(rgRow)
 
         let aDiv = HairlineView()
         let aSwitch = TrackSwitch(isOn: settings.adapt == true)
@@ -272,8 +323,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
             let on = aSwitch?.isOn ?? false
             TrackStore.shared.commit { s in var n = s; n.settings.adapt = on; return n }
         }, for: .valueChanged)
-        let aRow = ListRowButton(title: "Auto-adjust", subtitle: "Hard set, go lighter", trailingView: aSwitch, minHeight: Tokens.Size.rowControl)
-        let showAdapt = settings.suggest == true
+        let aRow = ListRowButton(title: "Auto back-off", subtitle: "Rough set? Go lighter next", trailingView: aSwitch, minHeight: Tokens.Size.rowControl)
         aDiv.isHidden = !showAdapt
         aRow.isHidden = !showAdapt
         aRow.alpha = showAdapt ? 1 : 0
