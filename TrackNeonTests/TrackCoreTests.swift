@@ -81,6 +81,20 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertEqual(l2?.kg, 51)
         XCTAssertEqual(l2?.reps, 6)
         XCTAssertEqual(l2?.rule, .weight)
+
+        // One-off setup/cuff switch (37.5 -> 17.5 -> 15, plus stray 14) must NOT poison Keenan flap step to 1 kg
+        let oldSession = Session(
+            id: "old1", splitId: "sp1", name: "FBEOD",
+            exercises: [Exercise(name: "Frontal-plane Keenan flap", sets: [
+                TrainingSet(kg: 37.5, reps: 8, rir: 1, done: true),
+                TrainingSet(kg: 17.5, reps: 7, rir: 0, done: true),
+                TrainingSet(kg: 14, reps: 8, rir: 1, done: true),
+                TrainingSet(kg: 15, reps: 7, rir: 0, done: true),
+            ])],
+            startedAt: 1000, finishedAt: 2000
+        )
+        let keenanStep = SuggestedSets.weightStep(sessions: [oldSession], name: "Frontal-plane Keenan flap", unit: .kg, currentKg: 15)
+        XCTAssertEqual(keenanStep, 2.5)
     }
 
     func testLiftDetectionAndMuscleRanks() {

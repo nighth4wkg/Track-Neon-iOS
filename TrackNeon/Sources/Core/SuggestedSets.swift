@@ -24,8 +24,8 @@ enum SuggestedSets {
         (kg * 10_000).rounded() / 10_000
     }
 
-    /// Learns the user's real increment from past/active weights for this exercise;
-    /// when there is no history yet, estimates a realistic gym step from equipment + load.
+    /// Learns the user's real increment from recent weights near `currentKg` (requiring a repeated pattern >= 2x);
+    /// otherwise estimates a realistic gym step from equipment + load so one-off setup changes never poison it.
     static func weightStep(
         sessions: [Session],
         active: Session? = nil,
@@ -36,27 +36,41 @@ enum SuggestedSets {
         let targetKey = LiftDetection.shared.exerciseKey(name)
         var weightSet = Set<Double>()
         let allSessions = active.map { [$0] + sessions } ?? sessions
+        var matchedSessions = 0
         for s in allSessions {
+            var foundInSession = false
             for ex in s.exercises where LiftDetection.shared.exerciseKey(ex.name) == targetKey {
                 for set in ex.sets where set.done && TrainingEngine.validSet(set) {
-                    if let kg = set.kg, kg > 0 { weightSet.insert(round2(kg)) }
+                    if let kg = set.kg, kg > 0 {
+                        foundInSession = true
+                        if let cur = currentKg, cur > 0 {
+                            // Ignore weights from a completely different setup (e.g. 37.5 kg elbow cuff vs 15 kg wrist cuff)
+                            if kg < cur * 0.4 || kg > cur * 2.2 { continue }
+                        }
+                        weightSet.insert(round2(kg))
+                    }
                 }
+            }
+            if foundInSession {
+                matchedSessions += 1
+                if matchedSessions >= 8 { break }
             }
         }
         let sorted = weightSet.sorted()
-        if sorted.count >= 2 {
+        if sorted.count >= 3 {
             var counts: [Double: Int] = [:]
-            let minGap = unit == .lb ? (1.0 / Limits.lbPerKg) : 0.5
+            let minGap = unit == .lb ? (2.5 / Limits.lbPerKg) : 1.25
+            let maxGap = unit == .lb ? (25.0 / Limits.lbPerKg) : 10.0
             for i in 1..<sorted.count {
                 let diff = round2(sorted[i] - sorted[i - 1])
-                if diff >= minGap {
-                    // Bucket diffs within 0.05 kg together
+                if diff >= minGap && diff <= maxGap {
                     let bucket = (diff * 20).rounded() / 20
                     counts[bucket, default: 0] += 1
                 }
             }
-            if let best = counts.max(by: { a, b in a.value != b.value ? a.value < b.value : a.key > b.key })?.key {
-                return round2(best)
+            if let best = counts.max(by: { a, b in a.value != b.value ? a.value < b.value : a.key > b.key }),
+               best.value >= 2 {
+                return round2(best.key)
             }
         }
         return estimatedStep(name: name, unit: unit, currentKg: currentKg ?? sorted.last)
