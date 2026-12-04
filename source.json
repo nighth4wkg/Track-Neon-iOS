@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.30",
+          "buildVersion": "30",
+          "date": "2026-12-04T03:13:07Z",
+          "localizedDescription": "Redesign Suggest weights -> Auto-increase weight with Rep goal stepper & Auto back-off",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.30/TrackNeon.ipa",
+          "size": 1477630,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.29",
           "buildVersion": "29",
           "date": "2026-12-04T02:38:22Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Persistent zero-collision ExerciseCardView, exact compact PillButton width, flat TileRing, centered Weekly goal, smooth rest ring/roll, cached history for instant Add set, instant timer sync, Toast sheet/keyboard fix, RestAlert",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.14/TrackNeon.ipa",
           "size": 1311810,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0",
-          "buildVersion": "13",
-          "date": "2026-12-03T10:26:59Z",
-          "localizedDescription": "Fix ShareCard preview intrinsic sizing so Story and Square cards render cleanly",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.13/TrackNeon.ipa",
-          "size": 1291065,
           "minOSVersion": "26.0"
         }
       ],
