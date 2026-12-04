@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.32",
+          "buildVersion": "32",
+          "date": "2026-12-04T03:52:38Z",
+          "localizedDescription": "Deflake background save unit test on slow CI runners",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.32/TrackNeon.ipa",
+          "size": 1482669,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.30",
           "buildVersion": "30",
           "date": "2026-12-04T03:13:07Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Animate History calendar day/month taps, Progress sort/Show all, Today offer dismiss, and wide Any day button",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.17/TrackNeon.ipa",
           "size": 1382163,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0",
-          "buildVersion": "14",
-          "date": "2026-12-03T11:02:27Z",
-          "localizedDescription": "Persistent zero-collision ExerciseCardView, exact compact PillButton width, flat TileRing, centered Weekly goal, smooth rest ring/roll, cached history for instant Add set, instant timer sync, Toast sheet/keyboard fix, RestAlert",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.14/TrackNeon.ipa",
-          "size": 1311810,
           "minOSVersion": "26.0"
         }
       ],
