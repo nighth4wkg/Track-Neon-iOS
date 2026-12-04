@@ -224,7 +224,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         }, for: .touchUpInside)
         let goalVal = makeLabel("\(settings.weeklyGoal)", font: Tokens.Font.t16Num)
         goalVal.textAlignment = .center
-        goalVal.widthAnchor.constraint(equalToConstant: 28).isActive = true
+        goalVal.widthAnchor.constraint(equalToConstant: Tokens.Size.stepValue).isActive = true
         self.minusGoalBtn = minus
         self.plusGoalBtn = plus
         self.goalValLabel = goalVal
@@ -302,7 +302,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         }, for: .touchUpInside)
         let repGoalVal = makeLabel("\(repGoal)", font: Tokens.Font.t16Num)
         repGoalVal.textAlignment = .center
-        repGoalVal.widthAnchor.constraint(equalToConstant: 28).isActive = true
+        repGoalVal.widthAnchor.constraint(equalToConstant: Tokens.Size.stepValue).isActive = true
         self.minusRepGoalBtn = minusRep
         self.plusRepGoalBtn = plusRep
         self.repGoalValLabel = repGoalVal
@@ -626,7 +626,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
             makeLabel(Format.plural(backup.sessions.count, "workout"), font: Tokens.Font.t20),
             makeLabel(sub, font: Tokens.Font.t14, color: Tokens.Color.muted),
         ])
-        s.axis = .vertical; s.spacing = 2; s.translatesAutoresizingMaskIntoConstraints = false
+        s.axis = .vertical; s.spacing = Tokens.Space.tight; s.translatesAutoresizingMaskIntoConstraints = false
         sumCard.addSubview(s)
         NSLayoutConstraint.activate([
             s.topAnchor.constraint(equalTo: sumCard.topAnchor, constant: Tokens.Space.s4),

@@ -49,6 +49,7 @@ enum Tokens {
         static let s3: CGFloat = 12
         static let s4: CGFloat = 16
         static let s6: CGFloat = 24
+        static let tight: CGFloat = 2
     }
 
     enum Size {
@@ -85,6 +86,56 @@ enum Tokens {
         static let pressScale: CGFloat = 0.97
         static let backDepth: CGFloat = 0.3
         static let backShade: CGFloat = 0.4
+        static let border: CGFloat = 2
+        static let topShade: CGFloat = 3
+        static let chartLine: CGFloat = 3
+        static let dockBottom: CGFloat = 20
+        static let navBottom: CGFloat = 18
+        static let navFadeTail: CGFloat = 20
+        static let switchWidth: CGFloat = 52
+        static let switchKnob: CGFloat = 28
+        static let colSet: CGFloat = 24
+        static let colLast: CGFloat = 48
+        static let colDone: CGFloat = 44
+        static let colIndex: CGFloat = 20
+        static let stepValue: CGFloat = 28
+        static let chartBar: CGFloat = 10
+        static let keyDot: CGFloat = 8
+        static let dropPhoto: CGFloat = 120
+        static let dropFile: CGFloat = 112
+        static let sharePreview: CGFloat = 360
+        static let liftScale: CGFloat = 1.02
+        static let exitScale: CGFloat = 0.94
+        /// Starting sizes before the first layout pass replaces them.
+        static let canvasSeed: CGFloat = 400
+        static let cardSeed = CGSize(width: 361, height: 68)
+    }
+
+    /// Lifted (dragged) cards and the pushed screen's left edge.
+    enum Shadow {
+        static let liftOpacity: Float = 0.45
+        static let liftRadius: CGFloat = 16
+        static let liftOffset = CGSize(width: 0, height: 8)
+        static let liftZ: CGFloat = 10
+        static let edgeOpacity: Float = 0.4
+        static let edgeRadius: CGFloat = 24
+        static let edgeOffset = CGSize(width: -8, height: 0)
+    }
+
+    /// Finger thresholds for swipe-to-arm, swipe-back, sheet and toast drag-to-dismiss.
+    enum Drag {
+        static let armDistance: CGFloat = 24
+        static let armSettle: CGFloat = 12
+        static let armVelocity: CGFloat = 250
+        static let backFraction: CGFloat = 1.0 / 3.0
+        static let backVelocity: CGFloat = 500
+        static let dismissFraction: CGFloat = 0.4
+        static let dismissVelocity: CGFloat = 1200
+        static let dismissMinSpeed: CGFloat = 700
+        static let dismissMinDuration: TimeInterval = 0.14
+        static let offscreen: CGFloat = 60
+        static let edgeScrollStart: CGFloat = 0.5
+        static let edgeScrollRate: CGFloat = 0.25
     }
 
     enum Radius {
@@ -113,10 +164,14 @@ enum Tokens {
         static let logo: CGFloat = 22
         static let emblem: CGFloat = 26
         static let mark: CGFloat = 28
+        static let chevron: CGFloat = 12
+        static let close: CGFloat = 13
+        static let tab: CGFloat = 22
     }
 
     enum Font {
         static let t12       = UIFont.systemFont(ofSize: 12, weight: .semibold)
+        static let t12Bold   = UIFont.systemFont(ofSize: 12, weight: .bold)
         static let t14       = UIFont.systemFont(ofSize: 15, weight: .regular)
         static let t14Strong = UIFont.systemFont(ofSize: 15, weight: .semibold)
         static let t14Bold   = UIFont.systemFont(ofSize: 15, weight: .bold)

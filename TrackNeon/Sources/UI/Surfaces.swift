@@ -60,7 +60,7 @@ class SunkWellView: UIView {
         backgroundColor = Tokens.Color.well
         layer.cornerRadius = radius
         layer.cornerCurve = circular ? .circular : .continuous
-        layer.borderWidth = 1
+        layer.borderWidth = Tokens.Size.hairline
         layer.borderColor = Tokens.Color.wellBorder.cgColor
         clipsToBounds = true
 
@@ -74,7 +74,7 @@ class SunkWellView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        topShade.frame = CGRect(x: 0, y: 0, width: bounds.width, height: 3)
+        topShade.frame = CGRect(x: 0, y: 0, width: bounds.width, height: Tokens.Size.topShade)
     }
 }
 
@@ -305,7 +305,7 @@ final class ControlButton: UIControl {
 /// 32pt circular X close button inside a 44pt tap target (matches .control.close).
 final class CloseButton: UIControl {
     private let circle = GradientSurfaceView(kind: .control, circular: true)
-    private let xView = UIImageView(image: Tokens.symbol("xmark", size: 13, weight: .bold))
+    private let xView = UIImageView(image: Tokens.symbol("xmark", size: Tokens.IconSize.close, weight: .bold))
 
     override var isHighlighted: Bool {
         didSet {
@@ -353,7 +353,7 @@ final class BadgeLabel: UIView {
         layer.cornerCurve = .circular
 
         label.text = text
-        label.font = UIFont.systemFont(ofSize: 12, weight: .bold)
+        label.font = Tokens.Font.t12Bold
         label.textColor = plain ? Tokens.Color.muted : Tokens.Color.green
         label.translatesAutoresizingMaskIntoConstraints = false
         addSubview(label)
@@ -392,7 +392,7 @@ final class HairlineView: UIView {
 
 /// Sunk-track toggle switch matching `.switch` (52x32 track, 28pt circular white knob).
 final class TrackSwitch: UIControl {
-    private let track = SunkWellView(radius: 16, circular: true)
+    private let track = SunkWellView(radius: Tokens.Size.compact / 2, circular: true)
     private let knob = UIView()
     private var knobLeading: NSLayoutConstraint!
 
@@ -410,22 +410,22 @@ final class TrackSwitch: UIControl {
         addSubview(track)
 
         knob.backgroundColor = Tokens.Color.text
-        knob.layer.cornerRadius = 14
+        knob.layer.cornerRadius = Tokens.Size.switchKnob / 2
         knob.layer.cornerCurve = .circular
         knob.isUserInteractionEnabled = false
         knob.translatesAutoresizingMaskIntoConstraints = false
         track.addSubview(knob)
 
-        knobLeading = knob.leadingAnchor.constraint(equalTo: track.leadingAnchor, constant: isOn ? 22 : 2)
+        knobLeading = knob.leadingAnchor.constraint(equalTo: track.leadingAnchor, constant: isOn ? Tokens.Size.switchWidth - Tokens.Size.switchKnob - Tokens.Space.tight : Tokens.Space.tight)
         NSLayoutConstraint.activate([
-            widthAnchor.constraint(equalToConstant: 52),
+            widthAnchor.constraint(equalToConstant: Tokens.Size.switchWidth),
             heightAnchor.constraint(equalToConstant: Tokens.Size.control),
-            track.widthAnchor.constraint(equalToConstant: 52),
+            track.widthAnchor.constraint(equalToConstant: Tokens.Size.switchWidth),
             track.heightAnchor.constraint(equalToConstant: Tokens.Size.compact),
             track.centerXAnchor.constraint(equalTo: centerXAnchor),
             track.centerYAnchor.constraint(equalTo: centerYAnchor),
-            knob.widthAnchor.constraint(equalToConstant: 28),
-            knob.heightAnchor.constraint(equalToConstant: 28),
+            knob.widthAnchor.constraint(equalToConstant: Tokens.Size.switchKnob),
+            knob.heightAnchor.constraint(equalToConstant: Tokens.Size.switchKnob),
             knob.centerYAnchor.constraint(equalTo: track.centerYAnchor),
             knobLeading,
         ])
@@ -448,7 +448,7 @@ final class TrackSwitch: UIControl {
     }
 
     private func updateState(animated: Bool) {
-        knobLeading.constant = isOn ? 22 : 2
+        knobLeading.constant = isOn ? Tokens.Size.switchWidth - Tokens.Size.switchKnob - Tokens.Space.tight : Tokens.Space.tight
         let apply = {
             self.track.backgroundColor = self.isOn ? Tokens.Color.green : Tokens.Color.well
             self.track.layer.sublayers?.first?.isHidden = self.isOn
@@ -539,20 +539,20 @@ final class SunkField: UITextField {
 
     private func updateBorder() {
         if isInvalid {
-            layer.borderWidth = 2
+            layer.borderWidth = Tokens.Size.border
             layer.borderColor = Tokens.Color.red.cgColor
         } else if isFirstResponder {
-            layer.borderWidth = 2
+            layer.borderWidth = Tokens.Size.border
             layer.borderColor = Tokens.Color.green.cgColor
         } else {
-            layer.borderWidth = 1
+            layer.borderWidth = Tokens.Size.hairline
             layer.borderColor = Tokens.Color.wellBorder.cgColor
         }
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        topShade.frame = CGRect(x: 0, y: 0, width: bounds.width, height: 3)
+        topShade.frame = CGRect(x: 0, y: 0, width: bounds.width, height: Tokens.Size.topShade)
     }
 
     override func textRect(forBounds bounds: CGRect) -> CGRect {

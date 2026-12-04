@@ -476,7 +476,7 @@ final class HistoryViewController: UIViewController {
             makeLabel(Format.shortMonth(fin), font: Tokens.Font.t12, color: Tokens.Color.muted),
             makeLabel("\(dayNum)", font: Tokens.Font.t16Num),
         ])
-        tileStack.axis = .vertical; tileStack.alignment = .center; tileStack.spacing = -2
+        tileStack.axis = .vertical; tileStack.alignment = .center; tileStack.spacing = -Tokens.Space.tight
         tileStack.translatesAutoresizingMaskIntoConstraints = false
         tile.addSubview(tileStack)
         NSLayoutConstraint.activate([
@@ -489,7 +489,7 @@ final class HistoryViewController: UIViewController {
             makeLabel(session.name, font: Tokens.Font.t16),
             makeLabel(detail, font: Tokens.Font.t14, color: Tokens.Color.muted, lines: 1),
         ])
-        titles.axis = .vertical; titles.spacing = 2
+        titles.axis = .vertical; titles.spacing = Tokens.Space.tight
         let chev = UIImageView(image: Tokens.symbol("chevron.right", size: Tokens.IconSize.medium))
         chev.tintColor = Tokens.Color.muted
         chev.setContentHuggingPriority(.required, for: .horizontal)

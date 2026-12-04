@@ -186,7 +186,7 @@ final class PickerSheetController: TrackSheetController {
         let metaLbl = makeLabel(metaText, font: Tokens.Font.t14, color: added ? Tokens.Color.green : Tokens.Color.muted)
         let titles = UIStackView(arrangedSubviews: [nameLbl, metaLbl])
         titles.axis = .vertical
-        titles.spacing = 2
+        titles.spacing = Tokens.Space.tight
         titles.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
         let hit = UIControl()

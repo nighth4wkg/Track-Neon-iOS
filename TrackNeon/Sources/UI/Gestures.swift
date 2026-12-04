@@ -86,18 +86,18 @@ final class SwipeArmHandler: NSObject, UIGestureRecognizerDelegate {
             didTriggerInPan = false
         case .changed:
             guard !didTriggerInPan else { return }
-            if tx <= -24 && !getArmed() {
+            if tx <= -Tokens.Drag.armDistance && !getArmed() {
                 didTriggerInPan = true
                 Haptics.tap()
                 setArmed(true)
-            } else if tx >= 24 && getArmed() {
+            } else if tx >= Tokens.Drag.armDistance && getArmed() {
                 didTriggerInPan = true
                 Haptics.tap()
                 setArmed(false)
             }
         case .ended:
             if !didTriggerInPan {
-                let shouldArm = abs(vx) > 250 ? vx < 0 : (tx <= -12 ? true : tx >= 12 ? false : getArmed())
+                let shouldArm = abs(vx) > Tokens.Drag.armVelocity ? vx < 0 : (tx <= -Tokens.Drag.armSettle ? true : tx >= Tokens.Drag.armSettle ? false : getArmed())
                 if shouldArm != getArmed() {
                     Haptics.tap()
                     setArmed(shouldArm)
@@ -135,7 +135,7 @@ final class ArrangeRowView: GradientSurfaceView {
         let detLbl = makeLabel(detail, font: Tokens.Font.t14, color: Tokens.Color.muted, lines: 1)
         let titles = UIStackView(arrangedSubviews: [nameLbl, detLbl])
         titles.axis = .vertical
-        titles.spacing = 2
+        titles.spacing = Tokens.Space.tight
         titles.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
         let row = UIStackView()
@@ -252,11 +252,11 @@ final class StackReorderController {
 
         scrollView?.isScrollEnabled = false
         row.surfaceKind = .float
-        row.layer.zPosition = 10
+        row.layer.zPosition = Tokens.Shadow.liftZ
         row.layer.shadowColor = UIColor.black.cgColor
-        row.layer.shadowOpacity = 0.45
-        row.layer.shadowRadius = 16
-        row.layer.shadowOffset = CGSize(width: 0, height: 8)
+        row.layer.shadowOpacity = Tokens.Shadow.liftOpacity
+        row.layer.shadowRadius = Tokens.Shadow.liftRadius
+        row.layer.shadowOffset = Tokens.Shadow.liftOffset
         Haptics.tap()
 
         startEdgeScroll()
@@ -338,10 +338,10 @@ final class StackReorderController {
         let bottomZone = svFrame.maxY - Tokens.Size.nav - Tokens.Space.s4 - zone
 
         var push: CGFloat = 0
-        if currentFingerWindowY > bottomZone && currentFingerWindowY - startFingerWindowY > zone * 0.5 {
-            push = min(currentFingerWindowY - bottomZone, zone) * 0.25
-        } else if currentFingerWindowY < topZone && startFingerWindowY - currentFingerWindowY > zone * 0.5 {
-            push = -min(topZone - currentFingerWindowY, zone) * 0.25
+        if currentFingerWindowY > bottomZone && currentFingerWindowY - startFingerWindowY > zone * Tokens.Drag.edgeScrollStart {
+            push = min(currentFingerWindowY - bottomZone, zone) * Tokens.Drag.edgeScrollRate
+        } else if currentFingerWindowY < topZone && startFingerWindowY - currentFingerWindowY > zone * Tokens.Drag.edgeScrollStart {
+            push = -min(topZone - currentFingerWindowY, zone) * Tokens.Drag.edgeScrollRate
         }
         guard abs(push) > 0.5 else { return }
         let minY = -sv.adjustedContentInset.top

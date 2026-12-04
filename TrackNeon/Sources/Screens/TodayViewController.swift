@@ -327,7 +327,7 @@ final class TodayViewController: UIViewController {
             makeLabel("Import a CSV file", font: Tokens.Font.t14, color: Tokens.Color.muted),
         ])
         titles.axis = .vertical
-        titles.spacing = 2
+        titles.spacing = Tokens.Space.tight
         titles.isUserInteractionEnabled = false
 
         let chev = UIImageView(image: Tokens.symbol("chevron.right", size: Tokens.IconSize.small, weight: .semibold))

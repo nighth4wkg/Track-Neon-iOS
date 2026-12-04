@@ -116,7 +116,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             hasSetInitialInset = true
             scrollView.contentOffset.y = wasAtTop ? -topInset : max(-topInset, scrollView.contentOffset.y - delta)
         }
-        let bottomPad = keyboardHeight > 0 ? keyboardHeight + Tokens.Space.s4 : 20
+        let bottomPad = keyboardHeight > 0 ? keyboardHeight + Tokens.Space.s4 : Tokens.Size.dockBottom
         if abs(restBottomConstraint.constant + bottomPad) > 0.5 {
             restBottomConstraint.constant = -bottomPad
         }
@@ -167,7 +167,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
 
         cardsCanvas.translatesAutoresizingMaskIntoConstraints = false
         scrollView.addSubview(cardsCanvas)
-        cardsCanvasHeight = cardsCanvas.heightAnchor.constraint(equalToConstant: 400)
+        cardsCanvasHeight = cardsCanvas.heightAnchor.constraint(equalToConstant: Tokens.Size.canvasSeed)
 
         arrangeStack.axis = .vertical
         arrangeStack.spacing = Tokens.Space.s3
@@ -209,7 +209,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             self?.navigationController?.popToRootViewController(animated: true)
         }, for: .touchUpInside)
 
-        let titleTop = UIStackView(arrangedSubviews: [titleNameLabel, UIImageView(image: Tokens.symbol("chevron.down", size: 12, weight: .semibold))])
+        let titleTop = UIStackView(arrangedSubviews: [titleNameLabel, UIImageView(image: Tokens.symbol("chevron.down", size: Tokens.IconSize.chevron, weight: .semibold))])
         titleTop.axis = .horizontal
         titleTop.alignment = .center
         titleTop.spacing = Tokens.Space.s1
@@ -225,7 +225,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         let titleStack = UIStackView(arrangedSubviews: [titleTop, titleSub])
         titleStack.axis = .vertical
         titleStack.alignment = .center
-        titleStack.spacing = 1
+        titleStack.spacing = Tokens.Size.hairline
         titleStack.isUserInteractionEnabled = false
         titleStack.translatesAutoresizingMaskIntoConstraints = false
         titleBtn.addSubview(titleStack)
@@ -365,7 +365,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         row.translatesAutoresizingMaskIntoConstraints = false
         restPill.addSubview(row)
 
-        restBottomConstraint = restPill.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -20)
+        restBottomConstraint = restPill.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -Tokens.Size.dockBottom)
         restExpandLeading = restPill.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Tokens.Space.s4)
         restExpandLeading.priority = .defaultHigh
         restExpandLeading.isActive = false
@@ -510,7 +510,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         guard let endFrame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
         let frameInView = view.convert(endFrame, from: nil)
         keyboardHeight = max(0, view.bounds.maxY - frameInView.minY)
-        restBottomConstraint.constant = -(keyboardHeight > 0 ? keyboardHeight + Tokens.Space.s2 : 20)
+        restBottomConstraint.constant = -(keyboardHeight > 0 ? keyboardHeight + Tokens.Space.s2 : Tokens.Size.dockBottom)
         scrollView.contentInset.bottom = keyboardHeight > 0 ? (keyboardHeight + Tokens.Size.nav + Tokens.Space.s4) : 0
         scrollView.verticalScrollIndicatorInsets.bottom = scrollView.contentInset.bottom
         let duration = (note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? Motion.fast
@@ -998,13 +998,13 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             Haptics.tap()
             scrollView.isScrollEnabled = false
             found.card.surface.surfaceKind = .float
-            found.card.layer.zPosition = 10
+            found.card.layer.zPosition = Tokens.Shadow.liftZ
             found.card.layer.shadowColor = UIColor.black.cgColor
-            found.card.layer.shadowOpacity = 0.45
-            found.card.layer.shadowRadius = 16
-            found.card.layer.shadowOffset = CGSize(width: 0, height: 8)
+            found.card.layer.shadowOpacity = Tokens.Shadow.liftOpacity
+            found.card.layer.shadowRadius = Tokens.Shadow.liftRadius
+            found.card.layer.shadowOffset = Tokens.Shadow.liftOffset
             Motion.animate(Motion.fast) {
-                found.card.transform = CGAffineTransform(scaleX: 1.02, y: 1.02)
+                found.card.transform = CGAffineTransform(scaleX: Tokens.Size.liftScale, y: Tokens.Size.liftScale)
             }
 
         case .changed:

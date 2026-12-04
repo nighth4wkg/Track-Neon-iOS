@@ -272,8 +272,8 @@ final class NavPillView: UIView, UIGestureRecognizerDelegate {
                 let iv = UIImageView(image: item.icon)
                 iv.contentMode = .scaleAspectFit
                 iv.translatesAutoresizingMaskIntoConstraints = false
-                iv.widthAnchor.constraint(equalToConstant: 22).isActive = true
-                iv.heightAnchor.constraint(equalToConstant: 22).isActive = true
+                iv.widthAnchor.constraint(equalToConstant: Tokens.IconSize.tab).isActive = true
+                iv.heightAnchor.constraint(equalToConstant: Tokens.IconSize.tab).isActive = true
                 stack.addArrangedSubview(iv)
                 imgView = iv
             }

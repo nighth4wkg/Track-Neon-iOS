@@ -217,7 +217,7 @@ final class RecapViewController: UIViewController, UIScrollViewDelegate {
                 attr.append(NSAttributedString(string: "\(Format.dot)was \(Format.setText(kg: best.was.kg, reps: best.was.reps, unit: unit))", attributes: [.font: Tokens.Font.t14, .foregroundColor: Tokens.Color.muted]))
                 let sub = UILabel(); sub.attributedText = attr; sub.numberOfLines = 0
                 let col = UIStackView(arrangedSubviews: [makeLabel(best.now.exercise, font: Tokens.Font.t16), sub])
-                col.axis = .vertical; col.spacing = 2; col.translatesAutoresizingMaskIntoConstraints = false
+                col.axis = .vertical; col.spacing = Tokens.Space.tight; col.translatesAutoresizingMaskIntoConstraints = false
                 card.addSubview(col)
                 NSLayoutConstraint.activate([
                     col.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s3),

@@ -226,10 +226,10 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
             surface.transform = CGAffineTransform(translationX: 0, y: dy)
             ToastManager.shared.updateSheetTop(surface.frame.minY, animated: false)
         case .ended, .cancelled:
-            if gr.state == .ended && (dy > surface.bounds.height * 0.4 || vy > 1200) {
-                let remaining = max(1, surface.bounds.height + 60 - dy)
-                let speed = max(vy, 700)
-                dismissDurationOverride = Motion.isReduced ? 0 : min(Motion.travel, max(0.14, TimeInterval(remaining / speed)))
+            if gr.state == .ended && (dy > surface.bounds.height * Tokens.Drag.dismissFraction || vy > Tokens.Drag.dismissVelocity) {
+                let remaining = max(1, surface.bounds.height + Tokens.Drag.offscreen - dy)
+                let speed = max(vy, Tokens.Drag.dismissMinSpeed)
+                dismissDurationOverride = Motion.isReduced ? 0 : min(Motion.travel, max(Tokens.Drag.dismissMinDuration, TimeInterval(remaining / speed)))
                 dismiss(animated: true)
             } else {
                 Motion.animate(Motion.fast) {
@@ -323,7 +323,7 @@ private final class SheetTransitionAnimator: NSObject, UIViewControllerAnimatedT
             vc.view.frame = container.bounds
             container.addSubview(vc.view)
             vc.view.layoutIfNeeded()
-            let h = vc.surface.bounds.height + 60
+            let h = vc.surface.bounds.height + Tokens.Drag.offscreen
             vc.surface.transform = CGAffineTransform(translationX: 0, y: h)
             Motion.animate(duration) {
                 vc.surface.transform = .identity
@@ -332,7 +332,7 @@ private final class SheetTransitionAnimator: NSObject, UIViewControllerAnimatedT
                 ctx.completeTransition(!ctx.transitionWasCancelled)
             }
         } else {
-            let h = vc.surface.bounds.height + 60
+            let h = vc.surface.bounds.height + Tokens.Drag.offscreen
             Motion.animate(duration) {
                 vc.surface.transform = CGAffineTransform(translationX: 0, y: h)
             } completion: {
@@ -488,7 +488,7 @@ final class ListRowButton: UIControl {
 
         let leftStack = UIStackView(arrangedSubviews: [titleLabel, subtitleLabel])
         leftStack.axis = .vertical
-        leftStack.spacing = 2
+        leftStack.spacing = Tokens.Space.tight
         leftStack.isUserInteractionEnabled = false
         leftStack.setContentHuggingPriority(.defaultLow, for: .horizontal)
 

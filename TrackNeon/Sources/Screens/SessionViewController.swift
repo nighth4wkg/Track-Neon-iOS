@@ -78,7 +78,7 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
 
             repeatBtn.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Tokens.Space.s4),
             repeatBtn.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Tokens.Space.s4),
-            repeatBtn.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -20),
+            repeatBtn.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -Tokens.Size.dockBottom),
         ])
 
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)

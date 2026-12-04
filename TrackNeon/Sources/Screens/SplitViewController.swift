@@ -86,7 +86,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
 
             dockBtn.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Tokens.Space.s4),
             dockBtn.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Tokens.Space.s4),
-            dockBtn.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -20),
+            dockBtn.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -Tokens.Size.dockBottom),
         ])
 
         observerId = TrackStore.shared.observe([.splits, .sessions, .active, .settings]) { [weak self] _ in
@@ -221,7 +221,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                         makeLabel("\(Format.plural(Sets.setCount(ex.sets), "set"))\(sidesSuffix)\(Format.dot)\(top)", font: Tokens.Font.t14, color: Tokens.Color.muted, lines: 1),
                     ])
                     titles.axis = .vertical
-                    titles.spacing = 2
+                    titles.spacing = Tokens.Space.tight
 
                     let isArmed = armedExId == ex.id
                     let trashBtn = ControlButton(icon: Tokens.symbol("trash", size: Tokens.IconSize.medium), flat: true)
@@ -404,7 +404,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                 makeLabel(Format.longDay(last.finishedAt!), font: Tokens.Font.t16),
             ])
             left.axis = .vertical
-            left.spacing = 2
+            left.spacing = Tokens.Space.tight
             let right = makeLabel("\(Metrics.sessionMinutes(last)) min\n\(Format.total(Metrics.volume(last), unit: unit)) \(unit.rawValue)", font: Tokens.Font.t14Num, color: Tokens.Color.muted)
             right.textAlignment = .right
             right.setContentHuggingPriority(.required, for: .horizontal)

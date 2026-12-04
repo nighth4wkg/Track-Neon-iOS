@@ -373,11 +373,11 @@ final class ProgressViewController: UIViewController {
             prevBar.layer.cornerRadius = Tokens.Radius.small
             prevBar.layer.cornerCurve = .continuous
             let prevH = max(Tokens.Space.s1, CGFloat(b.last / topVal) * Tokens.Size.chart)
-            NSLayoutConstraint.activate([prevBar.widthAnchor.constraint(equalToConstant: 10), prevBar.heightAnchor.constraint(equalToConstant: prevH)])
+            NSLayoutConstraint.activate([prevBar.widthAnchor.constraint(equalToConstant: Tokens.Size.chartBar), prevBar.heightAnchor.constraint(equalToConstant: prevH)])
 
             let nowBar = GradientSurfaceView(kind: .green, radius: Tokens.Radius.small)
             let nowH: CGFloat = b.now > 0 ? max(Tokens.Space.s1, CGFloat(b.now / topVal) * Tokens.Size.chart) : 0
-            NSLayoutConstraint.activate([nowBar.widthAnchor.constraint(equalToConstant: 10), nowBar.heightAnchor.constraint(equalToConstant: nowH)])
+            NSLayoutConstraint.activate([nowBar.widthAnchor.constraint(equalToConstant: Tokens.Size.chartBar), nowBar.heightAnchor.constraint(equalToConstant: nowH)])
             nowBar.isHidden = nowH == 0
 
             pair.addArrangedSubview(prevBar)
@@ -414,7 +414,7 @@ final class ProgressViewController: UIViewController {
         dot.backgroundColor = color
         dot.layer.cornerRadius = Tokens.Radius.key
         dot.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([dot.widthAnchor.constraint(equalToConstant: 8), dot.heightAnchor.constraint(equalToConstant: 8)])
+        NSLayoutConstraint.activate([dot.widthAnchor.constraint(equalToConstant: Tokens.Size.keyDot), dot.heightAnchor.constraint(equalToConstant: Tokens.Size.keyDot)])
         let s = UIStackView(arrangedSubviews: [dot, makeLabel(text, font: Tokens.Font.t12, color: Tokens.Color.muted)])
         s.axis = .horizontal; s.alignment = .center; s.spacing = Tokens.Size.gapKey
         return s

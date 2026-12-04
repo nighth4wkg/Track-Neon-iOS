@@ -287,7 +287,7 @@ final class RankViewController: UIViewController {
 
     private func makeSplitLine(title: String, titleColor: UIColor = Tokens.Color.text, subtitle: String, value: String) -> UIView {
         let left = UIStackView(arrangedSubviews: [makeLabel(title, font: Tokens.Font.t16, color: titleColor), makeLabel(subtitle, font: Tokens.Font.t14, color: Tokens.Color.muted)])
-        left.axis = .vertical; left.spacing = 2
+        left.axis = .vertical; left.spacing = Tokens.Space.tight
         let val = makeLabel(value, font: Tokens.Font.t16Num)
         val.setContentHuggingPriority(.required, for: .horizontal)
         let row = UIStackView(arrangedSubviews: [left, val])

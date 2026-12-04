@@ -69,10 +69,10 @@ final class RootTabController: UIViewController {
     private let contentContainer = UIView()
     private let fadeOverlay = BottomFadeView()
     let navPill = NavPillView(items: [
-        NavPillView.Item(label: "Home", icon: Tokens.symbol("house", size: 22, weight: .semibold)),
-        NavPillView.Item(label: "History", icon: Tokens.symbol("calendar", size: 22, weight: .semibold)),
-        NavPillView.Item(label: "Progress", icon: Tokens.symbol("chart.bar", size: 22, weight: .semibold)),
-        NavPillView.Item(label: "Rank", icon: Tokens.symbol("medal", size: 22, weight: .semibold)),
+        NavPillView.Item(label: "Home", icon: Tokens.symbol("house", size: Tokens.IconSize.tab, weight: .semibold)),
+        NavPillView.Item(label: "History", icon: Tokens.symbol("calendar", size: Tokens.IconSize.tab, weight: .semibold)),
+        NavPillView.Item(label: "Progress", icon: Tokens.symbol("chart.bar", size: Tokens.IconSize.tab, weight: .semibold)),
+        NavPillView.Item(label: "Rank", icon: Tokens.symbol("medal", size: Tokens.IconSize.tab, weight: .semibold)),
     ])
 
     private(set) var selectedIndex = 0
@@ -109,12 +109,12 @@ final class RootTabController: UIViewController {
             fadeOverlay.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             fadeOverlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             fadeOverlay.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            fadeOverlay.heightAnchor.constraint(equalToConstant: Tokens.Size.nav + 2 * Tokens.Space.s4 + 20),
+            fadeOverlay.heightAnchor.constraint(equalToConstant: Tokens.Size.nav + 2 * Tokens.Space.s4 + Tokens.Size.navFadeTail),
 
             navPill.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             maxNavW,
             idealNavW,
-            navPill.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -18),
+            navPill.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -Tokens.Size.navBottom),
         ])
 
         selectTab(0, animated: false)

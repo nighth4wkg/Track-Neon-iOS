@@ -52,7 +52,7 @@ final class TrackNavigationController: UINavigationController, UINavigationContr
         case .changed:
             interactionController?.update(progress)
         case .ended, .cancelled:
-            let shouldFinish = gr.state == .ended && (progress > (1.0 / 3.0) || vx > 500)
+            let shouldFinish = gr.state == .ended && (progress > Tokens.Drag.backFraction || vx > Tokens.Drag.backVelocity)
             if shouldFinish {
                 interactionController?.completionSpeed = max(1, CGFloat(Motion.travel / max(0.01, Motion.fast)))
                 interactionController?.finish()
@@ -119,9 +119,9 @@ private final class SlideTransitionAnimator: NSObject, UIViewControllerAnimatedT
 
         // Subtle left edge shadow on top sliding view
         topView.layer.shadowColor = UIColor.black.cgColor
-        topView.layer.shadowOpacity = 0.4
-        topView.layer.shadowRadius = 24
-        topView.layer.shadowOffset = CGSize(width: -8, height: 0)
+        topView.layer.shadowOpacity = Tokens.Shadow.edgeOpacity
+        topView.layer.shadowRadius = Tokens.Shadow.edgeRadius
+        topView.layer.shadowOffset = Tokens.Shadow.edgeOffset
 
         let duration = transitionDuration(using: ctx)
         let animator = UIViewPropertyAnimator(duration: duration, timingParameters: Motion.timing)

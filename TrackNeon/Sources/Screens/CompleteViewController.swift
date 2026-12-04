@@ -63,7 +63,7 @@ final class CompleteViewController: UIViewController {
 
             continueBtn.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Tokens.Space.s4),
             continueBtn.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Tokens.Space.s4),
-            continueBtn.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -20),
+            continueBtn.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -Tokens.Size.dockBottom),
         ])
 
         buildContent()
@@ -118,7 +118,7 @@ final class CompleteViewController: UIViewController {
             makeLabel("\(session.name)\(Format.dot)\(Format.longDay(finishedAt))", font: Tokens.Font.t14, color: Tokens.Color.muted),
         ])
         head.axis = .vertical
-        head.spacing = 2
+        head.spacing = Tokens.Space.tight
         stack.addArrangedSubview(head)
 
         // XP Card
@@ -217,7 +217,7 @@ final class CompleteViewController: UIViewController {
                     makeLabel(item.name, font: Tokens.Font.t16),
                     makeLabel(Format.setText(kg: item.set.kg, reps: item.set.reps, unit: unit), font: Tokens.Font.t14Num, color: Tokens.Color.muted),
                 ])
-                left.axis = .vertical; left.spacing = 2
+                left.axis = .vertical; left.spacing = Tokens.Space.tight
                 let r = UIStackView(arrangedSubviews: [left])
                 r.axis = .horizontal; r.alignment = .center; r.spacing = Tokens.Space.s3
                 if item.fresh { r.addArrangedSubview(BadgeLabel(text: "New best")) }

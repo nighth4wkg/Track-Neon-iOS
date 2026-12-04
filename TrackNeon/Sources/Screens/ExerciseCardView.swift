@@ -73,7 +73,7 @@ final class ExerciseCardView: UIView {
 
     init(exerciseId: String) {
         self.exerciseId = exerciseId
-        super.init(frame: CGRect(x: 0, y: 0, width: 361, height: 68))
+        super.init(frame: CGRect(origin: .zero, size: Tokens.Size.cardSeed))
         accessibilityIdentifier = "ex.\(exerciseId)"
 
         surface.frame = bounds
@@ -101,7 +101,7 @@ final class ExerciseCardView: UIView {
 
         let titles = UIStackView(arrangedSubviews: [closedName, closedDetail])
         titles.axis = .vertical
-        titles.spacing = 2
+        titles.spacing = Tokens.Space.tight
         titles.isUserInteractionEnabled = false
 
         let row = UIStackView(arrangedSubviews: [tile, titles, chevron])
@@ -129,7 +129,7 @@ final class ExerciseCardView: UIView {
         openHeader.translatesAutoresizingMaskIntoConstraints = false
         let headTitles = UIStackView(arrangedSubviews: [openName, openSub])
         headTitles.axis = .vertical
-        headTitles.spacing = 2
+        headTitles.spacing = Tokens.Space.tight
         headTitles.translatesAutoresizingMaskIntoConstraints = false
         openHeader.addSubview(headTitles)
 
@@ -228,9 +228,9 @@ final class ExerciseCardView: UIView {
             stack.addArrangedSubview(l)
         }
         NSLayoutConstraint.activate([
-            setLbl.widthAnchor.constraint(equalToConstant: 24),
-            lastLbl.widthAnchor.constraint(equalToConstant: 48),
-            doneLbl.widthAnchor.constraint(equalToConstant: 44),
+            setLbl.widthAnchor.constraint(equalToConstant: Tokens.Size.colSet),
+            lastLbl.widthAnchor.constraint(equalToConstant: Tokens.Size.colLast),
+            doneLbl.widthAnchor.constraint(equalToConstant: Tokens.Size.colDone),
             repsLbl.widthAnchor.constraint(equalTo: colUnitLabel.widthAnchor),
             rirLbl.widthAnchor.constraint(equalTo: colUnitLabel.widthAnchor),
         ])
@@ -446,13 +446,13 @@ private final class SetRowView: UIStackView {
         mainRow.spacing = Tokens.Space.s1
 
         numLbl.textAlignment = .center
-        numLbl.widthAnchor.constraint(equalToConstant: 24).isActive = true
+        numLbl.widthAnchor.constraint(equalToConstant: Tokens.Size.colSet).isActive = true
         mainRow.addArrangedSubview(numLbl)
 
         lastBtn.setTitleColor(Tokens.Color.muted, for: .normal)
         lastBtn.titleLabel?.font = Tokens.Font.t12Num
         lastBtn.titleLabel?.adjustsFontSizeToFitWidth = true
-        lastBtn.widthAnchor.constraint(equalToConstant: 48).isActive = true
+        lastBtn.widthAnchor.constraint(equalToConstant: Tokens.Size.colLast).isActive = true
         lastBtn.heightAnchor.constraint(equalToConstant: Tokens.Size.control).isActive = true
         lastBtn.addAction(UIAction { [weak self] _ in
             guard let self, let lastObj = self.currentLastObj, let hint = self.currentHint else { return }

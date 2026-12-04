@@ -83,9 +83,9 @@ final class AiImportSheetController: TrackSheetController, PHPickerViewControlle
         let drop = UIControl()
         drop.layer.cornerRadius = Tokens.Radius.inner
         drop.layer.cornerCurve = .continuous
-        drop.layer.borderWidth = 2
+        drop.layer.borderWidth = Tokens.Size.border
         drop.layer.borderColor = Tokens.Color.faint.cgColor
-        drop.heightAnchor.constraint(equalToConstant: 120).isActive = true
+        drop.heightAnchor.constraint(equalToConstant: Tokens.Size.dropPhoto).isActive = true
         drop.addAction(UIAction { [weak self] _ in self?.pickPhoto() }, for: .touchUpInside)
         if let img = previewImage {
             let iv = UIImageView(image: img)
@@ -94,10 +94,10 @@ final class AiImportSheetController: TrackSheetController, PHPickerViewControlle
             iv.translatesAutoresizingMaskIntoConstraints = false
             drop.addSubview(iv)
             NSLayoutConstraint.activate([
-                iv.topAnchor.constraint(equalTo: drop.topAnchor, constant: 4),
-                iv.bottomAnchor.constraint(equalTo: drop.bottomAnchor, constant: -4),
-                iv.leadingAnchor.constraint(equalTo: drop.leadingAnchor, constant: 4),
-                iv.trailingAnchor.constraint(equalTo: drop.trailingAnchor, constant: -4),
+                iv.topAnchor.constraint(equalTo: drop.topAnchor, constant: Tokens.Space.s1),
+                iv.bottomAnchor.constraint(equalTo: drop.bottomAnchor, constant: -Tokens.Space.s1),
+                iv.leadingAnchor.constraint(equalTo: drop.leadingAnchor, constant: Tokens.Space.s1),
+                iv.trailingAnchor.constraint(equalTo: drop.trailingAnchor, constant: -Tokens.Space.s1),
             ])
         } else {
             let lbl = makeLabel("Choose picture", font: Tokens.Font.t16, color: Tokens.Color.green)
@@ -208,7 +208,7 @@ final class AiImportSheetController: TrackSheetController, PHPickerViewControlle
                 }, for: .touchUpInside)
 
                 let idxLbl = makeLabel("\(si + 1)", font: Tokens.Font.t14Num, color: Tokens.Color.muted)
-                idxLbl.widthAnchor.constraint(equalToConstant: 20).isActive = true
+                idxLbl.widthAnchor.constraint(equalToConstant: Tokens.Size.colIndex).isActive = true
                 let row = UIStackView(arrangedSubviews: [idxLbl, wField, rField, rirField, remSet])
                 row.axis = .horizontal; row.alignment = .center; row.spacing = Tokens.Space.s2
                 wField.widthAnchor.constraint(equalTo: rField.widthAnchor).isActive = true
@@ -373,9 +373,9 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
             let drop = UIControl()
             drop.layer.cornerRadius = Tokens.Radius.inner
             drop.layer.cornerCurve = .continuous
-            drop.layer.borderWidth = 2
+            drop.layer.borderWidth = Tokens.Size.border
             drop.layer.borderColor = Tokens.Color.faint.cgColor
-            drop.heightAnchor.constraint(equalToConstant: 112).isActive = true
+            drop.heightAnchor.constraint(equalToConstant: Tokens.Size.dropFile).isActive = true
             drop.addAction(UIAction { [weak self] _ in self?.pickFile() }, for: .touchUpInside)
             let lbl = makeLabel("Choose CSV file", font: Tokens.Font.t16, color: Tokens.Color.green)
             lbl.isUserInteractionEnabled = false; lbl.translatesAutoresizingMaskIntoConstraints = false
@@ -464,7 +464,7 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
                 makeLabel("\(Format.plural(added, "workout")) added", font: Tokens.Font.t20),
                 makeLabel("From \(found.app.rawValue)\(Format.dot)\(Format.months(found.range))", font: Tokens.Font.t14, color: Tokens.Color.muted),
             ])
-            s.axis = .vertical; s.spacing = 2; s.translatesAutoresizingMaskIntoConstraints = false
+            s.axis = .vertical; s.spacing = Tokens.Space.tight; s.translatesAutoresizingMaskIntoConstraints = false
             sumCard.addSubview(s)
             NSLayoutConstraint.activate([
                 s.topAnchor.constraint(equalTo: sumCard.topAnchor, constant: Tokens.Space.s4),

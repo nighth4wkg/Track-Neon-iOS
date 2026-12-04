@@ -333,7 +333,7 @@ final class ShareSheetController: TrackSheetController {
         previewImage.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         previewBox.addSubview(previewImage)
 
-        previewHeightConstraint = previewBox.heightAnchor.constraint(equalToConstant: 360)
+        previewHeightConstraint = previewBox.heightAnchor.constraint(equalToConstant: Tokens.Size.sharePreview)
         previewHeightConstraint.priority = .required
         previewStoryAspect = previewImage.widthAnchor.constraint(equalTo: previewImage.heightAnchor, multiplier: 9.0 / 16.0)
         previewStoryAspect.priority = .defaultHigh

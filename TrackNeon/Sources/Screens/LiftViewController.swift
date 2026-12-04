@@ -263,12 +263,12 @@ private final class LineChartView: UIView {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         guidesLayer.strokeColor = Tokens.Color.line.cgColor
-        guidesLayer.lineWidth = 1
+        guidesLayer.lineWidth = Tokens.Size.hairline
         layer.addSublayer(guidesLayer)
 
         lineLayer.fillColor = UIColor.clear.cgColor
         lineLayer.strokeColor = Tokens.Color.green.cgColor
-        lineLayer.lineWidth = 3
+        lineLayer.lineWidth = Tokens.Size.chartLine
         lineLayer.lineCap = .round
         lineLayer.lineJoin = .round
         layer.addSublayer(lineLayer)
@@ -292,7 +292,7 @@ private final class LineChartView: UIView {
         let lo = (values.min() ?? 0) - 2
         let hi = (values.max() ?? 0) + 2
         let span = max(1.0, hi - lo)
-        let padY: CGFloat = 8
+        let padY: CGFloat = Tokens.Space.s2
         let room = h - 2 * padY
 
         let path = UIBezierPath()

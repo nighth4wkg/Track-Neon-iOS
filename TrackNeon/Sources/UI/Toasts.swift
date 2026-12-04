@@ -248,7 +248,7 @@ final class ToastManager {
         if replaced {
             // Fast, clean exit so replaced toasts never linger behind the new toast
             Motion.animate(Motion.fast) {
-                pill.transform = CGAffineTransform(scaleX: 0.94, y: 0.94)
+                pill.transform = CGAffineTransform(scaleX: Tokens.Size.exitScale, y: Tokens.Size.exitScale)
             }
             Motion.fade(Motion.fast) {
                 pill.alpha = 0
@@ -355,7 +355,7 @@ private final class ToastPillView: GradientSurfaceView {
         case .changed:
             transform = CGAffineTransform(translationX: 0, y: way * dy)
         case .ended, .cancelled:
-            if gr.state == .ended && (dy > bounds.height * 0.4 || vy > 1200) {
+            if gr.state == .ended && (dy > bounds.height * Tokens.Drag.dismissFraction || vy > Tokens.Drag.dismissVelocity) {
                 onDragEnd?(true)
             } else {
                 Motion.animate(Motion.fast) { self.transform = .identity }
