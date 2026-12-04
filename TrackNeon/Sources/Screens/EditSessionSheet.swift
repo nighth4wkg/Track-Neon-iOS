@@ -1,7 +1,7 @@
 import UIKit
 
-/// Edit a finished workout from History: weight, reps and RIR per set, add or remove sets.
-/// XP stays as earned; volume, sets, Avg RIR and bests are read from the sets, so they follow the edit.
+/// Edit a finished workout from History: weight, reps and RIR per set, add or remove sets, rename or add exercises.
+/// Volume, sets, Avg RIR and bests are read from the sets; XP is counted again only when the set count changes.
 final class EditSessionSheetController: TrackSheetController {
     private let sessionId: String
     private let unit: WeightUnit = TrackStore.shared.state.settings.unit
@@ -33,6 +33,10 @@ final class EditSessionSheetController: TrackSheetController {
         render()
     }
 
+    override var hasUnsavedChanges: Bool {
+        exercises != original || texts.contains { !Self.same($0.value, originalTexts[$0.key]) }
+    }
+
     private static func text(for set: TrainingSet, unit: WeightUnit) -> SetInput {
         SetInput(
             weight: Format.displayWeight(set.kg, unit: unit),
@@ -61,7 +65,11 @@ final class EditSessionSheetController: TrackSheetController {
                 cs.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
             ])
             // Same title, column header, set labels and Add set as the workout card; only Done becomes delete.
-            let title = makeLabel(ex.name, font: Tokens.Font.t20)
+            let renameBtn = ControlButton(icon: Tokens.symbol("pencil", size: Tokens.IconSize.medium), flat: true)
+            renameBtn.accessibilityLabel = "Rename \(ex.name)"
+            renameBtn.addAction(UIAction { [weak self] _ in self?.openRename(ex) }, for: .touchUpInside)
+            let title = UIStackView(arrangedSubviews: [makeLabel(ex.name, font: Tokens.Font.t20), UIView(), renameBtn])
+            title.axis = .horizontal; title.alignment = .center; title.spacing = Tokens.Space.s2
             cs.addArrangedSubview(title)
             cs.setCustomSpacing(Tokens.Space.s4, after: title)
             cs.addArrangedSubview(columnHeader())
@@ -126,6 +134,13 @@ final class EditSessionSheetController: TrackSheetController {
             bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
         }
 
+        let addExBtn = PillButton(style: .secondary, title: "Add exercise", icon: Tokens.symbol("plus", size: Tokens.IconSize.medium), wide: true)
+        addExBtn.addAction(UIAction { [weak self] _ in
+            self?.present(PickerSheetController { name in self?.addExercise(name) }, animated: true)
+        }, for: .touchUpInside)
+        bodyStack.addArrangedSubview(addExBtn)
+        bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+
         if !errorText.isEmpty {
             bodyStack.addArrangedSubview(makeLabel(errorText, font: Tokens.Font.t14, color: Tokens.Color.red))
             bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
@@ -150,6 +165,32 @@ final class EditSessionSheetController: TrackSheetController {
             rirLbl.widthAnchor.constraint(equalTo: unitLbl.widthAnchor),
         ])
         return stack
+    }
+
+    /// Same picker as Swap exercise; the sets stay, only the name changes.
+    private func openRename(_ ex: Exercise) {
+        let data = TrackStore.shared.state
+        let muscle = LiftDetection.shared.musclesFor(ex.name, choices: data.settings.lifts ?? [:]).first
+        let picker = PickerSheetController(title: "Rename exercise", subtitle: ex.name, match: muscle) { [weak self] name in
+            guard let self, let at = self.exercises.firstIndex(where: { $0.id == ex.id }) else { return }
+            let trimmed = Sets.newExercise(name).name
+            self.exercises[at].name = trimmed
+            if self.exercises[at].was == trimmed { self.exercises[at].was = nil }
+            self.errorText = ""
+            self.render()
+        }
+        present(picker, animated: true)
+    }
+
+    /// One empty set (a pair for one-sided lifts), already done, so Save asks for its numbers.
+    private func addExercise(_ name: String) {
+        var ex = Sets.newExercise(name)
+        if ex.sets.first?.side != nil { ex.sets.append(Sets.nextSet(ex)) }
+        ex.sets = ex.sets.map { set in var copy = set; copy.done = true; return copy }
+        for set in ex.sets { texts[set.id] = SetInput(weight: "", reps: "", rir: "") }
+        exercises.append(ex)
+        errorText = ""
+        render()
     }
 
     private func addSet(to ei: Int) {
@@ -238,8 +279,9 @@ final class EditSessionSheetController: TrackSheetController {
         }
         dismiss(animated: true) {
             ToastManager.shared.offerUndo("Workout updated.") {
+                // Put the saved copy back whole, so its XP returns exactly as it was.
                 TrackStore.shared.commit { s in
-                    var n = s; n.sessions = Metrics.editHistorySession(s.sessions, id: id, exercises: before.exercises).sessions; return n
+                    var n = s; n.sessions = s.sessions.map { $0.id == id ? before : $0 }; return n
                 }
                 return true
             }

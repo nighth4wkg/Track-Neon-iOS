@@ -12,6 +12,10 @@ final class HistoryViewController: UIViewController {
     private let searchField = SearchFieldView(accessibilityLabel: "Search workouts or exercises")
     nonisolated(unsafe) private var observerId: UUID?
     private var isDirty = false
+    private var armedSessionId: String?
+    private var sessionArmUpdaters: [String: (Bool) -> Void] = [:]
+    private var swipeHandlers: [SwipeArmHandler] = []
+    private var deleting = false
 
     private var query = ""
     private var fromDate = ""
@@ -89,7 +93,7 @@ final class HistoryViewController: UIViewController {
         }
 
         observerId = TrackStore.shared.observe([.sessions, .settings]) { [weak self] _ in
-            guard let self else { return }
+            guard let self, !self.deleting else { return }
             if self.view.window == nil { self.isDirty = true; return }
             self.renderAnimated()
         }
@@ -203,8 +207,11 @@ final class HistoryViewController: UIViewController {
         let filtered = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !fromDate.isEmpty || !toDate.isEmpty
         let results = Metrics.filterHistorySessions(data.sessions, query: query, from: fromDate, to: toDate)
 
+        armedSessionId = nil
         let build = {
             self.listHost.arrangedSubviews.forEach { $0.removeFromSuperview() }
+            self.sessionArmUpdaters = [:]
+            self.swipeHandlers = []
             self.listHost.addArrangedSubview(spacer(Tokens.Space.s6))
             let listHead = UIStackView(arrangedSubviews: [
                 makeLabel(filtered ? Format.plural(results.count, "result") : "Recent", font: Tokens.Font.t20),
@@ -494,25 +501,86 @@ final class HistoryViewController: UIViewController {
         chev.tintColor = Tokens.Color.muted
         chev.setContentHuggingPriority(.required, for: .horizontal)
 
+        // Swipe left (or hold) turns the chevron into a delete button, same as split cards on Today.
+        let armed = armedSessionId == session.id
+        let trash = ControlButton(icon: Tokens.symbol("trash", size: Tokens.IconSize.medium), flat: true, color: Tokens.Color.red)
+        trash.accessibilityLabel = "Delete \(session.name)"
+        trash.addAction(UIAction { [weak self, weak card] _ in self?.confirmDelete(session, card: card) }, for: .touchUpInside)
+        chev.isHidden = armed
+        trash.isHidden = !armed
+        trash.alpha = armed ? 1 : 0
+
         let btn = UIControl()
-        btn.translatesAutoresizingMaskIntoConstraints = false
         let row = UIStackView(arrangedSubviews: [tile, titles, chev])
         row.axis = .horizontal; row.alignment = .center; row.spacing = Tokens.Space.s3
         row.isUserInteractionEnabled = false
         row.translatesAutoresizingMaskIntoConstraints = false
         btn.addSubview(row)
-        card.addSubview(btn)
+        let hStack = UIStackView(arrangedSubviews: [btn, trash])
+        hStack.axis = .horizontal
+        hStack.alignment = .center
+        hStack.isLayoutMarginsRelativeArrangement = true
+        hStack.layoutMargins = UIEdgeInsets(top: 0, left: 0, bottom: 0, right: armed ? Tokens.Space.s2 : 0)
+        hStack.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(hStack)
         NSLayoutConstraint.activate([
-            btn.topAnchor.constraint(equalTo: card.topAnchor), btn.bottomAnchor.constraint(equalTo: card.bottomAnchor),
-            btn.leadingAnchor.constraint(equalTo: card.leadingAnchor), btn.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+            hStack.topAnchor.constraint(equalTo: card.topAnchor), hStack.bottomAnchor.constraint(equalTo: card.bottomAnchor),
+            hStack.leadingAnchor.constraint(equalTo: card.leadingAnchor), hStack.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+            btn.heightAnchor.constraint(equalTo: hStack.heightAnchor),
             row.topAnchor.constraint(equalTo: btn.topAnchor, constant: Tokens.Space.s3),
             row.bottomAnchor.constraint(equalTo: btn.bottomAnchor, constant: -Tokens.Space.s3),
             row.leadingAnchor.constraint(equalTo: btn.leadingAnchor, constant: Tokens.Space.s4),
             row.trailingAnchor.constraint(equalTo: btn.trailingAnchor, constant: -Tokens.Space.s4),
         ])
         btn.addAction(UIAction { [weak self] _ in
-            self?.navigationController?.pushViewController(SessionViewController(sessionId: session.id), animated: true)
+            guard let self else { return }
+            if self.armedSessionId != nil { self.setArmedSession(nil); return }
+            self.navigationController?.pushViewController(SessionViewController(sessionId: session.id), animated: true)
         }, for: .touchUpInside)
+
+        sessionArmUpdaters[session.id] = { [weak chev, weak trash, weak hStack, weak card] on in
+            guard let chev, let trash, let hStack, let card else { return }
+            Motion.animate(Motion.fast) {
+                chev.isHidden = on
+                trash.isHidden = !on
+                trash.alpha = on ? 1 : 0
+                hStack.layoutMargins = UIEdgeInsets(top: 0, left: 0, bottom: 0, right: on ? Tokens.Space.s2 : 0)
+                card.layoutIfNeeded()
+            }
+            if on { Motion.popIn(trash) }
+        }
+        swipeHandlers.append(SwipeArmHandler(view: card, armed: { [weak self] in self?.armedSessionId == session.id }, setArmed: { [weak self] on in
+            self?.setArmedSession(on ? session.id : nil)
+        }))
         return card
+    }
+
+    private func setArmedSession(_ id: String?) {
+        let prev = armedSessionId
+        guard prev != id else { return }
+        armedSessionId = id
+        if let prev { sessionArmUpdaters[prev]?(false) }
+        if let id { sessionArmUpdaters[id]?(true) }
+    }
+
+    /// Fades the card out, then the cards below glide up into its place.
+    private func confirmDelete(_ session: Session, card: UIView?) {
+        presentAsk(from: self, title: "Delete this workout?", message: "Its XP goes too.", action: "Delete workout", danger: true, immediateConfirm: true) { [weak self] yes in
+            guard let self else { return }
+            guard yes else { self.setArmedSession(nil); return }
+            let remove = {
+                Motion.glideList(in: self.scrollView, views: { self.listHost.arrangedSubviews }) {
+                    self.deleting = true
+                    SessionViewController.deleteWithUndo(session.id)
+                    self.deleting = false
+                    self.render()
+                }
+            }
+            guard let card, !Motion.isReduced else { remove(); return }
+            Motion.fade(Motion.fast) {
+                card.alpha = 0
+                card.transform = CGAffineTransform(scaleX: Tokens.Size.exitScale, y: Tokens.Size.exitScale)
+            } completion: { remove() }
+        }
     }
 }

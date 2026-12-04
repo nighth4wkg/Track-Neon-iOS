@@ -463,13 +463,17 @@ enum Metrics {
         return restored
     }
 
-    /// Swaps a finished workout's exercises for an edited copy. Rewards are frozen first (same as delete),
-    /// so editing history never moves XP; volume, sets, RIR and bests are read from sets and follow the edit.
+    /// Swaps a finished workout's exercises for an edited copy. Rewards are frozen first (same as delete).
+    /// XP is earned per set, so it is counted again only when the set count changes; a weight or reps fix keeps it.
     static func editHistorySession(_ sessions: [Session], id: String, exercises: [Exercise]) -> (sessions: [Session], before: Session?) {
         guard let index = sessions.firstIndex(where: { $0.id == id }) else { return (sessions, nil) }
         var stabilized = stabilizeSessionRewards(sessions)
         let before = stabilized[index]
         stabilized[index].exercises = exercises.filter { !$0.sets.isEmpty }
+        if Sets.loggedSetCount(stabilized[index]) != Sets.loggedSetCount(before) {
+            stabilized[index].xpEarned = nil
+            stabilized = stabilizeSessionRewards(stabilized)
+        }
         return (stabilized, before)
     }
 

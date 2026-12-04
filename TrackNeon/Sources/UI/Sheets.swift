@@ -214,8 +214,19 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
         }
     }
 
+    /// A sheet holding typed edits says so; X, dim tap and drag down then ask before closing.
+    var hasUnsavedChanges: Bool { false }
+
+    func requestClose() {
+        guard hasUnsavedChanges else { dismiss(animated: true); return }
+        view.endEditing(true)
+        presentAsk(from: self, title: "Discard changes?", message: "Your edits won’t be saved.", action: "Discard changes", danger: true) { [weak self] yes in
+            if yes { self?.dismiss(animated: true) }
+        }
+    }
+
     @objc private func closeTapped() {
-        dismiss(animated: true)
+        requestClose()
     }
 
     @objc private func handleDrag(_ gr: UIPanGestureRecognizer) {
@@ -226,7 +237,8 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
             surface.transform = CGAffineTransform(translationX: 0, y: dy)
             ToastManager.shared.updateSheetTop(surface.frame.minY, animated: false)
         case .ended, .cancelled:
-            if gr.state == .ended && (dy > surface.bounds.height * Tokens.Drag.dismissFraction || vy > Tokens.Drag.dismissVelocity) {
+            let pastLine = gr.state == .ended && (dy > surface.bounds.height * Tokens.Drag.dismissFraction || vy > Tokens.Drag.dismissVelocity)
+            if pastLine && !hasUnsavedChanges {
                 let remaining = max(1, surface.bounds.height + Tokens.Drag.offscreen - dy)
                 let speed = max(vy, Tokens.Drag.dismissMinSpeed)
                 dismissDurationOverride = Motion.isReduced ? 0 : min(Motion.travel, max(Tokens.Drag.dismissMinDuration, TimeInterval(remaining / speed)))
@@ -237,6 +249,7 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
                 } completion: {
                     ToastManager.shared.updateSheetTop(self.surface.frame.minY, animated: true)
                 }
+                if pastLine { requestClose() }
             }
         default: break
         }
@@ -295,7 +308,11 @@ private final class TrackSheetPresentationController: UIPresentationController {
     }
 
     @objc private func dimTapped() {
-        presentedViewController.dismiss(animated: true)
+        if let sheet = presentedViewController as? TrackSheetController {
+            sheet.requestClose()
+        } else {
+            presentedViewController.dismiss(animated: true)
+        }
     }
 }
 

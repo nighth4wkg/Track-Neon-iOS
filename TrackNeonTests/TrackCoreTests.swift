@@ -609,6 +609,24 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertNil(Metrics.editHistorySession([s1], id: "missing", exercises: []).before)
     }
 
+    func testEditHistorySessionRecountsXPOnlyWhenSetCountChanges() {
+        let now = nowMs()
+        let s1 = Session(id: "s1", splitId: "sp1", name: "Push", exercises: [
+            Exercise(id: "e1", name: "Bench press", sets: [TrainingSet(kg: 60, reps: 8, rir: 2, done: true)]),
+        ], startedAt: now - 3_600_000, finishedAt: now)
+        let xp = Metrics.stabilizeSessionRewards([s1])[0].xpEarned!
+
+        var heavier = s1.exercises[0]
+        heavier.sets[0].kg = 100
+        XCTAssertEqual(Metrics.editHistorySession([s1], id: "s1", exercises: [heavier]).sessions[0].xpEarned, xp)
+
+        var more = s1.exercises[0]
+        more.sets = Sets.repeatLastGroup(more)
+        let added = Metrics.editHistorySession([s1], id: "s1", exercises: [more, Sets.newExercise("Row")])
+        XCTAssertEqual(added.sessions[0].xpEarned, xp + Metrics.xpPerSet)
+        XCTAssertEqual(added.sessions[0].exercises.count, 2)
+    }
+
     func testHistoryEditAddsAndRemovesWholeSidePairs() {
         let ex = Exercise(name: "Lunge", sets: [
             TrainingSet(id: "l1", kg: 20, reps: 10, rir: 1, done: true, side: .left),

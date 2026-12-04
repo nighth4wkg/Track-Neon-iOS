@@ -342,17 +342,21 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
     private func confirmDelete() {
         presentAsk(from: self, title: "Delete this workout?", message: "Its XP goes too.", action: "Delete workout", danger: true) { [weak self] yes in
             guard let self, yes else { return }
-            let result = Metrics.removeHistorySession(TrackStore.shared.state.sessions, id: self.sessionId)
-            TrackStore.shared.commit { s in var n = s; n.sessions = result.sessions; return n }
+            Self.deleteWithUndo(self.sessionId)
             self.navigationController?.popViewController(animated: true)
-            if let removed = result.removed {
-                ToastManager.shared.offerUndo("Workout deleted.") {
-                    TrackStore.shared.commit { s in
-                        var n = s; n.sessions = Metrics.restoreHistorySession(s.sessions, session: removed, at: result.index); return n
-                    }
-                    return true
-                }
+        }
+    }
+
+    /// Shared with History's swipe-to-delete: removes the workout and offers Undo.
+    static func deleteWithUndo(_ id: String) {
+        let result = Metrics.removeHistorySession(TrackStore.shared.state.sessions, id: id)
+        TrackStore.shared.commit { s in var n = s; n.sessions = result.sessions; return n }
+        guard let removed = result.removed else { return }
+        ToastManager.shared.offerUndo("Workout deleted.") {
+            TrackStore.shared.commit { s in
+                var n = s; n.sessions = Metrics.restoreHistorySession(s.sessions, session: removed, at: result.index); return n
             }
+            return true
         }
     }
 
