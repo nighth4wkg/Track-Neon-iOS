@@ -279,7 +279,18 @@ final class PinHeaderBehavior {
         guard let header = headerView else { return }
         let h = header.bounds.height
         let y = max(0, scrollView.contentOffset.y + scrollView.adjustedContentInset.top)
-        let away = -min(y, h)
+        // Never park the header partially hidden over the status bar when y < h.
+        if y < h {
+            if offset < 0 {
+                offset = 0
+                Motion.animate(Motion.standard) {
+                    header.transform = .identity
+                    self.onMove?()
+                }
+            }
+            return
+        }
+        let away = -h
         if offset >= 0 || offset <= away { return }
         let target: CGFloat = wentUp ? 0 : away
         offset = target

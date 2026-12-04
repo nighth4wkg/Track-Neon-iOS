@@ -43,11 +43,44 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertEqual(t3?.kg, 62.5)
         XCTAssertEqual(t3?.reps, 4)
 
-        let roughSet = TrainingSet(kg: 80, reps: 10, rir: 0, done: true)
-        let hitGoalSet = TrainingSet(kg: 80, reps: 12, rir: 0, done: true)
-        let nextSet = TrainingSet(kg: nil, reps: nil, rir: nil, done: false)
-        XCTAssertEqual(SuggestedSets.todayShift(sets: [roughSet, nextSet], index: 1, repGoal: 12), -1)
-        XCTAssertEqual(SuggestedSets.todayShift(sets: [hitGoalSet, nextSet], index: 1, repGoal: 12), 0)
+        // In-session Auto-increase: Set 1 hits rep goal (10) today -> Set 2 immediately bumps +step
+        let exHit = Exercise(name: "Machine chest fly", sets: [
+            TrainingSet(kg: 41, reps: 10, rir: 2, done: true),
+            TrainingSet(kg: nil, reps: nil, rir: nil, done: false),
+        ])
+        let step = SuggestedSets.weightStep(sessions: [], name: exHit.name, unit: .kg, currentKg: 41)
+        XCTAssertEqual(step, 5.0)
+        let nextTarget = SuggestedSets.targetForSet(exercise: exHit, index: 1, lastSessionSet: nil, step: step, repGoal: 10, adapt: true)
+        XCTAssertEqual(nextTarget?.kg, 46)
+        XCTAssertEqual(nextTarget?.reps, 6)
+        XCTAssertEqual(nextTarget?.rule, .weight)
+
+        // In-session Auto back-off with ZERO history: Set 1 rough (0 RIR < 10 reps) -> Set 2 drops -step
+        let exRough = Exercise(name: "Machine chest fly", sets: [
+            TrainingSet(kg: 41, reps: 7, rir: 0, done: true),
+            TrainingSet(kg: nil, reps: nil, rir: nil, done: false),
+        ])
+        let backoffTarget = SuggestedSets.targetForSet(exercise: exRough, index: 1, lastSessionSet: nil, step: 5.0, repGoal: 10, adapt: true)
+        XCTAssertEqual(backoffTarget?.kg, 36)
+        XCTAssertEqual(backoffTarget?.rule, .backoff)
+
+        // Unilateral L/R: 1L done -> 1R matches 1L; both 1L & 1R hit goal -> 2L bumps +step
+        let exSides = Exercise(name: "Machine Bicep Curl", sets: [
+            TrainingSet(kg: 46, reps: 10, rir: 2, done: true, side: .left),
+            TrainingSet(kg: nil, reps: nil, rir: nil, done: false, side: .right),
+            TrainingSet(kg: nil, reps: nil, rir: nil, done: false, side: .left),
+        ])
+        let r1 = SuggestedSets.targetForSet(exercise: exSides, index: 1, lastSessionSet: nil, step: 5.0, repGoal: 10, adapt: true)
+        XCTAssertEqual(r1?.kg, 46)
+        XCTAssertEqual(r1?.reps, 10)
+        XCTAssertEqual(r1?.rule, .matchSide)
+
+        var exSidesDone = exSides
+        exSidesDone.sets[1] = TrainingSet(kg: 46, reps: 10, rir: 2, done: true, side: .right)
+        let l2 = SuggestedSets.targetForSet(exercise: exSidesDone, index: 2, lastSessionSet: nil, step: 5.0, repGoal: 10, adapt: true)
+        XCTAssertEqual(l2?.kg, 51)
+        XCTAssertEqual(l2?.reps, 6)
+        XCTAssertEqual(l2?.rule, .weight)
     }
 
     func testLiftDetectionAndMuscleRanks() {

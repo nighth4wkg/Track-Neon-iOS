@@ -36,10 +36,13 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
     private let skipRestBtn = PillButton(style: .primaryCompact, title: "Skip")
     private let kbNextBtn = PillButton(style: .secondary, title: "Next")
     private let kbDoneBtn = PillButton(style: .primaryCompact, title: "Done")
+    private let restSpacer = UIView()
     private var restBottomConstraint: NSLayoutConstraint!
+    private var restExpandLeading: NSLayoutConstraint!
     private var restFromMs: Int64 = 0
     private var isShiftingRest = false
     private var restAnimToken = 0
+    private var wasPillExpanded = false
 
     // Cached historical lookups (never change during an active workout -> makes Add set / set ticks < 1ms!)
     private var cachedSessionCount: Int = -1
@@ -352,9 +355,9 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             self?.view.endEditing(true)
         }, for: .touchUpInside)
 
-        let spacerFlex = UIView()
-        spacerFlex.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let row = UIStackView(arrangedSubviews: [restRing, restTimeRoll, spacerFlex, minusRestBtn, plusRestBtn, skipRestBtn, kbNextBtn, kbDoneBtn])
+        restSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        restSpacer.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let row = UIStackView(arrangedSubviews: [restRing, restTimeRoll, restSpacer, minusRestBtn, plusRestBtn, skipRestBtn, kbNextBtn, kbDoneBtn])
         row.axis = .horizontal
         row.alignment = .center
         row.spacing = Tokens.Space.s2
@@ -362,14 +365,17 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         restPill.addSubview(row)
 
         restBottomConstraint = restPill.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -20)
+        restExpandLeading = restPill.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Tokens.Space.s4)
+        restExpandLeading.priority = .defaultHigh
+        restExpandLeading.isActive = false
+
+        let minLeading = restPill.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: Tokens.Space.s4)
         let maxW = restPill.widthAnchor.constraint(lessThanOrEqualToConstant: Tokens.Size.navWidth)
-        let idealW = restPill.widthAnchor.constraint(equalTo: view.widthAnchor, constant: -2 * Tokens.Space.s4)
-        idealW.priority = .defaultHigh
 
         NSLayoutConstraint.activate([
             restPill.heightAnchor.constraint(equalToConstant: Tokens.Size.nav),
-            restPill.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            maxW, idealW, restBottomConstraint,
+            restPill.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Tokens.Space.s4),
+            minLeading, maxW, restBottomConstraint,
             row.leadingAnchor.constraint(equalTo: restPill.leadingAnchor, constant: Tokens.Space.s2),
             row.trailingAnchor.constraint(equalTo: restPill.trailingAnchor, constant: -Tokens.Space.s2),
             row.centerYAnchor.constraint(equalTo: restPill.centerYAnchor),
@@ -399,7 +405,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         updateRestUI()
     }
 
-    private func updateRestUI() {
+    private func updateRestUI(animateLayout: Bool = true) {
         let data = TrackStore.shared.state
         let now = nowMs()
         let leftMs = max(0, (data.restUntil ?? 0) - now)
@@ -422,15 +428,30 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         }
 
         // Unified Claude-style floating pill:
-        // Typing: [ Ring 2:58 (if resting)   Next  Done ]
-        // Idle + Resting: [ Ring 2:55   −15s  +15s  Skip ]
-        restRing.isHidden = !isResting
-        restTimeRoll.isHidden = !isResting
-        minusRestBtn.isHidden = isTyping || !isResting
-        plusRestBtn.isHidden = isTyping || !isResting
-        skipRestBtn.isHidden = isTyping || !isResting
-        kbNextBtn.isHidden = !isTyping || (SunkField.activeField?.onNextField == nil)
-        kbDoneBtn.isHidden = !isTyping
+        // Typing (no rest): compact right-aligned [ Next  Done ] (zero dead space)
+        // Typing + Resting: expands smoothly left -> [ Ring 2:58   Next  Done ]
+        // Idle + Resting: full width [ Ring 2:55   −15s  +15s  Skip ]
+        let expandChanged = (wasPillExpanded != isResting)
+        wasPillExpanded = isResting
+        let applyPillLayout = {
+            self.restExpandLeading.isActive = isResting
+            self.restRing.isHidden = !isResting
+            self.restTimeRoll.isHidden = !isResting
+            self.restSpacer.isHidden = !isResting
+            self.minusRestBtn.isHidden = isTyping || !isResting
+            self.plusRestBtn.isHidden = isTyping || !isResting
+            self.skipRestBtn.isHidden = isTyping || !isResting
+            self.kbNextBtn.isHidden = !isTyping || (SunkField.activeField?.onNextField == nil)
+            self.kbDoneBtn.isHidden = !isTyping
+        }
+        if animateLayout && expandChanged && !restPill.isHidden && !Motion.isReduced {
+            Motion.animate(Motion.standard) {
+                applyPillLayout()
+                self.view.layoutIfNeeded()
+            }
+        } else {
+            applyPillLayout()
+        }
 
         if shouldShowPill {
             let wasHidden = restPill.isHidden
@@ -486,12 +507,22 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
 
     @objc private func keyboardChanged(_ note: Notification) {
         guard let endFrame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
-        keyboardHeight = max(0, view.bounds.height - endFrame.minY)
+        let frameInView = view.convert(endFrame, from: nil)
+        keyboardHeight = max(0, view.bounds.maxY - frameInView.minY)
         restBottomConstraint.constant = -(keyboardHeight > 0 ? keyboardHeight + Tokens.Space.s2 : 20)
         scrollView.contentInset.bottom = keyboardHeight > 0 ? (keyboardHeight + Tokens.Size.nav + Tokens.Space.s4) : 0
         scrollView.verticalScrollIndicatorInsets.bottom = scrollView.contentInset.bottom
-        updateRestUI()
-        Motion.animate(Motion.fast) { self.view.layoutIfNeeded() }
+        let duration = (note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? Motion.fast
+        let curveRaw = (note.userInfo?[UIResponder.keyboardAnimationCurveUserInfoKey] as? UInt) ?? 7
+        let opts = UIView.AnimationOptions(rawValue: (curveRaw << 16) | UIView.AnimationOptions.beginFromCurrentState.rawValue)
+        updateRestUI(animateLayout: false)
+        if duration > 0 && !Motion.isReduced {
+            UIView.animate(withDuration: duration, delay: 0, options: opts) {
+                self.view.layoutIfNeeded()
+            }
+        } else {
+            view.layoutIfNeeded()
+        }
         if keyboardHeight > 0, let field = SunkField.activeField, field.isFirstResponder {
             let rect = field.convert(field.bounds, to: scrollView).insetBy(dx: 0, dy: -(Tokens.Space.s4 + Tokens.Size.nav))
             scrollView.scrollRectToVisible(rect, animated: true)
@@ -610,13 +641,11 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             let s = sets[idx]
             return TrainingEngine.validSet(s) ? "\(Format.displayWeight(s.kg, unit: unit))×\(s.reps!)" : nil
         }
-        func stepFor(_ name: String) -> Double {
-            let k = LiftDetection.shared.nameKey(name)
+        func stepFor(_ ex: Exercise) -> Double {
+            let k = LiftDetection.shared.nameKey(ex.name)
             if let custom = data.settings.steps?[k] { return custom }
-            if let hit = cachedWeightSteps[k] { return hit }
-            let computed = SuggestedSets.weightStep(sessions: data.sessions, name: name)
-            cachedWeightSteps[k] = computed
-            return computed
+            let currentKg = ex.sets.compactMap(\.kg).last ?? lastExercise(for: ex)?.sets.compactMap(\.kg).last
+            return SuggestedSets.weightStep(sessions: data.sessions, active: workout, name: ex.name, unit: unit, currentKg: currentKg)
         }
         func isBodyOnly(_ name: String) -> Bool {
             LiftDetection.shared.isBodyweight(name) || loggedBody.contains(LiftDetection.shared.nameKey(name))
@@ -627,8 +656,15 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         func suggested(for ex: Exercise, at idx: Int) -> SuggestedSets.Target? {
             guard data.settings.suggest == true else { return nil }
             let repGoal = data.settings.resolvedRepGoal
-            let shift = data.settings.adapt == true ? SuggestedSets.todayShift(sets: ex.sets, index: idx, repGoal: repGoal) : 0
-            return SuggestedSets.suggestedSet(last: lastSetObj(for: ex, at: idx), step: stepFor(ex.name), shift: shift, repGoal: repGoal, bodyOnly: isRepsOnly(ex.name))
+            return SuggestedSets.targetForSet(
+                exercise: ex,
+                index: idx,
+                lastSessionSet: lastSetObj(for: ex, at: idx),
+                step: stepFor(ex),
+                repGoal: repGoal,
+                adapt: data.settings.adapt == true,
+                bodyOnly: isRepsOnly(ex.name)
+            )
         }
 
         if arranging {
@@ -685,7 +721,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                 isNew = true
             }
 
-            let step = stepFor(ex.name)
+            let step = stepFor(ex)
             let bodyOnlyFlag = isBodyOnly(ex.name)
             let repsOnlyFlag = isRepsOnly(ex.name)
             let muscleName = LiftDetection.shared.musclesFor(ex.name, choices: data.settings.lifts ?? [:]).first ?? "Exercise"
@@ -732,7 +768,18 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                 onAddSet: {
                     TrackStore.shared.commit { s in
                         TrainingEngine.updateActiveExercise(s, exerciseId: ex.id) { cur in
-                            var c = cur; c.sets = Sets.addSet(cur); return c
+                            var c = cur
+                            let prevCount = cur.sets.count
+                            c.sets = Sets.addSet(cur)
+                            // Keep newly added sets blank when Auto-increase weight is ON so smart targets show immediately
+                            if s.settings.suggest == true {
+                                for i in prevCount..<c.sets.count {
+                                    c.sets[i].kg = nil
+                                    c.sets[i].reps = nil
+                                    c.sets[i].rir = nil
+                                }
+                            }
+                            return c
                         }
                     }
                 },
@@ -1022,14 +1069,26 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         guard !wasDone, let isSet = nowSet, isSet.done else { return after }
         Haptics.done()
 
-        if after.settings.adapt == true, after.settings.suggest == true,
+        if after.settings.suggest == true,
            let ex = after.active?.exercises.first(where: { $0.sets.contains(where: { $0.id == setId }) }),
            let at = ex.sets.firstIndex(where: { $0.id == setId }) {
-            let rir = isSet.rir ?? SuggestedSets.aim
-            let reps = isSet.reps ?? 0
-            let isRough = rir <= SuggestedSets.hard && reps < after.settings.resolvedRepGoal
-            if isRough, ex.sets.enumerated().contains(where: { $0.offset > at && !$0.element.done && $0.element.kg == nil }) {
-                ToastManager.shared.toast("Back-off: next sets lighter.")
+            let repGoal = after.settings.resolvedRepGoal
+            let unit = after.settings.unit
+            let k = LiftDetection.shared.nameKey(ex.name)
+            let step = after.settings.steps?[k] ?? SuggestedSets.weightStep(sessions: after.sessions, active: after.active, name: ex.name, unit: unit, currentKg: isSet.kg)
+            let stepStr = "\(Format.displayWeight(step, unit: unit)) \(unit.rawValue)"
+            let group = Sets.setGroups(ex.sets).first(where: { $0.contains(where: { $0.id == setId }) }) ?? [isSet]
+            let groupDone = group.allSatisfy(\.done)
+            let hasNextBlank = ex.sets.enumerated().contains(where: { $0.offset > at && !$0.element.done && $0.element.kg == nil })
+
+            if groupDone && hasNextBlank {
+                let minRir = group.map { $0.rir ?? SuggestedSets.aim }.min() ?? SuggestedSets.aim
+                let minReps = group.map { $0.reps ?? 0 }.min() ?? 0
+                if after.settings.adapt == true && minRir <= SuggestedSets.hard && minReps < repGoal {
+                    ToastManager.shared.toast("Back-off: −\(stepStr) next set")
+                } else if minReps >= repGoal && (isSet.kg ?? 0) > 0 {
+                    ToastManager.shared.toast("Hit \(repGoal) reps: +\(stepStr) next set")
+                }
             }
         }
         var next = after
@@ -1216,21 +1275,19 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         let card = CardGroupView(inSheet: true)
         let repGoal = TrackStore.shared.state.settings.resolvedRepGoal
         let kgStr = { (n: Double) in "\(Format.displayWeight(n, unit: unit)) \(unit.rawValue)" }
-        let baseTarget = SuggestedSets.suggestedSet(last: last, step: step, shift: 0, repGoal: repGoal, bodyOnly: repsOnly)!
-        let shift = target.kg - baseTarget.kg
-        let rule = SuggestedSets.nextRule(last: last, repGoal: repGoal, held: repsOnly && last.kg == 0)
         let ruleText: String
-        switch rule {
+        switch target.rule {
         case .weight: ruleText = "Hit \(repGoal) reps: +\(kgStr(step)), \(SuggestedSets.resetReps(for: repGoal)) reps"
+        case .backoff: ruleText = "Rough set (0 RIR < \(repGoal)): −\(kgStr(step))"
+        case .matchSide: ruleText = "Match other side"
         case .rep: ruleText = "Below \(repGoal) reps: +1 rep"
         case .same: ruleText = "At max reps: same again"
         }
 
-        card.addRow(ListRowButton(title: "Last time", value: "\(kgStr(last.kg!)) × \(last.reps!)\(Format.dot)RIR \(last.rir ?? 0)"))
-        card.addRow(ListRowButton(title: "Rule", value: ruleText))
-        if abs(shift) > 0.001 {
-            card.addRow(ListRowButton(title: "Back-off", value: "Rough set: −\(kgStr(abs(shift)))"))
+        if let lkg = last.kg, let lreps = last.reps {
+            card.addRow(ListRowButton(title: "Last time", value: "\(kgStr(lkg)) × \(lreps)\(Format.dot)RIR \(last.rir ?? 0)"))
         }
+        card.addRow(ListRowButton(title: "Rule", value: ruleText))
         card.addRow(ListRowButton(title: "Target", value: "\(kgStr(target.kg)) × \(target.reps)", valueColor: Tokens.Color.green))
 
         sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
