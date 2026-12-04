@@ -62,6 +62,8 @@
   <string>Dark</string>
   <key>NSCameraUsageDescription</key>
   <string>Take a photo for your workout share picture.</string>
+  <key>NSAlarmKitUsageDescription</key>
+  <string>Ring when your rest is up, even on the Lock Screen.</string>
   <key>NSPhotoLibraryAddUsageDescription</key>
   <string>Save your rank, month recap and workout pictures to Photos.</string>
   <key>NSPhotoLibraryUsageDescription</key>
