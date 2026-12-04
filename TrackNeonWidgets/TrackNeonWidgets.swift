@@ -41,7 +41,7 @@ private enum Motion {
     static let settle = Animation.spring(duration: 0.3, bounce: 0)
     static let spring = Animation.spring(duration: 0.17, bounce: 0.2)
     /// The timer and ring lead: they slide out first when rest ends.
-    static let lead = AnyTransition.push(from: .bottom).animation(settle)
+    static var lead: AnyTransition { .push(from: .bottom).animation(settle) }
     /// "Go" and the checkmark pop in after the lead, `after` steps later.
     static func pop(after steps: Int) -> AnyTransition {
         AnyTransition.scale(scale: 0.6).combined(with: .opacity).animation(spring.delay(step * Double(steps)))
