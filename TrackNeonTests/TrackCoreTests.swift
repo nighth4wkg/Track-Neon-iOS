@@ -204,6 +204,18 @@ final class TrackCoreTests: XCTestCase {
         let firstSet = try XCTUnwrap(started.active?.exercises.first?.sets.first)
         XCTAssertEqual(Format.displayWeight(firstSet.kg, unit: .lb), "135")
         XCTAssertEqual(firstSet.reps, 8)
+
+        // Suggestions are on by default: once there is a last time, the set starts blank for the hint.
+        var done = started.active!
+        done.exercises[0].sets[0].rir = 2
+        done.exercises[0].sets[0].done = true
+        done.finishedAt = done.startedAt + 60_000
+        var history = Training.initial
+        history.sessions = [done]
+        let again = try TrainingEngine.startSession(history, split: split)
+        let blank = try XCTUnwrap(again.active?.exercises.first?.sets.first)
+        XCTAssertNil(blank.kg)
+        XCTAssertNil(blank.reps)
     }
 
     func testOneRepEstimateMatchesWeight() {

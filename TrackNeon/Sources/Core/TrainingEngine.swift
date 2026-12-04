@@ -178,10 +178,11 @@ enum TrainingEngine {
             occurrences[k] = occ + 1
             let last = prevById[ex.id] ?? (prevByName[k].flatMap { occ < $0.count ? $0[occ] : nil })
             let sets: [TrainingSet] = ex.sets.enumerated().map { idx, routineSet in
-                if state.settings.resolvedSuggest {
+                let prevSet = last.flatMap { idx < $0.sets.count ? $0.sets[idx] : nil }
+                // Blank only where last time's set gives a suggestion; a first time keeps the routine numbers.
+                if state.settings.resolvedSuggest, let prev = prevSet, validSet(prev) {
                     return TrainingSet(id: newId(), kg: nil, reps: nil, rir: nil, done: false, side: routineSet.side)
                 }
-                let prevSet = last.flatMap { idx < $0.sets.count ? $0.sets[idx] : nil }
                 if carryOverProvided {
                     let saved = validSet(routineSet) ? routineSet : nil
                     return TrainingSet(
