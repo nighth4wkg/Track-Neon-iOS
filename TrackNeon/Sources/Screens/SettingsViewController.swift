@@ -308,7 +308,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         self.repGoalValLabel = repGoalVal
         let repStepper = UIStackView(arrangedSubviews: [minusRep, repGoalVal, plusRep])
         repStepper.axis = .horizontal; repStepper.alignment = .center; repStepper.spacing = Tokens.Space.s1
-        let rgRow = ListRowButton(title: "Rep goal", subtitle: "Reps before adding weight", trailingView: repStepper, minHeight: Tokens.Size.rowControl)
+        let rgRow = ListRowButton(title: "Rep goal", trailingView: repStepper, minHeight: Tokens.Size.rowControl)
         rgDiv.isHidden = !showAdapt
         rgRow.isHidden = !showAdapt
         rgRow.alpha = showAdapt ? 1 : 0
