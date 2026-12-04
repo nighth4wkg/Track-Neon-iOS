@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.51",
+          "buildVersion": "51",
+          "date": "2026-12-04T12:33:12Z",
+          "localizedDescription": "Rest's up rings as an AlarmKit alarm at the exact second; its Done ends rest so the Live Activity turns to Go. Notification stays as the fallback",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.51/TrackNeon.ipa",
+          "size": 1566225,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.50",
           "buildVersion": "50",
           "date": "2026-12-04T11:49:16Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Update Full body split template",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.36/TrackNeon.ipa",
           "size": 1482835,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.32",
-          "buildVersion": "32",
-          "date": "2026-12-04T03:52:38Z",
-          "localizedDescription": "Deflake background save unit test on slow CI runners",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.32/TrackNeon.ipa",
-          "size": 1482669,
           "minOSVersion": "26.0"
         }
       ],
