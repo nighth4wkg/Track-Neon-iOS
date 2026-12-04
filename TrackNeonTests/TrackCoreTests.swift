@@ -315,6 +315,8 @@ final class TrackCoreTests: XCTestCase {
             startedAt: now - 1800_000, finishedAt: now
         )
         store.commit { s in var n = s; n.sessions.insert(s2, at: 0); return n }
+        // Immediate second commit (e.g. rest/settings update within 150ms) + background flush must NOT drop s2
+        store.commit { s in var n = s; n.restUntil = nil; n.settings.weeklyGoal = 4; return n }
         store.flushSync()
         let reloaded = TrackStore(directory: dir)
         XCTAssertEqual(reloaded.state.sessions.count, 2)
@@ -331,7 +333,8 @@ final class TrackCoreTests: XCTestCase {
         }
         XCTAssertThrowsError(try validateTraining(makeState(sets: [TrainingSet(kg: -5, reps: 8, rir: 1, done: true)])))
         XCTAssertThrowsError(try validateTraining(makeState(sets: [TrainingSet(kg: Limits.kg + 1, reps: 8, rir: 1, done: true)])))
-        XCTAssertThrowsError(try validateTraining(makeState(sets: [TrainingSet(kg: 60, reps: 0, rir: 1, done: true)])))
+        XCTAssertThrowsError(try validateTraining(makeState(sets: [TrainingSet(kg: 60, reps: -1, rir: 1, done: true)])))
+        XCTAssertNoThrow(try validateTraining(makeState(sets: [TrainingSet(kg: 60, reps: 0, rir: 1, done: true)])))
         XCTAssertThrowsError(try validateTraining(makeState(sets: [TrainingSet(kg: 60, reps: 8, rir: Limits.rir + 1, done: true)])))
         XCTAssertThrowsError(try validateTraining(makeState(sets: [
             TrainingSet(id: "dup", kg: 60, reps: 8, rir: 1, done: true),

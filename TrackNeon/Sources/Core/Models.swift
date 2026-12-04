@@ -306,7 +306,7 @@ func validateTraining(_ state: Training) throws {
                 if let kg = set.kg, !kg.isFinite || kg < 0 || kg > Limits.kg {
                     throw TrackError.message("Set weight is out of range.")
                 }
-                if let reps = set.reps, reps < 1 || reps > Limits.reps {
+                if let reps = set.reps, reps < 0 || reps > Limits.reps {
                     throw TrackError.message("Set reps are out of range.")
                 }
                 if let rir = set.rir, rir < 0 || rir > Limits.rir {

@@ -108,34 +108,39 @@ final class TrackStore {
         hasUnreadableCopy = FileManager.default.fileExists(atPath: unreadableURL.path)
         let fm = FileManager.default
         if fm.fileExists(atPath: liveFileURL.path) {
-            do {
-                let liveRaw = try Data(contentsOf: liveFileURL)
-                let liveJson = try (liveRaw as NSData).decompressed(using: .lzfse) as Data
-                let live = try JSONDecoder().decode(LiveSnapshot.self, from: liveJson)
-                let sessions: [Session]
-                if fm.fileExists(atPath: sessionsFileURL.path) {
-                    let sRaw = try Data(contentsOf: sessionsFileURL)
-                    let sJson = try (sRaw as NSData).decompressed(using: .lzfse) as Data
-                    sessions = try JSONDecoder().decode([Session].self, from: sJson)
-                } else {
-                    sessions = []
+            // If sessions file is missing while a legacy single-file backup still exists, recover from legacy instead of wiping history.
+            if fm.fileExists(atPath: sessionsFileURL.path) || (!fm.fileExists(atPath: fileURL.path) && !fm.fileExists(atPath: legacyFileURL.path)) {
+                var failingURL = liveFileURL
+                do {
+                    let liveRaw = try Data(contentsOf: liveFileURL)
+                    let liveJson = try (liveRaw as NSData).decompressed(using: .lzfse) as Data
+                    let live = try JSONDecoder().decode(LiveSnapshot.self, from: liveJson)
+                    let sessions: [Session]
+                    if fm.fileExists(atPath: sessionsFileURL.path) {
+                        failingURL = sessionsFileURL
+                        let sRaw = try Data(contentsOf: sessionsFileURL)
+                        let sJson = try (sRaw as NSData).decompressed(using: .lzfse) as Data
+                        sessions = try JSONDecoder().decode([Session].self, from: sJson)
+                    } else {
+                        sessions = []
+                    }
+                    let decoded = Training(
+                        version: live.version,
+                        splits: live.splits,
+                        sessions: sessions,
+                        questVersion: live.questVersion,
+                        active: live.active,
+                        settings: live.settings,
+                        restUntil: live.restUntil,
+                        editedAt: live.editedAt
+                    )
+                    try validateTraining(decoded)
+                    state = Metrics.prepareTraining(decoded)
+                    return
+                } catch {
+                    quarantineUnreadable(sourceURL: failingURL, isCompressed: true)
+                    return
                 }
-                let decoded = Training(
-                    version: live.version,
-                    splits: live.splits,
-                    sessions: sessions,
-                    questVersion: live.questVersion,
-                    active: live.active,
-                    settings: live.settings,
-                    restUntil: live.restUntil,
-                    editedAt: live.editedAt
-                )
-                try validateTraining(decoded)
-                state = Metrics.prepareTraining(decoded)
-                return
-            } catch {
-                quarantineUnreadable(sourceURL: liveFileURL, isCompressed: true)
-                return
             }
         }
 
@@ -304,15 +309,18 @@ final class TrackStore {
             restUntil: snapshot.restUntil,
             editedAt: snapshot.editedAt
         )
-        let liveData = try (enc.encode(live) as NSData).compressed(using: .lzfse) as Data
-        try liveData.write(to: liveURL, options: .atomic)
+        // Write sessions FIRST so a mid-save crash after finishing a workout never clears `active` before history is on disk.
         if writeSessions {
             let sessData = try (enc.encode(snapshot.sessions) as NSData).compressed(using: .lzfse) as Data
             try sessData.write(to: sessionsURL, options: .atomic)
         }
-        for old in legacyURLs where old != liveURL && old != sessionsURL {
-            if FileManager.default.fileExists(atPath: old.path) {
-                try? FileManager.default.removeItem(at: old)
+        let liveData = try (enc.encode(live) as NSData).compressed(using: .lzfse) as Data
+        try liveData.write(to: liveURL, options: .atomic)
+        if FileManager.default.fileExists(atPath: sessionsURL.path) {
+            for old in legacyURLs where old != liveURL && old != sessionsURL {
+                if FileManager.default.fileExists(atPath: old.path) {
+                    try? FileManager.default.removeItem(at: old)
+                }
             }
         }
     }
