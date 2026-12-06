@@ -408,7 +408,17 @@ final class HistoryViewController: UIViewController {
             self.renderAnimated()
         }, for: .touchUpInside)
 
-        let header = UIStackView(arrangedSubviews: [makeLabel(Format.monthYear(displayedMonth), font: Tokens.Font.t16), UIView(), prevBtn, nextBtn])
+        let shareBtn = ControlButton(icon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small), flat: true)
+        shareBtn.accessibilityLabel = "Share calendar"
+        shareBtn.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            Haptics.tap()
+            let state = TrackStore.shared.state
+            let data = CalendarShareData.build(sessions: state.sessions, month: self.displayedMonth, unit: state.settings.unit)
+            self.present(CalendarShareSheetController(data: data), animated: true)
+        }, for: .touchUpInside)
+
+        let header = UIStackView(arrangedSubviews: [makeLabel(Format.monthYear(displayedMonth), font: Tokens.Font.t16), UIView(), shareBtn, prevBtn, nextBtn])
         header.axis = .horizontal; header.alignment = .center; header.spacing = Tokens.Space.s1
         cStack.addArrangedSubview(header)
 
@@ -523,40 +533,38 @@ final class HistoryViewController: UIViewController {
             makeLabel(detail, font: Tokens.Font.t14, color: Tokens.Color.muted, lines: 1),
         ])
         titles.axis = .vertical; titles.spacing = Tokens.Space.tight
-        let chev = UIImageView(image: Tokens.symbol("chevron.right", size: Tokens.IconSize.medium))
+        let chev = UIImageView(image: Tokens.symbol("chevron.right", size: Tokens.IconSize.small))
         chev.tintColor = Tokens.Color.muted
         chev.setContentHuggingPriority(.required, for: .horizontal)
 
-        // Swipe left (or hold) turns the chevron into a delete button, same as split cards on Today.
+        // Swipe left (or hold) turns the chevron into a delete button, identical to split cards on Home.
         let armed = armedSessionId == session.id
         let trash = ControlButton(icon: Tokens.symbol("trash", size: Tokens.IconSize.medium), flat: true, color: Tokens.Color.red)
         trash.accessibilityLabel = "Delete \(session.name)"
         trash.addAction(UIAction { [weak self, weak card] _ in self?.confirmDelete(session, card: card) }, for: .touchUpInside)
-        chev.isHidden = armed
+        chev.alpha = armed ? 0 : 1
         trash.isHidden = !armed
         trash.alpha = armed ? 1 : 0
 
         let btn = UIControl()
+        btn.translatesAutoresizingMaskIntoConstraints = false
         let row = UIStackView(arrangedSubviews: [tile, titles, chev])
         row.axis = .horizontal; row.alignment = .center; row.spacing = Tokens.Space.s3
         row.isUserInteractionEnabled = false
         row.translatesAutoresizingMaskIntoConstraints = false
         btn.addSubview(row)
-        let hStack = UIStackView(arrangedSubviews: [btn, trash])
-        hStack.axis = .horizontal
-        hStack.alignment = .center
-        hStack.isLayoutMarginsRelativeArrangement = true
-        hStack.layoutMargins = UIEdgeInsets(top: 0, left: 0, bottom: 0, right: armed ? Tokens.Space.s2 : 0)
-        hStack.translatesAutoresizingMaskIntoConstraints = false
-        card.addSubview(hStack)
+        trash.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(btn)
+        card.addSubview(trash)
         NSLayoutConstraint.activate([
-            hStack.topAnchor.constraint(equalTo: card.topAnchor), hStack.bottomAnchor.constraint(equalTo: card.bottomAnchor),
-            hStack.leadingAnchor.constraint(equalTo: card.leadingAnchor), hStack.trailingAnchor.constraint(equalTo: card.trailingAnchor),
-            btn.heightAnchor.constraint(equalTo: hStack.heightAnchor),
+            btn.topAnchor.constraint(equalTo: card.topAnchor), btn.bottomAnchor.constraint(equalTo: card.bottomAnchor),
+            btn.leadingAnchor.constraint(equalTo: card.leadingAnchor), btn.trailingAnchor.constraint(equalTo: card.trailingAnchor),
             row.topAnchor.constraint(equalTo: btn.topAnchor, constant: Tokens.Space.s3),
             row.bottomAnchor.constraint(equalTo: btn.bottomAnchor, constant: -Tokens.Space.s3),
             row.leadingAnchor.constraint(equalTo: btn.leadingAnchor, constant: Tokens.Space.s4),
             row.trailingAnchor.constraint(equalTo: btn.trailingAnchor, constant: -Tokens.Space.s4),
+            trash.centerYAnchor.constraint(equalTo: card.centerYAnchor),
+            trash.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s2),
         ])
         btn.addAction(UIAction { [weak self] _ in
             guard let self else { return }
@@ -564,18 +572,16 @@ final class HistoryViewController: UIViewController {
             self.navigationController?.pushViewController(SessionViewController(sessionId: session.id), animated: true)
         }, for: .touchUpInside)
 
-        sessionArmUpdaters[session.id] = { [weak btn, weak chev, weak trash, weak hStack, weak card] on in
-            guard let chev, let trash, let hStack, let card else { return }
+        sessionArmUpdaters[session.id] = { [weak btn, weak chev, weak trash] on in
+            guard let trash else { return }
             if on {
                 btn?.cancelTracking(with: nil)
                 btn?.isHighlighted = false
             }
             Motion.animate(Motion.fast) {
-                chev.isHidden = on
+                chev?.alpha = on ? 0 : 1
                 trash.isHidden = !on
                 trash.alpha = on ? 1 : 0
-                hStack.layoutMargins = UIEdgeInsets(top: 0, left: 0, bottom: 0, right: on ? Tokens.Space.s2 : 0)
-                card.layoutIfNeeded()
             }
             if on { Motion.popIn(trash) }
         }

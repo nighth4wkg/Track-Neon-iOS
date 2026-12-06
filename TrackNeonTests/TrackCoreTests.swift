@@ -732,4 +732,26 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertEqual(Backup.uniqueSplitName("Push A", existing: [split]), "Push A (2)")
         XCTAssertThrowsError(try Backup.parseSharedSplit("not a split"))
     }
+
+    func testCalendarShareDataAndRenderSizes() {
+        let cal = Calendar.current
+        let dec1 = cal.date(from: DateComponents(year: 2026, month: 12, day: 1, hour: 10))!
+        let dec5a = cal.date(from: DateComponents(year: 2026, month: 12, day: 5, hour: 9))!
+        let dec5b = cal.date(from: DateComponents(year: 2026, month: 12, day: 5, hour: 18))!
+        let nov28 = cal.date(from: DateComponents(year: 2026, month: 11, day: 28, hour: 10))!
+        func makeSession(_ id: String, at date: Date) -> Session {
+            let ms = Int64(date.timeIntervalSince1970 * 1000)
+            return Session(id: id, splitId: "sp1", name: "Push", exercises: [
+                Exercise(name: "Bench press", sets: [TrainingSet(kg: 100, reps: 5, rir: 1, done: true)]),
+            ], startedAt: ms - 45 * 60_000, finishedAt: ms)
+        }
+        let sessions = [makeSession("a", at: dec1), makeSession("b", at: dec5a), makeSession("c", at: dec5b), makeSession("d", at: nov28)]
+        let data = CalendarShareData.build(sessions: sessions, month: dec1, unit: .kg)
+        XCTAssertEqual(data.daysInMonth, 31)
+        XCTAssertEqual(data.trainedDays, [1, 5])
+        XCTAssertEqual(data.gymDayCount, 2)
+        XCTAssertEqual(data.workoutCount, 3)
+        XCTAssertEqual(CalendarShareRenderer.render(data, shape: .story, photo: nil).size, CalendarShareRenderer.storySize)
+        XCTAssertEqual(CalendarShareRenderer.render(data, shape: .square, photo: nil).size, CalendarShareRenderer.squareSize)
+    }
 }
