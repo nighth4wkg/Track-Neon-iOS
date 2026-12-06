@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.69",
+          "buildVersion": "69",
+          "date": "2026-12-06T10:35:41Z",
+          "localizedDescription": "Fix Motion.animate trailing closure in TodayViewController",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.69/TrackNeon.ipa",
+          "size": 1633513,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.67",
           "buildVersion": "67",
           "date": "2026-12-06T10:08:01Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "UX polish: full-card split/history hold highlight, dismissQuickly menus, off-main PNG/share renders, keyboard curve sync",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.57/TrackNeon.ipa",
           "size": 1569721,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.56",
-          "buildVersion": "56",
-          "date": "2026-12-06T03:20:35Z",
-          "localizedDescription": "Keep RestLive awake <=28s via beginBackgroundTask for Lock Screen 0:00->Go flip + Sets.loggedCount + Go pop motion",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.56/TrackNeon.ipa",
-          "size": 1566916,
           "minOSVersion": "26.0"
         }
       ],
