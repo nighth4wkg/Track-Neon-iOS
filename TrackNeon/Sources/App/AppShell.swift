@@ -104,6 +104,7 @@ final class RootTabController: UIViewController {
     private var currentVC: UIViewController?
     private var transitionToken = 0
     private var activeFade: UIViewPropertyAnimator?
+    private var checkedTutorial = false
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -157,6 +158,14 @@ final class RootTabController: UIViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         ToastManager.shared.setBottomBarHeight(Tokens.Size.nav)
+        if !checkedTutorial {
+            checkedTutorial = true
+            let args = ProcessInfo.processInfo.arguments
+            let isAutomated = args.contains("-ui-testing") || args.contains("-seed") || args.contains("--seed")
+            if !isAutomated && !UserDefaults.standard.bool(forKey: TutorialViewController.seenKey) && presentedViewController == nil {
+                present(TutorialViewController(), animated: true)
+            }
+        }
     }
 
     func selectTab(_ index: Int, animated: Bool) {

@@ -477,12 +477,21 @@ final class TodayViewController: UIViewController {
         chev.tintColor = Tokens.Color.muted
         chev.contentMode = .scaleAspectFit
         chev.isUserInteractionEnabled = false
+        chev.translatesAutoresizingMaskIntoConstraints = false
+        chev.setContentHuggingPriority(.required, for: .horizontal)
+        chev.setContentCompressionResistancePriority(.required, for: .horizontal)
+        NSLayoutConstraint.activate([
+            chev.widthAnchor.constraint(equalToConstant: Tokens.IconSize.small),
+            chev.heightAnchor.constraint(equalToConstant: Tokens.IconSize.small),
+        ])
 
         let trailingGroup = UIStackView(arrangedSubviews: [dot, chev])
         trailingGroup.axis = .horizontal
         trailingGroup.alignment = .center
         trailingGroup.spacing = Tokens.Space.s2
         trailingGroup.isUserInteractionEnabled = false
+        trailingGroup.setContentHuggingPriority(.required, for: .horizontal)
+        trailingGroup.setContentCompressionResistancePriority(.required, for: .horizontal)
         trailingGroup.alpha = armed ? 0 : 1
 
         let rowBtn = ListRowButton(title: split.name, subtitle: detail, trailingView: trailingGroup, minHeight: Tokens.Size.control + 2 * Tokens.Space.s3)

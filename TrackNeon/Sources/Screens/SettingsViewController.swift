@@ -399,6 +399,12 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         }, for: .touchUpInside)
         card.addRow(privRow)
 
+        let tutRow = ListRowButton(title: "Tutorial", trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small), minHeight: Tokens.Size.rowControl)
+        tutRow.addAction(UIAction { [weak self] _ in
+            self?.present(TutorialViewController(), animated: true)
+        }, for: .touchUpInside)
+        card.addRow(tutRow)
+
         let motionName = Motion.speeds.first(where: { $0.scale == Motion.scale })?.name ?? "Default"
         let motionRow = ListRowButton(title: "Motion", value: motionName, trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small), minHeight: Tokens.Size.rowControl)
         motionRow.addAction(UIAction { [weak self] _ in self?.openMotionSheet() }, for: .touchUpInside)
