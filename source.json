@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.77",
+          "buildVersion": "77",
+          "date": "2026-12-06T11:59:40Z",
+          "localizedDescription": "Fix PillButton.title init and Tutorial step matching & demo finish data",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.77/TrackNeon.ipa",
+          "size": 1671406,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.76",
           "buildVersion": "76",
           "date": "2026-12-06T11:51:06Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Fix CalendarShare card gradient and restyle Import shared split button",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.63/TrackNeon.ipa",
           "size": 1623439,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.61",
-          "buildVersion": "61",
-          "date": "2026-12-06T08:48:19Z",
-          "localizedDescription": "Add Home split chevrons, Split options menu, Import split, and Privacy update",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.61/TrackNeon.ipa",
-          "size": 1599859,
           "minOSVersion": "26.0"
         }
       ],
