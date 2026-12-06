@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.67",
+          "buildVersion": "67",
+          "date": "2026-12-06T10:08:01Z",
+          "localizedDescription": "Refine pinned setup note styling and fix unilateral test RIR",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.67/TrackNeon.ipa",
+          "size": 1626312,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.65",
           "buildVersion": "65",
           "date": "2026-12-06T09:28:07Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Keep RestLive awake <=28s via beginBackgroundTask for Lock Screen 0:00->Go flip + Sets.loggedCount + Go pop motion",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.56/TrackNeon.ipa",
           "size": 1566916,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.55",
-          "buildVersion": "55",
-          "date": "2026-12-06T02:13:24Z",
-          "localizedDescription": "Fix Share & Edit workout sheet launch lag (dismissQuickly + off-main-thread 1080x1920 render)",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.55/TrackNeon.ipa",
-          "size": 1561361,
           "minOSVersion": "26.0"
         }
       ],
