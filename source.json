@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.65",
+          "buildVersion": "65",
+          "date": "2026-12-06T09:28:07Z",
+          "localizedDescription": "Fix Story header collision, align icon, tighten weekday gap, and unify dot style across Story & Square",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.65/TrackNeon.ipa",
+          "size": 1618147,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.64",
           "buildVersion": "64",
           "date": "2026-12-06T09:16:42Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Fix Share & Edit workout sheet launch lag (dismissQuickly + off-main-thread 1080x1920 render)",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.55/TrackNeon.ipa",
           "size": 1561361,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.54",
-          "buildVersion": "54",
-          "date": "2026-12-06T01:38:58Z",
-          "localizedDescription": "Rewrite Rest Live Activity to prevent 0:00 stuck state + fix EditSessionSheet validation shake",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.54/TrackNeon.ipa",
-          "size": 1559920,
           "minOSVersion": "26.0"
         }
       ],
