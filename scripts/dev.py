@@ -7,8 +7,9 @@ push/watch/pull/log-failed loops, and large full-file reads with 1-line output.
 Usage:
   python scripts/dev.py ship "Commit message"   # add, commit, push, wait silently, pull source.json or print concise errors
   python scripts/dev.py wait [run_id]           # silently wait for latest (or given) CI run and sync source.json
+  python scripts/dev.py status                  # 1-line check of latest CI run, HEAD, dirty count, and live version
   python scripts/dev.py sym <regex>             # compact file:line symbol search across Swift sources
-  python scripts/dev.py audit                   # fast static check (template names, DispatchQueue/loadObject isolation, status)
+  python scripts/dev.py audit                   # fast static check (templates, privacy/secrets, git status)
 """
 
 from __future__ import annotations
@@ -132,13 +133,42 @@ def cmd_audit() -> int:
                 if key not in lib:
                     issues.append(f"Template '{tname}' has non-library exercise: '{ex}'")
 
-    # 2. Check git cleanliness + live version
+    # 2. Privacy/secret scan on tracked text files
+    secret_pats = [
+        ("API_KEY", re.compile(r"AIza[0-9A-Za-z_-]{20,}|sk-[0-9A-Za-z]{20,}|ghp_[0-9A-Za-z]{20,}|gho_[0-9A-Za-z]{20,}")),
+        ("LOCAL_PATH", re.compile(r"C:\\\\Users|C:/Users|DESKTOP-", re.I)),
+        ("EMAIL", re.compile(r"[A-Za-z0-9._%+-]+@(?!local\b|anthropic\.com\b|users\.noreply\.github\.com\b)[A-Za-z0-9.-]+\.[A-Za-z]{2,}")),
+    ]
+    for f in run(["git", "ls-files"]).stdout.splitlines():
+        if f == "scripts/dev.py":
+            continue
+        p = ROOT / f
+        if not p.exists() or p.suffix.lower() in {".png", ".jpg", ".jpeg", ".mov", ".ipa", ".zip"}:
+            continue
+        txt = p.read_text(encoding="utf-8", errors="ignore")
+        for tag, rx in secret_pats:
+            if rx.search(txt):
+                issues.append(f"Privacy ({tag}) hit in {f}")
+
+    # 3. Check git cleanliness + live version
     st = run(["git", "status", "-s"]).stdout.strip()
     dirty = len(st.splitlines()) if st else 0
     print(f"Live: {read_live_version()} | Dirty files: {dirty} | Issues: {len(issues)}")
     for iss in issues:
         print("  - " + iss)
     return 1 if issues else 0
+
+
+def cmd_status() -> int:
+    info = latest_run()
+    sha = run(["git", "rev-parse", "--short", "HEAD"]).stdout.strip()
+    st = run(["git", "status", "-s"]).stdout.strip()
+    dirty = len(st.splitlines()) if st else 0
+    rid = info.get("databaseId", "?")
+    status = info.get("status", "?")
+    concl = info.get("conclusion") or "running"
+    print(f"HEAD {sha} | Live {read_live_version()} | Dirty {dirty} | CI #{rid}: {status} ({concl})")
+    return 0
 
 
 def main() -> int:
@@ -150,6 +180,8 @@ def main() -> int:
         return cmd_ship(" ".join(sys.argv[2:]))
     if cmd == "wait":
         return wait_run(int(sys.argv[2]) if len(sys.argv) >= 3 else None)
+    if cmd == "status":
+        return cmd_status()
     if cmd == "sym" and len(sys.argv) >= 3:
         return cmd_sym(sys.argv[2])
     if cmd == "audit":
