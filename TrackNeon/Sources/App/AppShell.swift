@@ -60,6 +60,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         win.makeKeyAndVisible()
         self.window = win
 
+        let args = ProcessInfo.processInfo.arguments
+        let isAutomated = args.contains("-ui-testing") || args.contains("-seed") || args.contains("--seed")
+        if !isAutomated {
+            LaunchIntroView.play(in: win, contentView: nav.view)
+        }
+
         ToastManager.shared.attach(to: ws)
         if let err = TrackStore.shared.storageError {
             ToastManager.shared.error(err)
@@ -163,7 +169,10 @@ final class RootTabController: UIViewController {
             let args = ProcessInfo.processInfo.arguments
             let isAutomated = args.contains("-ui-testing") || args.contains("-seed") || args.contains("--seed")
             if !isAutomated && !UserDefaults.standard.bool(forKey: TutorialViewController.seenKey) && presentedViewController == nil {
-                present(TutorialViewController(), animated: true)
+                DispatchQueue.main.asyncAfter(deadline: .now() + (Motion.isReduced ? 0.15 : 0.92)) { [weak self] in
+                    guard let self, self.presentedViewController == nil, !UserDefaults.standard.bool(forKey: TutorialViewController.seenKey) else { return }
+                    self.present(TutorialViewController(), animated: true)
+                }
             }
         }
     }
@@ -260,6 +269,99 @@ final class BottomFadeView: UIView {
         g.endPoint = CGPoint(x: 0.5, y: 1)
     }
     required init?(coder: NSCoder) { fatalError() }
+}
+
+/// Lightweight GPU-only cold-start intro: crisp Track mark with a quick double-beat pulse
+/// followed by a subtle 3D perspective transition into the live app (~0.85s total, zero assets).
+@MainActor
+private final class LaunchIntroView: UIView {
+    static func play(in window: UIWindow, contentView: UIView) {
+        let intro = LaunchIntroView(frame: window.bounds)
+        intro.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        window.addSubview(intro)
+        intro.run(contentView: contentView)
+    }
+
+    private let markLayer = CAShapeLayer()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = Tokens.Color.bg
+        isUserInteractionEnabled = true
+
+        let side: CGFloat = 68
+        let path = TrackMarkView.markPath(side: side)
+        markLayer.path = path.cgPath
+        markLayer.fillRule = .evenOdd
+        markLayer.fillColor = Tokens.Color.text.cgColor
+        markLayer.bounds = CGRect(x: 0, y: 0, width: side, height: side)
+        markLayer.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        layer.addSublayer(markLayer)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        markLayer.position = CGPoint(x: bounds.midX, y: bounds.midY)
+    }
+
+    private func run(contentView: UIView) {
+        if Motion.isReduced {
+            UIView.animate(withDuration: 0.2, animations: { self.alpha = 0 }) { _ in
+                self.removeFromSuperview()
+            }
+            return
+        }
+
+        // Subtle 3D depth on the live screen underneath before reveal
+        var underStart = CATransform3DIdentity
+        underStart.m34 = -1.0 / 900.0
+        underStart = CATransform3DScale(underStart, 0.94, 0.94, 1)
+        underStart = CATransform3DRotate(underStart, 6 * .pi / 180, 1, 0, 0)
+        contentView.layer.transform = underStart
+
+        // Crisp double-beat heartbeat on the Track mark (0.0s -> 0.48s)
+        let beat = CAKeyframeAnimation(keyPath: "transform.scale")
+        beat.values = [0.76, 1.12, 0.97, 1.08, 1.0]
+        beat.keyTimes = [0, 0.30, 0.52, 0.74, 1.0]
+        beat.timingFunctions = [
+            CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0),
+            CAMediaTimingFunction(name: .easeInEaseOut),
+            CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0),
+            CAMediaTimingFunction(name: .easeOut),
+        ]
+        beat.duration = 0.48
+        markLayer.add(beat, forKey: "heartbeat")
+
+        // 3D transition into the app (0.50s -> 0.84s)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.50) { [weak self, weak contentView] in
+            guard let self else { return }
+            var markEnd = CATransform3DIdentity
+            markEnd.m34 = -1.0 / 800.0
+            markEnd = CATransform3DScale(markEnd, 1.55, 1.55, 1)
+            markEnd = CATransform3DRotate(markEnd, -12 * .pi / 180, 1, 0, 0)
+
+            let markAnim = CABasicAnimation(keyPath: "transform")
+            markAnim.fromValue = CATransform3DIdentity
+            markAnim.toValue = markEnd
+            markAnim.duration = 0.34
+            markAnim.timingFunction = CAMediaTimingFunction(controlPoints: 0.32, 0.72, 0, 1)
+            markAnim.fillMode = .forwards
+            markAnim.isRemovedOnCompletion = false
+            self.markLayer.add(markAnim, forKey: "zoomOut")
+
+            let animator = UIViewPropertyAnimator(duration: 0.34, controlPoint1: CGPoint(x: 0.32, y: 0.72), controlPoint2: CGPoint(x: 0, y: 1)) {
+                self.alpha = 0
+                contentView?.layer.transform = CATransform3DIdentity
+            }
+            animator.addCompletion { _ in
+                contentView?.layer.transform = CATransform3DIdentity
+                self.removeFromSuperview()
+            }
+            animator.startAnimation()
+        }
+    }
 }
 
 /// Helper for presenting AskSheet above any active screen or sheet.

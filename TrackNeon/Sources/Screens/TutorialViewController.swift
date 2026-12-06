@@ -13,7 +13,7 @@ final class TutorialViewController: UIViewController {
 
     private let stageScroll = UIScrollView()
     private let stageStack = UIStackView()
-    private let floatingHost = UIView()
+    private let floatingHost = PassthroughHostView()
     private let spotlight = TutorialSpotlightOverlay()
 
     private var activeTarget: UIView?
@@ -996,6 +996,14 @@ final class TutorialViewController: UIViewController {
     private func hideNavPill() {
         navPill.isHidden = true
         navPillVisible = false
+    }
+}
+
+/// Lets touches on empty space pass through to the stage below while keeping floating buttons interactive.
+private final class PassthroughHostView: UIView {
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        return hit === self ? nil : hit
     }
 }
 
