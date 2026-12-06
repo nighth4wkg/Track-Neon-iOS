@@ -315,7 +315,7 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
         let card = CardGroupView(inSheet: true)
         let edit = ListRowButton(title: "Edit workout", trailingIcon: Tokens.symbol("pencil", size: Tokens.IconSize.small))
         edit.addAction(UIAction { [weak self, weak sheet] _ in
-            sheet?.dismiss(animated: true) {
+            sheet?.dismissQuickly {
                 guard let self, let live = TrackStore.shared.state.sessions.first(where: { $0.id == self.sessionId }) else { return }
                 self.present(EditSessionSheetController(session: live), animated: true)
             }
@@ -323,7 +323,7 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
         card.addRow(edit)
         let share = ListRowButton(title: "Share workout", trailingIcon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small))
         share.addAction(UIAction { [weak self, weak sheet] _ in
-            sheet?.dismiss(animated: true) {
+            sheet?.dismissQuickly {
                 guard let self else { return }
                 self.present(WorkoutShareSheetController(sessionId: self.sessionId), animated: true)
             }
@@ -331,7 +331,7 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
         card.addRow(share)
         let del = ListRowButton(title: "Delete workout", danger: true, trailingIcon: Tokens.symbol("trash", size: Tokens.IconSize.small))
         del.addAction(UIAction { [weak self, weak sheet] _ in
-            sheet?.dismiss(animated: true) { self?.confirmDelete() }
+            sheet?.dismissQuickly { self?.confirmDelete() }
         }, for: .touchUpInside)
         card.addRow(del)
         sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))

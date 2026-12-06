@@ -157,6 +157,8 @@ final class WorkoutShareSheetController: TrackSheetController, PHPickerViewContr
     private var widthFill: NSLayoutConstraint!
     private var photo: UIImage?
     private var rendered: UIImage?
+    private var cachedLines: WorkoutShare.Lines?
+    private var renderToken = 0
     private var isSticker: Bool { modeSeg.selectedIndex == 1 }
 
     init(sessionId: String) {
@@ -237,25 +239,55 @@ final class WorkoutShareSheetController: TrackSheetController, PHPickerViewContr
     }
 
     private func refresh() {
-        let state = TrackStore.shared.state
-        guard let session = state.sessions.first(where: { $0.id == sessionId }) else {
-            dismiss(animated: true)
-            return
+        let lines: WorkoutShare.Lines
+        if let cached = cachedLines {
+            lines = cached
+        } else {
+            let state = TrackStore.shared.state
+            guard let session = state.sessions.first(where: { $0.id == sessionId }) else {
+                dismiss(animated: true)
+                return
+            }
+            lines = WorkoutShare.lines(state.sessions, session: session, unit: state.settings.unit)
+            cachedLines = lines
         }
-        let lines = WorkoutShare.lines(state.sessions, session: session, unit: state.settings.unit)
-        let dark = inkSeg.selectedIndex == 1
-        let img = isSticker ? WorkoutShareRenderer.sticker(lines, dark: dark) : WorkoutShareRenderer.photo(lines, photo: photo)
-        rendered = img
 
-        photoRow.isHidden = isSticker
-        inkSeg.isHidden = !isSticker
-        storyAspect.isActive = !isSticker
-        widthFill.isActive = isSticker
-        previewImage.contentMode = isSticker ? .scaleAspectFit : .scaleAspectFill
+        let stickerMode = isSticker
+        let dark = inkSeg.selectedIndex == 1
+        let pickedPhoto = photo
+
+        photoRow.isHidden = stickerMode
+        inkSeg.isHidden = !stickerMode
+        storyAspect.isActive = !stickerMode
+        widthFill.isActive = stickerMode
+        previewImage.contentMode = stickerMode ? .scaleAspectFit : .scaleAspectFill
         // Checks say "see-through" at a glance; light ones behind black text, dark ones behind white.
-        previewImage.backgroundColor = isSticker ? Self.checker(light: dark) : .clear
-        UIView.transition(with: previewImage, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
-            self.previewImage.image = img
+        previewImage.backgroundColor = stickerMode ? Self.checker(light: dark) : Tokens.Color.bg
+
+        // Render the 1080×1920 image off the main thread so presenting the sheet and switching modes never stalls.
+        renderToken += 1
+        let token = renderToken
+        Self.renderOffMain(lines: lines, sticker: stickerMode, dark: dark, photo: pickedPhoto) { [weak self] img in
+            Task { @MainActor in
+                guard let self, self.renderToken == token else { return }
+                self.rendered = img
+                UIView.transition(with: self.previewImage, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
+                    self.previewImage.image = img
+                }
+            }
+        }
+    }
+
+    nonisolated private static func renderOffMain(
+        lines: WorkoutShare.Lines,
+        sticker: Bool,
+        dark: Bool,
+        photo: UIImage?,
+        completion: @escaping @Sendable (UIImage) -> Void
+    ) {
+        Task.detached(priority: .userInitiated) {
+            let img = sticker ? WorkoutShareRenderer.sticker(lines, dark: dark) : WorkoutShareRenderer.photo(lines, photo: photo)
+            completion(img)
         }
     }
 

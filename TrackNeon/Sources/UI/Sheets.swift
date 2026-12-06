@@ -225,6 +225,12 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
         }
     }
 
+    /// Snappy dismiss for menu sheets chaining immediately into another sheet (avoids 500ms dead wait).
+    func dismissQuickly(completion: (() -> Void)? = nil) {
+        dismissDurationOverride = Motion.isReduced ? 0 : Motion.fast
+        dismiss(animated: true, completion: completion)
+    }
+
     @objc private func closeTapped() {
         requestClose()
     }
