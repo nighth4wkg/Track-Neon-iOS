@@ -751,7 +751,7 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertEqual(data.trainedDays, [1, 5])
         XCTAssertEqual(data.gymDayCount, 2)
         XCTAssertEqual(data.workoutCount, 3)
-        XCTAssertEqual(CalendarShareRenderer.render(data, shape: .story, photo: nil).size, CalendarShareRenderer.storySize)
-        XCTAssertEqual(CalendarShareRenderer.render(data, shape: .square, photo: nil).size, CalendarShareRenderer.squareSize)
+        XCTAssertEqual(CalendarShareRenderer.render(data, shape: .story).size, CalendarShareRenderer.storySize)
+        XCTAssertEqual(CalendarShareRenderer.render(data, shape: .square).size, CalendarShareRenderer.squareSize)
     }
 }

@@ -516,8 +516,9 @@ final class TodayViewController: UIViewController {
 
 final class ImportSplitSheetController: TrackSheetController, UITextViewDelegate {
     private let textView = UITextView()
-    private let placeholder = makeLabel("Track Split: Push A\n- Bench press · 3", font: Tokens.Font.t14, color: Tokens.Color.muted)
+    private let placeholder = makeLabel("Track Split: Push A\n- Bench press · 3", font: Tokens.Font.t14, color: UIColor.white.withAlphaComponent(0.36))
     private let errLbl = makeLabel("", font: Tokens.Font.t14, color: Tokens.Color.red)
+    private let importBtn = PillButton(style: .primary, title: "Import")
     private let onParsed: (Split) -> Void
 
     init(onParsed: @escaping (Split) -> Void) {
@@ -555,8 +556,9 @@ final class ImportSplitSheetController: TrackSheetController, UITextViewDelegate
         ])
 
         errLbl.isHidden = true
+        importBtn.isEnabled = false
 
-        let pasteBtn = PillButton(style: .secondary, title: "Paste from clipboard")
+        let pasteBtn = PillButton(style: .secondary, title: "Paste from clipboard", icon: Tokens.symbol("doc.on.clipboard", size: Tokens.IconSize.small, weight: .semibold), wide: true)
         pasteBtn.addAction(UIAction { [weak self] _ in
             guard let self else { return }
             guard let clip = UIPasteboard.general.string, !clip.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -566,11 +568,9 @@ final class ImportSplitSheetController: TrackSheetController, UITextViewDelegate
             }
             Haptics.tap()
             self.textView.text = clip
-            self.placeholder.isHidden = true
-            self.errLbl.isHidden = true
+            self.syncValidation(showError: true)
         }, for: .touchUpInside)
 
-        let importBtn = PillButton(style: .primary, title: "Import")
         importBtn.addAction(UIAction { [weak self] _ in
             guard let self else { return }
             do {
@@ -594,8 +594,31 @@ final class ImportSplitSheetController: TrackSheetController, UITextViewDelegate
     }
 
     func textViewDidChange(_ textView: UITextView) {
-        placeholder.isHidden = !(textView.text ?? "").isEmpty
-        errLbl.isHidden = true
+        syncValidation(showError: false)
+    }
+
+    private func syncValidation(showError: Bool) {
+        let raw = textView.text ?? ""
+        let empty = raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        placeholder.isHidden = !raw.isEmpty
+        if empty {
+            importBtn.isEnabled = false
+            errLbl.isHidden = true
+            return
+        }
+        do {
+            _ = try Backup.parseSharedSplit(raw)
+            importBtn.isEnabled = true
+            errLbl.isHidden = true
+        } catch {
+            importBtn.isEnabled = false
+            if showError {
+                errLbl.text = error.localizedDescription
+                errLbl.isHidden = false
+            } else {
+                errLbl.isHidden = true
+            }
+        }
     }
 }
 

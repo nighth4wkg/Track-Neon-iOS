@@ -1,5 +1,4 @@
 import UIKit
-import PhotosUI
 
 struct CalendarShareData: Sendable {
     let monthTitle: String
@@ -14,6 +13,14 @@ struct CalendarShareData: Sendable {
 
     var gymDayCount: Int { trainedDays.count }
     var weekCount: Int { Int(ceil(Double(leadingBlanks + daysInMonth) / 7.0)) }
+
+    var summaryLine: String {
+        var parts: [String] = []
+        if workoutCount > 0 { parts.append(Format.plural(workoutCount, "workout")) }
+        if totalMinutes > 0 { parts.append(Format.hoursMinutes(totalMinutes)) }
+        if totalVolume > 0 { parts.append("\(Format.total(totalVolume, unit: unit)) \(unit.rawValue)") }
+        return parts.isEmpty ? "No workouts logged yet" : parts.joined(separator: Format.dot)
+    }
 
     static func build(sessions: [Session], month: Date, unit: WeightUnit) -> CalendarShareData {
         let cal = Calendar.current
@@ -60,104 +67,94 @@ enum CalendarShareRenderer {
     static let squareSize = CGSize(width: 1080, height: 1080)
     private static let scale: CGFloat = 3
     private static let pad: CGFloat = 28 * scale
-    private static let storySafe: CGFloat = 58 * scale
+    private static let storySafe: CGFloat = 60 * scale
+    private static let markSize: CGFloat = 24 * scale
 
-    static func render(_ data: CalendarShareData, shape: ShareShape, photo: UIImage?) -> UIImage {
+    static func render(_ data: CalendarShareData, shape: ShareShape) -> UIImage {
         switch shape {
-        case .story: return renderStory(data, photo: photo)
+        case .story: return renderStory(data)
         case .square: return renderSquare(data)
         }
     }
 
-    private static func renderStory(_ data: CalendarShareData, photo: UIImage?) -> UIImage {
+    private static func renderStory(_ data: CalendarShareData) -> UIImage {
         let size = storySize
         let fmt = UIGraphicsImageRendererFormat()
         fmt.scale = 1
         fmt.opaque = true
         return UIGraphicsImageRenderer(size: size, format: fmt).image { ctx in
             let cg = ctx.cgContext
-            drawBackground(in: size, cg: cg, photo: photo, story: true)
+            Tokens.Color.bg.setFill()
+            cg.fill(CGRect(origin: .zero, size: size))
 
             let innerW = size.width - 2 * pad
 
-            // Top brand mark + month
-            let topY = storySafe
-            drawBrandLockup(at: CGPoint(x: pad, y: topY), scale: 1.0, alpha: photo != nil ? 0.92 : 0.88, cg: cg)
+            // Top row: month on left, icon-only Track mark on right (matches WorkoutShareRenderer)
+            let ink = TrackMarkView.markPath(side: markSize).bounds
+            drawMark(
+                in: CGRect(x: size.width - pad - ink.maxX, y: storySafe - ink.minY, width: markSize, height: markSize),
+                color: UIColor.white.withAlphaComponent(0.75)
+            )
             drawText(
                 data.monthUpper,
-                at: CGPoint(x: size.width - pad, y: topY + 5 * scale),
-                font: .systemFont(ofSize: 13 * scale, weight: .semibold),
-                color: UIColor.white.withAlphaComponent(0.68),
-                track: 0.08,
-                align: .right
+                at: CGPoint(x: pad, y: storySafe + 4 * scale),
+                font: .systemFont(ofSize: 12 * scale, weight: .semibold),
+                color: UIColor.white.withAlphaComponent(0.6),
+                track: 0.08
             )
 
-            // Calendar card anchored in the lower-middle so top & bottom stay Story-safe
-            let cardPadX: CGFloat = 22 * scale
-            let cardPadY: CGFloat = 24 * scale
-            let rowCount = CGFloat(data.weekCount)
-            let cellH: CGFloat = 48 * scale
-            let wdH: CGFloat = 24 * scale
-            let cardH = cardPadY * 2 + wdH + 14 * scale + rowCount * cellH
-            let bottomSafe = size.height - storySafe
-            let cardY = bottomSafe - cardH
+            // Calendar grid anchored cleanly in the lower half, breathing directly on the charcoal canvas
+            let wdH: CGFloat = 20 * scale
+            let wdGap: CGFloat = 18 * scale
+            let cellH: CGFloat = 54 * scale
+            let gridH = wdH + wdGap + CGFloat(data.weekCount) * cellH
+            let gridTop = size.height - storySafe - gridH
 
-            // Hero stat block just above the calendar card
-            let heroBottom = cardY - 28 * scale
-            var statsParts: [String] = []
-            if data.workoutCount > 0 { statsParts.append(Format.plural(data.workoutCount, "workout")) }
-            if data.totalMinutes > 0 { statsParts.append(Format.hoursMinutes(data.totalMinutes)) }
-            if data.totalVolume > 0 { statsParts.append("\(Format.total(data.totalVolume, unit: data.unit)) \(data.unit.rawValue)") }
-            let statsLine = statsParts.isEmpty ? "Ready for session one" : statsParts.joined(separator: Format.dot)
+            // Hairline rule separating hero from calendar
+            let ruleY = gridTop - 32 * scale
+            UIColor.white.withAlphaComponent(0.08).setFill()
+            cg.fill(CGRect(x: pad, y: ruleY, width: innerW, height: 1.5))
 
-            let statsFont = UIFont.systemFont(ofSize: 14 * scale, weight: .medium)
-            let statsH = ceil(statsFont.lineHeight)
-            let statsY = heroBottom - statsH
+            // Hero lockup (tight number-to-label contrast matching WorkoutShareRenderer)
+            let statsFont = UIFont.systemFont(ofSize: 15 * scale, weight: .regular)
+            let statsY = ruleY - 30 * scale - ceil(statsFont.lineHeight)
 
-            let numFont = UIFont.monospacedDigitSystemFont(ofSize: 64 * scale, weight: .bold)
-            let unitFont = UIFont.systemFont(ofSize: 20 * scale, weight: .semibold)
+            let numFont = UIFont.monospacedDigitSystemFont(ofSize: 56 * scale, weight: .semibold)
+            let unitFont = UIFont.systemFont(ofSize: 22 * scale, weight: .regular)
             let numStr = "\(data.gymDayCount)"
-            let dayWord = data.gymDayCount == 1 ? "day in the gym" : "days in the gym"
-            let numAttr = NSAttributedString(string: numStr, attributes: [
+            let dayWord = data.gymDayCount == 1 ? "day" : "days"
+            let numAttr = NSMutableAttributedString(string: numStr, attributes: [
                 .font: numFont,
-                .foregroundColor: Tokens.Color.green,
+                .foregroundColor: UIColor.white,
                 .kern: -0.03 * numFont.pointSize,
             ])
+            if numAttr.length > 0 { numAttr.removeAttribute(.kern, range: NSRange(location: numAttr.length - 1, length: 1)) }
             let numSize = numAttr.size()
-            let numY = statsY - 12 * scale - ceil(numSize.height)
+            let numY = statsY - 14 * scale - ceil(numSize.height)
 
-            cg.saveGState()
-            cg.setShadow(offset: .zero, blur: 18 * scale, color: Tokens.Color.green.withAlphaComponent(0.28).cgColor)
-            numAttr.draw(at: CGPoint(x: pad - 2 * scale, y: numY))
-            cg.restoreGState()
+            let labelFont = UIFont.systemFont(ofSize: 11 * scale, weight: .semibold)
+            let labelY = numY - 6 * scale - ceil(labelFont.lineHeight)
 
+            drawText("GYM DAYS", at: CGPoint(x: pad, y: labelY), font: labelFont, color: UIColor.white.withAlphaComponent(0.48), track: 0.08)
+            numAttr.draw(at: CGPoint(x: pad - 1 * scale, y: numY))
             drawText(
                 dayWord,
-                at: CGPoint(x: pad + numSize.width + 12 * scale, y: numY + numFont.ascender - unitFont.ascender),
+                at: CGPoint(x: pad - 1 * scale + numSize.width + 8 * scale, y: numY + numFont.ascender - unitFont.ascender),
                 font: unitFont,
-                color: UIColor.white.withAlphaComponent(0.9)
+                color: UIColor.white.withAlphaComponent(0.62)
             )
-            drawText(
-                statsLine,
-                at: CGPoint(x: pad, y: statsY),
-                font: statsFont,
-                color: UIColor.white.withAlphaComponent(0.65)
-            )
+            drawText(data.summaryLine, at: CGPoint(x: pad, y: statsY), font: statsFont, color: UIColor.white.withAlphaComponent(0.68))
 
-            // Calendar glass card
-            let cardRect = CGRect(x: pad, y: cardY, width: innerW, height: cardH)
-            drawCalendarCard(
+            // Calendar directly on background with solid mint circles on trained days
+            drawCalendarGrid(
                 data,
-                in: cardRect,
+                in: CGRect(x: pad, y: gridTop, width: innerW, height: gridH),
                 cg: cg,
-                overPhoto: photo != nil,
-                cardPadX: cardPadX,
-                cardPadY: cardPadY,
                 wdH: wdH,
+                wdGap: wdGap,
                 cellH: cellH,
-                dayFontSize: 16 * scale,
-                dotRadius: 3.6 * scale,
-                pillHighlight: true
+                dayFontSize: 17 * scale,
+                style: .solidCircle
             )
         }
     }
@@ -169,12 +166,13 @@ enum CalendarShareRenderer {
         fmt.opaque = true
         return UIGraphicsImageRenderer(size: size, format: fmt).image { ctx in
             let cg = ctx.cgContext
-            drawBackground(in: size, cg: cg, photo: nil, story: false)
+            Tokens.Color.bg.setFill()
+            cg.fill(CGRect(origin: .zero, size: size))
 
             let innerW = size.width - 2 * pad
             let topY = pad + 4 * scale
 
-            // Minimal header: Month Year on left, clean Track logo on right
+            // Header: Month Year on left, icon-only Track mark on right
             drawText(
                 data.monthTitle,
                 at: CGPoint(x: pad, y: topY),
@@ -182,189 +180,107 @@ enum CalendarShareRenderer {
                 color: Tokens.Color.text,
                 track: -0.02
             )
-            let brandW = measureBrandWidth(scale: 0.92)
-            drawBrandLockup(at: CGPoint(x: size.width - pad - brandW, y: topY + 6 * scale), scale: 0.92, alpha: 0.72, cg: cg)
+            let sqMark: CGFloat = 22 * scale
+            let ink = TrackMarkView.markPath(side: sqMark).bounds
+            drawMark(
+                in: CGRect(x: size.width - pad - ink.maxX, y: topY + 4 * scale - ink.minY, width: sqMark, height: sqMark),
+                color: UIColor.white.withAlphaComponent(0.72)
+            )
 
-            // Calendar card fills the remaining square cleanly
-            let cardTop = topY + 48 * scale
-            let cardRect = CGRect(x: pad, y: cardTop, width: innerW, height: size.height - cardTop - pad)
-            let cardPadX: CGFloat = 22 * scale
-            let cardPadY: CGFloat = 24 * scale
-            let wdH: CGFloat = 22 * scale
-            let gridAvailH = cardRect.height - cardPadY * 2 - wdH - 14 * scale
-            let cellH = gridAvailH / CGFloat(data.weekCount)
+            // Quiet single-line footer at bottom
+            let footFont = UIFont.systemFont(ofSize: 14 * scale, weight: .regular)
+            let footY = size.height - pad - ceil(footFont.lineHeight)
+            drawText(data.summaryLine, at: CGPoint(x: pad, y: footY), font: footFont, color: Tokens.Color.muted)
 
-            drawCalendarCard(
+            // Calendar grid breathes directly between header and footer
+            let gridTop = topY + 54 * scale
+            let gridBottom = footY - 24 * scale
+            let wdH: CGFloat = 20 * scale
+            let wdGap: CGFloat = 14 * scale
+            let cellH = (gridBottom - gridTop - wdH - wdGap) / CGFloat(data.weekCount)
+
+            drawCalendarGrid(
                 data,
-                in: cardRect,
+                in: CGRect(x: pad, y: gridTop, width: innerW, height: gridBottom - gridTop),
                 cg: cg,
-                overPhoto: false,
-                cardPadX: cardPadX,
-                cardPadY: cardPadY,
                 wdH: wdH,
+                wdGap: wdGap,
                 cellH: cellH,
                 dayFontSize: 18 * scale,
-                dotRadius: 4.0 * scale,
-                pillHighlight: false
+                style: .dot
             )
         }
     }
 
-    private static func drawBackground(in size: CGSize, cg: CGContext, photo: UIImage?, story: Bool) {
-        Tokens.Color.bg.setFill()
-        cg.fill(CGRect(origin: .zero, size: size))
+    private enum DayStyle { case solidCircle, dot }
 
-        if let photo {
-            photo.draw(in: WorkoutShareRenderer.fillRect(photo.size, in: size))
-            // Soft top scrim for logo + stronger lower scrim for hero & calendar card
-            let topColors = [UIColor.black.withAlphaComponent(0.55).cgColor, UIColor.black.withAlphaComponent(0).cgColor] as CFArray
-            if let grad = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!, colors: topColors, locations: [0, 1]) {
-                cg.drawLinearGradient(grad, start: .zero, end: CGPoint(x: 0, y: size.height * 0.24), options: [])
-            }
-            let botColors = [UIColor.black.withAlphaComponent(0).cgColor, UIColor.black.withAlphaComponent(0.86).cgColor] as CFArray
-            if let grad = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!, colors: botColors, locations: [0, 1]) {
-                cg.drawLinearGradient(grad, start: CGPoint(x: 0, y: size.height * 0.28), end: CGPoint(x: 0, y: size.height), options: [])
-            }
-            return
-        }
-
-        // Built-in polished Track Neon studio background
-        let cs = CGColorSpace(name: CGColorSpace.sRGB)!
-        cg.saveGState()
-        let topGlow = [Tokens.Color.green.withAlphaComponent(story ? 0.24 : 0.17).cgColor, UIColor.clear.cgColor] as CFArray
-        if let grad = CGGradient(colorsSpace: cs, colors: topGlow, locations: [0, 1]) {
-            cg.translateBy(x: size.width * 0.5, y: size.height * (story ? 0.08 : 0.0))
-            cg.scaleBy(x: size.width * 0.95, y: size.height * (story ? 0.42 : 0.55))
-            cg.drawRadialGradient(grad, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: 1, options: [])
-        }
-        cg.restoreGState()
-
-        if story {
-            cg.saveGState()
-            let botGlow = [Tokens.Color.green.withAlphaComponent(0.11).cgColor, UIColor.clear.cgColor] as CFArray
-            if let grad = CGGradient(colorsSpace: cs, colors: botGlow, locations: [0, 1]) {
-                cg.translateBy(x: size.width * 0.85, y: size.height * 0.92)
-                cg.scaleBy(x: size.width * 0.75, y: size.height * 0.35)
-                cg.drawRadialGradient(grad, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: 1, options: [])
-            }
-            cg.restoreGState()
-        }
-    }
-
-    private static func drawCalendarCard(
+    private static func drawCalendarGrid(
         _ data: CalendarShareData,
         in rect: CGRect,
         cg: CGContext,
-        overPhoto: Bool,
-        cardPadX: CGFloat,
-        cardPadY: CGFloat,
         wdH: CGFloat,
+        wdGap: CGFloat,
         cellH: CGFloat,
         dayFontSize: CGFloat,
-        dotRadius: CGFloat,
-        pillHighlight: Bool
+        style: DayStyle
     ) {
-        let radius = Tokens.Radius.card * scale
-        let cardPath = UIBezierPath(roundedRect: rect, cornerRadius: radius)
-
-        // Elevated Track Neon dark glass gradient fill
-        cg.saveGState()
-        cardPath.addClip()
-        let alpha: CGFloat = overPhoto ? 0.84 : 1.0
-        let fillColors = [
-            Tokens.Color.cardTop.withAlphaComponent(alpha).cgColor,
-            Tokens.Color.cardBot.withAlphaComponent(alpha).cgColor,
-        ] as CFArray
-        if let grad = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!, colors: fillColors, locations: [0, 1]) {
-            cg.drawLinearGradient(grad, start: CGPoint(x: 0, y: rect.minY), end: CGPoint(x: 0, y: rect.maxY), options: [])
-        }
-        cg.restoreGState()
-
-        // Crisp 1pt border
-        cg.saveGState()
-        UIColor.white.withAlphaComponent(overPhoto ? 0.14 : 0.08).setStroke()
-        cardPath.lineWidth = 1.5
-        cardPath.stroke()
-        cg.restoreGState()
-
-        let innerX = rect.minX + cardPadX
-        let innerW = rect.width - 2 * cardPadX
-        let colW = innerW / 7.0
-        let wdY = rect.minY + cardPadY
-
+        let colW = rect.width / 7.0
         let wdFont = UIFont.systemFont(ofSize: 12 * scale, weight: .semibold)
-        let letters = ["M", "T", "W", "T", "F", "S", "S"]
-        for (i, letter) in letters.enumerated() {
+        for (i, letter) in ["M", "T", "W", "T", "F", "S", "S"].enumerated() {
             drawText(
                 letter,
-                at: CGPoint(x: innerX + colW * (CGFloat(i) + 0.5), y: wdY),
+                at: CGPoint(x: rect.minX + colW * (CGFloat(i) + 0.5), y: rect.minY),
                 font: wdFont,
-                color: Tokens.Color.muted.withAlphaComponent(0.8),
+                color: Tokens.Color.muted.withAlphaComponent(0.75),
                 align: .center
             )
         }
 
-        let gridTop = wdY + wdH + 14 * scale
-        let trainedFont = UIFont.monospacedDigitSystemFont(ofSize: dayFontSize, weight: .semibold)
+        let gridTop = rect.minY + wdH + wdGap
+        let hitFont = UIFont.monospacedDigitSystemFont(ofSize: dayFontSize, weight: .bold)
         let restFont = UIFont.monospacedDigitSystemFont(ofSize: dayFontSize, weight: .regular)
 
         for day in 1...data.daysInMonth {
             let idx = data.leadingBlanks + day - 1
             let row = idx / 7
             let col = idx % 7
-            let cx = innerX + colW * (CGFloat(col) + 0.5)
+            let cx = rect.minX + colW * (CGFloat(col) + 0.5)
             let cy = gridTop + CGFloat(row) * cellH + cellH * 0.5
             let hit = data.trainedDays.contains(day)
 
-            if hit && pillHighlight {
-                let side = min(colW - 6 * scale, cellH - 6 * scale)
-                let pillRect = CGRect(x: cx - side / 2, y: cy - side / 2, width: side, height: side)
-                let pill = UIBezierPath(roundedRect: pillRect, cornerRadius: Tokens.Radius.inner * scale)
-                Tokens.Color.green.withAlphaComponent(0.16).setFill()
-                pill.fill()
-            }
+            switch style {
+            case .solidCircle:
+                if hit {
+                    let d = min(colW - 10 * scale, cellH - 10 * scale, 38 * scale)
+                    Tokens.Color.green.setFill()
+                    cg.fillEllipse(in: CGRect(x: cx - d / 2, y: cy - d / 2, width: d, height: d))
+                }
+                let font = hit ? hitFont : restFont
+                let color = hit ? Tokens.Color.bg : Tokens.Color.muted.withAlphaComponent(0.65)
+                drawText("\(day)", at: CGPoint(x: cx, y: cy - font.lineHeight * 0.5), font: font, color: color, align: .center)
 
-            let font = hit ? trainedFont : restFont
-            let textColor = hit ? UIColor.white : Tokens.Color.muted.withAlphaComponent(0.68)
-            let numY = cy - font.lineHeight * 0.5 - (hit ? 4 * scale : 0)
-            drawText("\(day)", at: CGPoint(x: cx, y: numY), font: font, color: textColor, align: .center)
-
-            if hit {
-                let dotY = cy + font.lineHeight * 0.36
-                cg.saveGState()
-                cg.setShadow(offset: .zero, blur: 6 * scale, color: Tokens.Color.green.withAlphaComponent(0.75).cgColor)
-                Tokens.Color.green.setFill()
-                cg.fillEllipse(in: CGRect(x: cx - dotRadius, y: dotY - dotRadius, width: dotRadius * 2, height: dotRadius * 2))
-                cg.restoreGState()
+            case .dot:
+                let font = hit ? hitFont : restFont
+                let color = hit ? UIColor.white : Tokens.Color.muted.withAlphaComponent(0.65)
+                let dotR: CGFloat = 3.2 * scale
+                let dotGap: CGFloat = 7 * scale
+                let numY = cy - font.lineHeight * 0.5 - 3 * scale
+                drawText("\(day)", at: CGPoint(x: cx, y: numY), font: font, color: color, align: .center)
+                if hit {
+                    let dotY = numY + font.lineHeight + dotGap
+                    Tokens.Color.green.setFill()
+                    cg.fillEllipse(in: CGRect(x: cx - dotR, y: dotY - dotR, width: dotR * 2, height: dotR * 2))
+                }
             }
         }
     }
 
-    private static func measureBrandWidth(scale factor: CGFloat) -> CGFloat {
-        let markSide = 22 * scale * factor
-        let gap = 7 * scale * factor
-        let font = UIFont.systemFont(ofSize: 18 * scale * factor, weight: .bold)
-        let wordW = ("track" as NSString).size(withAttributes: [.font: font]).width
-        return markSide + gap + wordW
-    }
-
-    private static func drawBrandLockup(at origin: CGPoint, scale factor: CGFloat, alpha: CGFloat, cg: CGContext) {
-        let markSide = 22 * scale * factor
-        let gap = 7 * scale * factor
-        let font = UIFont.systemFont(ofSize: 18 * scale * factor, weight: .bold)
-        let color = UIColor.white.withAlphaComponent(alpha)
-
-        cg.saveGState()
-        cg.setShadow(offset: .zero, blur: 5 * scale, color: UIColor.black.withAlphaComponent(0.35).cgColor)
-        let path = TrackMarkView.markPath(side: markSide)
-        path.apply(CGAffineTransform(translationX: origin.x, y: origin.y + 1 * scale * factor))
+    private static func drawMark(in rect: CGRect, color: UIColor) {
+        let path = TrackMarkView.markPath(side: rect.width)
+        path.apply(CGAffineTransform(translationX: rect.minX, y: rect.minY))
         path.usesEvenOddFillRule = true
         color.setFill()
         path.fill()
-
-        let textY = origin.y + (markSide - font.lineHeight) / 2
-        drawText("track", at: CGPoint(x: origin.x + markSide + gap, y: textY), font: font, color: color)
-        cg.restoreGState()
     }
 
     private static func drawText(_ text: String, at point: CGPoint, font: UIFont, color: UIColor, track: CGFloat = 0, align: NSTextAlignment = .left) {
@@ -379,17 +295,14 @@ enum CalendarShareRenderer {
     }
 }
 
-/// Share a monthly gym calendar as a Story (optional photo or built-in dark neon canvas) or minimalist Square.
-final class CalendarShareSheetController: TrackSheetController, PHPickerViewControllerDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+/// Share a monthly gym calendar as a crisp flat Story or Square card.
+final class CalendarShareSheetController: TrackSheetController {
     private let data: CalendarShareData
     private let shapeSeg = SegControl(options: ["Story", "Square"], selected: 0)
     private let previewBox = UIView()
     private let previewImage = UIImageView()
-    private let photoRow = UIStackView()
-    private let clearPhotoBtn = ControlButton(icon: Tokens.symbol("xmark", size: Tokens.IconSize.small))
     private var previewHeightConstraint: NSLayoutConstraint!
     private var aspectConstraint: NSLayoutConstraint?
-    private var photo: UIImage?
     private var rendered: UIImage?
     private var renderToken = 0
 
@@ -433,36 +346,8 @@ final class CalendarShareSheetController: TrackSheetController, PHPickerViewCont
             hFill,
         ])
 
-        photoRow.axis = .horizontal
-        photoRow.alignment = .center
-        photoRow.spacing = Tokens.Space.s3
-        let buttons = UIStackView()
-        buttons.axis = .horizontal
-        buttons.distribution = .fillEqually
-        buttons.spacing = Tokens.Space.s3
-        if UIImagePickerController.isSourceTypeAvailable(.camera) {
-            let cameraBtn = PillButton(style: .secondary, title: "Camera", icon: Tokens.symbol("camera", size: Tokens.IconSize.small, weight: .bold), wide: true, slim: true)
-            cameraBtn.addAction(UIAction { [weak self] _ in self?.takePhoto() }, for: .touchUpInside)
-            buttons.addArrangedSubview(cameraBtn)
-        }
-        let libraryBtn = PillButton(style: .secondary, title: "Photos", icon: Tokens.symbol("photo", size: Tokens.IconSize.small, weight: .bold), wide: true, slim: true)
-        libraryBtn.addAction(UIAction { [weak self] _ in self?.pickPhoto() }, for: .touchUpInside)
-        buttons.addArrangedSubview(libraryBtn)
-        photoRow.addArrangedSubview(buttons)
-
-        clearPhotoBtn.accessibilityLabel = "Remove photo"
-        clearPhotoBtn.addAction(UIAction { [weak self] _ in
-            Haptics.tap()
-            self?.photo = nil
-            self?.refresh()
-        }, for: .touchUpInside)
-        clearPhotoBtn.isHidden = true
-        photoRow.addArrangedSubview(clearPhotoBtn)
-
         bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
         bodyStack.addArrangedSubview(previewBox)
-        bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
-        bodyStack.addArrangedSubview(photoRow)
         bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
 
         let shareBtn = PillButton(style: .primary, title: "Share", icon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small, weight: .bold))
@@ -484,11 +369,6 @@ final class CalendarShareSheetController: TrackSheetController, PHPickerViewCont
 
     private func refresh() {
         let currentShape = shape
-        let pickedPhoto = currentShape == .story ? photo : nil
-
-        photoRow.isHidden = currentShape != .story
-        clearPhotoBtn.isHidden = photo == nil
-
         aspectConstraint?.isActive = false
         let ratio = currentShape.size.width / currentShape.size.height
         let nextAspect = previewImage.widthAnchor.constraint(equalTo: previewImage.heightAnchor, multiplier: ratio)
@@ -499,7 +379,7 @@ final class CalendarShareSheetController: TrackSheetController, PHPickerViewCont
         renderToken += 1
         let token = renderToken
         let dataCopy = data
-        Self.renderOffMain(data: dataCopy, shape: currentShape, photo: pickedPhoto) { [weak self] img in
+        Self.renderOffMain(data: dataCopy, shape: currentShape) { [weak self] img in
             Task { @MainActor in
                 guard let self, self.renderToken == token else { return }
                 self.rendered = img
@@ -513,11 +393,10 @@ final class CalendarShareSheetController: TrackSheetController, PHPickerViewCont
     nonisolated private static func renderOffMain(
         data: CalendarShareData,
         shape: ShareShape,
-        photo: UIImage?,
         completion: @escaping @Sendable (UIImage) -> Void
     ) {
         Task.detached(priority: .userInitiated) {
-            completion(CalendarShareRenderer.render(data, shape: shape, photo: photo))
+            completion(CalendarShareRenderer.render(data, shape: shape))
         }
     }
 
@@ -551,52 +430,5 @@ final class CalendarShareSheetController: TrackSheetController, PHPickerViewCont
                 completion(nil)
             }
         }
-    }
-
-    private func takePhoto() {
-        guard UIImagePickerController.isSourceTypeAvailable(.camera) else { return }
-        let picker = UIImagePickerController()
-        picker.sourceType = .camera
-        picker.delegate = self
-        present(picker, animated: true)
-    }
-
-    private func pickPhoto() {
-        var config = PHPickerConfiguration()
-        config.filter = .images
-        config.selectionLimit = 1
-        let picker = PHPickerViewController(configuration: config)
-        picker.delegate = self
-        present(picker, animated: true)
-    }
-
-    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
-        picker.dismiss(animated: true)
-        guard let provider = results.first?.itemProvider, provider.canLoadObject(ofClass: UIImage.self) else { return }
-        Self.loadImage(from: provider) { [weak self] fitted in
-            Task { @MainActor in
-                guard let self, let fitted else { return }
-                self.photo = fitted
-                self.refresh()
-            }
-        }
-    }
-
-    nonisolated private static func loadImage(from provider: NSItemProvider, done: @escaping @Sendable (UIImage?) -> Void) {
-        provider.loadObject(ofClass: UIImage.self) { object, _ in
-            let fitted = (object as? UIImage).map { WorkoutShareRenderer.fitted($0) }
-            done(fitted)
-        }
-    }
-
-    func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
-        picker.dismiss(animated: true)
-        guard let image = info[.originalImage] as? UIImage else { return }
-        photo = WorkoutShareRenderer.fitted(image)
-        refresh()
-    }
-
-    func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
-        picker.dismiss(animated: true)
     }
 }
