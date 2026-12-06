@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.55",
+          "buildVersion": "55",
+          "date": "2026-12-06T02:13:24Z",
+          "localizedDescription": "Fix Share & Edit workout sheet launch lag (dismissQuickly + off-main-thread 1080x1920 render)",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.55/TrackNeon.ipa",
+          "size": 1561361,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.54",
           "buildVersion": "54",
           "date": "2026-12-06T01:38:58Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Tokenize remaining raw layout, shadow and drag numbers (same values, no visual change)",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.41/TrackNeon.ipa",
           "size": 1493778,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.40",
-          "buildVersion": "40",
-          "date": "2026-12-04T05:32:35Z",
-          "localizedDescription": "Monotonic sessionsRevision counter, crash-dedup active on load, combined split quarantine + 3 tests",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.40/TrackNeon.ipa",
-          "size": 1490089,
           "minOSVersion": "26.0"
         }
       ],
