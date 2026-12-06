@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.54",
+          "buildVersion": "54",
+          "date": "2026-12-06T01:38:58Z",
+          "localizedDescription": "Rewrite Rest Live Activity to prevent 0:00 stuck state + fix EditSessionSheet validation shake",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.54/TrackNeon.ipa",
+          "size": 1559920,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.53",
           "buildVersion": "53",
           "date": "2026-12-04T13:10:13Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Monotonic sessionsRevision counter, crash-dedup active on load, combined split quarantine + 3 tests",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.40/TrackNeon.ipa",
           "size": 1490089,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.39",
-          "buildVersion": "39",
-          "date": "2026-12-04T05:11:26Z",
-          "localizedDescription": "Harden split-file save order, sessions quarantine, legacy fallback, and 0-rep validation",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.39/TrackNeon.ipa",
-          "size": 1489168,
           "minOSVersion": "26.0"
         }
       ],
