@@ -594,6 +594,21 @@ final class TrackCoreTests: XCTestCase {
         TrackStore.shared.commit { s in var n = s; n.active = nil; return n }
     }
 
+    func testSetupNotesRoundTripAndValidation() throws {
+        var state = Training.initial
+        let key = LiftDetection.shared.nameKey("Machine chest fly")
+        state.settings.notes = [key: "Seat 4 · Wrist cuff · 1s pause"]
+        XCTAssertNoThrow(try validateTraining(state))
+
+        let data = try JSONEncoder().encode(state)
+        let parsed = try Backup.parse(data)
+        XCTAssertEqual(parsed.settings.notes?[key], "Seat 4 · Wrist cuff · 1s pause")
+
+        var tooLong = Training.initial
+        tooLong.settings.notes = [key: String(repeating: "a", count: Limits.cue + 1)]
+        XCTAssertThrowsError(try validateTraining(tooLong))
+    }
+
     func testEditHistorySessionKeepsXPAndRecountsSets() {
         let now = nowMs()
         let s1 = Session(id: "s1", splitId: "sp1", name: "Push", exercises: [

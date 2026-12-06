@@ -6,6 +6,7 @@ enum Limits {
     static let rir: Int = 9
     static let name: Int = 100
     static let notes: Int = 500
+    static let cue: Int = 120
     static let sets: Int = 100
     static let exercises: Int = 200
     static let splits: Int = 100
@@ -179,6 +180,7 @@ struct Settings: Codable, Equatable {
     var adapt: Bool?
     var repGoal: Int?
     var steps: [String: Double]?
+    var notes: [String: String]?
 
     /// Weight suggestions are the app's core feature, so they start ON until the user turns them off.
     var resolvedSuggest: Bool { suggest ?? true }
@@ -198,7 +200,8 @@ struct Settings: Codable, Equatable {
         suggest: nil,
         adapt: nil,
         repGoal: nil,
-        steps: nil
+        steps: nil,
+        notes: nil
     )
 }
 
@@ -289,6 +292,9 @@ func validateTraining(_ state: Training) throws {
     }
     if let rg = state.settings.repGoal, rg < Limits.repGoalMin || rg > Limits.repGoalMax {
         throw TrackError.message("Rep goal is out of range.")
+    }
+    if let cues = state.settings.notes, cues.values.contains(where: { $0.count > Limits.cue }) {
+        throw TrackError.message("Setup note is too long.")
     }
 
     func validateExercises(_ exercises: [Exercise]) throws {

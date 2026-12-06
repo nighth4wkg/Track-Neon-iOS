@@ -17,6 +17,7 @@ final class ExerciseCardView: UIView {
         let bodyOnly: Bool
         let repsOnly: Bool
         let step: Double
+        let setupNote: String?
         let armedHeader: Bool
         let armedSetId: String?
         let justCompletedSetId: String?
@@ -28,6 +29,7 @@ final class ExerciseCardView: UIView {
     struct Callbacks {
         let onOpen: () -> Void
         let onOptions: () -> Void
+        let onEditSetupNote: () -> Void
         let onRemoveExercise: () -> Void
         let onArmHeader: (Bool) -> Void
         let onArmSet: (String, Bool) -> Void
@@ -53,6 +55,8 @@ final class ExerciseCardView: UIView {
     private let openHeader = UIView()
     private let openName = makeLabel("", font: Tokens.Font.t20)
     private let openSub = makeLabel("", font: Tokens.Font.t14, color: Tokens.Color.muted)
+    private let setupNoteBtn = UIControl()
+    private let setupNoteLabel = makeLabel("", font: Tokens.Font.t12, color: Tokens.Color.muted, lines: 2)
     private let moreBtn = ControlButton(icon: Tokens.symbol("ellipsis", size: Tokens.IconSize.regular), flat: true)
     private let removeExBtn = ControlButton(icon: Tokens.symbol("xmark", size: Tokens.IconSize.regular, weight: .bold), flat: true, color: Tokens.Color.red)
     private var headerSwipe: SwipeArmHandler?
@@ -127,9 +131,32 @@ final class ExerciseCardView: UIView {
 
     private func setupOpen() {
         openHeader.translatesAutoresizingMaskIntoConstraints = false
-        let headTitles = UIStackView(arrangedSubviews: [openName, openSub])
+
+        let pinIcon = UIImageView(image: Tokens.symbol("pin.fill", size: Tokens.IconSize.small, weight: .semibold))
+        pinIcon.tintColor = Tokens.Color.muted
+        pinIcon.setContentHuggingPriority(.required, for: .horizontal)
+        pinIcon.setContentCompressionResistancePriority(.required, for: .horizontal)
+        let noteRow = UIStackView(arrangedSubviews: [pinIcon, setupNoteLabel])
+        noteRow.axis = .horizontal
+        noteRow.alignment = .top
+        noteRow.spacing = Tokens.Space.s1
+        noteRow.isUserInteractionEnabled = false
+        noteRow.translatesAutoresizingMaskIntoConstraints = false
+        setupNoteBtn.addSubview(noteRow)
+        setupNoteBtn.addAction(UIAction { [weak self] _ in self?.callbacks?.onEditSetupNote() }, for: .touchUpInside)
+        setupNoteBtn.accessibilityLabel = "Edit setup note"
+        setupNoteBtn.isHidden = true
+        NSLayoutConstraint.activate([
+            noteRow.topAnchor.constraint(equalTo: setupNoteBtn.topAnchor, constant: Tokens.Space.tight),
+            noteRow.bottomAnchor.constraint(equalTo: setupNoteBtn.bottomAnchor),
+            noteRow.leadingAnchor.constraint(equalTo: setupNoteBtn.leadingAnchor),
+            noteRow.trailingAnchor.constraint(equalTo: setupNoteBtn.trailingAnchor),
+        ])
+
+        let headTitles = UIStackView(arrangedSubviews: [openName, openSub, setupNoteBtn])
         headTitles.axis = .vertical
         headTitles.spacing = Tokens.Space.tight
+        headTitles.setCustomSpacing(Tokens.Space.s1, after: openSub)
         headTitles.translatesAutoresizingMaskIntoConstraints = false
         openHeader.addSubview(headTitles)
 
@@ -260,6 +287,9 @@ final class ExerciseCardView: UIView {
         // Open header views
         openName.text = ex.name
         openSub.text = ex.was.map { "Instead of \($0)" } ?? "\(cfg.muscle)\(Format.dot)Rest \(Format.duration(Double(cfg.restSeconds)))"
+        let trimmedNote = (cfg.setupNote ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        setupNoteLabel.text = trimmedNote
+        setupNoteBtn.isHidden = trimmedNote.isEmpty
         moreBtn.accessibilityLabel = "\(ex.name) options"
         removeExBtn.accessibilityLabel = "Remove \(ex.name)"
         moreBtn.isHidden = cfg.armedHeader

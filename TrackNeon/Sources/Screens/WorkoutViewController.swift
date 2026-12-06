@@ -730,6 +730,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             let repsOnlyFlag = isRepsOnly(ex.name)
             let muscleName = LiftDetection.shared.musclesFor(ex.name, choices: data.settings.lifts ?? [:]).first ?? "Exercise"
             let prKg = records[LiftDetection.shared.exerciseKey(ex.name)]
+            let setupNote = data.settings.notes?[LiftDetection.shared.nameKey(ex.name)]
 
             let cfg = ExerciseCardView.Config(
                 exercise: ex,
@@ -745,6 +746,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                 bodyOnly: bodyOnlyFlag,
                 repsOnly: repsOnlyFlag,
                 step: step,
+                setupNote: setupNote,
                 armedHeader: armedHeaderExId == ex.id,
                 armedSetId: armedSetId,
                 justCompletedSetId: justCompletedSetId,
@@ -759,6 +761,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                     self?.render(animated: true)
                 },
                 onOptions: { [weak self] in self?.openExerciseOptions(ex, step: step) },
+                onEditSetupNote: { [weak self] in self?.openSetupNoteSheet(ex) },
                 onRemoveExercise: { [weak self] in self?.removeExercise(ex) },
                 onArmHeader: { [weak self] on in
                     self?.armedHeaderExId = on ? ex.id : nil
@@ -1318,6 +1321,21 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         }, for: .touchUpInside)
         card1.addRow(swapRow)
 
+        let noteKey = LiftDetection.shared.nameKey(ex.name)
+        let currentNote = data.settings.notes?[noteKey] ?? ""
+        let noteRow = ListRowButton(
+            title: "Setup note",
+            value: currentNote.isEmpty ? "Add" : currentNote,
+            valueColor: Tokens.Color.muted,
+            trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small)
+        )
+        noteRow.addAction(UIAction { [weak self, weak sheet] _ in
+            sheet?.dismissQuickly {
+                if let current = liveExercise() { self?.openSetupNoteSheet(current) }
+            }
+        }, for: .touchUpInside)
+        card1.addRow(noteRow)
+
         let card2 = CardGroupView(inSheet: true)
         let remLast = ListRowButton(title: "Remove last set", trailingIcon: Tokens.symbol("minus", size: Tokens.IconSize.small))
         remLast.isEnabled = Sets.setCount(ex.sets) >= 2
@@ -1377,6 +1395,58 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
         sheet.bodyStack.addArrangedSubview(card2)
         present(sheet, animated: true)
+    }
+
+    private func openSetupNoteSheet(_ ex: Exercise) {
+        let key = LiftDetection.shared.nameKey(ex.name)
+        let existing = TrackStore.shared.state.settings.notes?[key] ?? ""
+        let sheet = TrackSheetController(title: "Setup note", subtitle: ex.name)
+        let field = SunkField(placeholder: "Seat 4 · Wrist cuff · 1s pause")
+        field.text = existing
+        field.addAction(UIAction { [weak field] _ in
+            guard let t = field?.text, t.count > Limits.cue else { return }
+            field?.text = String(t.prefix(Limits.cue))
+        }, for: .editingChanged)
+
+        let saveBtn = PillButton(style: .primary, title: "Save")
+        saveBtn.addAction(UIAction { [weak sheet, weak field] _ in
+            let text = (field?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            TrackStore.shared.commit { s in
+                var n = s
+                var map = n.settings.notes ?? [:]
+                if text.isEmpty {
+                    map.removeValue(forKey: key)
+                } else {
+                    map[key] = String(text.prefix(Limits.cue))
+                }
+                n.settings.notes = map.isEmpty ? nil : map
+                return n
+            }
+            sheet?.dismiss(animated: true)
+        }, for: .touchUpInside)
+
+        sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+        sheet.bodyStack.addArrangedSubview(field)
+        sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+        sheet.bodyStack.addArrangedSubview(saveBtn)
+
+        if !existing.isEmpty {
+            let clearBtn = PillButton(style: .discard, title: "Clear note")
+            clearBtn.addAction(UIAction { [weak sheet] _ in
+                TrackStore.shared.commit { s in
+                    var n = s
+                    var map = n.settings.notes ?? [:]
+                    map.removeValue(forKey: key)
+                    n.settings.notes = map.isEmpty ? nil : map
+                    return n
+                }
+                sheet?.dismiss(animated: true)
+            }, for: .touchUpInside)
+            sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s2))
+            sheet.bodyStack.addArrangedSubview(clearBtn)
+        }
+
+        present(sheet, animated: true) { field.becomeFirstResponder() }
     }
 
     private func openSwapPicker(_ target: Exercise) {
