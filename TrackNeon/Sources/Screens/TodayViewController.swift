@@ -394,29 +394,31 @@ final class TodayViewController: UIViewController {
         trash.isHidden = !armed
         trash.alpha = armed ? 1 : 0
 
-        let hStack = UIStackView(arrangedSubviews: [rowBtn, trash])
-        hStack.axis = .horizontal
-        hStack.alignment = .center
-        hStack.isLayoutMarginsRelativeArrangement = true
-        hStack.layoutMargins = UIEdgeInsets(top: 0, left: 0, bottom: 0, right: armed ? Tokens.Space.s2 : 0)
-        hStack.translatesAutoresizingMaskIntoConstraints = false
-        card.addSubview(hStack)
+        rowBtn.translatesAutoresizingMaskIntoConstraints = false
+        trash.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(rowBtn)
+        card.addSubview(trash)
 
         NSLayoutConstraint.activate([
-            hStack.topAnchor.constraint(equalTo: card.topAnchor),
-            hStack.bottomAnchor.constraint(equalTo: card.bottomAnchor),
-            hStack.leadingAnchor.constraint(equalTo: card.leadingAnchor),
-            hStack.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+            rowBtn.topAnchor.constraint(equalTo: card.topAnchor),
+            rowBtn.bottomAnchor.constraint(equalTo: card.bottomAnchor),
+            rowBtn.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+            rowBtn.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+            trash.centerYAnchor.constraint(equalTo: card.centerYAnchor),
+            trash.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s2),
         ])
 
-        splitArmUpdaters[split.id] = { [weak trash, weak hStack, weak card] on in
-            guard let trash, let hStack, let card else { return }
+        splitArmUpdaters[split.id] = { [weak rowBtn, weak trash] on in
+            guard let trash else { return }
+            if on {
+                rowBtn?.cancelTracking(with: nil)
+                rowBtn?.isHighlighted = false
+            }
             Motion.animate(Motion.fast) {
                 trash.isHidden = !on
                 trash.alpha = on ? 1 : 0
-                hStack.layoutMargins = UIEdgeInsets(top: 0, left: 0, bottom: 0, right: on ? Tokens.Space.s2 : 0)
-                card.layoutIfNeeded()
             }
+            if on { Motion.popIn(trash) }
         }
 
         let handler = SwipeArmHandler(view: card, armed: { [weak self] in self?.armedSplitId == split.id }, setArmed: { [weak self] on in

@@ -263,10 +263,18 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
 
     @objc private func keyboardChanged(_ note: Notification) {
         guard let endFrame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
-        let overlap = max(0, view.bounds.height - endFrame.minY)
+        let frameInView = view.convert(endFrame, from: nil)
+        let overlap = max(0, view.bounds.maxY - frameInView.minY)
         keyboardHeight = overlap
         surfaceBottomConstraint.constant = -overlap
-        Motion.animate(Motion.fast) { self.view.layoutIfNeeded() }
+        let duration = (note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? Motion.fast
+        let curveRaw = (note.userInfo?[UIResponder.keyboardAnimationCurveUserInfoKey] as? UInt) ?? 7
+        let opts = UIView.AnimationOptions(rawValue: (curveRaw << 16) | UIView.AnimationOptions.beginFromCurrentState.rawValue)
+        if duration > 0 && !Motion.isReduced {
+            UIView.animate(withDuration: duration, delay: 0, options: opts) { self.view.layoutIfNeeded() }
+        } else {
+            view.layoutIfNeeded()
+        }
     }
 
     // MARK: - Transitioning Delegate

@@ -308,20 +308,36 @@ final class WorkoutShareSheetController: TrackSheetController, PHPickerViewContr
     }
 
     private func share() {
-        // A PNG file keeps the sticker's transparency; sharing a UIImage can flatten it.
-        guard let data = rendered?.pngData() else {
+        // A PNG file keeps the sticker's transparency; encode & write off-main-thread so Share button never stalls.
+        guard let img = rendered else {
             ToastManager.shared.error("Could not make the picture. Try again.")
             return
         }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(isSticker ? "track-sticker.png" : "track-workout.png")
-        do {
-            try data.write(to: url, options: .atomic)
-        } catch {
-            ToastManager.shared.error("Could not make the picture. Try again.")
-            return
+        let fileName = isSticker ? "track-sticker.png" : "track-workout.png"
+        Self.writePngOffMain(image: img, fileName: fileName) { [weak self] url in
+            Task { @MainActor in
+                guard let self else { return }
+                guard let url else {
+                    ToastManager.shared.error("Could not make the picture. Try again.")
+                    return
+                }
+                let act = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+                self.present(act, animated: true)
+            }
         }
-        let act = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-        present(act, animated: true)
+    }
+
+    nonisolated private static func writePngOffMain(image: UIImage, fileName: String, completion: @escaping @Sendable (URL?) -> Void) {
+        Task.detached(priority: .userInitiated) {
+            guard let data = image.pngData() else { completion(nil); return }
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
+            do {
+                try data.write(to: url, options: .atomic)
+                completion(url)
+            } catch {
+                completion(nil)
+            }
+        }
     }
 
     private func takePhoto() {

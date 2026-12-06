@@ -538,8 +538,12 @@ final class HistoryViewController: UIViewController {
             self.navigationController?.pushViewController(SessionViewController(sessionId: session.id), animated: true)
         }, for: .touchUpInside)
 
-        sessionArmUpdaters[session.id] = { [weak chev, weak trash, weak hStack, weak card] on in
+        sessionArmUpdaters[session.id] = { [weak btn, weak chev, weak trash, weak hStack, weak card] on in
             guard let chev, let trash, let hStack, let card else { return }
+            if on {
+                btn?.cancelTracking(with: nil)
+                btn?.isHighlighted = false
+            }
             Motion.animate(Motion.fast) {
                 chev.isHidden = on
                 trash.isHidden = !on

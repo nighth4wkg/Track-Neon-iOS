@@ -1190,7 +1190,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
 
         let renRow = ListRowButton(title: "Rename workout", trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small))
         renRow.addAction(UIAction { [weak self, weak sheet] _ in
-            sheet?.dismiss(animated: true) { self?.openRenameSheet() }
+            sheet?.dismissQuickly { self?.openRenameSheet() }
         }, for: .touchUpInside)
         card1.addRow(renRow)
 
@@ -1312,7 +1312,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
 
         let swapRow = ListRowButton(title: "Swap exercise", trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small))
         swapRow.addAction(UIAction { [weak self, weak sheet] _ in
-            sheet?.dismiss(animated: true) {
+            sheet?.dismissQuickly {
                 if let current = liveExercise() { self?.openSwapPicker(current) }
             }
         }, for: .touchUpInside)
@@ -1357,7 +1357,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         }
 
         remLast.addAction(UIAction { [weak self, weak sheet] _ in
-            sheet?.dismiss(animated: true) {
+            sheet?.dismissQuickly {
                 guard let current = liveExercise(), let lastId = Sets.lastGroup(current).first?.id else { return }
                 self?.removeSet(ex: current, setId: lastId)
             }
@@ -1366,7 +1366,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
 
         let remEx = ListRowButton(title: "Remove exercise", danger: true, trailingIcon: Tokens.symbol("trash", size: Tokens.IconSize.small))
         remEx.addAction(UIAction { [weak self, weak sheet] _ in
-            sheet?.dismiss(animated: true) {
+            sheet?.dismissQuickly {
                 if let current = liveExercise() { self?.removeExercise(current) }
             }
         }, for: .touchUpInside)

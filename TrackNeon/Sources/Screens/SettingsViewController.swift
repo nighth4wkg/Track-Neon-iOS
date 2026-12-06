@@ -448,7 +448,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
             trailingView: isCustom ? greenCheck() : nil
         )
         customRow.addAction(UIAction { [weak self, weak sheet] _ in
-            sheet?.dismiss(animated: true) { self?.openCustomRestSheet() }
+            sheet?.dismissQuickly { self?.openCustomRestSheet() }
         }, for: .touchUpInside)
         card.addRow(customRow)
 
@@ -640,7 +640,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         if !parts.isEmpty {
             let addRow = ListRowButton(title: "Add \(parts.joined(separator: ", "))", subtitle: "Keeps everything here", trailingIcon: Tokens.symbol("plus", size: Tokens.IconSize.small))
             addRow.addAction(UIAction { [weak self, weak sheet] _ in
-                sheet?.dismiss(animated: true) { self?.applyRestore(backup: backup, add: true) }
+                sheet?.dismissQuickly { self?.applyRestore(backup: backup, add: true) }
             }, for: .touchUpInside)
             actions.addRow(addRow)
         } else {
@@ -659,7 +659,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
 
         let repRow = ListRowButton(title: "Replace", subtitle: "Everything here goes", danger: true, trailingIcon: Tokens.symbol("arrow.up.to.line", size: Tokens.IconSize.small))
         repRow.addAction(UIAction { [weak self, weak sheet] _ in
-            sheet?.dismiss(animated: true) {
+            sheet?.dismissQuickly {
                 guard let self else { return }
                 presentAsk(from: self, title: "Replace everything?", message: "Your current splits and workouts will be replaced by this backup.", action: "Replace", danger: true) { [weak self] yes in
                     guard yes else { return }

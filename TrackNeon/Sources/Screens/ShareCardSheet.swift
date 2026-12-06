@@ -300,6 +300,7 @@ final class ShareSheetController: TrackSheetController {
     private var previewStoryAspect: NSLayoutConstraint!
     private var shape: ShareShape = .story
     private var rendered: UIImage?
+    private var renderToken = 0
 
     init(title: String, subtitle: String, stamp: String? = nil, extraView: UIView? = nil, build: @escaping (ShareShape) -> ShareCardSpec) {
         self.stamp = stamp ?? Format.shortDayYear(nowMs())
@@ -399,10 +400,26 @@ final class ShareSheetController: TrackSheetController {
     }
 
     func refreshPreview() {
-        let img = ShareCardRenderer.render(shape: shape, stamp: stamp, spec: buildSpec(shape))
-        rendered = img
-        UIView.transition(with: previewImage, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
-            self.previewImage.image = img
+        let currentShape = shape
+        let currentStamp = stamp
+        let spec = buildSpec(currentShape)
+        renderToken += 1
+        let token = renderToken
+        Self.renderOffMain(shape: currentShape, stamp: currentStamp, spec: spec) { [weak self] img in
+            Task { @MainActor in
+                guard let self, self.renderToken == token else { return }
+                self.rendered = img
+                UIView.transition(with: self.previewImage, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
+                    self.previewImage.image = img
+                }
+            }
+        }
+    }
+
+    nonisolated private static func renderOffMain(shape: ShareShape, stamp: String, spec: ShareCardSpec, completion: @escaping @Sendable (UIImage) -> Void) {
+        Task.detached(priority: .userInitiated) {
+            let img = ShareCardRenderer.render(shape: shape, stamp: stamp, spec: spec)
+            completion(img)
         }
     }
 

@@ -94,7 +94,8 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
 
     @objc private func keyboardChanged(_ note: Notification) {
         guard let endFrame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
-        let overlap = max(0, view.bounds.height - endFrame.minY)
+        let frameInView = view.convert(endFrame, from: nil)
+        let overlap = max(0, view.bounds.maxY - frameInView.minY)
         scrollView.contentInset.bottom = overlap
         scrollView.verticalScrollIndicatorInsets.bottom = overlap
     }
