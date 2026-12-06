@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.82",
+          "buildVersion": "82",
+          "date": "2026-12-06T13:36:04Z",
+          "localizedDescription": "Eliminate per-frame CGPath.union and redundant path/tip rebuilds in Tutorial for locked 120fps",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.82/TrackNeon.ipa",
+          "size": 1691577,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.81",
           "buildVersion": "81",
           "date": "2026-12-06T13:24:09Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Use BarView in TutorialViewController",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.71/TrackNeon.ipa",
           "size": 1687727,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.69",
-          "buildVersion": "69",
-          "date": "2026-12-06T10:35:41Z",
-          "localizedDescription": "Fix Motion.animate trailing closure in TodayViewController",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.69/TrackNeon.ipa",
-          "size": 1633513,
           "minOSVersion": "26.0"
         }
       ],
