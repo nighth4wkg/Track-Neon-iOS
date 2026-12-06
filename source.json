@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.63",
+          "buildVersion": "63",
+          "date": "2026-12-06T09:04:43Z",
+          "localizedDescription": "Fix CalendarShare card gradient and restyle Import shared split button",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.63/TrackNeon.ipa",
+          "size": 1623439,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.61",
           "buildVersion": "61",
           "date": "2026-12-06T08:48:19Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "CI: full UI tour only on [tour] or a manual run; unit tests still run every push",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.53/TrackNeon.ipa",
           "size": 1556371,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.51",
-          "buildVersion": "51",
-          "date": "2026-12-04T12:33:12Z",
-          "localizedDescription": "Rest's up rings as an AlarmKit alarm at the exact second; its Done ends rest so the Live Activity turns to Go. Notification stays as the fallback",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.51/TrackNeon.ipa",
-          "size": 1566225,
           "minOSVersion": "26.0"
         }
       ],
