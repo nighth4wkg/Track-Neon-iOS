@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.71",
+          "buildVersion": "71",
+          "date": "2026-12-06T10:59:33Z",
+          "localizedDescription": "Use BarView in TutorialViewController",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.71/TrackNeon.ipa",
+          "size": 1687727,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.69",
           "buildVersion": "69",
           "date": "2026-12-06T10:35:41Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Add TopFadeView status-bar fade on root tabs + Progress exercise search & green Gained readout",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.58/TrackNeon.ipa",
           "size": 1572604,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.57",
-          "buildVersion": "57",
-          "date": "2026-12-06T07:48:13Z",
-          "localizedDescription": "UX polish: full-card split/history hold highlight, dismissQuickly menus, off-main PNG/share renders, keyboard curve sync",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.57/TrackNeon.ipa",
-          "size": 1569721,
           "minOSVersion": "26.0"
         }
       ],
