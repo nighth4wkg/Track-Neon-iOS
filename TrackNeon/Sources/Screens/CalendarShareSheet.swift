@@ -66,9 +66,8 @@ enum CalendarShareRenderer {
     static let storySize = CGSize(width: 1080, height: 1920)
     static let squareSize = CGSize(width: 1080, height: 1080)
     private static let scale: CGFloat = 3
-    private static let pad: CGFloat = 28 * scale
-    private static let storySafe: CGFloat = 60 * scale
-    private static let markSize: CGFloat = 24 * scale
+    private static let pad: CGFloat = 26 * scale
+    private static let storySafe: CGFloat = 58 * scale
 
     static func render(_ data: CalendarShareData, shape: ShareShape) -> UIImage {
         switch shape {
@@ -89,37 +88,26 @@ enum CalendarShareRenderer {
 
             let innerW = size.width - 2 * pad
 
-            // Top row: month on left, icon-only Track mark on right (matches WorkoutShareRenderer)
-            let ink = TrackMarkView.markPath(side: markSize).bounds
-            drawMark(
-                in: CGRect(x: size.width - pad - ink.maxX, y: storySafe - ink.minY, width: markSize, height: markSize),
-                color: UIColor.white.withAlphaComponent(0.75)
-            )
+            // Top-down layout so 4-, 5-, and 6-week months never collide with the header
+            let monthFont = UIFont.systemFont(ofSize: 13 * scale, weight: .semibold)
+            let topY = storySafe
             drawText(
                 data.monthUpper,
-                at: CGPoint(x: pad, y: storySafe + 4 * scale),
-                font: .systemFont(ofSize: 12 * scale, weight: .semibold),
-                color: UIColor.white.withAlphaComponent(0.6),
+                at: CGPoint(x: pad, y: topY),
+                font: monthFont,
+                color: UIColor.white.withAlphaComponent(0.62),
                 track: 0.08
             )
+            let markSide: CGFloat = 20 * scale
+            let ink = TrackMarkView.markPath(side: markSide).bounds
+            let markCenterY = topY + monthFont.lineHeight / 2
+            drawMark(
+                in: CGRect(x: size.width - pad - ink.maxX, y: markCenterY - ink.midY, width: markSide, height: markSide),
+                color: UIColor.white.withAlphaComponent(0.75)
+            )
 
-            // Calendar grid anchored cleanly in the lower half, breathing directly on the charcoal canvas
-            let wdH: CGFloat = 20 * scale
-            let wdGap: CGFloat = 18 * scale
-            let cellH: CGFloat = 54 * scale
-            let gridH = wdH + wdGap + CGFloat(data.weekCount) * cellH
-            let gridTop = size.height - storySafe - gridH
-
-            // Hairline rule separating hero from calendar
-            let ruleY = gridTop - 32 * scale
-            UIColor.white.withAlphaComponent(0.08).setFill()
-            cg.fill(CGRect(x: pad, y: ruleY, width: innerW, height: 1.5))
-
-            // Hero lockup (tight number-to-label contrast matching WorkoutShareRenderer)
-            let statsFont = UIFont.systemFont(ofSize: 15 * scale, weight: .regular)
-            let statsY = ruleY - 30 * scale - ceil(statsFont.lineHeight)
-
-            let numFont = UIFont.monospacedDigitSystemFont(ofSize: 56 * scale, weight: .semibold)
+            // Hero lockup cleanly below NOVEMBER 2026
+            let numFont = UIFont.monospacedDigitSystemFont(ofSize: 54 * scale, weight: .semibold)
             let unitFont = UIFont.systemFont(ofSize: 22 * scale, weight: .regular)
             let numStr = "\(data.gymDayCount)"
             let dayWord = data.gymDayCount == 1 ? "day" : "days"
@@ -130,12 +118,7 @@ enum CalendarShareRenderer {
             ])
             if numAttr.length > 0 { numAttr.removeAttribute(.kern, range: NSRange(location: numAttr.length - 1, length: 1)) }
             let numSize = numAttr.size()
-            let numY = statsY - 14 * scale - ceil(numSize.height)
-
-            let labelFont = UIFont.systemFont(ofSize: 11 * scale, weight: .semibold)
-            let labelY = numY - 6 * scale - ceil(labelFont.lineHeight)
-
-            drawText("GYM DAYS", at: CGPoint(x: pad, y: labelY), font: labelFont, color: UIColor.white.withAlphaComponent(0.48), track: 0.08)
+            let numY = topY + ceil(monthFont.lineHeight) + 26 * scale
             numAttr.draw(at: CGPoint(x: pad - 1 * scale, y: numY))
             drawText(
                 dayWord,
@@ -143,18 +126,33 @@ enum CalendarShareRenderer {
                 font: unitFont,
                 color: UIColor.white.withAlphaComponent(0.62)
             )
-            drawText(data.summaryLine, at: CGPoint(x: pad, y: statsY), font: statsFont, color: UIColor.white.withAlphaComponent(0.68))
 
-            // Calendar directly on background with solid mint circles on trained days
+            let statsFont = UIFont.systemFont(ofSize: 14 * scale, weight: .regular)
+            let statsY = numY + ceil(numSize.height) + 10 * scale
+            drawText(data.summaryLine, at: CGPoint(x: pad, y: statsY), font: statsFont, color: UIColor.white.withAlphaComponent(0.65))
+
+            // Hairline divider
+            let ruleY = statsY + ceil(statsFont.lineHeight) + 24 * scale
+            UIColor.white.withAlphaComponent(0.08).setFill()
+            cg.fill(CGRect(x: pad, y: ruleY, width: innerW, height: 1.5))
+
+            // Calendar grid with tight weekday rhythm and generous row height
+            let gridTop = ruleY + 24 * scale
+            let gridBottom = size.height - storySafe
+            let wdH: CGFloat = 15 * scale
+            let wdGap: CGFloat = 10 * scale
+            let cellH = min(52 * scale, (gridBottom - gridTop - wdH - wdGap) / CGFloat(data.weekCount))
+
             drawCalendarGrid(
                 data,
-                in: CGRect(x: pad, y: gridTop, width: innerW, height: gridH),
+                in: CGRect(x: pad, y: gridTop, width: innerW, height: wdH + wdGap + cellH * CGFloat(data.weekCount)),
                 cg: cg,
                 wdH: wdH,
                 wdGap: wdGap,
                 cellH: cellH,
                 dayFontSize: 17 * scale,
-                style: .solidCircle
+                dotRadius: 2.8 * scale,
+                dotGap: 5 * scale
             )
         }
     }
@@ -169,50 +167,52 @@ enum CalendarShareRenderer {
             Tokens.Color.bg.setFill()
             cg.fill(CGRect(origin: .zero, size: size))
 
-            let innerW = size.width - 2 * pad
-            let topY = pad + 4 * scale
+            let sqPad: CGFloat = 24 * scale
+            let innerW = size.width - 2 * sqPad
+            let topY = sqPad
 
-            // Header: Month Year on left, icon-only Track mark on right
+            // Header: Month Year on left, icon-only Track mark aligned on right
+            let titleFont = UIFont.systemFont(ofSize: 24 * scale, weight: .bold)
             drawText(
                 data.monthTitle,
-                at: CGPoint(x: pad, y: topY),
-                font: .systemFont(ofSize: 26 * scale, weight: .bold),
+                at: CGPoint(x: sqPad, y: topY),
+                font: titleFont,
                 color: Tokens.Color.text,
                 track: -0.02
             )
-            let sqMark: CGFloat = 22 * scale
+            let sqMark: CGFloat = 20 * scale
             let ink = TrackMarkView.markPath(side: sqMark).bounds
+            let markCenterY = topY + titleFont.lineHeight / 2
             drawMark(
-                in: CGRect(x: size.width - pad - ink.maxX, y: topY + 4 * scale - ink.minY, width: sqMark, height: sqMark),
+                in: CGRect(x: size.width - sqPad - ink.maxX, y: markCenterY - ink.midY, width: sqMark, height: sqMark),
                 color: UIColor.white.withAlphaComponent(0.72)
             )
 
             // Quiet single-line footer at bottom
-            let footFont = UIFont.systemFont(ofSize: 14 * scale, weight: .regular)
-            let footY = size.height - pad - ceil(footFont.lineHeight)
-            drawText(data.summaryLine, at: CGPoint(x: pad, y: footY), font: footFont, color: Tokens.Color.muted)
+            let footFont = UIFont.systemFont(ofSize: 13 * scale, weight: .regular)
+            let footY = size.height - sqPad - ceil(footFont.lineHeight)
+            drawText(data.summaryLine, at: CGPoint(x: sqPad, y: footY), font: footFont, color: Tokens.Color.muted)
 
-            // Calendar grid breathes directly between header and footer
-            let gridTop = topY + 54 * scale
-            let gridBottom = footY - 24 * scale
-            let wdH: CGFloat = 20 * scale
-            let wdGap: CGFloat = 14 * scale
+            // Calendar grid with tight weekday gap and collision-free 6-row spacing
+            let gridTop = topY + ceil(titleFont.lineHeight) + 18 * scale
+            let gridBottom = footY - 14 * scale
+            let wdH: CGFloat = 14 * scale
+            let wdGap: CGFloat = 6 * scale
             let cellH = (gridBottom - gridTop - wdH - wdGap) / CGFloat(data.weekCount)
 
             drawCalendarGrid(
                 data,
-                in: CGRect(x: pad, y: gridTop, width: innerW, height: gridBottom - gridTop),
+                in: CGRect(x: sqPad, y: gridTop, width: innerW, height: gridBottom - gridTop),
                 cg: cg,
                 wdH: wdH,
                 wdGap: wdGap,
                 cellH: cellH,
-                dayFontSize: 18 * scale,
-                style: .dot
+                dayFontSize: 15 * scale,
+                dotRadius: 2.3 * scale,
+                dotGap: 3.5 * scale
             )
         }
     }
-
-    private enum DayStyle { case solidCircle, dot }
 
     private static func drawCalendarGrid(
         _ data: CalendarShareData,
@@ -222,10 +222,11 @@ enum CalendarShareRenderer {
         wdGap: CGFloat,
         cellH: CGFloat,
         dayFontSize: CGFloat,
-        style: DayStyle
+        dotRadius: CGFloat,
+        dotGap: CGFloat
     ) {
         let colW = rect.width / 7.0
-        let wdFont = UIFont.systemFont(ofSize: 12 * scale, weight: .semibold)
+        let wdFont = UIFont.systemFont(ofSize: 11 * scale, weight: .semibold)
         for (i, letter) in ["M", "T", "W", "T", "F", "S", "S"].enumerated() {
             drawText(
                 letter,
@@ -237,40 +238,27 @@ enum CalendarShareRenderer {
         }
 
         let gridTop = rect.minY + wdH + wdGap
-        let hitFont = UIFont.monospacedDigitSystemFont(ofSize: dayFontSize, weight: .bold)
+        let hitFont = UIFont.monospacedDigitSystemFont(ofSize: dayFontSize, weight: .semibold)
         let restFont = UIFont.monospacedDigitSystemFont(ofSize: dayFontSize, weight: .regular)
+        let contentH = hitFont.lineHeight + dotGap + dotRadius * 2
 
         for day in 1...data.daysInMonth {
             let idx = data.leadingBlanks + day - 1
             let row = idx / 7
             let col = idx % 7
             let cx = rect.minX + colW * (CGFloat(col) + 0.5)
-            let cy = gridTop + CGFloat(row) * cellH + cellH * 0.5
+            let cellTop = gridTop + CGFloat(row) * cellH
             let hit = data.trainedDays.contains(day)
 
-            switch style {
-            case .solidCircle:
-                if hit {
-                    let d = min(colW - 10 * scale, cellH - 10 * scale, 38 * scale)
-                    Tokens.Color.green.setFill()
-                    cg.fillEllipse(in: CGRect(x: cx - d / 2, y: cy - d / 2, width: d, height: d))
-                }
-                let font = hit ? hitFont : restFont
-                let color = hit ? Tokens.Color.bg : Tokens.Color.muted.withAlphaComponent(0.65)
-                drawText("\(day)", at: CGPoint(x: cx, y: cy - font.lineHeight * 0.5), font: font, color: color, align: .center)
+            let font = hit ? hitFont : restFont
+            let color = hit ? UIColor.white : Tokens.Color.muted.withAlphaComponent(0.62)
+            let numY = cellTop + (cellH - contentH) / 2
+            drawText("\(day)", at: CGPoint(x: cx, y: numY), font: font, color: color, align: .center)
 
-            case .dot:
-                let font = hit ? hitFont : restFont
-                let color = hit ? UIColor.white : Tokens.Color.muted.withAlphaComponent(0.65)
-                let dotR: CGFloat = 3.2 * scale
-                let dotGap: CGFloat = 7 * scale
-                let numY = cy - font.lineHeight * 0.5 - 3 * scale
-                drawText("\(day)", at: CGPoint(x: cx, y: numY), font: font, color: color, align: .center)
-                if hit {
-                    let dotY = numY + font.lineHeight + dotGap
-                    Tokens.Color.green.setFill()
-                    cg.fillEllipse(in: CGRect(x: cx - dotR, y: dotY - dotR, width: dotR * 2, height: dotR * 2))
-                }
+            if hit {
+                let dotY = numY + font.lineHeight + dotGap + dotRadius
+                Tokens.Color.green.setFill()
+                cg.fillEllipse(in: CGRect(x: cx - dotRadius, y: dotY - dotRadius, width: dotRadius * 2, height: dotRadius * 2))
             }
         }
     }
