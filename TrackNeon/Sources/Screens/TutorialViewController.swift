@@ -669,6 +669,7 @@ private final class TutorialSpotlightView: UIView {
     private var isFree = true
     private var isDimmed = true
     private var shownRing = Shape(rect: .zero, radius: 0)
+    private var lastRenderedRing = Shape(rect: .zero, radius: 0)
     private var shownHoles: [Shape] = []
     private var fromRing = Shape(rect: .zero, radius: 0)
     private var fromHoles: [Shape] = []
@@ -677,6 +678,8 @@ private final class TutorialSpotlightView: UIView {
     private var bandShare: CGFloat = 1
     private var lastFrame: CFTimeInterval = 0
     private var lastTarget: CGRect = .zero
+    private var lastPlacedTipTarget: CGRect = .zero
+    private var lastPlacedTipAnchor: CGRect = .zero
     private var stillFrames = 0
     private var tipShown = false
     private var tipLeaving = false
@@ -886,15 +889,21 @@ private final class TutorialSpotlightView: UIView {
         if fromHoles.count != holes.count { fromHoles = holes }
         shownHoles = zip(fromHoles, holes).map { Self.mix($0, $1, e) }
 
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        ringLayer.path = UIBezierPath(roundedRect: shownRing.rect, cornerRadius: min(shownRing.radius, shownRing.rect.height / 2)).cgPath
-        CATransaction.commit()
+        if shownRing != lastRenderedRing {
+            lastRenderedRing = shownRing
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            ringLayer.path = UIBezierPath(roundedRect: shownRing.rect, cornerRadius: min(shownRing.radius, shownRing.rect.height / 2)).cgPath
+            CATransaction.commit()
+        }
         drawScrim(dt)
 
         // The tip waits for the glide and a still target, then fades in; once shown it rides along.
         if tipShown {
-            placeTip(focus)
+            let curAnchor = focus.tipAnchor ?? focus.lit.first ?? focus.target
+            if focus.target != lastPlacedTipTarget || curAnchor != lastPlacedTipAnchor {
+                placeTip(focus)
+            }
         } else if !tipLeaving, !released, p >= 1, stillFrames >= 2 {
             shownTipText = focus.tip
             tipLabel.text = focus.tip
@@ -934,8 +943,13 @@ private final class TutorialSpotlightView: UIView {
     /// The top bar's hole closes while a sheet covers it, so its dim matches the sheet's.
     private func drawScrim(_ dt: CFTimeInterval) {
         let bandTarget: CGFloat = bandLit ? 1 : 0
-        let k = Motion.standard > 0 ? CGFloat(min(1, dt / (Motion.standard / 3))) : 1
-        bandShare += (bandTarget - bandShare) * k
+        if abs(bandTarget - bandShare) < 0.002 {
+            bandShare = bandTarget
+        } else {
+            let k = Motion.standard > 0 ? CGFloat(min(1, dt / (Motion.standard / 3))) : 1
+            bandShare += (bandTarget - bandShare) * k
+            if abs(bandTarget - bandShare) < 0.002 { bandShare = bandTarget }
+        }
         let bandShape = Shape(rect: CGRect(x: band.minX, y: band.minY, width: band.width, height: band.height * bandShare), radius: 0)
         scrim.holes = shownHoles.map { ($0.rect, $0.radius) } + [(bandShape.rect, bandShape.radius)]
     }
@@ -970,6 +984,8 @@ private final class TutorialSpotlightView: UIView {
     /// Sits just outside the step's sheet or card (never over what the step is about), on the side nearer the
     /// target, centred on it within the gutters; the arrow points at the target's x. Falls back to the target's edge.
     private func placeTip(_ focus: TutorialFocus) {
+        lastPlacedTipTarget = focus.target
+        lastPlacedTipAnchor = focus.tipAnchor ?? focus.lit.first ?? focus.target
         let card = focus.tipAnchor == nil ? focus.lit.first : nil
         let anchor = (focus.tipAnchor ?? card ?? focus.target).insetBy(dx: -Self.holeOutset, dy: -Self.holeOutset)
         let control = focus.target.insetBy(dx: -Self.holeOutset, dy: -Self.holeOutset)
@@ -1068,7 +1084,11 @@ private final class TutorialScrimView: UIView {
 
     var holes: [(CGRect, CGFloat)] = [] {
         didSet {
-            let same = holes.count == oldValue.count && zip(holes, oldValue).allSatisfy { pair in pair.0.0 == pair.1.0 && pair.0.1 == pair.1.1 }
+            let same = holes.count == oldValue.count && zip(holes, oldValue).allSatisfy { a, b in
+                abs(a.0.minX - b.0.minX) < 0.25 && abs(a.0.minY - b.0.minY) < 0.25 &&
+                abs(a.0.width - b.0.width) < 0.25 && abs(a.0.height - b.0.height) < 0.25 &&
+                abs(a.1 - b.1) < 0.25
+            }
             if !same { rebuild() }
         }
     }
@@ -1089,14 +1109,42 @@ private final class TutorialScrimView: UIView {
     }
 
     private func rebuild() {
-        var cut: CGPath?
-        for (r, radius) in holes where r.width >= 1 && r.height >= 1 {
-            let hole = UIBezierPath(roundedRect: r, cornerRadius: min(radius, r.height / 2, r.width / 2)).cgPath
-            cut = cut.map { $0.union(hole) } ?? hole
+        // Drop empty holes and any hole fully contained inside a larger hole (e.g. a button inside its lit card)
+        // so we avoid expensive per-frame CPU CGPath.union() tessellation whenever holes are nested or disjoint.
+        let valid = holes.filter { $0.0.width >= 1 && $0.0.height >= 1 }
+        var kept: [(CGRect, CGFloat)] = []
+        for (i, item) in valid.enumerated() {
+            let contained = valid.enumerated().contains { j, other in
+                guard i != j else { return false }
+                let bigger = other.0.width * other.0.height > item.0.width * item.0.height || (other.0 == item.0 && j < i)
+                return bigger && other.0.insetBy(dx: -0.5, dy: -0.5).contains(item.0)
+            }
+            if !contained { kept.append(item) }
         }
+
+        // Fast path: if all kept holes are pairwise disjoint, add them straight to CGMutablePath (zero CPU union).
+        var hasOverlap = false
+        for i in 0..<kept.count where !hasOverlap {
+            for j in (i + 1)..<kept.count {
+                if kept[i].0.intersects(kept[j].0) { hasOverlap = true; break }
+            }
+        }
+
         let path = CGMutablePath()
         path.addRect(bounds)
-        if let cut { path.addPath(cut) }
+        if !hasOverlap {
+            for (r, radius) in kept {
+                let hole = UIBezierPath(roundedRect: r, cornerRadius: min(radius, r.height / 2, r.width / 2)).cgPath
+                path.addPath(hole)
+            }
+        } else {
+            var cut: CGPath?
+            for (r, radius) in kept {
+                let hole = UIBezierPath(roundedRect: r, cornerRadius: min(radius, r.height / 2, r.width / 2)).cgPath
+                cut = cut.map { $0.union(hole) } ?? hole
+            }
+            if let cut { path.addPath(cut) }
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         shape.path = path
