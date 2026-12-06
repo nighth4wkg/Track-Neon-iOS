@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.73",
+          "buildVersion": "73",
+          "date": "2026-12-06T11:29:02Z",
+          "localizedDescription": "Fix LaunchIntro safe-area shift and Tutorial Home details, workout checkmarks, and Step 5 NavPill width",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.73/TrackNeon.ipa",
+          "size": 1694468,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.72",
           "buildVersion": "72",
           "date": "2026-12-06T11:12:00Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Auto-scroll Progress/History search bars above keyboard + hide New split presets while typing",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.60/TrackNeon.ipa",
           "size": 1582854,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.59",
-          "buildVersion": "59",
-          "date": "2026-12-06T08:12:44Z",
-          "localizedDescription": "Add pinned setup notes per exercise",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.59/TrackNeon.ipa",
-          "size": 1580444,
           "minOSVersion": "26.0"
         }
       ],
