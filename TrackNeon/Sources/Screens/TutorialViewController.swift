@@ -517,7 +517,7 @@ final class TutorialViewController: UIViewController {
                     TrainingSet(kg: (s.kg ?? 60) + bonusKg, reps: s.reps ?? 8, rir: s.rir ?? 2, done: true)
                 })
             }
-            return Session(splitId: split.id, name: split.name, exercises: exs, startedAt: fin - 45 * 60_000, finishedAt: fin)
+            return Session(id: newId(), splitId: split.id, name: split.name, exercises: exs, startedAt: fin - 45 * 60_000, finishedAt: fin)
         }
 
         let sessions = [
