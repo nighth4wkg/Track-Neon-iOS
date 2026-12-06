@@ -522,7 +522,7 @@ final class TodayViewController: UIViewController {
                 dot.transform = active ? .identity : CGAffineTransform(scaleX: 0.4, y: 0.4)
             }
             if animated && !Motion.isReduced {
-                Motion.animate(Motion.fast, apply)
+                Motion.animate(Motion.fast) { apply() }
             } else {
                 apply()
             }
