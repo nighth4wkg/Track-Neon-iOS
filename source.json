@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.61",
+          "buildVersion": "61",
+          "date": "2026-12-06T08:48:19Z",
+          "localizedDescription": "Add Home split chevrons, Split options menu, Import split, and Privacy update",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.61/TrackNeon.ipa",
+          "size": 1599859,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.60",
           "buildVersion": "60",
           "date": "2026-12-06T08:22:25Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Rest's up rings as an AlarmKit alarm at the exact second; its Done ends rest so the Live Activity turns to Go. Notification stays as the fallback",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.51/TrackNeon.ipa",
           "size": 1566225,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.50",
-          "buildVersion": "50",
-          "date": "2026-12-04T11:49:16Z",
-          "localizedDescription": "Widget motion: lead transition is computed, AnyTransition isn't Sendable",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.50/TrackNeon.ipa",
-          "size": 1556726,
           "minOSVersion": "26.0"
         }
       ],
