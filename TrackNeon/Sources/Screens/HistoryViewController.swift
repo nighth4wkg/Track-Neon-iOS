@@ -92,6 +92,9 @@ final class HistoryViewController: UIViewController {
             self?.renderAnimated()
         }
 
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboardShown(_:)), name: UIResponder.keyboardWillShowNotification, object: nil)
+
         observerId = TrackStore.shared.observe([.sessions, .settings]) { [weak self] _ in
             guard let self, !self.deleting else { return }
             if self.view.window == nil { self.isDirty = true; return }
@@ -110,6 +113,29 @@ final class HistoryViewController: UIViewController {
 
     deinit {
         if let id = observerId { TrackStore.detachObserver(id) }
+    }
+
+    @objc private func keyboardChanged(_ note: Notification) {
+        guard let endFrame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+        let frameInView = view.convert(endFrame, from: nil)
+        let overlap = max(0, view.bounds.maxY - frameInView.minY)
+        scrollView.contentInset.bottom = overlap
+        scrollView.verticalScrollIndicatorInsets.bottom = overlap
+    }
+
+    @objc private func keyboardShown(_ note: Notification) {
+        guard view.window != nil, presentedViewController == nil,
+              let endFrame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+        let overlap = max(0, view.bounds.maxY - view.convert(endFrame, from: nil).minY)
+        scrollView.contentInset.bottom = overlap
+        scrollView.verticalScrollIndicatorInsets.bottom = overlap
+        let searchTop = searchField.convert(searchField.bounds, to: scrollView).minY - Tokens.Space.s3
+        let minY = -scrollView.adjustedContentInset.top
+        let maxY = max(minY, scrollView.contentSize.height + scrollView.adjustedContentInset.bottom - scrollView.bounds.height)
+        let targetY = min(maxY, max(minY, searchTop - scrollView.adjustedContentInset.top))
+        Motion.animate(Motion.fast) {
+            self.scrollView.setContentOffset(CGPoint(x: 0, y: targetY), animated: false)
+        }
     }
 
     private func renderAnimated(swapList: Bool = false) {

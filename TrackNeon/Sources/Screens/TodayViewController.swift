@@ -494,6 +494,7 @@ final class NewSplitSheetController: TrackSheetController {
     private let errorLabel = makeLabel("", font: Tokens.Font.t14, color: Tokens.Color.red)
     private let templateErrorLabel = makeLabel("", font: Tokens.Font.t14, color: Tokens.Color.red)
     private let createBtn = PillButton(style: .primary, title: "Create")
+    private let templatesSection = UIStackView()
     private let onCreated: (Split) -> Void
 
     init(onCreated: @escaping (Split) -> Void) {
@@ -512,6 +513,8 @@ final class NewSplitSheetController: TrackSheetController {
         nameField.returnKeyType = .done
         nameField.addTarget(self, action: #selector(nameChanged), for: .editingChanged)
         nameField.addTarget(self, action: #selector(createTapped), for: .editingDidEndOnExit)
+        nameField.addTarget(self, action: #selector(nameEditingBegan), for: .editingDidBegin)
+        nameField.addTarget(self, action: #selector(nameEditingEnded), for: .editingDidEnd)
         createBtn.addTarget(self, action: #selector(createTapped), for: .touchUpInside)
 
         bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
@@ -521,9 +524,11 @@ final class NewSplitSheetController: TrackSheetController {
         bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
         bodyStack.addArrangedSubview(createBtn)
 
-        bodyStack.addArrangedSubview(spacer(Tokens.Space.s6))
-        bodyStack.addArrangedSubview(makeLabel("Or start from a template", font: Tokens.Font.t14, color: Tokens.Color.muted))
-        bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+        templatesSection.axis = .vertical
+        templatesSection.spacing = 0
+        templatesSection.addArrangedSubview(spacer(Tokens.Space.s6))
+        templatesSection.addArrangedSubview(makeLabel("Or start from a template", font: Tokens.Font.t14, color: Tokens.Color.muted))
+        templatesSection.addArrangedSubview(spacer(Tokens.Space.s3))
 
         let templatesStack = UIStackView()
         templatesStack.axis = .vertical
@@ -544,9 +549,32 @@ final class NewSplitSheetController: TrackSheetController {
             ])
             templatesStack.addArrangedSubview(card)
         }
-        bodyStack.addArrangedSubview(templatesStack)
-        bodyStack.addArrangedSubview(spacer(Tokens.Space.s2))
-        bodyStack.addArrangedSubview(templateErrorLabel)
+        templatesSection.addArrangedSubview(templatesStack)
+        templatesSection.addArrangedSubview(spacer(Tokens.Space.s2))
+        templatesSection.addArrangedSubview(templateErrorLabel)
+        bodyStack.addArrangedSubview(templatesSection)
+    }
+
+    @objc private func nameEditingBegan() {
+        setTemplatesHidden(true)
+    }
+
+    @objc private func nameEditingEnded() {
+        setTemplatesHidden(false)
+    }
+
+    private func setTemplatesHidden(_ hidden: Bool) {
+        guard templatesSection.isHidden != hidden else { return }
+        if Motion.isReduced {
+            templatesSection.isHidden = hidden
+            view.layoutIfNeeded()
+        } else {
+            Motion.animate(Motion.fast) {
+                self.templatesSection.isHidden = hidden
+                self.templatesSection.alpha = hidden ? 0 : 1
+                self.view.layoutIfNeeded()
+            }
+        }
     }
 
     @objc private func nameChanged() {
