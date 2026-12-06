@@ -1,11 +1,13 @@
 import ActivityKit
 import Foundation
+import UIKit
 
 /// Manages the rest timer Live Activity off the main thread with an exact app-wide expiry watcher
 /// so the Dynamic Island and Lock Screen never stay stuck at `0:00`.
 enum RestLive {
     nonisolated(unsafe) private static var pending: Task<Void, Never>?
     @MainActor private static var expiryTask: Task<Void, Never>?
+    @MainActor private static var bgTaskId: UIBackgroundTaskIdentifier = .invalid
 
     /// Starts or updates the resting Live Activity.
     /// If `untilMs` is already in the past, transitions straight to `idle()` instead of showing `0:00`.
@@ -42,8 +44,7 @@ enum RestLive {
 
     static func idle() {
         Task { @MainActor in
-            expiryTask?.cancel()
-            expiryTask = nil
+            cancelExpiry()
         }
         enqueue {
             let now = Date()
@@ -59,8 +60,7 @@ enum RestLive {
 
     static func end() {
         Task { @MainActor in
-            expiryTask?.cancel()
-            expiryTask = nil
+            cancelExpiry()
         }
         enqueue {
             for a in Activity<RestAttributes>.activities {
@@ -86,7 +86,7 @@ enum RestLive {
                 TrackStore.shared.commit { s in var n = s; n.restUntil = nil; return n }
             } else {
                 let from = RestTimer.fromMs(untilMs: until, restSeconds: data.settings.restSeconds, now: now)
-                let sets = (done: active.exercises.reduce(0) { $0 + Sets.doneCount($1.sets) }, planned: Sets.plannedCount(active.exercises))
+                let sets = (done: Sets.loggedCount(active.exercises), planned: Sets.plannedCount(active.exercises))
                 show(fromMs: from, untilMs: until, workout: active.name, sets: sets)
             }
         } else {
@@ -105,19 +105,63 @@ enum RestLive {
     }
 
     @MainActor
-    private static func scheduleExpiry(for untilMs: Int64) {
+    private static func cancelExpiry() {
         expiryTask?.cancel()
+        expiryTask = nil
+        endBgTask()
+    }
+
+    @MainActor
+    private static func endBgTask() {
+        if bgTaskId != .invalid {
+            UIApplication.shared.endBackgroundTask(bgTaskId)
+            bgTaskId = .invalid
+        }
+    }
+
+    @MainActor
+    private static func scheduleExpiry(for untilMs: Int64) {
+        cancelExpiry()
         let waitSec = Double(untilMs - nowMs()) / 1000.0
         guard waitSec > 0 else { return }
+
+        // Keep the app alive in the background when <= 28s remain (e.g. spamming −15s on the Lock Screen)
+        // so the Live Activity flips from 0:00 -> Go immediately instead of waiting minutes for iOS staleDate.
+        if waitSec <= 28 {
+            bgTaskId = UIApplication.shared.beginBackgroundTask(withName: "TrackRestExpiry") {
+                Task { @MainActor in endBgTask() }
+            }
+        }
+
         expiryTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(waitSec + 0.05))
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else { endBgTask(); return }
             let state = TrackStore.shared.state
-            guard state.restUntil == untilMs else { return }
+            guard state.restUntil == untilMs else { endBgTask(); return }
             Haptics.alert()
             RestAlert.cancel()
-            if state.active != nil { idle() } else { end() }
+            if state.active != nil {
+                enqueue {
+                    let now = Date()
+                    for a in liveActivities {
+                        var st = a.content.state
+                        st.startedAt = now
+                        st.until = now
+                        st.resting = false
+                        await a.update(ActivityContent(state: st, staleDate: nil))
+                    }
+                }
+            } else {
+                enqueue {
+                    for a in Activity<RestAttributes>.activities {
+                        await a.end(nil, dismissalPolicy: .immediate)
+                    }
+                }
+            }
             TrackStore.shared.commit { s in var n = s; n.restUntil = nil; return n }
+            TrackStore.shared.flushSync()
+            await awaitPending()
+            endBgTask()
         }
     }
 

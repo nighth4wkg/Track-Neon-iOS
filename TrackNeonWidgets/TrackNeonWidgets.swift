@@ -33,6 +33,16 @@ private enum WidgetPalette {
     static let hairline = Color.white.opacity(0.11)
 }
 
+private enum WidgetMotion {
+    static let step = 0.05
+    static let settle = Animation.spring(duration: 0.3, bounce: 0)
+    static let spring = Animation.spring(duration: 0.17, bounce: 0.2)
+    static var lead: AnyTransition { .opacity.combined(with: .move(edge: .bottom)).animation(settle) }
+    static func pop(after steps: Int) -> AnyTransition {
+        AnyTransition.scale(scale: 0.6).combined(with: .opacity).animation(spring.delay(step * Double(steps)))
+    }
+}
+
 struct RestLiveWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: RestAttributes.self) { context in
@@ -190,10 +200,12 @@ struct RestLiveWidget: Widget {
                 .progressViewStyle(.circular)
                 .tint(WidgetPalette.green)
                 .frame(width: ringSize, height: ringSize)
+                .transition(WidgetMotion.lead)
             } else {
                 Image(systemName: "checkmark")
                     .font(.system(size: checkSize, weight: .bold))
                     .foregroundStyle(WidgetPalette.green)
+                    .transition(WidgetMotion.pop(after: 2))
             }
         }
     }
@@ -207,10 +219,12 @@ struct RestLiveWidget: Widget {
                 .multilineTextAlignment(.trailing)
                 .lineLimit(1)
                 .contentTransition(.numericText(countsDown: true))
+                .transition(WidgetMotion.lead)
         } else {
             Text("Go")
                 .font(.system(size: goSize, weight: .bold))
                 .foregroundStyle(WidgetPalette.green)
+                .transition(WidgetMotion.pop(after: 1))
         }
     }
 
