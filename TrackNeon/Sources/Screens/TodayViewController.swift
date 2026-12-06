@@ -10,11 +10,17 @@ final class TodayViewController: UIViewController {
     private var arranging = false
     private var discarding = false
     private var armedSplitId: String?
+    private var selectedSplitId: String?
     private var splitArmUpdaters: [String: (Bool) -> Void] = [:]
+    private var splitDotUpdaters: [String: (Bool, Bool) -> Void] = [:]
     private var discardUpdater: ((Bool) -> Void)?
     private var swipeHandlers: [SwipeArmHandler] = []
     private var reorderController: StackReorderController?
     private weak var durationLabel: UILabel?
+    private weak var upNextDetailsStack: UIStackView?
+    private weak var upNextNameLabel: UILabel?
+    private weak var upNextDetailLabel: UILabel?
+    private weak var upNextLastLabel: UILabel?
     private var isDirty = false
 
     override func viewDidLoad() {
@@ -87,8 +93,13 @@ final class TodayViewController: UIViewController {
     private func render() {
         swipeHandlers = []
         splitArmUpdaters = [:]
+        splitDotUpdaters = [:]
         discardUpdater = nil
         durationLabel = nil
+        upNextDetailsStack = nil
+        upNextNameLabel = nil
+        upNextDetailLabel = nil
+        upNextLastLabel = nil
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
 
         let data = TrackStore.shared.state
@@ -120,11 +131,18 @@ final class TodayViewController: UIViewController {
 
         // Up next / In progress card
         stack.addArrangedSubview(spacer(Tokens.Space.s4))
-        let nextSplit = data.splits.sorted { a, b in
+        let defaultNext = data.splits.sorted { a, b in
             let la = TrainingEngine.latestSplitSession(data.sessions, splitId: a.id)?.finishedAt ?? -1
             let lb = TrainingEngine.latestSplitSession(data.sessions, splitId: b.id)?.finishedAt ?? -1
             return la < lb
         }.first
+        let nextSplit: Split?
+        if let picked = selectedSplitId, let match = data.splits.first(where: { $0.id == picked }) {
+            nextSplit = match
+        } else {
+            nextSplit = defaultNext
+            selectedSplitId = defaultNext?.id
+        }
 
         stack.addArrangedSubview(makeUpNextCard(data: data, nextSplit: nextSplit, weekDone: weekDone, goal: goal))
 
@@ -190,8 +208,9 @@ final class TodayViewController: UIViewController {
                     listStack.addArrangedSubview(row)
                 }
             } else {
+                let activeDotId = data.active == nil ? nextSplit?.id : nil
                 for split in data.splits {
-                    listStack.addArrangedSubview(makeSplitCard(split))
+                    listStack.addArrangedSubview(makeSplitCard(split, isUpNext: split.id == activeDotId))
                 }
             }
         }
@@ -242,7 +261,7 @@ final class TodayViewController: UIViewController {
         info.spacing = Tokens.Space.s1
 
         if let active = data.active {
-            info.addArrangedSubview(BadgeLabel(text: "In progress"))
+            info.addArrangedSubview(makeLabel("In progress", font: Tokens.Font.t14, color: Tokens.Color.muted))
             info.addArrangedSubview(makeLabel(active.name, font: Tokens.Font.t20))
             let dur = makeLabel(Format.duration(max(0, Double(nowMs() - active.startedAt) / 1000)), font: Tokens.Font.t14Num, color: Tokens.Color.muted)
             self.durationLabel = dur
@@ -252,10 +271,19 @@ final class TodayViewController: UIViewController {
             info.addArrangedSubview(makeLabel("\(doneSets) of \(Format.plural(planned, "set")) done", font: Tokens.Font.t14Num, color: Tokens.Color.muted))
         } else if let split = nextSplit {
             info.addArrangedSubview(makeLabel("Up next", font: Tokens.Font.t14, color: Tokens.Color.muted))
-            info.addArrangedSubview(makeLabel(split.name, font: Tokens.Font.t20))
-            info.addArrangedSubview(makeLabel("\(Format.plural(split.exercises.count, "exercise"))\(Format.dot)\(Format.plural(Sets.plannedCount(split.exercises), "set"))", font: Tokens.Font.t14, color: Tokens.Color.muted))
+            let nameLbl = makeLabel(split.name, font: Tokens.Font.t20)
+            let detailLbl = makeLabel("\(Format.plural(split.exercises.count, "exercise"))\(Format.dot)\(Format.plural(Sets.plannedCount(split.exercises), "set"))", font: Tokens.Font.t14, color: Tokens.Color.muted)
             let lastFin = TrainingEngine.latestSplitSession(data.sessions, splitId: split.id)?.finishedAt
-            info.addArrangedSubview(makeLabel(lastFin.map { Format.ago($0) } ?? "Not done yet", font: Tokens.Font.t14, color: Tokens.Color.muted))
+            let lastLbl = makeLabel(lastFin.map { Format.ago($0) } ?? "Not done yet", font: Tokens.Font.t14, color: Tokens.Color.muted)
+            let detailsStack = UIStackView(arrangedSubviews: [nameLbl, detailLbl, lastLbl])
+            detailsStack.axis = .vertical
+            detailsStack.alignment = .leading
+            detailsStack.spacing = Tokens.Space.s1
+            info.addArrangedSubview(detailsStack)
+            self.upNextDetailsStack = detailsStack
+            self.upNextNameLabel = nameLbl
+            self.upNextDetailLabel = detailLbl
+            self.upNextLastLabel = lastLbl
         } else {
             info.addArrangedSubview(makeLabel("No splits yet", font: Tokens.Font.t20))
         }
@@ -305,8 +333,21 @@ final class TodayViewController: UIViewController {
             swipeHandlers.append(handler)
         } else if let split = nextSplit {
             let btn = PillButton(style: .primary, title: "Start workout", icon: Tokens.symbol("play.fill", size: Tokens.IconSize.small))
-            btn.addAction(UIAction { [weak self] _ in self?.startWorkout(split) }, for: .touchUpInside)
+            btn.addAction(UIAction { [weak self] _ in
+                guard let self else { return }
+                let picked = self.selectedSplitId.flatMap { id in TrackStore.shared.state.splits.first(where: { $0.id == id }) } ?? split
+                self.startWorkout(picked)
+            }, for: .touchUpInside)
             cardStack.addArrangedSubview(btn)
+
+            if data.splits.count > 1 {
+                let left = UISwipeGestureRecognizer(target: self, action: #selector(swipeUpNextLeft))
+                left.direction = .left
+                let right = UISwipeGestureRecognizer(target: self, action: #selector(swipeUpNextRight))
+                right.direction = .right
+                card.addGestureRecognizer(left)
+                card.addGestureRecognizer(right)
+            }
         } else {
             let btn = PillButton(style: .primary, title: "New split", icon: Tokens.symbol("plus", size: Tokens.IconSize.small, weight: .bold))
             btn.addAction(UIAction { [weak self] _ in self?.openNewSplit() }, for: .touchUpInside)
@@ -372,18 +413,79 @@ final class TodayViewController: UIViewController {
         return card
     }
 
-    private func makeSplitCard(_ split: Split) -> UIView {
+    @objc private func swipeUpNextLeft() { stepUpNext(by: 1) }
+    @objc private func swipeUpNextRight() { stepUpNext(by: -1) }
+
+    private func stepUpNext(by delta: Int) {
+        let data = TrackStore.shared.state
+        guard data.active == nil, data.splits.count > 1 else { return }
+        let oldId = selectedSplitId
+        let curIdx = oldId.flatMap { id in data.splits.firstIndex(where: { $0.id == id }) } ?? 0
+        let nextIdx = (curIdx + delta + data.splits.count) % data.splits.count
+        let nextSplit = data.splits[nextIdx]
+        guard nextSplit.id != oldId else { return }
+
+        selectedSplitId = nextSplit.id
+        Haptics.tap()
+        if let oldId { splitDotUpdaters[oldId]?(false, true) }
+        splitDotUpdaters[nextSplit.id]?(true, true)
+
+        let applyText = {
+            self.upNextNameLabel?.text = nextSplit.name
+            self.upNextDetailLabel?.text = "\(Format.plural(nextSplit.exercises.count, "exercise"))\(Format.dot)\(Format.plural(Sets.plannedCount(nextSplit.exercises), "set"))"
+            let lastFin = TrainingEngine.latestSplitSession(data.sessions, splitId: nextSplit.id)?.finishedAt
+            self.upNextLastLabel?.text = lastFin.map { Format.ago($0) } ?? "Not done yet"
+        }
+
+        guard let box = upNextDetailsStack, !Motion.isReduced else {
+            applyText()
+            return
+        }
+        let shift: CGFloat = delta > 0 ? -16 : 16
+        UIView.animate(withDuration: 0.11, delay: 0, options: [.curveEaseIn, .allowUserInteraction]) {
+            box.alpha = 0
+            box.transform = CGAffineTransform(translationX: shift, y: 0)
+        } completion: { _ in
+            applyText()
+            box.transform = CGAffineTransform(translationX: -shift, y: 0)
+            Motion.animate(Motion.fast) {
+                box.alpha = 1
+                box.transform = .identity
+            }
+        }
+    }
+
+    private func makeSplitCard(_ split: Split, isUpNext: Bool) -> UIView {
         let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
         card.accessibilityIdentifier = "split.\(split.id)"
         let armed = armedSplitId == split.id
 
         let detail = "\(Format.plural(split.exercises.count, "exercise"))\(Format.dot)\(Format.plural(Sets.plannedCount(split.exercises), "set"))"
+        let dot = UIView()
+        dot.backgroundColor = Tokens.Color.green
+        dot.layer.cornerRadius = 3.5
+        dot.isUserInteractionEnabled = false
+        dot.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            dot.widthAnchor.constraint(equalToConstant: 7),
+            dot.heightAnchor.constraint(equalToConstant: 7),
+        ])
+        dot.alpha = isUpNext ? 1 : 0
+        dot.transform = isUpNext ? .identity : CGAffineTransform(scaleX: 0.4, y: 0.4)
+
         let chev = UIImageView(image: Tokens.symbol("chevron.right", size: Tokens.IconSize.small))
         chev.tintColor = Tokens.Color.muted
         chev.contentMode = .scaleAspectFit
         chev.isUserInteractionEnabled = false
-        chev.alpha = armed ? 0 : 1
-        let rowBtn = ListRowButton(title: split.name, subtitle: detail, trailingView: chev, minHeight: Tokens.Size.control + 2 * Tokens.Space.s3)
+
+        let trailingGroup = UIStackView(arrangedSubviews: [dot, chev])
+        trailingGroup.axis = .horizontal
+        trailingGroup.alignment = .center
+        trailingGroup.spacing = Tokens.Space.s2
+        trailingGroup.isUserInteractionEnabled = false
+        trailingGroup.alpha = armed ? 0 : 1
+
+        let rowBtn = ListRowButton(title: split.name, subtitle: detail, trailingView: trailingGroup, minHeight: Tokens.Size.control + 2 * Tokens.Space.s3)
         rowBtn.addAction(UIAction { [weak self] _ in
             if let armedId = self?.armedSplitId {
                 self?.setArmedSplit(nil)
@@ -413,7 +515,20 @@ final class TodayViewController: UIViewController {
             trash.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s2),
         ])
 
-        splitArmUpdaters[split.id] = { [weak rowBtn, weak trash, weak chev] on in
+        splitDotUpdaters[split.id] = { [weak dot] active, animated in
+            guard let dot else { return }
+            let apply = {
+                dot.alpha = active ? 1 : 0
+                dot.transform = active ? .identity : CGAffineTransform(scaleX: 0.4, y: 0.4)
+            }
+            if animated && !Motion.isReduced {
+                Motion.animate(Motion.fast, apply)
+            } else {
+                apply()
+            }
+        }
+
+        splitArmUpdaters[split.id] = { [weak rowBtn, weak trash, weak trailingGroup] on in
             guard let trash else { return }
             if on {
                 rowBtn?.cancelTracking(with: nil)
@@ -422,7 +537,7 @@ final class TodayViewController: UIViewController {
             }
             Motion.animate(Motion.fast) {
                 trash.alpha = on ? 1 : 0
-                chev?.alpha = on ? 0 : 1
+                trailingGroup?.alpha = on ? 0 : 1
             } completion: {
                 if !on && trash.alpha == 0 { trash.isHidden = true }
             }

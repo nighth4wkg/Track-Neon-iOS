@@ -432,26 +432,32 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         // Typing (no rest): compact right-aligned [ Next  Done ] (zero dead space)
         // Typing + Resting: expands smoothly left -> [ Ring 2:58   Next  Done ]
         // Idle + Resting: full width [ Ring 2:55   −15s  +15s  Skip ]
-        let expandChanged = (wasPillExpanded != isResting)
-        wasPillExpanded = isResting
-        let applyPillLayout = {
-            self.restExpandLeading.isActive = isResting
-            self.restRing.isHidden = !isResting
-            self.restTimeRoll.isHidden = !isResting
-            self.restSpacer.isHidden = !isResting
-            self.minusRestBtn.isHidden = isTyping || !isResting
-            self.plusRestBtn.isHidden = isTyping || !isResting
-            self.skipRestBtn.isHidden = isTyping || !isResting
-            self.kbNextBtn.isHidden = !isTyping || (SunkField.activeField?.onNextField == nil)
-            self.kbDoneBtn.isHidden = !isTyping
-        }
-        if animateLayout && expandChanged && !restPill.isHidden && !Motion.isReduced {
-            Motion.animate(Motion.standard) {
+        // Only reconfigure subviews while the pill is (or will be) visible; when hiding via Skip/finish,
+        // keep subviews intact so the pill slides down & fades out smoothly instead of collapsing to 0x0.
+        if shouldShowPill {
+            let expandChanged = (wasPillExpanded != isResting)
+            wasPillExpanded = isResting
+            let applyPillLayout = {
+                self.restExpandLeading.isActive = isResting
+                self.restRing.isHidden = !isResting
+                self.restTimeRoll.isHidden = !isResting
+                self.restSpacer.isHidden = !isResting
+                self.minusRestBtn.isHidden = isTyping || !isResting
+                self.plusRestBtn.isHidden = isTyping || !isResting
+                self.skipRestBtn.isHidden = isTyping || !isResting
+                self.kbNextBtn.isHidden = !isTyping || (SunkField.activeField?.onNextField == nil)
+                self.kbDoneBtn.isHidden = !isTyping
+            }
+            if animateLayout && expandChanged && !restPill.isHidden && !Motion.isReduced {
+                Motion.animate(Motion.standard) {
+                    applyPillLayout()
+                    self.view.layoutIfNeeded()
+                }
+            } else {
                 applyPillLayout()
-                self.view.layoutIfNeeded()
             }
         } else {
-            applyPillLayout()
+            wasPillExpanded = false
         }
 
         if shouldShowPill {

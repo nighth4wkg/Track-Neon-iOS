@@ -261,14 +261,14 @@ final class RankViewController: UIViewController {
         if !uncounted.isEmpty {
             stack.addArrangedSubview(spacer(Tokens.Space.s3))
             let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
-            let chips = makeChipsSection(label: "Not counted", rows: uncounted)
+            let chips = makeChipsSection(label: "Not counted", rows: uncounted, insetHeader: true)
             chips.translatesAutoresizingMaskIntoConstraints = false
             card.addSubview(chips)
             NSLayoutConstraint.activate([
-                chips.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s4),
-                chips.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s4),
-                chips.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s4),
-                chips.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
+                chips.topAnchor.constraint(equalTo: card.topAnchor),
+                chips.bottomAnchor.constraint(equalTo: card.bottomAnchor),
+                chips.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+                chips.trailingAnchor.constraint(equalTo: card.trailingAnchor),
             ])
             stack.addArrangedSubview(card)
         }
@@ -295,12 +295,26 @@ final class RankViewController: UIViewController {
         return row
     }
 
-    private func makeChipsSection(label: String, rows: [CountedName]) -> UIView {
+    private func makeChipsSection(label: String, rows: [CountedName], insetHeader: Bool = false) -> UIView {
         let s = UIStackView(); s.axis = .vertical; s.spacing = 0
-        s.addArrangedSubview(makeLabel(label, font: Tokens.Font.t12, color: Tokens.Color.muted))
+        let lbl = makeLabel(label, font: Tokens.Font.t12, color: Tokens.Color.muted)
+        if insetHeader {
+            let wrap = UIView()
+            lbl.translatesAutoresizingMaskIntoConstraints = false
+            wrap.addSubview(lbl)
+            NSLayoutConstraint.activate([
+                lbl.topAnchor.constraint(equalTo: wrap.topAnchor, constant: Tokens.Space.s3),
+                lbl.bottomAnchor.constraint(equalTo: wrap.bottomAnchor, constant: -Tokens.Space.tight),
+                lbl.leadingAnchor.constraint(equalTo: wrap.leadingAnchor, constant: Tokens.Space.s4),
+                lbl.trailingAnchor.constraint(equalTo: wrap.trailingAnchor, constant: -Tokens.Space.s4),
+            ])
+            s.addArrangedSubview(wrap)
+        } else {
+            s.addArrangedSubview(lbl)
+        }
         for (i, r) in rows.enumerated() {
             if i > 0 { s.addArrangedSubview(HairlineView()) }
-            let btn = ListRowButton(title: r.name, trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small))
+            let btn = ListRowButton(title: r.name, trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small), minHeight: Tokens.Size.rowControl)
             btn.addAction(UIAction { [weak self] _ in self?.openCountsForSheet(r) }, for: .touchUpInside)
             s.addArrangedSubview(btn)
         }

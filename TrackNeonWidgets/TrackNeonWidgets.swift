@@ -231,10 +231,11 @@ struct RestLiveWidget: Widget {
     @ViewBuilder
     private func setCount(_ state: RestAttributes.ContentState, size: CGFloat) -> some View {
         if let done = state.setsDone, let planned = state.setsPlanned, planned > 0 {
-            Text("\(done) of \(planned) sets")
+            Text("\(done)/\(planned) sets")
                 .font(.system(size: size, weight: .semibold).monospacedDigit())
                 .foregroundStyle(WidgetPalette.muted)
                 .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .contentTransition(.numericText(value: Double(done)))
         }
     }

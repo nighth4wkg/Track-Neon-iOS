@@ -19,6 +19,8 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
     let bodyStack = UIStackView()
     let footContainer = UIStackView()
 
+    private var surfaceLeadingConstraint: NSLayoutConstraint!
+    private var surfaceTrailingConstraint: NSLayoutConstraint!
     private var surfaceBottomConstraint: NSLayoutConstraint!
     private var maxHeightConstraint: NSLayoutConstraint!
     private var tallTopConstraint: NSLayoutConstraint!
@@ -103,6 +105,8 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
         footContainer.translatesAutoresizingMaskIntoConstraints = false
         surface.addSubview(footContainer)
 
+        surfaceLeadingConstraint = surface.leadingAnchor.constraint(equalTo: view.leadingAnchor)
+        surfaceTrailingConstraint = surface.trailingAnchor.constraint(equalTo: view.trailingAnchor)
         surfaceBottomConstraint = surface.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         maxHeightConstraint = surface.topAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.topAnchor, constant: Tokens.Space.s2)
 
@@ -113,8 +117,8 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
         tallTopConstraint.isActive = isTall
 
         let constraints: [NSLayoutConstraint] = [
-            surface.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            surface.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            surfaceLeadingConstraint,
+            surfaceTrailingConstraint,
             surfaceBottomConstraint,
             maxHeightConstraint,
 
@@ -264,7 +268,13 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
         guard let endFrame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
         let frameInView = view.convert(endFrame, from: nil)
         let overlap = max(0, view.bounds.maxY - frameInView.minY)
-        surfaceBottomConstraint.constant = -overlap
+        let floating = overlap > 0
+        surfaceLeadingConstraint.constant = floating ? Tokens.Space.s2 : 0
+        surfaceTrailingConstraint.constant = floating ? -Tokens.Space.s2 : 0
+        surfaceBottomConstraint.constant = floating ? -(overlap + Tokens.Space.s2) : 0
+        surface.layer.maskedCorners = floating
+            ? [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
+            : [.layerMinXMinYCorner, .layerMaxXMinYCorner]
         let duration = (note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? Motion.fast
         let curveRaw = (note.userInfo?[UIResponder.keyboardAnimationCurveUserInfoKey] as? UInt) ?? 7
         let opts = UIView.AnimationOptions(rawValue: (curveRaw << 16) | UIView.AnimationOptions.beginFromCurrentState.rawValue)
