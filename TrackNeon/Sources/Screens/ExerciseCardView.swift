@@ -56,7 +56,7 @@ final class ExerciseCardView: UIView {
     private let openName = makeLabel("", font: Tokens.Font.t20)
     private let openSub = makeLabel("", font: Tokens.Font.t14, color: Tokens.Color.muted)
     private let setupNoteBtn = UIControl()
-    private let setupNoteLabel = makeLabel("", font: Tokens.Font.t12, color: Tokens.Color.muted, lines: 2)
+    private let setupNoteLabel = makeLabel("", font: .systemFont(ofSize: 12, weight: .regular), color: UIColor.white.withAlphaComponent(0.62), lines: 2)
     private let moreBtn = ControlButton(icon: Tokens.symbol("ellipsis", size: Tokens.IconSize.regular), flat: true)
     private let removeExBtn = ControlButton(icon: Tokens.symbol("xmark", size: Tokens.IconSize.regular, weight: .bold), flat: true, color: Tokens.Color.red)
     private var headerSwipe: SwipeArmHandler?
@@ -132,31 +132,37 @@ final class ExerciseCardView: UIView {
     private func setupOpen() {
         openHeader.translatesAutoresizingMaskIntoConstraints = false
 
-        let pinIcon = UIImageView(image: Tokens.symbol("pin.fill", size: Tokens.IconSize.small, weight: .semibold))
-        pinIcon.tintColor = Tokens.Color.muted
+        let pinIcon = UIImageView(image: Tokens.symbol("pin.fill", size: 11, weight: .regular))
+        pinIcon.tintColor = UIColor.white.withAlphaComponent(0.45)
+        pinIcon.contentMode = .scaleAspectFit
+        pinIcon.isUserInteractionEnabled = false
+        pinIcon.translatesAutoresizingMaskIntoConstraints = false
         pinIcon.setContentHuggingPriority(.required, for: .horizontal)
         pinIcon.setContentCompressionResistancePriority(.required, for: .horizontal)
-        let noteRow = UIStackView(arrangedSubviews: [pinIcon, setupNoteLabel])
-        noteRow.axis = .horizontal
-        noteRow.alignment = .top
-        noteRow.spacing = Tokens.Space.s1
-        noteRow.isUserInteractionEnabled = false
-        noteRow.translatesAutoresizingMaskIntoConstraints = false
-        setupNoteBtn.addSubview(noteRow)
+
+        setupNoteLabel.isUserInteractionEnabled = false
+        setupNoteLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        setupNoteBtn.addSubview(pinIcon)
+        setupNoteBtn.addSubview(setupNoteLabel)
         setupNoteBtn.addAction(UIAction { [weak self] _ in self?.callbacks?.onEditSetupNote() }, for: .touchUpInside)
         setupNoteBtn.accessibilityLabel = "Edit setup note"
         setupNoteBtn.isHidden = true
         NSLayoutConstraint.activate([
-            noteRow.topAnchor.constraint(equalTo: setupNoteBtn.topAnchor, constant: Tokens.Space.tight),
-            noteRow.bottomAnchor.constraint(equalTo: setupNoteBtn.bottomAnchor),
-            noteRow.leadingAnchor.constraint(equalTo: setupNoteBtn.leadingAnchor),
-            noteRow.trailingAnchor.constraint(equalTo: setupNoteBtn.trailingAnchor),
+            setupNoteLabel.topAnchor.constraint(equalTo: setupNoteBtn.topAnchor, constant: 10),
+            setupNoteLabel.bottomAnchor.constraint(equalTo: setupNoteBtn.bottomAnchor, constant: -4),
+            pinIcon.leadingAnchor.constraint(equalTo: setupNoteBtn.leadingAnchor),
+            pinIcon.topAnchor.constraint(equalTo: setupNoteLabel.topAnchor, constant: 2),
+            pinIcon.widthAnchor.constraint(equalToConstant: 11),
+            pinIcon.heightAnchor.constraint(equalToConstant: 11),
+            setupNoteLabel.leadingAnchor.constraint(equalTo: pinIcon.trailingAnchor, constant: 6),
+            setupNoteLabel.trailingAnchor.constraint(equalTo: setupNoteBtn.trailingAnchor),
         ])
 
         let headTitles = UIStackView(arrangedSubviews: [openName, openSub, setupNoteBtn])
         headTitles.axis = .vertical
         headTitles.spacing = Tokens.Space.tight
-        headTitles.setCustomSpacing(Tokens.Space.s1, after: openSub)
+        headTitles.setCustomSpacing(0, after: openSub)
         headTitles.translatesAutoresizingMaskIntoConstraints = false
         openHeader.addSubview(headTitles)
 

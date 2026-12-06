@@ -776,8 +776,8 @@ final class TrackCoreTests: XCTestCase {
 
         // 2. Unilateral half-logged set does not count as a completed group
         let uni = Exercise(name: "Single-arm row", sets: [
-            TrainingSet(kg: 30, reps: 10, done: true, side: .left),
-            TrainingSet(kg: 30, reps: 10, done: false, side: .right),
+            TrainingSet(kg: 30, reps: 10, rir: 2, done: true, side: .left),
+            TrainingSet(kg: 30, reps: 10, rir: 2, done: false, side: .right),
         ])
         XCTAssertEqual(Sets.loggedCount([uni]), 0)
         var uniDone = uni
