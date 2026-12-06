@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.81",
+          "buildVersion": "81",
+          "date": "2026-12-06T13:24:09Z",
+          "localizedDescription": "Tutorial: close lit holes during screen changes, keep tips off the card and sheet, let go on tap, Let's go after the fade",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.81/TrackNeon.ipa",
+          "size": 1689692,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.80",
           "buildVersion": "80",
           "date": "2026-12-06T13:01:06Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Fix Motion.animate trailing closure in TodayViewController",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.69/TrackNeon.ipa",
           "size": 1633513,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.67",
-          "buildVersion": "67",
-          "date": "2026-12-06T10:08:01Z",
-          "localizedDescription": "Refine pinned setup note styling and fix unilateral test RIR",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.67/TrackNeon.ipa",
-          "size": 1626312,
           "minOSVersion": "26.0"
         }
       ],
