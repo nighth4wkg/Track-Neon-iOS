@@ -211,6 +211,7 @@ final class TutorialViewController: UIViewController {
         guard next != step else { return }
         step = next
         missingSince = nil
+        if next == .openOptions { ToastManager.shared.onScreenChanged() }
         updateBars(for: next, animated: true)
         if next == .done { showLetsGo() }
     }
@@ -235,7 +236,25 @@ final class TutorialViewController: UIViewController {
             if s.splits.count > splitBase { enter(.startWorkout) }
             else if labeled(in: sheet, SplitTemplates.tutorial.name) != nil { enter(.pickTemplate) }
         case .pickTemplate:
-            if s.splits.count > splitBase { enter(.startWorkout) }
+            if s.splits.count > splitBase {
+                // Pre-fill demo weight/reps/RIR on the freshly created template split so Set 1 logs in one tap.
+                if let created = s.splits.last, created.exercises.first?.sets.first?.kg == nil {
+                    TrackStore.shared.commit { state in
+                        var n = state
+                        guard !n.splits.isEmpty else { return state }
+                        let idx = n.splits.count - 1
+                        for ei in n.splits[idx].exercises.indices {
+                            for si in n.splits[idx].exercises[ei].sets.indices {
+                                n.splits[idx].exercises[ei].sets[si].kg = 80
+                                n.splits[idx].exercises[ei].sets[si].reps = 8
+                                n.splits[idx].exercises[ei].sets[si].rir = 2
+                            }
+                        }
+                        return n
+                    }
+                }
+                enter(.startWorkout)
+            }
             else if sheet == nil, waited { enter(.newSplit) }
         case .startWorkout:
             if s.active != nil { setBase = sets; enter(.logSet) }
@@ -361,7 +380,7 @@ final class TutorialViewController: UIViewController {
 
         case .complete:
             guard let v = find(in: stage, { $0 is PillButton && $0.accessibilityLabel == "Continue" }) else { return nil }
-            return TutorialFocus(target: rect(v), radius: rect(v).height / 2, tip: "Tap Continue", tipAbove: true)
+            return TutorialFocus(target: rect(v), radius: rect(v).height / 2, tip: "Tap Continue", tipAbove: true, dim: false)
 
         case .tourHistory:
             return tabFocus("History", tip: "Tap History to see past workouts")
@@ -474,8 +493,8 @@ final class TutorialViewController: UIViewController {
         letsGoBtn.isHidden = false
         view.bringSubviewToFront(letsGoBtn)
         letsGoBtn.alpha = 0
-        letsGoBtn.transform = CGAffineTransform(translationX: 0, y: Tokens.Space.s6)
-        Motion.animate(Motion.travel) {
+        letsGoBtn.transform = CGAffineTransform(translationX: 0, y: Tokens.Space.s4)
+        Motion.animate(Motion.fast) {
             self.letsGoBtn.alpha = 1
             self.letsGoBtn.transform = .identity
         }
@@ -487,8 +506,9 @@ final class TutorialViewController: UIViewController {
         UserDefaults.standard.set(true, forKey: Self.seenKey)
         Haptics.tap()
         tearDown()
-        TrackStore.shared.endDemo()
-        dismiss(animated: true)
+        dismiss(animated: true) {
+            TrackStore.shared.endDemo()
+        }
     }
 
     private func tearDown() {
@@ -635,6 +655,8 @@ private final class TutorialSpotlightView: UIView {
     private var stillFrames = 0
     private var tipShown = false
     private var tipLeaving = false
+    private var tipAnimToken = 0
+    private var shownTipText = ""
     private var passRects: [CGRect] = []
 
     override init(frame: CGRect) {
@@ -714,6 +736,13 @@ private final class TutorialSpotlightView: UIView {
             return
         }
 
+        // Same step token can change sub-target/tip (e.g. "Tick the rest" -> "Finish to save it").
+        if tipShown, focus.tip != shownTipText {
+            needsGlide = true
+            stillFrames = 0
+            hideTip()
+        }
+
         // Live shapes for this frame.
         let ring = Shape(rect: focus.target.insetBy(dx: -Self.ringOffset, dy: -Self.ringOffset), radius: focus.radius + Self.ringOffset)
         let hole = Shape(rect: focus.target.insetBy(dx: -Self.holeOutset, dy: -Self.holeOutset), radius: focus.radius + Self.holeOutset)
@@ -753,7 +782,7 @@ private final class TutorialSpotlightView: UIView {
         }
 
         // Glide from where the last step left the shapes to this step's live shapes.
-        let span = Motion.travel
+        let span = Motion.standard
         let p = span > 0 ? min(1, CGFloat((now - glideStart) / span)) : 1
         let e = Self.ease(p)
         shownRing = Self.mix(fromRing, ring, e)
@@ -778,11 +807,18 @@ private final class TutorialSpotlightView: UIView {
         stillFrames = moved < 0.5 ? stillFrames + 1 : 0
         if tipShown {
             placeTip(focus)
-        } else if !tipLeaving, p >= 1, stillFrames >= 4 {
+        } else if !tipLeaving, p >= 1, stillFrames >= 2 {
+            shownTipText = focus.tip
             tipLabel.text = focus.tip
             placeTip(focus)
             tipShown = true
-            Motion.fade(Motion.fast) { self.tip.alpha = 1 }
+            tipAnimToken += 1
+            let animToken = tipAnimToken
+            tip.layer.removeAllAnimations()
+            Motion.fade(Motion.fast) {
+                guard self.tipAnimToken == animToken else { return }
+                self.tip.alpha = 1
+            }
             UIAccessibility.post(notification: .announcement, argument: focus.tip)
         }
     }
@@ -799,10 +835,19 @@ private final class TutorialSpotlightView: UIView {
     }
 
     private func hideTip() {
-        guard tipShown else { return }
+        guard tipShown || tip.alpha > 0.01 else { return }
         tipShown = false
+        shownTipText = ""
         tipLeaving = true
-        Motion.fade(Motion.fast, animations: { self.tip.alpha = 0 }, completion: { self.tipLeaving = false })
+        tipAnimToken += 1
+        let animToken = tipAnimToken
+        tip.layer.removeAllAnimations()
+        Motion.fade(Motion.fast, animations: {
+            self.tip.alpha = 0
+        }, completion: { [weak self] in
+            guard let self, self.tipAnimToken == animToken else { return }
+            self.tipLeaving = false
+        })
     }
 
     /// Centred on the target, kept inside the gutters; the arrow points at the ring's edge (or the anchor's).
@@ -811,14 +856,13 @@ private final class TutorialSpotlightView: UIView {
         let gutter = Tokens.Space.s4
         let arrow = Tokens.Space.s2
         let gap = Tokens.Space.s1
+        let padX = Tokens.Space.s3
+        let padY = Tokens.Space.s2
         let maxW = bounds.width - 2 * gutter
-        let size = tip.systemLayoutSizeFitting(
-            CGSize(width: maxW, height: UIView.layoutFittingCompressedSize.height),
-            withHorizontalFittingPriority: .fittingSizeLevel,
-            verticalFittingPriority: .fittingSizeLevel
-        )
-        let w = min(maxW, ceil(size.width))
-        let h = ceil(size.height)
+        let maxTextW = max(1, maxW - 2 * padX)
+        let textSize = tipLabel.sizeThatFits(CGSize(width: maxTextW, height: .greatestFiniteMagnitude))
+        let w = min(maxW, ceil(textSize.width) + 2 * padX)
+        let h = ceil(textSize.height) + 2 * padY
         let cx = anchor.midX
         let x = min(max(gutter, cx - w / 2), bounds.width - gutter - w)
 
