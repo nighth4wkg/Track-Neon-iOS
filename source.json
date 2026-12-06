@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.72",
+          "buildVersion": "72",
+          "date": "2026-12-06T11:12:00Z",
+          "localizedDescription": "Fix Tutorial touch passthrough and add crisp 3D heartbeat launch intro",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.72/TrackNeon.ipa",
+          "size": 1694565,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.71",
           "buildVersion": "71",
           "date": "2026-12-06T10:59:33Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Add pinned setup notes per exercise",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.59/TrackNeon.ipa",
           "size": 1580444,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.58",
-          "buildVersion": "58",
-          "date": "2026-12-06T08:05:36Z",
-          "localizedDescription": "Add TopFadeView status-bar fade on root tabs + Progress exercise search & green Gained readout",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.58/TrackNeon.ipa",
-          "size": 1572604,
           "minOSVersion": "26.0"
         }
       ],
