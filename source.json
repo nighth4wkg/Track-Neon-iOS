@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.56",
+          "buildVersion": "56",
+          "date": "2026-12-06T03:20:35Z",
+          "localizedDescription": "Keep RestLive awake <=28s via beginBackgroundTask for Lock Screen 0:00->Go flip + Sets.loggedCount + Go pop motion",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.56/TrackNeon.ipa",
+          "size": 1566916,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.55",
           "buildVersion": "55",
           "date": "2026-12-06T02:13:24Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Suggestions on: start blank only where last time gives a hint, first time keeps routine numbers + test",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.44/TrackNeon.ipa",
           "size": 1534227,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.41",
-          "buildVersion": "41",
-          "date": "2026-12-04T07:14:48Z",
-          "localizedDescription": "Tokenize remaining raw layout, shadow and drag numbers (same values, no visual change)",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.41/TrackNeon.ipa",
-          "size": 1493778,
           "minOSVersion": "26.0"
         }
       ],
