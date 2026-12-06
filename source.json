@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.59",
+          "buildVersion": "59",
+          "date": "2026-12-06T08:12:44Z",
+          "localizedDescription": "Add pinned setup notes per exercise",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.59/TrackNeon.ipa",
+          "size": 1580444,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.58",
           "buildVersion": "58",
           "date": "2026-12-06T08:05:36Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Edit workout asks before discarding, renames and adds exercises, recounts XP when the set count changes; History rows swipe to delete",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.48/TrackNeon.ipa",
           "size": 1547605,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.47",
-          "buildVersion": "47",
-          "date": "2026-12-04T09:51:05Z",
-          "localizedDescription": "Share sheets: gap above the footer, slim Camera/Photos, mark inset matches the text by its drawn edges",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.47/TrackNeon.ipa",
-          "size": 1535854,
           "minOSVersion": "26.0"
         }
       ],
