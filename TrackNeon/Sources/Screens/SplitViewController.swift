@@ -3,7 +3,8 @@ import UIKit
 final class SplitViewController: UIViewController, UIScrollViewDelegate {
     private let splitId: String
     private let titleBar = TitleBarView(title: "Split")
-    private let editBtn = PillButton(style: .secondary, title: "Edit")
+    private let moreBtn = ControlButton(icon: Tokens.symbol("ellipsis", size: Tokens.IconSize.medium))
+    private let doneBtn = PillButton(style: .secondary, title: "Done")
     private let scrollView = UIScrollView()
     private let stack = UIStackView()
     private let dockBtn = PillButton(style: .primary, title: "Start workout", icon: Tokens.symbol("play.fill", size: Tokens.IconSize.small))
@@ -44,16 +45,20 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
         titleBar.backButton.addAction(UIAction { [weak self] _ in
             self?.navigationController?.popViewController(animated: true)
         }, for: .touchUpInside)
-        editBtn.addAction(UIAction { [weak self] _ in
+        moreBtn.accessibilityLabel = "Split options"
+        moreBtn.addAction(UIAction { [weak self] _ in self?.openSplitOptions() }, for: .touchUpInside)
+        doneBtn.addAction(UIAction { [weak self] _ in
             guard let self else { return }
             self.view.endEditing(true)
             if self.editingMode && self.nameProblem != nil { return }
-            self.editingMode.toggle()
+            self.editingMode = false
             Motion.glideList(in: self.scrollView, views: { self.stack.arrangedSubviews }) {
                 self.render()
             }
         }, for: .touchUpInside)
-        titleBar.addTrailing(editBtn)
+        doneBtn.isHidden = true
+        titleBar.addTrailing(moreBtn)
+        titleBar.addTrailing(doneBtn)
         view.addSubview(titleBar)
         pinBehavior = PinHeaderBehavior(header: titleBar)
 
@@ -119,7 +124,8 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
         let data = TrackStore.shared.state
         guard let split = data.splits.first(where: { $0.id == splitId }) else {
             titleBar.setTitle("Split", subtitle: "This split no longer exists.")
-            editBtn.isHidden = true
+            moreBtn.isHidden = true
+            doneBtn.isHidden = true
             dockBtn.isHidden = true
             fadeOverlay.isHidden = true
             return
@@ -131,8 +137,8 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
         let lastSession = TrainingEngine.latestSplitSession(data.sessions, splitId: splitId)
 
         titleBar.setTitle(split.name, subtitle: "\(Format.plural(split.exercises.count, "exercise"))\(Format.dot)\(Format.plural(Sets.plannedCount(split.exercises), "set"))")
-        editBtn.isHidden = live
-        editBtn.title = editing ? "Done" : "Edit"
+        moreBtn.isHidden = editing
+        doneBtn.isHidden = !editing
 
         dockBtn.isHidden = editing
         fadeOverlay.isHidden = editing
@@ -469,6 +475,49 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                 return true
             }
         }
+    }
+
+    private func openSplitOptions() {
+        let data = TrackStore.shared.state
+        guard let split = data.splits.first(where: { $0.id == splitId }) else { return }
+        let live = data.active?.splitId == splitId
+        let sheet = TrackSheetController(title: split.name)
+        let card = CardGroupView(inSheet: true)
+
+        if !live {
+            let editRow = ListRowButton(title: "Edit split", trailingIcon: Tokens.symbol("pencil", size: Tokens.IconSize.small))
+            editRow.addAction(UIAction { [weak self, weak sheet] _ in
+                sheet?.dismissQuickly {
+                    guard let self else { return }
+                    self.editingMode = true
+                    Motion.glideList(in: self.scrollView, views: { self.stack.arrangedSubviews }) {
+                        self.render()
+                    }
+                }
+            }, for: .touchUpInside)
+            card.addRow(editRow)
+        }
+
+        let shareRow = ListRowButton(title: "Share split", subtitle: "Copy text to paste in New split", trailingIcon: Tokens.symbol("doc.on.doc", size: Tokens.IconSize.small))
+        shareRow.addAction(UIAction { [weak sheet] _ in
+            UIPasteboard.general.string = Backup.encodeSplit(split)
+            Haptics.tap()
+            sheet?.dismiss(animated: true)
+            ToastManager.shared.toast("Split copied")
+        }, for: .touchUpInside)
+        card.addRow(shareRow)
+
+        if !live {
+            let delRow = ListRowButton(title: "Delete split", danger: true, trailingIcon: Tokens.symbol("trash", size: Tokens.IconSize.small))
+            delRow.addAction(UIAction { [weak self, weak sheet] _ in
+                sheet?.dismissQuickly { self?.confirmDeleteSplit(split) }
+            }, for: .touchUpInside)
+            card.addRow(delRow)
+        }
+
+        sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+        sheet.bodyStack.addArrangedSubview(card)
+        present(sheet, animated: true)
     }
 
     private func confirmDeleteSplit(_ split: Split) {

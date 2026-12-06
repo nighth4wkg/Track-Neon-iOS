@@ -378,7 +378,12 @@ final class TodayViewController: UIViewController {
         let armed = armedSplitId == split.id
 
         let detail = "\(Format.plural(split.exercises.count, "exercise"))\(Format.dot)\(Format.plural(Sets.plannedCount(split.exercises), "set"))"
-        let rowBtn = ListRowButton(title: split.name, subtitle: detail, minHeight: Tokens.Size.control + 2 * Tokens.Space.s3)
+        let chev = UIImageView(image: Tokens.symbol("chevron.right", size: Tokens.IconSize.small))
+        chev.tintColor = Tokens.Color.muted
+        chev.contentMode = .scaleAspectFit
+        chev.isUserInteractionEnabled = false
+        chev.alpha = armed ? 0 : 1
+        let rowBtn = ListRowButton(title: split.name, subtitle: detail, trailingView: chev, minHeight: Tokens.Size.control + 2 * Tokens.Space.s3)
         rowBtn.addAction(UIAction { [weak self] _ in
             if let armedId = self?.armedSplitId {
                 self?.setArmedSplit(nil)
@@ -408,7 +413,7 @@ final class TodayViewController: UIViewController {
             trash.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s2),
         ])
 
-        splitArmUpdaters[split.id] = { [weak rowBtn, weak trash] on in
+        splitArmUpdaters[split.id] = { [weak rowBtn, weak trash, weak chev] on in
             guard let trash else { return }
             if on {
                 rowBtn?.cancelTracking(with: nil)
@@ -417,6 +422,7 @@ final class TodayViewController: UIViewController {
             Motion.animate(Motion.fast) {
                 trash.isHidden = !on
                 trash.alpha = on ? 1 : 0
+                chev?.alpha = on ? 0 : 1
             }
             if on { Motion.popIn(trash) }
         }
@@ -482,10 +488,114 @@ final class TodayViewController: UIViewController {
     }
 
     private func openNewSplit() {
-        let sheet = NewSplitSheetController { [weak self] split in
-            self?.navigationController?.pushViewController(SplitViewController(splitId: split.id), animated: true)
+        let sheet = NewSplitSheetController(
+            onCreated: { [weak self] split in
+                self?.navigationController?.pushViewController(SplitViewController(splitId: split.id), animated: true)
+            },
+            onImport: { [weak self] in
+                self?.openImportSplit()
+            }
+        )
+        present(sheet, animated: true)
+    }
+
+    private func openImportSplit() {
+        let sheet = ImportSplitSheetController { [weak self] split in
+            guard let self else { return }
+            let summary = "\(Format.plural(split.exercises.count, "exercise"))\(Format.dot)\(Format.plural(Sets.plannedCount(split.exercises), "set"))"
+            presentAsk(from: self, title: "Import \(split.name)?", message: summary, action: "Import split", immediateConfirm: true) { [weak self] yes in
+                guard let self, yes else { return }
+                TrackStore.shared.commit { s in var n = s; n.splits.append(split); return n }
+                ToastManager.shared.toast("Split imported")
+                self.navigationController?.pushViewController(SplitViewController(splitId: split.id), animated: true)
+            }
         }
         present(sheet, animated: true)
+    }
+}
+
+final class ImportSplitSheetController: TrackSheetController, UITextViewDelegate {
+    private let textView = UITextView()
+    private let placeholder = makeLabel("Track Split: Push A\n- Bench press · 3", font: Tokens.Font.t14, color: Tokens.Color.muted)
+    private let errLbl = makeLabel("", font: Tokens.Font.t14, color: Tokens.Color.red)
+    private let onParsed: (Split) -> Void
+
+    init(onParsed: @escaping (Split) -> Void) {
+        self.onParsed = onParsed
+        super.init(title: "Import split", subtitle: "Paste a shared split.")
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        let well = SunkWellView(radius: Tokens.Radius.inner)
+        textView.backgroundColor = .clear
+        textView.font = Tokens.Font.t14
+        textView.textColor = Tokens.Color.text
+        textView.tintColor = Tokens.Color.green
+        textView.keyboardAppearance = .dark
+        textView.textContainerInset = UIEdgeInsets(top: Tokens.Space.s3, left: Tokens.Space.s3, bottom: Tokens.Space.s3, right: Tokens.Space.s3)
+        textView.delegate = self
+        textView.translatesAutoresizingMaskIntoConstraints = false
+
+        placeholder.isUserInteractionEnabled = false
+        placeholder.translatesAutoresizingMaskIntoConstraints = false
+        well.addSubview(textView)
+        well.addSubview(placeholder)
+        NSLayoutConstraint.activate([
+            well.heightAnchor.constraint(equalToConstant: 132),
+            textView.topAnchor.constraint(equalTo: well.topAnchor),
+            textView.bottomAnchor.constraint(equalTo: well.bottomAnchor),
+            textView.leadingAnchor.constraint(equalTo: well.leadingAnchor),
+            textView.trailingAnchor.constraint(equalTo: well.trailingAnchor),
+            placeholder.topAnchor.constraint(equalTo: well.topAnchor, constant: Tokens.Space.s3),
+            placeholder.leadingAnchor.constraint(equalTo: well.leadingAnchor, constant: Tokens.Space.s3 + 4),
+            placeholder.trailingAnchor.constraint(equalTo: well.trailingAnchor, constant: -Tokens.Space.s3),
+        ])
+
+        errLbl.isHidden = true
+
+        let pasteBtn = PillButton(style: .secondary, title: "Paste from clipboard")
+        pasteBtn.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            guard let clip = UIPasteboard.general.string, !clip.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                self.errLbl.text = "Clipboard is empty."
+                self.errLbl.isHidden = false
+                return
+            }
+            Haptics.tap()
+            self.textView.text = clip
+            self.placeholder.isHidden = true
+            self.errLbl.isHidden = true
+        }, for: .touchUpInside)
+
+        let importBtn = PillButton(style: .primary, title: "Import")
+        importBtn.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            do {
+                var split = try Backup.parseSharedSplit(self.textView.text ?? "")
+                split.name = Backup.uniqueSplitName(split.name, existing: TrackStore.shared.state.splits)
+                self.dismissQuickly { self.onParsed(split) }
+            } catch {
+                self.errLbl.text = error.localizedDescription
+                self.errLbl.isHidden = false
+            }
+        }, for: .touchUpInside)
+
+        bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+        bodyStack.addArrangedSubview(well)
+        bodyStack.addArrangedSubview(spacer(Tokens.Space.s2))
+        bodyStack.addArrangedSubview(errLbl)
+        bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+        bodyStack.addArrangedSubview(pasteBtn)
+        bodyStack.addArrangedSubview(spacer(Tokens.Space.s2))
+        bodyStack.addArrangedSubview(importBtn)
+    }
+
+    func textViewDidChange(_ textView: UITextView) {
+        placeholder.isHidden = !(textView.text ?? "").isEmpty
+        errLbl.isHidden = true
     }
 }
 
@@ -496,9 +606,11 @@ final class NewSplitSheetController: TrackSheetController {
     private let createBtn = PillButton(style: .primary, title: "Create")
     private let templatesSection = UIStackView()
     private let onCreated: (Split) -> Void
+    private let onImport: () -> Void
 
-    init(onCreated: @escaping (Split) -> Void) {
+    init(onCreated: @escaping (Split) -> Void, onImport: @escaping () -> Void) {
         self.onCreated = onCreated
+        self.onImport = onImport
         super.init(title: "New split")
     }
 
@@ -552,6 +664,12 @@ final class NewSplitSheetController: TrackSheetController {
         templatesSection.addArrangedSubview(templatesStack)
         templatesSection.addArrangedSubview(spacer(Tokens.Space.s2))
         templatesSection.addArrangedSubview(templateErrorLabel)
+        templatesSection.addArrangedSubview(spacer(Tokens.Space.s3))
+        let importBtn = PillButton(style: .secondary, title: "Import split", icon: Tokens.symbol("square.and.arrow.down", size: Tokens.IconSize.small))
+        importBtn.addAction(UIAction { [weak self] _ in
+            self?.dismissQuickly { self?.onImport() }
+        }, for: .touchUpInside)
+        templatesSection.addArrangedSubview(importBtn)
         bodyStack.addArrangedSubview(templatesSection)
     }
 

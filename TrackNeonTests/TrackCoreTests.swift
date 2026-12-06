@@ -710,4 +710,26 @@ final class TrackCoreTests: XCTestCase {
         }
         XCTAssertEqual(px[3], 0)
     }
+
+    func testSharedSplitRoundTripAndValidation() throws {
+        let split = Split(name: "Push A", exercises: [
+            Exercise(name: "Bench press", sets: [TrainingSet(), TrainingSet(), TrainingSet()]),
+            Exercise(name: "Single-arm cable lateral raise", sets: [
+                TrainingSet(side: .left), TrainingSet(side: .right),
+                TrainingSet(side: .left), TrainingSet(side: .right),
+            ]),
+        ])
+        let encoded = Backup.encodeSplit(split)
+        XCTAssertTrue(encoded.hasPrefix("Track Split: Push A\n"))
+        let decoded = try Backup.parseSharedSplit(encoded)
+        XCTAssertNotEqual(decoded.id, split.id)
+        XCTAssertEqual(decoded.name, "Push A")
+        XCTAssertEqual(decoded.exercises.map(\.name), ["Bench press", "Single-arm cable lateral raise"])
+        XCTAssertEqual(Sets.setCount(decoded.exercises[0].sets), 3)
+        XCTAssertEqual(Sets.sidesMode(decoded.exercises[0]), .both)
+        XCTAssertEqual(Sets.setCount(decoded.exercises[1].sets), 2)
+        XCTAssertEqual(Sets.sidesMode(decoded.exercises[1]), .left)
+        XCTAssertEqual(Backup.uniqueSplitName("Push A", existing: [split]), "Push A (2)")
+        XCTAssertThrowsError(try Backup.parseSharedSplit("not a split"))
+    }
 }

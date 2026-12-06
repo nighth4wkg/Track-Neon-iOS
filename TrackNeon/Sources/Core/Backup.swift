@@ -87,4 +87,87 @@ enum Backup {
         next.sessions = sessions
         return next
     }
+
+    static func encodeSplit(_ split: Split) -> String {
+        var lines = ["Track Split: \(split.name)"]
+        for ex in split.exercises {
+            let count = max(1, Sets.setCount(ex.sets))
+            let mode = Sets.sidesMode(ex)
+            let tag = mode == .left ? " (L)" : (mode == .right ? " (R)" : "")
+            lines.append("- \(ex.name) · \(count)\(tag)")
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    static func parseSharedSplit(_ raw: String) throws -> Split {
+        let lines = raw
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .split(separator: "\n", omittingEmptySubsequences: true)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        guard let head = lines.first, head.lowercased().hasPrefix("track split:") else {
+            throw TrackError.message("That doesn’t look like a Track split.")
+        }
+        let name = String(head.dropFirst("track split:".count).trimmingCharacters(in: .whitespacesAndNewlines).prefix(Limits.name))
+        guard !name.isEmpty else { throw TrackError.message("Split needs a name.") }
+
+        var exercises: [Exercise] = []
+        for line in lines.dropFirst() {
+            let body: String
+            if line.hasPrefix("- ") { body = String(line.dropFirst(2)) }
+            else if line.hasPrefix("• ") { body = String(line.dropFirst(2)) }
+            else { throw TrackError.message("That doesn’t look like a Track split.") }
+
+            var rest = body.trimmingCharacters(in: .whitespacesAndNewlines)
+            var explicitSide: Side?
+            if rest.lowercased().hasSuffix(" (l)") {
+                explicitSide = .left
+                rest = String(rest.dropLast(4)).trimmingCharacters(in: .whitespacesAndNewlines)
+            } else if rest.lowercased().hasSuffix(" (r)") {
+                explicitSide = .right
+                rest = String(rest.dropLast(4)).trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+
+            let exNameRaw: String
+            let setCount: Int
+            if let sep = rest.range(of: " · ", options: .backwards) {
+                exNameRaw = String(rest[..<sep.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+                let countStr = String(rest[sep.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+                guard let parsed = Int(countStr), parsed >= 1 && parsed <= 20 else {
+                    throw TrackError.message("That doesn’t look like a Track split.")
+                }
+                setCount = parsed
+            } else {
+                exNameRaw = rest
+                setCount = 3
+            }
+
+            let exName = String(exNameRaw.prefix(Limits.name))
+            guard !exName.isEmpty else { throw TrackError.message("That doesn’t look like a Track split.") }
+
+            var sets: [TrainingSet] = []
+            if let first = explicitSide {
+                for _ in 0..<setCount {
+                    sets.append(TrainingSet(side: first))
+                    sets.append(TrainingSet(side: first.other))
+                }
+            } else {
+                for _ in 0..<setCount { sets.append(TrainingSet(side: nil)) }
+            }
+            exercises.append(Exercise(name: exName, sets: sets))
+        }
+        return Split(name: name, exercises: exercises)
+    }
+
+    static func uniqueSplitName(_ base: String, existing: [Split]) -> String {
+        let trimmed = String(base.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Limits.name))
+        if TrainingEngine.splitNameTaken(existing, name: trimmed) == nil { return trimmed }
+        for n in 2...99 {
+            let suffix = " (\(n))"
+            let head = String(trimmed.prefix(max(1, Limits.name - suffix.count)))
+            let candidate = head + suffix
+            if TrainingEngine.splitNameTaken(existing, name: candidate) == nil { return candidate }
+        }
+        return trimmed
+    }
 }

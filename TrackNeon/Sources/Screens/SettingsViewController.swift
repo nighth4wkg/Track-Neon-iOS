@@ -10,7 +10,6 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
     private var pinBehavior: PinHeaderBehavior!
     nonisolated(unsafe) private var observerId: UUID?
     private var selectedTab = 0 // 0=Training, 1=Data, 2=About
-    private var copiedState: String? = nil
     private var isDirty = false
     private var contentFade: UIViewPropertyAnimator?
 
@@ -394,19 +393,6 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         contentStack.addArrangedSubview(spacer(Tokens.Space.s3))
         let card = CardGroupView()
 
-        let contactRow = ListRowButton(title: "Found a problem?", subtitle: "n1ghthawq on Discord", value: copiedState ?? "Copy", minHeight: Tokens.Size.rowControl)
-        contactRow.addAction(UIAction { [weak self] _ in
-            UIPasteboard.general.string = "n1ghthawq"
-            Haptics.tap()
-            self?.copiedState = "Copied"
-            self?.renderContent(fade: false)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
-                self?.copiedState = nil
-                self?.renderContent(fade: false)
-            }
-        }, for: .touchUpInside)
-        card.addRow(contactRow)
-
         let privRow = ListRowButton(title: "Privacy", trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small), minHeight: Tokens.Size.rowControl)
         privRow.addAction(UIAction { [weak self] _ in
             self?.navigationController?.pushViewController(PrivacyViewController(), animated: true)
@@ -751,16 +737,15 @@ final class PrivacyViewController: UIViewController {
             stack.trailingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.trailingAnchor, constant: -Tokens.Space.s4),
         ])
 
-        stack.addArrangedSubview(makeLabel("Your data, plainly.", font: Tokens.Font.t28))
-        stack.addArrangedSubview(makeLabel("What Track keeps on your iPhone, where it goes, and how to take it with you.", font: Tokens.Font.t14, color: Tokens.Color.muted))
+        stack.addArrangedSubview(makeLabel("Your data stays on your phone.", font: Tokens.Font.t28))
+        stack.addArrangedSubview(makeLabel("We store your workouts, splits, and settings on your phone. We do not collect anything.", font: Tokens.Font.t14, color: Tokens.Color.muted))
         stack.addArrangedSubview(spacer(Tokens.Space.s3))
 
         let sections: [(String, String)] = [
-            ("What we store", "Only the workouts, splits, settings and bodyweight you enter. There is no account and no tracking."),
-            ("Where it goes", "Your training is saved locally on this iPhone only. It is never sold, shared for advertising, or used to train AI."),
-            ("AI import", "The photo you choose is sent straight from your iPhone to Google Gemini with your own API key. We never see or keep the key."),
-            ("Your control", "Export a full backup any time in Settings › Data."),
-            ("Questions", "Message n1ghthawq on Discord."),
+            ("Stored on your phone", "Your workouts, splits, settings, and bodyweight are saved only on this iPhone. No account, no cloud sync, and no tracking."),
+            ("We collect nothing", "We do not collect, sell, share, or send any of your data anywhere."),
+            ("AI import", "If you use AI import, the photo you pick goes straight from your iPhone to Google Gemini with your own API key. We never see or keep it."),
+            ("Your control", "Export a full backup or erase your data any time in Settings › Data."),
         ]
         for (title, body) in sections {
             let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
@@ -775,5 +760,18 @@ final class PrivacyViewController: UIViewController {
             ])
             stack.addArrangedSubview(card)
         }
+
+        let contactCard = CardGroupView()
+        let contactRow = ListRowButton(title: "Found a problem?", subtitle: "n1ghthawq on Discord", value: "Copy", minHeight: Tokens.Size.rowControl)
+        contactRow.addAction(UIAction { [weak contactRow] _ in
+            UIPasteboard.general.string = "n1ghthawq"
+            Haptics.tap()
+            contactRow?.valueLabel.text = "Copied"
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak contactRow] in
+                contactRow?.valueLabel.text = "Copy"
+            }
+        }, for: .touchUpInside)
+        contactCard.addRow(contactRow)
+        stack.addArrangedSubview(contactCard)
     }
 }
