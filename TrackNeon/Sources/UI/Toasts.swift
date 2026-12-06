@@ -96,6 +96,7 @@ final class ToastManager {
     }
 
     func offerUndo(_ message: String, restore: @escaping () -> Bool) {
+        if TrackStore.shared.isDemoMode { return }
         Haptics.tap()
         var mergedParts: [() -> Bool]? = nil
         if case .undo(_, let oldRestore, let oldParts) = currentKind {

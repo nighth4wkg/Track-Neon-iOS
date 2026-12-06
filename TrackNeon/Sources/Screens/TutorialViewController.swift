@@ -209,11 +209,16 @@ final class TutorialViewController: UIViewController {
 
     private func enter(_ next: Step) {
         guard next != step else { return }
+        let prev = step
         step = next
         missingSince = nil
-        if next == .openOptions { ToastManager.shared.onScreenChanged() }
         updateBars(for: next, animated: true)
         if next == .done { showLetsGo() }
+        // Only glide the ring between steps on the same screen; across pushes/sheets, fade cleanly in place.
+        let glideSteps: Set<Step> = [.addSet, .swipeSet, .tapDelete, .openOptions]
+        let sameWorkout = glideSteps.contains(next) && (prev == .logSet || glideSteps.contains(prev))
+        let sameNav = (next == .tourProgress && prev == .tourHistory) || (next == .tourRank && prev == .tourProgress)
+        spotlight.allowNextGlide = sameWorkout || sameNav
     }
 
     /// Reads the real app (store + screens) and moves to the step it shows. Never fakes a result.
@@ -297,16 +302,17 @@ final class TutorialViewController: UIViewController {
         guard !isFinishing, overlayWindow != nil else { return }
         advance()
         let now = CACurrentMediaTime()
-        let focus = resolve(step)
+        let transitioning = demoNav.transitionCoordinator != nil || presentedViewController?.transitionCoordinator != nil
+        let focus = transitioning ? nil : resolve(step)
         if focus == nil {
             if missingSince == nil { missingSince = now }
         } else {
             missingSince = nil
         }
-        let lost = missingSince.map { now - $0 > Self.grace } ?? false
+        let lost = !transitioning && (missingSince.map { now - $0 > Self.grace } ?? false)
         spotlight.band = spotlight.convert(topBar.convert(topBar.bounds, to: nil), from: nil)
         spotlight.bandLit = topSheetView() == nil
-        spotlight.aim(focus, token: step.rawValue, lost: lost, now: now)
+        spotlight.aim(focus, token: step.rawValue, lost: lost, transitioning: transitioning, now: now)
     }
 
     // MARK: - What each step points at
@@ -632,6 +638,7 @@ private final class TutorialSpotlightView: UIView {
     /// The tutorial's top bar: lit unless a sheet's own scrim covers it.
     var band: CGRect = .zero
     var bandLit = true
+    var allowNextGlide = false
 
     private let scrim = TutorialScrimView()
     private let ringView = UIView()
@@ -657,6 +664,7 @@ private final class TutorialSpotlightView: UIView {
     private var tipLeaving = false
     private var tipAnimToken = 0
     private var shownTipText = ""
+    private var waitingForSettle = false
     private var passRects: [CGRect] = []
 
     override init(frame: CGRect) {
@@ -720,15 +728,29 @@ private final class TutorialSpotlightView: UIView {
 
     // MARK: Frame
 
-    func aim(_ focus: TutorialFocus?, token: Int, lost: Bool, now: CFTimeInterval) {
+    func aim(_ focus: TutorialFocus?, token: Int, lost: Bool, transitioning: Bool, now: CFTimeInterval) {
         let dt = lastFrame > 0 ? now - lastFrame : 0
         lastFrame = now
 
         if token != self.token {
             self.token = token
-            needsGlide = true
+            needsGlide = allowNextGlide
+            waitingForSettle = !allowNextGlide
             stillFrames = 0
             hideTip()
+            if waitingForSettle {
+                ringView.layer.removeAllAnimations()
+                ringView.alpha = 0
+            }
+        }
+
+        if transitioning {
+            hideTip()
+            ringView.layer.removeAllAnimations()
+            ringView.alpha = 0
+            waitingForSettle = true
+            stillFrames = 0
+            return
         }
 
         guard let focus else {
@@ -739,6 +761,7 @@ private final class TutorialSpotlightView: UIView {
         // Same step token can change sub-target/tip (e.g. "Tick the rest" -> "Finish to save it").
         if tipShown, focus.tip != shownTipText {
             needsGlide = true
+            waitingForSettle = false
             stillFrames = 0
             hideTip()
         }
@@ -753,13 +776,34 @@ private final class TutorialSpotlightView: UIView {
         }
         passRects = [focus.target.insetBy(dx: -Self.holeOutset, dy: -Self.holeOutset)] + focus.open
 
-        if isFree {
+        let moved = abs(focus.target.minX - lastTarget.minX) + abs(focus.target.minY - lastTarget.minY)
+        lastTarget = focus.target
+        stillFrames = moved < 0.5 ? stillFrames + 1 : 0
+
+        // On cross-screen / sheet changes, wait until the target stops moving (e.g. keyboard settled),
+        // then snap the ring cleanly in place and fade it in instead of dragging it across empty space.
+        if waitingForSettle {
+            guard stillFrames >= 2 else { return }
+            waitingForSettle = false
+            isFree = false
+            needsGlide = false
+            fromRing = ring
+            fromHoles = holes
+            glideStart = now - Motion.standard
+            shownRing = ring
+            shownHoles = holes
+            isDimmed = focus.dim
+            Motion.fade(Motion.fast) {
+                self.scrim.alpha = focus.dim ? 1 : 0
+                self.ringView.alpha = 1
+            }
+        } else if isFree {
             // Back from stepping aside (or the first frame): appear in place, no glide from stale shapes.
             isFree = false
             needsGlide = false
             fromRing = ring
             fromHoles = holes
-            glideStart = now - Motion.travel
+            glideStart = now - Motion.standard
             shownRing = ring
             shownHoles = holes
             isDimmed = focus.dim
@@ -769,7 +813,7 @@ private final class TutorialSpotlightView: UIView {
             }
         } else {
             if needsGlide {
-                // The glide starts when the next target shows up (after a push or a sheet), not when the step changed.
+                // The glide starts when the next target shows up, not when the step changed.
                 needsGlide = false
                 fromRing = shownRing
                 fromHoles = shownHoles
@@ -802,9 +846,6 @@ private final class TutorialSpotlightView: UIView {
         scrim.holes = shownHoles.map { ($0.rect, $0.radius) } + [(bandShape.rect, bandShape.radius)]
 
         // The tip waits for the glide and a still target, then fades in; once shown it rides along.
-        let moved = abs(focus.target.minX - lastTarget.minX) + abs(focus.target.minY - lastTarget.minY)
-        lastTarget = focus.target
-        stillFrames = moved < 0.5 ? stillFrames + 1 : 0
         if tipShown {
             placeTip(focus)
         } else if !tipLeaving, p >= 1, stillFrames >= 2 {
@@ -842,7 +883,7 @@ private final class TutorialSpotlightView: UIView {
         tipAnimToken += 1
         let animToken = tipAnimToken
         tip.layer.removeAllAnimations()
-        Motion.fade(Motion.fast, animations: {
+        Motion.fade(0.09, animations: {
             self.tip.alpha = 0
         }, completion: { [weak self] in
             guard let self, self.tipAnimToken == animToken else { return }
