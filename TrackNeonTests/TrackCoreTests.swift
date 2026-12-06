@@ -585,6 +585,13 @@ final class TrackCoreTests: XCTestCase {
         let skipped = RestTimer.shift(deltaSeconds: 0)
         XCTAssertNil(skipped)
         XCTAssertNil(TrackStore.shared.state.restUntil)
+
+        // Expired restUntil must be cleared cleanly by RestLive.syncOnActive() (never stay stuck at 0:00)
+        let active = Session(id: "act-sync", splitId: "sp1", name: "Push", exercises: [Exercise(name: "Bench press", sets: [TrainingSet(kg: 60, reps: 8, rir: 2, done: true)])], startedAt: nowMs() - 60_000, finishedAt: nil)
+        TrackStore.shared.commit { s in var n = s; n.active = active; n.restUntil = nowMs() - 5_000; return n }
+        RestLive.syncOnActive()
+        XCTAssertNil(TrackStore.shared.state.restUntil)
+        TrackStore.shared.commit { s in var n = s; n.active = nil; return n }
     }
 
     func testEditHistorySessionKeepsXPAndRecountsSets() {

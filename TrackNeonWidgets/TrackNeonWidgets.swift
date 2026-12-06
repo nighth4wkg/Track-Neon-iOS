@@ -33,64 +33,25 @@ private enum WidgetPalette {
     static let hairline = Color.white.opacity(0.11)
 }
 
-/// Update motion, measured from a reference film: small things spring with a little overshoot,
-/// big moves ease out with none, and each part follows the one before by a frame or two.
-/// The system only animates on an update and caps each animation at 2 seconds.
-private enum Motion {
-    static let step = 0.05
-    static let settle = Animation.spring(duration: 0.3, bounce: 0)
-    static let spring = Animation.spring(duration: 0.17, bounce: 0.2)
-    /// The timer and ring lead: they slide out first when rest ends.
-    static var lead: AnyTransition { .push(from: .bottom).animation(settle) }
-    /// "Go" and the checkmark pop in after the lead, `after` steps later.
-    static func pop(after steps: Int) -> AnyTransition {
-        AnyTransition.scale(scale: 0.6).combined(with: .opacity).animation(spring.delay(step * Double(steps)))
-    }
-}
-
 struct RestLiveWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: RestAttributes.self) { context in
-            let activeRest = isResting(context)
-            // Lock Screen / Notification Center banner — Track raised card with top specular edge, sunk ring well, and tactile pill buttons
+            let resting = isResting(context)
             ZStack {
                 LinearGradient(colors: [WidgetPalette.cardTop, WidgetPalette.cardBot], startPoint: .top, endPoint: .bottom)
                 RadialGradient(
-                    colors: [WidgetPalette.green.opacity(activeRest ? 0.14 : 0.22), .clear],
+                    colors: [WidgetPalette.green.opacity(resting ? 0.14 : 0.22), .clear],
                     center: .topTrailing,
                     startRadius: 8,
                     endRadius: 210
                 )
                 VStack(spacing: 14) {
                     HStack(spacing: 12) {
-                        // Sunk circular ring well
-                        ZStack {
-                            Circle()
-                                .fill(WidgetPalette.well)
-                                .overlay(Circle().strokeBorder(Color.white.opacity(0.06), lineWidth: 1))
-                                .frame(width: 46, height: 46)
-                            if activeRest {
-                                ProgressView(timerInterval: safeRange(context.state), countsDown: true) {
-                                    EmptyView()
-                                } currentValueLabel: {
-                                    EmptyView()
-                                }
-                                .progressViewStyle(.circular)
-                                .tint(WidgetPalette.green)
-                                .frame(width: 30, height: 30)
-                                .transition(Motion.lead)
-                            } else {
-                                Image(systemName: "checkmark")
-                                    .font(.system(size: 18, weight: .bold))
-                                    .foregroundStyle(WidgetPalette.green)
-                                    .transition(Motion.pop(after: 2))
-                            }
-                        }
+                        statusRing(state: context.state, resting: resting, wellSize: 46, ringSize: 30, checkSize: 18)
 
                         VStack(alignment: .leading, spacing: 2) {
-                            // The set count sits above the name; REST joins it only while resting ("Go" already says ready).
                             HStack(spacing: 6) {
-                                if activeRest {
+                                if resting {
                                     Text("REST")
                                         .font(.system(size: 11, weight: .bold))
                                         .tracking(0.8)
@@ -98,7 +59,6 @@ struct RestLiveWidget: Widget {
                                         .padding(.horizontal, 7)
                                         .padding(.vertical, 2)
                                         .background(Capsule().fill(WidgetPalette.green.opacity(0.15)))
-                                        .transition(Motion.lead)
                                 }
                                 setCount(context.state, size: 12)
                             }
@@ -109,24 +69,11 @@ struct RestLiveWidget: Widget {
                         }
 
                         Spacer(minLength: 8)
-
-                        if activeRest {
-                            Text(timerInterval: remainingRange(context.state), countsDown: true)
-                                .font(.system(size: 32, weight: .bold).monospacedDigit())
-                                .foregroundStyle(WidgetPalette.text)
-                                .multilineTextAlignment(.trailing)
-                                .lineLimit(1)
-                                .transition(Motion.lead)
-                        } else {
-                            Text("Go")
-                                .font(.system(size: 28, weight: .bold))
-                                .foregroundStyle(WidgetPalette.green)
-                                .transition(Motion.pop(after: 1))
-                        }
+                        trailingReadout(state: context.state, resting: resting, timerSize: 32, goSize: 28)
                     }
 
-                    if context.state.resting {
-                        controlsRow(stale: context.isStale)
+                    if resting {
+                        controlsRow()
                     }
                 }
                 .padding(.horizontal, 16)
@@ -135,49 +82,26 @@ struct RestLiveWidget: Widget {
             .activityBackgroundTint(WidgetPalette.bg)
             .activitySystemActionForegroundColor(WidgetPalette.green)
         } dynamicIsland: { context in
-            let activeRest = isResting(context)
+            let resting = isResting(context)
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     HStack(spacing: 10) {
-                        ZStack {
-                            Circle()
-                                .fill(WidgetPalette.well)
-                                .overlay(Circle().strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
-                                .frame(width: 38, height: 38)
-                            if activeRest {
-                                ProgressView(timerInterval: safeRange(context.state), countsDown: true) {
-                                    EmptyView()
-                                } currentValueLabel: {
-                                    EmptyView()
-                                }
-                                .progressViewStyle(.circular)
-                                .tint(WidgetPalette.green)
-                                .frame(width: 24, height: 24)
-                                .transition(Motion.lead)
-                            } else {
-                                Image(systemName: "checkmark")
-                                    .font(.system(size: 15, weight: .bold))
-                                    .foregroundStyle(WidgetPalette.green)
-                                    .transition(Motion.pop(after: 2))
-                            }
-                        }
+                        statusRing(state: context.state, resting: resting, wellSize: 38, ringSize: 24, checkSize: 15)
                         VStack(alignment: .leading, spacing: 1) {
-                            // Two lines fit: Rest over the set count while resting, the set count over the name when ready.
-                            let hasCount = context.state.setsPlanned ?? 0 > 0
-                            if activeRest {
+                            let hasCount = (context.state.setsPlanned ?? 0) > 0
+                            if resting {
                                 Text("Rest")
                                     .font(.system(size: 15, weight: .bold))
                                     .foregroundStyle(WidgetPalette.text)
                                     .lineLimit(1)
-                                    .transition(Motion.lead)
                             }
                             if hasCount {
                                 setCount(context.state, size: 12)
                             }
-                            if !activeRest || !hasCount {
+                            if !resting || !hasCount {
                                 Text(context.attributes.workout)
-                                    .font(.system(size: activeRest ? 12 : 15, weight: activeRest ? .medium : .bold))
-                                    .foregroundStyle(activeRest ? WidgetPalette.muted : WidgetPalette.text)
+                                    .font(.system(size: resting ? 12 : 15, weight: resting ? .medium : .bold))
+                                    .foregroundStyle(resting ? WidgetPalette.muted : WidgetPalette.text)
                                     .lineLimit(1)
                             }
                         }
@@ -186,33 +110,19 @@ struct RestLiveWidget: Widget {
                     .frame(maxHeight: .infinity)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Group {
-                        if activeRest {
-                            Text(timerInterval: remainingRange(context.state), countsDown: true)
-                                .font(.system(size: 32, weight: .bold).monospacedDigit())
-                                .foregroundStyle(WidgetPalette.text)
-                                .multilineTextAlignment(.trailing)
-                                .lineLimit(1)
-                                .transition(Motion.lead)
-                        } else {
-                            Text("Go")
-                                .font(.system(size: 28, weight: .bold))
-                                .foregroundStyle(WidgetPalette.green)
-                                .transition(Motion.pop(after: 1))
-                        }
-                    }
-                    .padding(.trailing, 4)
-                    .frame(maxHeight: .infinity)
+                    trailingReadout(state: context.state, resting: resting, timerSize: 32, goSize: 28)
+                        .padding(.trailing, 4)
+                        .frame(maxHeight: .infinity)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    if context.state.resting {
-                        controlsRow(stale: context.isStale)
+                    if resting {
+                        controlsRow()
                             .padding(.horizontal, 4)
                             .padding(.top, 8)
                     }
                 }
             } compactLeading: {
-                if activeRest {
+                if resting {
                     ProgressView(timerInterval: safeRange(context.state), countsDown: true) {
                         EmptyView()
                     } currentValueLabel: {
@@ -221,29 +131,26 @@ struct RestLiveWidget: Widget {
                     .progressViewStyle(.circular)
                     .tint(WidgetPalette.green)
                     .frame(width: 19, height: 19)
-                    .transition(Motion.lead)
                 } else {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 15, weight: .bold))
                         .foregroundStyle(WidgetPalette.green)
-                        .transition(Motion.pop(after: 0))
                 }
             } compactTrailing: {
-                if activeRest {
+                if resting {
                     Text(timerInterval: remainingRange(context.state), countsDown: true)
                         .font(.system(size: 13, weight: .bold).monospacedDigit())
                         .foregroundStyle(WidgetPalette.green)
                         .multilineTextAlignment(.trailing)
                         .frame(maxWidth: 46)
-                        .transition(Motion.lead)
+                        .contentTransition(.numericText(countsDown: true))
                 } else {
                     Text("Go")
                         .font(.system(size: 13, weight: .bold))
                         .foregroundStyle(WidgetPalette.green)
-                        .transition(Motion.pop(after: 1))
                 }
             } minimal: {
-                if activeRest {
+                if resting {
                     ProgressView(timerInterval: safeRange(context.state), countsDown: true) {
                         EmptyView()
                     } currentValueLabel: {
@@ -252,19 +159,61 @@ struct RestLiveWidget: Widget {
                     .progressViewStyle(.circular)
                     .tint(WidgetPalette.green)
                     .frame(width: 19, height: 19)
-                    .transition(Motion.lead)
                 } else {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(WidgetPalette.green)
-                        .transition(Motion.pop(after: 0))
                 }
             }
             .keylineTint(WidgetPalette.green)
         }
     }
 
-    /// "3 of 12 sets": the number rolls to the next digit each time a set is logged.
+    /// Triple-guarded rest check so an expired timer never renders `0:00` once `until` has passed or iOS marks it stale.
+    private func isResting(_ context: ActivityViewContext<RestAttributes>) -> Bool {
+        context.state.resting && !context.isStale && context.state.until > Date.now
+    }
+
+    @ViewBuilder
+    private func statusRing(state: RestAttributes.ContentState, resting: Bool, wellSize: CGFloat, ringSize: CGFloat, checkSize: CGFloat) -> some View {
+        ZStack {
+            Circle()
+                .fill(WidgetPalette.well)
+                .overlay(Circle().strokeBorder(Color.white.opacity(0.07), lineWidth: 1))
+                .frame(width: wellSize, height: wellSize)
+            if resting {
+                ProgressView(timerInterval: safeRange(state), countsDown: true) {
+                    EmptyView()
+                } currentValueLabel: {
+                    EmptyView()
+                }
+                .progressViewStyle(.circular)
+                .tint(WidgetPalette.green)
+                .frame(width: ringSize, height: ringSize)
+            } else {
+                Image(systemName: "checkmark")
+                    .font(.system(size: checkSize, weight: .bold))
+                    .foregroundStyle(WidgetPalette.green)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func trailingReadout(state: RestAttributes.ContentState, resting: Bool, timerSize: CGFloat, goSize: CGFloat) -> some View {
+        if resting {
+            Text(timerInterval: remainingRange(state), countsDown: true)
+                .font(.system(size: timerSize, weight: .bold).monospacedDigit())
+                .foregroundStyle(WidgetPalette.text)
+                .multilineTextAlignment(.trailing)
+                .lineLimit(1)
+                .contentTransition(.numericText(countsDown: true))
+        } else {
+            Text("Go")
+                .font(.system(size: goSize, weight: .bold))
+                .foregroundStyle(WidgetPalette.green)
+        }
+    }
+
     @ViewBuilder
     private func setCount(_ state: RestAttributes.ContentState, size: CGFloat) -> some View {
         if let done = state.setsDone, let planned = state.setsPlanned, planned > 0 {
@@ -273,12 +222,7 @@ struct RestLiveWidget: Widget {
                 .foregroundStyle(WidgetPalette.muted)
                 .lineLimit(1)
                 .contentTransition(.numericText(value: Double(done)))
-                .animation(Motion.settle, value: done)
         }
-    }
-
-    private func isResting(_ context: ActivityViewContext<RestAttributes>) -> Bool {
-        context.state.resting && !context.isStale
     }
 
     private func safeRange(_ state: RestAttributes.ContentState) -> ClosedRange<Date> {
@@ -290,18 +234,16 @@ struct RestLiveWidget: Widget {
         return now...max(now, state.until)
     }
 
-    private func controlsRow(stale: Bool) -> some View {
+    private func controlsRow() -> some View {
         HStack(spacing: 8) {
-            if !stale {
-                Button(intent: RestIntent(seconds: -RestIntent.step)) {
-                    raisedPill("−\(RestIntent.step)s", primary: false)
-                }
-                Button(intent: RestIntent(seconds: RestIntent.step)) {
-                    raisedPill("+\(RestIntent.step)s", primary: false)
-                }
+            Button(intent: RestIntent(seconds: -RestIntent.step)) {
+                raisedPill("−\(RestIntent.step)s", primary: false)
+            }
+            Button(intent: RestIntent(seconds: RestIntent.step)) {
+                raisedPill("+\(RestIntent.step)s", primary: false)
             }
             Button(intent: RestIntent(seconds: 0)) {
-                raisedPill(stale ? "Done" : "Skip", primary: true)
+                raisedPill("Skip", primary: true)
             }
         }
         .buttonStyle(.plain)
@@ -324,13 +266,10 @@ struct RestLiveWidget: Widget {
                             endPoint: .bottom
                         )
                     )
-                    .overlay(
-                        Capsule()
-                            .strokeBorder(
-                                primary ? Color.white.opacity(0.22) : WidgetPalette.hairline,
-                                lineWidth: 1
-                            )
-                    )
+            )
+            .overlay(
+                Capsule()
+                    .strokeBorder(primary ? Color.white.opacity(0.28) : WidgetPalette.hairline, lineWidth: 1)
             )
     }
 }

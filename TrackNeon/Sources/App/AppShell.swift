@@ -1,8 +1,10 @@
 import UIKit
+import UserNotifications
 
 @main
-final class AppDelegate: UIResponder, UIApplicationDelegate {
+final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
         RestIntent.change = { seconds in
             await MainActor.run {
                 _ = RestTimer.shift(deltaSeconds: seconds)
@@ -11,6 +13,24 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
             await RestLive.awaitPending()
         }
         return true
+    }
+
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        Task { @MainActor in RestLive.syncOnActive() }
+        completionHandler([.banner, .sound])
+    }
+
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        Task { @MainActor in RestLive.syncOnActive() }
+        completionHandler()
     }
 
     func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
@@ -51,6 +71,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
                 _ = LiftDetection.shared.detectLift(name)
             }
         }
+    }
+
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        RestLive.syncOnActive()
     }
 
     func sceneWillResignActive(_ scene: UIScene) {

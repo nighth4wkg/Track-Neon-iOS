@@ -10,7 +10,13 @@ final class EditSessionSheetController: TrackSheetController {
     private var texts: [String: SetInput] = [:]
     private var originalTexts: [String: SetInput] = [:]
     private var fields: [String: (weight: SunkField, reps: SunkField, rir: SunkField)] = [:]
-    private var errorText = ""
+    private let errorLabel = makeLabel("", font: Tokens.Font.t14, color: Tokens.Color.red)
+    private var errorText = "" {
+        didSet {
+            errorLabel.text = errorText
+            errorLabel.isHidden = errorText.isEmpty
+        }
+    }
 
     init(session: Session) {
         self.sessionId = session.id
@@ -27,6 +33,8 @@ final class EditSessionSheetController: TrackSheetController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        errorLabel.isHidden = true
+        footContainer.addArrangedSubview(errorLabel)
         let saveBtn = PillButton(style: .primary, title: "Save changes")
         saveBtn.addAction(UIAction { [weak self] _ in self?.save() }, for: .touchUpInside)
         footContainer.addArrangedSubview(saveBtn)
@@ -140,11 +148,6 @@ final class EditSessionSheetController: TrackSheetController {
         }, for: .touchUpInside)
         bodyStack.addArrangedSubview(addExBtn)
         bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
-
-        if !errorText.isEmpty {
-            bodyStack.addArrangedSubview(makeLabel(errorText, font: Tokens.Font.t14, color: Tokens.Color.red))
-            bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
-        }
     }
 
     /// The workout card's column header, with the Done column left blank above the delete buttons.
@@ -247,7 +250,6 @@ final class EditSessionSheetController: TrackSheetController {
         if let problem {
             Haptics.tap()
             errorText = problem
-            render()
             return
         }
         if edited == original {
