@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.60",
+          "buildVersion": "60",
+          "date": "2026-12-06T08:22:25Z",
+          "localizedDescription": "Auto-scroll Progress/History search bars above keyboard + hide New split presets while typing",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.60/TrackNeon.ipa",
+          "size": 1582854,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.59",
           "buildVersion": "59",
           "date": "2026-12-06T08:12:44Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Widget motion: lead transition is computed, AnyTransition isn't Sendable",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.50/TrackNeon.ipa",
           "size": 1556726,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.48",
-          "buildVersion": "48",
-          "date": "2026-12-04T11:29:40Z",
-          "localizedDescription": "Edit workout asks before discarding, renames and adds exercises, recounts XP when the set count changes; History rows swipe to delete",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.48/TrackNeon.ipa",
-          "size": 1547605,
           "minOSVersion": "26.0"
         }
       ],
