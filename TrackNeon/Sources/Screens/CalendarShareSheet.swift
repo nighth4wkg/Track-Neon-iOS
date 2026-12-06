@@ -267,9 +267,18 @@ enum CalendarShareRenderer {
         let radius = Tokens.Radius.card * scale
         let cardPath = UIBezierPath(roundedRect: rect, cornerRadius: radius)
 
-        // Elevated dark glass fill
-        (overPhoto ? Tokens.Color.card.withAlphaComponent(0.84) : Tokens.Color.card).setFill()
-        cardPath.fill()
+        // Elevated Track Neon dark glass gradient fill
+        cg.saveGState()
+        cardPath.addClip()
+        let alpha: CGFloat = overPhoto ? 0.84 : 1.0
+        let fillColors = [
+            Tokens.Color.cardTop.withAlphaComponent(alpha).cgColor,
+            Tokens.Color.cardBot.withAlphaComponent(alpha).cgColor,
+        ] as CFArray
+        if let grad = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!, colors: fillColors, locations: [0, 1]) {
+            cg.drawLinearGradient(grad, start: CGPoint(x: 0, y: rect.minY), end: CGPoint(x: 0, y: rect.maxY), options: [])
+        }
+        cg.restoreGState()
 
         // Crisp 1pt border
         cg.saveGState()

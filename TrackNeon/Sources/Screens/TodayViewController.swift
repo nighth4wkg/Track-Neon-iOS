@@ -664,9 +664,21 @@ final class NewSplitSheetController: TrackSheetController {
         templatesSection.addArrangedSubview(templatesStack)
         templatesSection.addArrangedSubview(spacer(Tokens.Space.s2))
         templatesSection.addArrangedSubview(templateErrorLabel)
-        templatesSection.addArrangedSubview(spacer(Tokens.Space.s3))
-        let importBtn = PillButton(style: .secondary, title: "Import split", icon: Tokens.symbol("square.and.arrow.down", size: Tokens.IconSize.small))
+        templatesSection.addArrangedSubview(spacer(Tokens.Space.s4))
+        var cfg = UIButton.Configuration.plain()
+        cfg.title = "Import shared split"
+        cfg.image = Tokens.symbol("square.and.arrow.down", size: Tokens.IconSize.small, weight: .semibold)
+        cfg.imagePadding = Tokens.Space.s2
+        cfg.baseForegroundColor = Tokens.Color.green
+        cfg.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
+            var out = incoming
+            out.font = Tokens.Font.t14
+            return out
+        }
+        let importBtn = UIButton(configuration: cfg)
+        importBtn.heightAnchor.constraint(equalToConstant: Tokens.Size.control).isActive = true
         importBtn.addAction(UIAction { [weak self] _ in
+            Haptics.tap()
             self?.dismissQuickly { self?.onImport() }
         }, for: .touchUpInside)
         templatesSection.addArrangedSubview(importBtn)
