@@ -32,7 +32,7 @@ final class TutorialViewController: UIViewController {
     private var demoSetupNote: String? = nil
 
     private weak var workoutSetsLbl: UILabel?
-    private weak var workoutProgress: ProgressBarView?
+    private weak var workoutProgress: BarView?
     private weak var workoutRowsStack: UIStackView?
     private weak var workoutExNameLbl: UILabel?
     private weak var workoutNoteLbl: UILabel?
@@ -698,7 +698,7 @@ final class TutorialViewController: UIViewController {
         stageStack.addArrangedSubview(head)
 
         stageStack.addArrangedSubview(spacer(Tokens.Space.s3))
-        let prog = ProgressBarView(value: CGFloat(demoDoneSets) / CGFloat(demoPlannedSets))
+        let prog = BarView(value: CGFloat(demoDoneSets) / CGFloat(demoPlannedSets))
         workoutProgress = prog
         stageStack.addArrangedSubview(prog)
 
@@ -934,7 +934,7 @@ final class TutorialViewController: UIViewController {
         let ladder = UIStackView(); ladder.axis = .horizontal; ladder.distribution = .fillEqually; ladder.spacing = Tokens.Space.s1
         for i in 0..<5 {
             let pct: CGFloat = i < 2 ? 1.0 : (i == 2 ? 0.6 : 0)
-            ladder.addArrangedSubview(ProgressBarView(value: pct, color: Tokens.Color.rank[i]))
+            ladder.addArrangedSubview(BarView(value: pct, color: Tokens.Color.rank[i]))
         }
         cs.addArrangedSubview(ladder)
         stageStack.addArrangedSubview(card)
