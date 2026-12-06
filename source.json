@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.57",
+          "buildVersion": "57",
+          "date": "2026-12-06T07:48:13Z",
+          "localizedDescription": "UX polish: full-card split/history hold highlight, dismissQuickly menus, off-main PNG/share renders, keyboard curve sync",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.57/TrackNeon.ipa",
+          "size": 1569721,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.56",
           "buildVersion": "56",
           "date": "2026-12-06T03:20:35Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Edit workout: same title, column header, set labels, delete button and green Add set as the workout card",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.46/TrackNeon.ipa",
           "size": 1535986,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.44",
-          "buildVersion": "44",
-          "date": "2026-12-04T08:48:00Z",
-          "localizedDescription": "Suggestions on: start blank only where last time gives a hint, first time keeps routine numbers + test",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.44/TrackNeon.ipa",
-          "size": 1534227,
           "minOSVersion": "26.0"
         }
       ],
