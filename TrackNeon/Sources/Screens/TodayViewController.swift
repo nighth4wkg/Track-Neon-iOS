@@ -798,7 +798,8 @@ final class NewSplitSheetController: TrackSheetController {
         let templatesStack = UIStackView()
         templatesStack.axis = .vertical
         templatesStack.spacing = Tokens.Space.s3
-        for tmpl in SplitTemplates.all {
+        let templates = TrackStore.shared.isDemoMode ? [SplitTemplates.tutorial] : SplitTemplates.all
+        for tmpl in templates {
             let card = GradientSurfaceView(kind: .control, radius: Tokens.Radius.card)
             let row = ListRowButton(title: tmpl.name, trailingIcon: Tokens.symbol("plus", size: Tokens.IconSize.medium))
             row.addAction(UIAction { [weak self] _ in

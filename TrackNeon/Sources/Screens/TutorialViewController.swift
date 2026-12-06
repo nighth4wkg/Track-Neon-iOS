@@ -1,43 +1,60 @@
 import UIKit
 
-/// Interactive one-time tutorial driving the REAL Track Neon screens inside an isolated
-/// in-memory `TrackStore` demo sandbox (never touches disk, Live Activities, or user data).
+/// Interactive one-time tutorial. The REAL Track Neon screens run inside an in-memory `TrackStore`
+/// demo sandbox (no disk saves, Live Activities or notifications; the user's data comes back on exit).
+/// Every tap reaches the real control: the tutorial only dims what isn't this step's job, rings the
+/// control to use, and says what it does in a few words. It moves on when the app's state shows the step done.
 final class TutorialViewController: UIViewController {
     static let seenKey = "track.neon.tutorialSeen"
 
-    private enum Step: Int, CaseIterable {
-        case createSplit      // 0: Home -> tap +
-        case startWorkout     // 1: Home -> tap Start workout
-        case logSet           // 2: Workout -> tap Set 1 ✓
-        case addSet           // 3: Workout -> tap + Add set
-        case swipeDeleteSet   // 4: Workout -> swipe left on Set 2
-        case tapDeleteSet     // 5: Workout -> tap red ✕
-        case optionsSwapNote  // 6: Workout -> tap ··· (swap + pin setup note)
-        case finishWorkout    // 7: Workout -> tap Finish
-        case completeContinue // 8: Complete -> tap Continue
-        case tourHistory      // 9: Nav -> tap History tab
-        case tourProgress     // 10: Nav -> tap Progress tab
-        case tourRank         // 11: Nav -> tap Rank tab
-        case done             // 12: Dock -> tap Let's go
+    private enum Step: Int {
+        case newSplit       // Home: + opens New split
+        case pickTemplate   // New split: the tutorial's own small template
+        case startWorkout   // Split: Start workout
+        case logSet         // Workout: tick set 1
+        case addSet         // Workout: Add set
+        case swipeSet       // Workout: swipe set 2 left
+        case tapDelete      // Workout: tap the bin
+        case openOptions    // Workout: ··· on the exercise
+        case tapNote        // Options sheet: Setup note
+        case saveNote       // Setup note sheet: type, Save
+        case finish         // Workout: tick the rest, then Finish
+        case complete       // Complete: Continue
+        case tourHistory    // Nav: History
+        case tourProgress   // Nav: Progress
+        case tourRank       // Nav: Rank
+        case done           // Let's go
     }
 
-    private let barCount = 6
+    /// How long a step's target may be missing (a push, a sheet swap) before the tutorial steps aside.
+    private static let grace: CFTimeInterval = 0.6
+    private static let barCount = 6
+
     private let topBar = UIView()
+    private let barsStack = UIStackView()
     private var barFills: [UIView] = []
     private var barWidthConstraints: [NSLayoutConstraint] = []
-    private let skipBtn = CloseButton()
+    private let skipBtn = CloseButton(accessibilityLabel: "Skip tutorial")
 
     private let demoTabs = RootTabController()
     private lazy var demoNav = TrackNavigationController(rootViewController: demoTabs)
     private let stageContainer = UIView()
-    private let spotlight = TutorialSpotlightOverlay()
     private let letsGoBtn = PillButton(style: .primary, title: "Let’s go")
 
-    private var step: Step = .createSplit
-    private var initialSetCount = 0
-    nonisolated(unsafe) private var observerId: UUID?
+    private let overlay = TutorialOverlayController()
+    private var overlayWindow: TutorialOverlayWindow?
+    private var spotlight: TutorialSpotlightView { overlay.spotlight }
+
+    private var step: Step = .newSplit
+    private var missingSince: CFTimeInterval?
     private var displayLink: CADisplayLink?
     private var isFinishing = false
+
+    // What the demo held when the tutorial began, so each step can see its own change.
+    private var splitBase = 0
+    private var sessionBase = 0
+    private var noteBase = 0
+    private var setBase = 0
 
     init() {
         super.init(nibName: nil, bundle: nil)
@@ -52,30 +69,42 @@ final class TutorialViewController: UIViewController {
         view.backgroundColor = Tokens.Color.bg
 
         TrackStore.shared.beginDemo(Self.makeDemoTraining())
+        let s = TrackStore.shared.state
+        splitBase = s.splits.count
+        sessionBase = s.sessions.count
+        noteBase = s.settings.notes?.count ?? 0
 
         setupTopBar()
         setupEmbeddedApp()
-        setupOverlay()
-
-        observerId = TrackStore.shared.observe(.all) { [weak self] _ in
-            self?.handleStoreChanged()
-        }
-
-        let dl = CADisplayLink(target: self, selector: #selector(syncSpotlight))
-        dl.add(to: .main, forMode: .common)
-        displayLink = dl
-
-        enter(.createSplit)
+        setupLetsGo()
+        updateBars(for: step, animated: false)
     }
 
-    override func viewWillDisappear(_ animated: Bool) {
-        super.viewWillDisappear(animated)
-        displayLink?.invalidate()
-        displayLink = nil
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // The guide lives in its own window so it stays above the app's sheets (below the keyboard and toasts).
+        if overlayWindow == nil, !isFinishing, let scene = view.window?.windowScene {
+            let w = TutorialOverlayWindow(windowScene: scene)
+            w.windowLevel = .normal + 1
+            w.overrideUserInterfaceStyle = .dark
+            w.backgroundColor = .clear
+            w.rootViewController = overlay
+            w.isHidden = false
+            overlayWindow = w
+        }
+        if displayLink == nil, !isFinishing {
+            let dl = CADisplayLink(target: self, selector: #selector(tick))
+            dl.add(to: .main, forMode: .common)
+            displayLink = dl
+        }
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        if isBeingDismissed || isFinishing { tearDown() }
     }
 
     deinit {
-        if let id = observerId { TrackStore.detachObserver(id) }
         Task { @MainActor in
             TrackStore.shared.endDemo()
         }
@@ -88,26 +117,29 @@ final class TutorialViewController: UIViewController {
         topBar.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(topBar)
 
-        let barsStack = UIStackView()
         barsStack.axis = .horizontal
         barsStack.distribution = .fillEqually
         barsStack.spacing = Tokens.Space.s1
+        barsStack.isAccessibilityElement = true
+        barsStack.accessibilityTraits = .updatesFrequently
         barsStack.translatesAutoresizingMaskIntoConstraints = false
 
-        for _ in 0..<barCount {
+        // A step bar is half the app's bar, so six read as one quiet line.
+        let barHeight = Tokens.Size.bar / 2
+        for _ in 0..<Self.barCount {
             let track = UIView()
             track.backgroundColor = Tokens.Color.line
-            track.layer.cornerRadius = 2
+            track.layer.cornerRadius = barHeight / 2
             track.clipsToBounds = true
             track.translatesAutoresizingMaskIntoConstraints = false
-            track.heightAnchor.constraint(equalToConstant: 4).isActive = true
+            track.heightAnchor.constraint(equalToConstant: barHeight).isActive = true
 
             let fill = UIView()
             fill.backgroundColor = Tokens.Color.text
-            fill.layer.cornerRadius = 2
+            fill.layer.cornerRadius = barHeight / 2
             fill.translatesAutoresizingMaskIntoConstraints = false
             track.addSubview(fill)
-            let w = fill.widthAnchor.constraint(equalTo: track.widthAnchor, multiplier: 0.0001)
+            let w = fill.widthAnchor.constraint(equalToConstant: 0)
             NSLayoutConstraint.activate([
                 fill.topAnchor.constraint(equalTo: track.topAnchor),
                 fill.bottomAnchor.constraint(equalTo: track.bottomAnchor),
@@ -119,7 +151,6 @@ final class TutorialViewController: UIViewController {
             barsStack.addArrangedSubview(track)
         }
 
-        skipBtn.accessibilityLabel = "Skip tutorial"
         skipBtn.addAction(UIAction { [weak self] _ in self?.finishTutorial() }, for: .touchUpInside)
 
         topBar.addSubview(barsStack)
@@ -128,14 +159,14 @@ final class TutorialViewController: UIViewController {
             topBar.topAnchor.constraint(equalTo: view.topAnchor),
             topBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             topBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            topBar.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: Tokens.Size.control + Tokens.Space.s2),
+
+            skipBtn.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: Tokens.Space.s2),
+            skipBtn.trailingAnchor.constraint(equalTo: topBar.trailingAnchor, constant: -Tokens.Space.s4),
+            topBar.bottomAnchor.constraint(equalTo: skipBtn.bottomAnchor, constant: Tokens.Space.s2),
 
             barsStack.leadingAnchor.constraint(equalTo: topBar.leadingAnchor, constant: Tokens.Space.s4),
-            barsStack.bottomAnchor.constraint(equalTo: topBar.bottomAnchor, constant: -(Tokens.Size.control / 2 + Tokens.Space.s1 - 2)),
             barsStack.trailingAnchor.constraint(equalTo: skipBtn.leadingAnchor, constant: -Tokens.Space.s3),
-
-            skipBtn.trailingAnchor.constraint(equalTo: topBar.trailingAnchor, constant: -Tokens.Space.s4),
-            skipBtn.centerYAnchor.constraint(equalTo: barsStack.centerYAnchor),
+            barsStack.centerYAnchor.constraint(equalTo: skipBtn.centerYAnchor),
         ])
     }
 
@@ -162,275 +193,233 @@ final class TutorialViewController: UIViewController {
         ])
     }
 
-    private func setupOverlay() {
-        spotlight.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(spotlight)
-
+    private func setupLetsGo() {
         letsGoBtn.isHidden = true
         letsGoBtn.translatesAutoresizingMaskIntoConstraints = false
         letsGoBtn.addAction(UIAction { [weak self] _ in self?.finishTutorial() }, for: .touchUpInside)
         view.addSubview(letsGoBtn)
-
-        view.bringSubviewToFront(topBar)
-
         NSLayoutConstraint.activate([
-            spotlight.topAnchor.constraint(equalTo: topBar.bottomAnchor),
-            spotlight.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            spotlight.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            spotlight.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-
             letsGoBtn.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Tokens.Space.s4),
             letsGoBtn.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Tokens.Space.s4),
             letsGoBtn.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -Tokens.Space.s4),
         ])
     }
 
-    // MARK: - Step Machine
+    // MARK: - Steps
 
     private func enter(_ next: Step) {
+        guard next != step else { return }
         step = next
-        updateBars(for: next)
-        letsGoBtn.isHidden = (next != .done)
-        spotlight.interceptAction = nil
+        missingSince = nil
+        updateBars(for: next, animated: true)
+        if next == .done { showLetsGo() }
+    }
 
-        switch next {
-        case .createSplit:
-            spotlight.interceptAction = { [weak self] in
-                guard let self else { return }
-                Haptics.tap()
-                let pushA = Self.makeDemoSplit(name: "Push A")
-                TrackStore.shared.commit { s in
-                    var n = s
-                    n.splits.insert(pushA, at: 0)
-                    return n
-                }
-                self.enter(.startWorkout)
-            }
-        case .optionsSwapNote:
-            spotlight.interceptAction = { [weak self] in
-                guard let self else { return }
-                Haptics.tap()
-                TrackStore.shared.commit { s in
-                    var n = s
-                    guard var active = n.active, !active.exercises.isEmpty else { return s }
-                    active.exercises[0].name = "Incline dumbbell press"
-                    // Mark remaining sets done with valid demo numbers so real Finish completes cleanly with XP
-                    for ei in active.exercises.indices {
-                        for si in active.exercises[ei].sets.indices {
-                            if active.exercises[ei].sets[si].kg == nil { active.exercises[ei].sets[si].kg = 60 }
-                            if active.exercises[ei].sets[si].reps == nil { active.exercises[ei].sets[si].reps = 8 }
-                            if active.exercises[ei].sets[si].rir == nil { active.exercises[ei].sets[si].rir = 2 }
-                            active.exercises[ei].sets[si].done = true
-                        }
-                    }
-                    n.active = active
-                    var notes = n.settings.notes ?? [:]
-                    notes[LiftDetection.shared.nameKey("Incline dumbbell press")] = "Seat 4 · 1s pause"
-                    n.settings.notes = notes
-                    return n
-                }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
-                    self?.enter(.finishWorkout)
-                }
-            }
+    /// Reads the real app (store + screens) and moves to the step it shows. Never fakes a result.
+    private func advance() {
+        let s = TrackStore.shared.state
+        let sheet = topSheetView()
+        let sets = s.active?.exercises.first?.sets.count ?? 0
+        let notes = s.settings.notes?.count ?? 0
+        let waited = missingSince.map { CACurrentMediaTime() - $0 > Self.grace } ?? false
+
+        // A discarded workout goes back to starting one.
+        if step.rawValue >= Step.logSet.rawValue, step.rawValue <= Step.finish.rawValue,
+           s.active == nil, s.sessions.count == sessionBase {
+            enter(.startWorkout)
+            return
+        }
+
+        switch step {
+        case .newSplit:
+            if s.splits.count > splitBase { enter(.startWorkout) }
+            else if labeled(in: sheet, SplitTemplates.tutorial.name) != nil { enter(.pickTemplate) }
+        case .pickTemplate:
+            if s.splits.count > splitBase { enter(.startWorkout) }
+            else if sheet == nil, waited { enter(.newSplit) }
+        case .startWorkout:
+            if s.active != nil { setBase = sets; enter(.logSet) }
+        case .logSet:
+            let done = s.active?.exercises.reduce(0) { $0 + Sets.doneCount($1.sets) } ?? 0
+            if done > 0 { setBase = sets; enter(.addSet) }
+        case .addSet:
+            if sets > setBase { setBase = sets; enter(.swipeSet) }
+        case .swipeSet:
+            if sets < setBase { enter(.openOptions) }
+            else if deleteButton() != nil { enter(.tapDelete) }
+        case .tapDelete:
+            if sets < setBase { enter(.openOptions) }
+            else if deleteButton() == nil, waited { enter(.swipeSet) }
+        case .openOptions:
+            if labeled(in: sheet, "Setup note") != nil { enter(.tapNote) }
+        case .tapNote:
+            if notes > noteBase { enter(.finish) }
+            else if find(in: sheet, { $0 is SunkField }) != nil { enter(.saveNote) }
+            else if sheet == nil, waited { enter(.openOptions) }
+        case .saveNote:
+            if notes > noteBase { enter(.finish) }
+            else if sheet == nil, waited { enter(.openOptions) }
+        case .finish:
+            if s.active == nil, s.sessions.count > sessionBase { enter(.complete) }
+        case .complete:
+            if demoNav.topViewController === demoTabs { enter(.tourHistory) }
         case .tourHistory:
-            spotlight.interceptAction = { [weak self] in
-                Haptics.tap()
-                self?.demoTabs.selectTab(1, animated: true)
-                self?.enter(.tourProgress)
-            }
+            if demoTabs.selectedIndex == 1 { enter(.tourProgress) }
         case .tourProgress:
-            spotlight.interceptAction = { [weak self] in
-                Haptics.tap()
-                self?.demoTabs.selectTab(2, animated: true)
-                self?.enter(.tourRank)
-            }
+            if demoTabs.selectedIndex == 2 { enter(.tourRank) }
         case .tourRank:
-            spotlight.interceptAction = { [weak self] in
-                Haptics.tap()
-                self?.demoTabs.selectTab(3, animated: true)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-                    self?.enter(.done)
-                }
-            }
+            if demoTabs.selectedIndex == 3 { enter(.done) }
         case .done:
-            demoTabs.navPill.isHidden = true
-            view.bringSubviewToFront(letsGoBtn)
-        default:
-            break
-        }
-
-        syncSpotlight()
-    }
-
-    private func handleStoreChanged() {
-        let state = TrackStore.shared.state
-        switch step {
-        case .startWorkout:
-            if let active = state.active {
-                initialSetCount = active.exercises.first?.sets.count ?? 0
-                enter(.logSet)
-            }
-        case .logSet:
-            if let firstDone = state.active?.exercises.first?.sets.first?.done, firstDone {
-                initialSetCount = state.active?.exercises.first?.sets.count ?? 0
-                enter(.addSet)
-            }
-        case .addSet:
-            let count = state.active?.exercises.first?.sets.count ?? 0
-            if count > initialSetCount {
-                initialSetCount = count
-                enter(.swipeDeleteSet)
-            }
-        case .swipeDeleteSet, .tapDeleteSet:
-            let count = state.active?.exercises.first?.sets.count ?? 0
-            if count < initialSetCount {
-                enter(.optionsSwapNote)
-            }
-        case .finishWorkout:
-            if state.active == nil {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
-                    self?.enter(.completeContinue)
-                }
-            }
-        default:
             break
         }
     }
 
-    // MARK: - Live Target Resolution (120Hz)
-
-    @objc private func syncSpotlight() {
-        guard !isFinishing else { return }
-
-        // Detect completion Continue -> popped back to RootTabController
-        if step == .completeContinue, demoNav.topViewController === demoTabs {
-            enter(.tourHistory)
-            return
+    @objc private func tick() {
+        guard !isFinishing, overlayWindow != nil else { return }
+        advance()
+        let now = CACurrentMediaTime()
+        let focus = resolve(step)
+        if focus == nil {
+            if missingSince == nil { missingSince = now }
+        } else {
+            missingSince = nil
         }
-
-        // Detect real swipe-to-arm on Set 2 row revealing Delete set 2 button
-        if step == .swipeDeleteSet, let del = findVisibleView(in: demoNav.view, where: { $0.accessibilityLabel == "Delete set 2" }) {
-            enter(.tapDeleteSet)
-            _ = del
-            return
-        }
-
-        guard let spec = resolveSpec(for: step) else {
-            spotlight.clear()
-            return
-        }
-        spotlight.update(
-            targetRect: spec.rect,
-            cornerRadius: spec.radius,
-            tip: spec.tip,
-            tipAbove: spec.tipAbove
-        )
+        let lost = missingSince.map { now - $0 > Self.grace } ?? false
+        spotlight.band = spotlight.convert(topBar.convert(topBar.bounds, to: nil), from: nil)
+        spotlight.bandLit = topSheetView() == nil
+        spotlight.aim(focus, token: step.rawValue, lost: lost, now: now)
     }
 
-    private struct TargetSpec {
-        let rect: CGRect
-        let radius: CGFloat
-        let tip: String
-        let tipAbove: Bool
-    }
+    // MARK: - What each step points at
 
-    private func resolveSpec(for step: Step) -> TargetSpec? {
-        let root = demoNav.view!
-        func rectOf(_ v: UIView) -> CGRect { v.convert(v.bounds, to: spotlight) }
-        func pillRadius(_ r: CGRect) -> CGFloat { r.height / 2 }
+    private func resolve(_ step: Step) -> TutorialFocus? {
+        let sheet = topSheetView()
+        let stage = demoNav.view!
+        let sheetStep = step == .pickTemplate || step == .tapNote || step == .saveNote
+        // A sheet the step doesn't expect (a confirm, a picker) is the user's: step aside until it closes.
+        if sheetStep != (sheet != nil) { return nil }
 
         switch step {
-        case .createSplit:
-            guard let v = findVisibleView(in: root, where: { $0.accessibilityLabel == "New split" }) else { return nil }
-            let r = rectOf(v)
-            return TargetSpec(rect: r, radius: pillRadius(r), tip: "Tap + to create a split", tipAbove: true)
+        case .newSplit:
+            guard let v = labeled(in: stage, "New split") else { return nil }
+            return TutorialFocus(target: rect(v), radius: rect(v).height / 2, tip: "Tap + to make a split", tipAbove: false)
+
+        case .pickTemplate:
+            guard let row = labeled(in: sheet, SplitTemplates.tutorial.name), let card = row.superview else { return nil }
+            return TutorialFocus(target: rect(card), radius: Tokens.Radius.card, tip: "Pick this template", tipAbove: false)
 
         case .startWorkout:
-            guard let v = findVisibleView(in: root, where: { $0 is PillButton && $0.accessibilityLabel == "Start workout" }) else { return nil }
-            let r = rectOf(v)
-            return TargetSpec(rect: r, radius: pillRadius(r), tip: "Tap Start workout to begin", tipAbove: false)
+            guard let v = find(in: stage, { $0 is PillButton && $0.accessibilityLabel == "Start workout" }) else { return nil }
+            return TutorialFocus(target: rect(v), radius: rect(v).height / 2, tip: "Start the workout", tipAbove: true)
 
         case .logSet:
-            guard let v = findVisibleView(in: root, where: { $0.accessibilityLabel == "Mark set 1 done" }) else { return nil }
-            let r = rectOf(v)
-            return TargetSpec(rect: r, radius: Tokens.Radius.inner, tip: "Tap ✓ to log a set & start rest", tipAbove: false)
+            guard let card = exerciseCard(), let v = labeled(in: card, "Mark set 1 done") else { return nil }
+            return TutorialFocus(target: rect(v), radius: Tokens.Radius.inner, lit: [rect(card)], open: [rect(card)], tip: "Tick a set when it’s done", tipAbove: false)
 
         case .addSet:
-            guard let v = findVisibleView(in: root, where: { ($0 as? UIButton)?.title(for: .normal)?.contains("Add set") == true }) else { return nil }
-            let r = rectOf(v)
-            return TargetSpec(rect: r, radius: Tokens.Radius.inner, tip: "Tap + Add set to add another", tipAbove: true)
+            guard let card = exerciseCard(),
+                  let v = find(in: card, { ($0 as? UIButton)?.title(for: .normal)?.contains("Add set") == true }) else { return nil }
+            return TutorialFocus(target: rect(v), radius: Tokens.Radius.inner, lit: [rect(card)], tip: "Add a set", tipAbove: false)
 
-        case .swipeDeleteSet:
-            let rows = findVisibleViews(in: root, where: { $0.accessibilityIdentifier?.hasPrefix("setRow.") == true })
+        case .swipeSet:
+            guard let card = exerciseCard() else { return nil }
+            let rows = findAll(in: card, { $0.accessibilityIdentifier?.hasPrefix("setRow.") == true })
             guard rows.count >= 2 else { return nil }
-            let r = rectOf(rows[1])
-            return TargetSpec(rect: r, radius: Tokens.Radius.inner, tip: "Swipe left on set 2 to delete", tipAbove: true)
+            return TutorialFocus(target: rect(rows[1]), radius: Tokens.Radius.inner, lit: [rect(card)], tip: "Swipe left to delete a set", tipAbove: false)
 
-        case .tapDeleteSet:
-            guard let v = findVisibleView(in: root, where: { $0.accessibilityLabel == "Delete set 2" }) else { return nil }
-            let r = rectOf(v)
-            return TargetSpec(rect: r, radius: Tokens.Radius.inner, tip: "Tap ✕ to delete the set", tipAbove: true)
+        case .tapDelete:
+            guard let card = exerciseCard(), let v = deleteButton() else { return nil }
+            return TutorialFocus(target: rect(v), radius: Tokens.Radius.inner, lit: [rect(card)], tip: "Tap to delete it", tipAbove: false)
 
-        case .optionsSwapNote:
-            guard let v = findVisibleView(in: root, where: { $0.accessibilityLabel?.hasSuffix(" options") == true }) else { return nil }
-            let r = rectOf(v)
-            return TargetSpec(rect: r, radius: pillRadius(r), tip: "Tap ··· to swap or pin a setup note", tipAbove: false)
+        case .openOptions:
+            guard let card = exerciseCard(),
+                  let v = find(in: card, { $0.accessibilityLabel?.hasSuffix(" options") == true }) else { return nil }
+            return TutorialFocus(target: rect(v), radius: rect(v).height / 2, lit: [rect(card)], tip: "Tap ··· for more", tipAbove: false)
 
-        case .finishWorkout:
-            guard let v = findVisibleView(in: root, where: { $0 is PillButton && $0.accessibilityLabel == "Finish" }) else { return nil }
-            let r = rectOf(v)
-            return TargetSpec(rect: r, radius: pillRadius(r), tip: "Tap Finish to complete & earn XP", tipAbove: false)
+        case .tapNote:
+            guard let v = labeled(in: sheet, "Setup note") else { return nil }
+            return TutorialFocus(target: rect(v), radius: Tokens.Radius.inner, tip: "Pin a note, like your seat height", tipAbove: true)
 
-        case .completeContinue:
-            guard let v = findVisibleView(in: root, where: { $0 is PillButton && $0.accessibilityLabel == "Continue" }) else { return nil }
-            let r = rectOf(v)
-            return TargetSpec(rect: r, radius: pillRadius(r), tip: "Tap Continue to explore tabs", tipAbove: true)
+        case .saveNote:
+            guard let field = find(in: sheet, { $0 is SunkField }),
+                  let save = find(in: sheet, { $0 is PillButton && $0.accessibilityLabel == "Save" }) else { return nil }
+            let fieldRect = rect(field)
+            return TutorialFocus(
+                target: rect(save), radius: rect(save).height / 2,
+                lit: [fieldRect], open: [fieldRect],
+                tip: "Type a note, then Save", tipAnchor: fieldRect, tipAbove: true
+            )
+
+        case .finish:
+            guard let card = exerciseCard() else { return nil }
+            let ticks = findAll(in: card, { ($0.accessibilityLabel ?? "").hasPrefix("Mark set ") })
+            if let next = ticks.min(by: { rect($0).minY < rect($1).minY }) {
+                return TutorialFocus(target: rect(next), radius: Tokens.Radius.inner, lit: [rect(card)], open: [rect(card)], tip: "Tick the rest", tipAbove: false)
+            }
+            guard let v = find(in: stage, { $0 is PillButton && $0.accessibilityLabel == "Finish" }) else { return nil }
+            return TutorialFocus(target: rect(v), radius: rect(v).height / 2, tip: "Finish to save it", tipAbove: true)
+
+        case .complete:
+            guard let v = find(in: stage, { $0 is PillButton && $0.accessibilityLabel == "Continue" }) else { return nil }
+            return TutorialFocus(target: rect(v), radius: rect(v).height / 2, tip: "Tap Continue", tipAbove: true)
 
         case .tourHistory:
-            return navTabSpec(index: 1, tip: "History · calendar & past workouts")
-
+            return tabFocus("History", tip: "Tap History to see past workouts")
         case .tourProgress:
-            return navTabSpec(index: 2, tip: "Progress · weekly volume & PRs")
-
+            return tabFocus("Progress", tip: "Tap Progress to see your gains")
         case .tourRank:
-            return navTabSpec(index: 3, tip: "Rank · muscle strength tiers")
+            return tabFocus("Rank", tip: "Tap Rank to see your muscle ranks")
 
         case .done:
-            let r = letsGoBtn.convert(letsGoBtn.bounds, to: spotlight)
-            guard r.width > 0 else { return nil }
-            return TargetSpec(rect: r, radius: pillRadius(r), tip: "You’re ready — tap Let’s go", tipAbove: true)
+            guard !letsGoBtn.isHidden, letsGoBtn.bounds.width > 0 else { return nil }
+            let r = rect(letsGoBtn)
+            return TutorialFocus(target: r, radius: r.height / 2, tip: "You’re ready. Tap Let’s go", tipAbove: true, dim: false)
         }
     }
 
-    private func navTabSpec(index: Int, tip: String) -> TargetSpec? {
+    /// Nav tabs: the page above stays lit (it's what the tap just opened); only the tab answers.
+    private func tabFocus(_ label: String, tip: String) -> TutorialFocus? {
         let nav = demoTabs.navPill
-        guard !nav.isHidden, nav.bounds.width > 0 else { return nil }
-        let navRect = nav.convert(nav.bounds, to: spotlight)
-        let pad: CGFloat = Tokens.Space.s1
-        let tabW = (navRect.width - 2 * pad) / 4.0
-        let tabRect = CGRect(
-            x: navRect.minX + pad + CGFloat(index) * tabW,
-            y: navRect.minY + pad,
-            width: tabW,
-            height: navRect.height - 2 * pad
-        )
-        return TargetSpec(rect: tabRect, radius: tabRect.height / 2, tip: tip, tipAbove: true)
+        guard !nav.isHidden, let v = labeled(in: nav, label) else { return nil }
+        let r = rect(v)
+        return TutorialFocus(target: r, radius: r.height / 2, tip: tip, tipAbove: true, dim: false)
     }
 
-    private func findVisibleView(in root: UIView, where match: (UIView) -> Bool) -> UIView? {
-        if !root.isHidden, root.alpha > 0.05, root.bounds.width > 0, root.bounds.height > 0, match(root) {
-            return root
-        }
+    private func exerciseCard() -> UIView? {
+        find(in: demoNav.view, { $0 is ExerciseCardView })
+    }
+
+    private func deleteButton() -> UIView? {
+        guard let card = exerciseCard() else { return nil }
+        return find(in: card, { ($0.accessibilityLabel ?? "").hasPrefix("Delete set ") })
+    }
+
+    /// The top sheet's view, when the app has one up (sheets present over this controller).
+    private func topSheetView() -> UIView? {
+        var vc: UIViewController = self
+        while let next = vc.presentedViewController, !next.isBeingDismissed { vc = next }
+        return vc === self ? nil : vc.view
+    }
+
+    /// A view's frame in the spotlight's space; both windows fill the screen, so window points match.
+    private func rect(_ v: UIView) -> CGRect {
+        spotlight.convert(v.convert(v.bounds, to: nil), from: nil)
+    }
+
+    private func labeled(in root: UIView?, _ label: String) -> UIView? {
+        find(in: root, { $0.accessibilityLabel == label })
+    }
+
+    private func find(in root: UIView?, _ match: (UIView) -> Bool) -> UIView? {
+        guard let root, !root.isHidden, root.alpha > 0.05 else { return nil }
+        if root.bounds.width > 0, root.bounds.height > 0, match(root) { return root }
         for sub in root.subviews {
-            if !sub.isHidden, sub.alpha > 0.05, let found = findVisibleView(in: sub, where: match) {
-                return found
-            }
+            if let found = find(in: sub, match) { return found }
         }
         return nil
     }
 
-    private func findVisibleViews(in root: UIView, where match: (UIView) -> Bool) -> [UIView] {
+    private func findAll(in root: UIView, _ match: (UIView) -> Bool) -> [UIView] {
         var out: [UIView] = []
         func walk(_ v: UIView) {
             guard !v.isHidden, v.alpha > 0.05 else { return }
@@ -441,42 +430,73 @@ final class TutorialViewController: UIViewController {
         return out
     }
 
-    private func updateBars(for step: Step) {
+    // MARK: - Bars, Let's go, exit
+
+    private func updateBars(for step: Step, animated: Bool) {
         let (bar, frac): (Int, CGFloat) = switch step {
-        case .createSplit:      (0, 0.5)
-        case .startWorkout:     (1, 0.5)
-        case .logSet:           (2, 0.25)
-        case .addSet:           (2, 0.50)
-        case .swipeDeleteSet:   (2, 0.70)
-        case .tapDeleteSet:     (2, 0.85)
-        case .optionsSwapNote:  (2, 1.0)
-        case .finishWorkout:    (3, 0.5)
-        case .completeContinue: (3, 1.0)
-        case .tourHistory:      (4, 0.33)
-        case .tourProgress:     (4, 0.66)
-        case .tourRank:         (4, 1.0)
-        case .done:             (5, 1.0)
+        case .newSplit:      (0, 0.5)
+        case .pickTemplate:  (0, 1.0)
+        case .startWorkout:  (1, 1.0)
+        case .logSet:        (2, 0.25)
+        case .addSet:        (2, 0.5)
+        case .swipeSet:      (2, 0.75)
+        case .tapDelete:     (2, 1.0)
+        case .openOptions:   (3, 0.33)
+        case .tapNote:       (3, 0.66)
+        case .saveNote:      (3, 1.0)
+        case .finish:        (4, 0.5)
+        case .complete:      (4, 1.0)
+        case .tourHistory:   (5, 0.25)
+        case .tourProgress:  (5, 0.5)
+        case .tourRank:      (5, 0.75)
+        case .done:          (5, 1.0)
         }
-        for i in 0..<barCount {
-            let mult: CGFloat = i < bar ? 1.0 : (i == bar ? max(0.0001, frac) : 0.0001)
+        for i in 0..<Self.barCount {
             guard let track = barFills[i].superview else { continue }
+            // A zero multiplier is invalid in Auto Layout, so an empty bar keeps a sliver too thin to see.
+            let mult: CGFloat = i < bar ? 1 : (i == bar ? frac : 0.0001)
             barWidthConstraints[i].isActive = false
             let c = barFills[i].widthAnchor.constraint(equalTo: track.widthAnchor, multiplier: mult)
             c.isActive = true
             barWidthConstraints[i] = c
         }
-        Motion.animate(Motion.fast) { self.topBar.layoutIfNeeded() }
+        barsStack.accessibilityLabel = "Tutorial, part \(bar + 1) of \(Self.barCount)"
+        if animated {
+            Motion.animate(Motion.standard) { self.topBar.layoutIfNeeded() }
+        } else {
+            topBar.layoutIfNeeded()
+        }
+    }
+
+    private func showLetsGo() {
+        let nav = demoTabs.navPill
+        Motion.fade(Motion.fast, animations: { nav.alpha = 0 }, completion: { nav.isHidden = true })
+        letsGoBtn.isHidden = false
+        view.bringSubviewToFront(letsGoBtn)
+        letsGoBtn.alpha = 0
+        letsGoBtn.transform = CGAffineTransform(translationX: 0, y: Tokens.Space.s6)
+        Motion.animate(Motion.travel) {
+            self.letsGoBtn.alpha = 1
+            self.letsGoBtn.transform = .identity
+        }
     }
 
     private func finishTutorial() {
         guard !isFinishing else { return }
         isFinishing = true
-        displayLink?.invalidate()
-        displayLink = nil
         UserDefaults.standard.set(true, forKey: Self.seenKey)
         Haptics.tap()
+        tearDown()
         TrackStore.shared.endDemo()
         dismiss(animated: true)
+    }
+
+    private func tearDown() {
+        displayLink?.invalidate()
+        displayLink = nil
+        overlayWindow?.isHidden = true
+        overlayWindow?.rootViewController = nil
+        overlayWindow = nil
     }
 
     // MARK: - Demo Sandbox Data
@@ -522,6 +542,7 @@ final class TutorialViewController: UIViewController {
             return Session(id: newId(), splitId: split.id, name: split.name, exercises: exs, startedAt: fin - 45 * 60_000, finishedAt: fin)
         }
 
+        // Bench press history gives the tutorial's template its weight suggestions, so ticking a set just works.
         let sessions = [
             pastSession(daysAgo: 2, split: legs),
             pastSession(daysAgo: 4, split: pull),
@@ -538,139 +559,366 @@ final class TutorialViewController: UIViewController {
     }
 }
 
-/// Tight spotlight scrim: cuts out ONLY the exact target button/row with a crisp 2pt green focus ring,
-/// floating white tooltip bubble, and passes touches through (or intercepts) exclusively inside the target.
-private final class TutorialSpotlightOverlay: UIView {
-    var interceptAction: (() -> Void)?
+// MARK: - Overlay
 
-    private let dimLayer = CAShapeLayer()
+/// One step's focus, in the spotlight's space.
+private struct TutorialFocus {
+    var target: CGRect          // ringed control; taps pass through to it
+    var radius: CGFloat
+    var lit: [CGRect] = []      // undimmed context (its card); looks live, answers only if also `open`
+    var open: [CGRect] = []     // more places that answer (a field to type in)
+    var tip: String
+    var tipAnchor: CGRect? = nil
+    var tipAbove: Bool
+    var dim = true              // false: the page stays lit (tab tour, last beat)
+}
+
+/// Passes every touch the spotlight doesn't keep down to the app's window.
+private final class TutorialOverlayWindow: UIWindow {
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        return hit === rootViewController?.view ? nil : hit
+    }
+}
+
+private final class TutorialOverlayController: UIViewController {
+    let spotlight = TutorialSpotlightView()
+
+    override func loadView() {
+        let root = UIView()
+        root.backgroundColor = .clear
+        spotlight.frame = root.bounds
+        spotlight.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        root.addSubview(spotlight)
+        view = root
+    }
+}
+
+/// Dims everything but the step's control and its card, rings the control, and shows the step's words.
+/// Moves like the app: shapes glide on the app's curve between steps (`Motion.travel`), follow scrolling
+/// exactly once there, and the tip fades out first, then fades in only after everything has settled.
+private final class TutorialSpotlightView: UIView {
+    private struct Shape: Equatable {
+        var rect: CGRect
+        var radius: CGFloat
+    }
+
+    /// Ring: `Tokens.Space.tight` wide, one width off the control. Hole: the control plus its ring.
+    private static let ringWidth = Tokens.Space.tight
+    private static let ringOffset = Tokens.Space.tight * 1.5
+    private static let holeOutset = Tokens.Space.tight * 2
+    private static let litSlots = 3
+
+    /// The tutorial's top bar: lit unless a sheet's own scrim covers it.
+    var band: CGRect = .zero
+    var bandLit = true
+
+    private let scrim = TutorialScrimView()
+    private let ringView = UIView()
     private let ringLayer = CAShapeLayer()
-    private let tipBubble = UIView()
-    private let tipLabel = makeLabel("", font: Tokens.Font.t14Strong, color: Tokens.Color.bg, lines: 0)
+    private let tip = UIView()
+    private let tipLabel = makeLabel("", font: Tokens.Font.t16, color: Tokens.Color.bg, lines: 0)
     private let arrowLayer = CAShapeLayer()
-    private var currentTargetRect: CGRect = .zero
-    private var lastTip: String = ""
+
+    private var token = -1
+    private var isFree = true
+    private var isDimmed = true
+    private var shownRing = Shape(rect: .zero, radius: 0)
+    private var shownHoles: [Shape] = []
+    private var fromRing = Shape(rect: .zero, radius: 0)
+    private var fromHoles: [Shape] = []
+    private var glideStart: CFTimeInterval = 0
+    private var needsGlide = false
+    private var bandShare: CGFloat = 1
+    private var lastFrame: CFTimeInterval = 0
+    private var lastTarget: CGRect = .zero
+    private var stillFrames = 0
+    private var tipShown = false
+    private var tipLeaving = false
+    private var passRects: [CGRect] = []
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .clear
 
-        dimLayer.fillRule = .evenOdd
-        dimLayer.fillColor = UIColor.black.withAlphaComponent(0.68).cgColor
-        layer.addSublayer(dimLayer)
+        scrim.frame = bounds
+        scrim.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        scrim.alpha = 0
+        addSubview(scrim)
 
+        ringView.frame = bounds
+        ringView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        ringView.isUserInteractionEnabled = false
+        ringView.alpha = 0
         ringLayer.fillColor = UIColor.clear.cgColor
         ringLayer.strokeColor = Tokens.Color.green.cgColor
-        ringLayer.lineWidth = 2.0
-        layer.addSublayer(ringLayer)
+        ringLayer.lineWidth = Self.ringWidth
+        ringView.layer.addSublayer(ringLayer)
+        addSubview(ringView)
 
-        tipBubble.backgroundColor = Tokens.Color.text
-        tipBubble.layer.cornerRadius = Tokens.Radius.inner
-        tipBubble.layer.cornerCurve = .continuous
-        tipBubble.isUserInteractionEnabled = false
-        tipBubble.alpha = 0
-        addSubview(tipBubble)
-
+        tip.backgroundColor = Tokens.Color.text
+        tip.layer.cornerRadius = Tokens.Radius.inner
+        tip.layer.cornerCurve = .continuous
+        tip.isUserInteractionEnabled = false
+        tip.alpha = 0
+        addSubview(tip)
         tipLabel.translatesAutoresizingMaskIntoConstraints = false
-        tipBubble.addSubview(tipLabel)
+        tip.addSubview(tipLabel)
         NSLayoutConstraint.activate([
-            tipLabel.topAnchor.constraint(equalTo: tipBubble.topAnchor, constant: Tokens.Space.s2),
-            tipLabel.bottomAnchor.constraint(equalTo: tipBubble.bottomAnchor, constant: -Tokens.Space.s2),
-            tipLabel.leadingAnchor.constraint(equalTo: tipBubble.leadingAnchor, constant: Tokens.Space.s3),
-            tipLabel.trailingAnchor.constraint(equalTo: tipBubble.trailingAnchor, constant: -Tokens.Space.s3),
+            tipLabel.topAnchor.constraint(equalTo: tip.topAnchor, constant: Tokens.Space.s2),
+            tipLabel.bottomAnchor.constraint(equalTo: tip.bottomAnchor, constant: -Tokens.Space.s2),
+            tipLabel.leadingAnchor.constraint(equalTo: tip.leadingAnchor, constant: Tokens.Space.s3),
+            tipLabel.trailingAnchor.constraint(equalTo: tip.trailingAnchor, constant: -Tokens.Space.s3),
         ])
-
         arrowLayer.fillColor = Tokens.Color.text.cgColor
-        tipBubble.layer.addSublayer(arrowLayer)
-
-        let tap = UITapGestureRecognizer(target: self, action: #selector(handleInterceptTap(_:)))
-        addGestureRecognizer(tap)
+        tip.layer.addSublayer(arrowLayer)
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
+    // MARK: Touch
+
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        guard !currentTargetRect.isEmpty else { return self }
-        if currentTargetRect.insetBy(dx: -4, dy: -4).contains(point) {
-            // If this step intercepts (e.g. + or ··· or nav tab), capture here; otherwise pass through to real button!
-            return interceptAction != nil ? self : nil
-        }
+        guard !isFree, bounds.contains(point) else { return nil }
+        if band.contains(point) || passRects.contains(where: { $0.contains(point) }) { return nil }
         return self
     }
 
-    @objc private func handleInterceptTap(_ gr: UITapGestureRecognizer) {
-        guard let action = interceptAction else { return }
-        let pt = gr.location(in: self)
-        if currentTargetRect.insetBy(dx: -6, dy: -6).contains(pt) {
-            action()
+    /// A tap somewhere else nudges the ring, so the eye finds what to tap.
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard !Motion.isReduced else { return }
+        let pulse = CABasicAnimation(keyPath: "lineWidth")
+        pulse.fromValue = Self.ringWidth
+        pulse.toValue = Self.ringWidth * 2
+        pulse.duration = Motion.fast / 2
+        pulse.autoreverses = true
+        pulse.timingFunction = Motion.caTiming
+        ringLayer.add(pulse, forKey: "tutorial.pulse")
+    }
+
+    // MARK: Frame
+
+    func aim(_ focus: TutorialFocus?, token: Int, lost: Bool, now: CFTimeInterval) {
+        let dt = lastFrame > 0 ? now - lastFrame : 0
+        lastFrame = now
+
+        if token != self.token {
+            self.token = token
+            needsGlide = true
+            stillFrames = 0
+            hideTip()
+        }
+
+        guard let focus else {
+            if lost { stepAside() }
+            return
+        }
+
+        // Live shapes for this frame.
+        let ring = Shape(rect: focus.target.insetBy(dx: -Self.ringOffset, dy: -Self.ringOffset), radius: focus.radius + Self.ringOffset)
+        let hole = Shape(rect: focus.target.insetBy(dx: -Self.holeOutset, dy: -Self.holeOutset), radius: focus.radius + Self.holeOutset)
+        let seed = Shape(rect: CGRect(x: focus.target.midX, y: focus.target.midY, width: 0, height: 0), radius: 0)
+        var holes = [hole]
+        for i in 0..<Self.litSlots {
+            holes.append(i < focus.lit.count ? Shape(rect: focus.lit[i], radius: Tokens.Radius.card) : seed)
+        }
+        passRects = [focus.target.insetBy(dx: -Self.holeOutset, dy: -Self.holeOutset)] + focus.open
+
+        if isFree {
+            // Back from stepping aside (or the first frame): appear in place, no glide from stale shapes.
+            isFree = false
+            needsGlide = false
+            fromRing = ring
+            fromHoles = holes
+            glideStart = now - Motion.travel
+            shownRing = ring
+            shownHoles = holes
+            isDimmed = focus.dim
+            Motion.fade(Motion.standard) {
+                self.scrim.alpha = focus.dim ? 1 : 0
+                self.ringView.alpha = 1
+            }
+        } else {
+            if needsGlide {
+                // The glide starts when the next target shows up (after a push or a sheet), not when the step changed.
+                needsGlide = false
+                fromRing = shownRing
+                fromHoles = shownHoles
+                glideStart = now
+            }
+            if focus.dim != isDimmed {
+                isDimmed = focus.dim
+                Motion.fade(Motion.standard) { self.scrim.alpha = focus.dim ? 1 : 0 }
+            }
+        }
+
+        // Glide from where the last step left the shapes to this step's live shapes.
+        let span = Motion.travel
+        let p = span > 0 ? min(1, CGFloat((now - glideStart) / span)) : 1
+        let e = Self.ease(p)
+        shownRing = Self.mix(fromRing, ring, e)
+        if fromHoles.count != holes.count { fromHoles = holes }
+        shownHoles = zip(fromHoles, holes).map { Self.mix($0, $1, e) }
+
+        // The top bar's hole closes while a sheet covers it, so its dim matches the sheet's.
+        let bandTarget: CGFloat = bandLit ? 1 : 0
+        let k = Motion.standard > 0 ? CGFloat(min(1, dt / (Motion.standard / 3))) : 1
+        bandShare += (bandTarget - bandShare) * k
+        let bandShape = Shape(rect: CGRect(x: band.minX, y: band.minY, width: band.width, height: band.height * bandShare), radius: 0)
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        ringLayer.path = UIBezierPath(roundedRect: shownRing.rect, cornerRadius: min(shownRing.radius, shownRing.rect.height / 2)).cgPath
+        CATransaction.commit()
+        scrim.holes = shownHoles.map { ($0.rect, $0.radius) } + [(bandShape.rect, bandShape.radius)]
+
+        // The tip waits for the glide and a still target, then fades in; once shown it rides along.
+        let moved = abs(focus.target.minX - lastTarget.minX) + abs(focus.target.minY - lastTarget.minY)
+        lastTarget = focus.target
+        stillFrames = moved < 0.5 ? stillFrames + 1 : 0
+        if tipShown {
+            placeTip(focus)
+        } else if !tipLeaving, p >= 1, stillFrames >= 4 {
+            tipLabel.text = focus.tip
+            placeTip(focus)
+            tipShown = true
+            Motion.fade(Motion.fast) { self.tip.alpha = 1 }
+            UIAccessibility.post(notification: .announcement, argument: focus.tip)
         }
     }
 
-    func clear() {
-        currentTargetRect = .zero
-        dimLayer.path = nil
-        ringLayer.path = nil
-        tipBubble.alpha = 0
-        lastTip = ""
+    private func stepAside() {
+        guard !isFree else { return }
+        isFree = true
+        passRects = []
+        hideTip()
+        Motion.fade(Motion.standard) {
+            self.scrim.alpha = 0
+            self.ringView.alpha = 0
+        }
     }
 
-    func update(targetRect: CGRect, cornerRadius: CGFloat, tip: String, tipAbove: Bool) {
-        guard bounds.width > 0, bounds.height > 0, targetRect.width > 0, targetRect.height > 0 else { return }
-        currentTargetRect = targetRect
+    private func hideTip() {
+        guard tipShown else { return }
+        tipShown = false
+        tipLeaving = true
+        Motion.fade(Motion.fast, animations: { self.tip.alpha = 0 }, completion: { self.tipLeaving = false })
+    }
 
-        // Tight 2pt green ring hugging the exact button boundary (zero excess padding)
-        let ringRect = targetRect.insetBy(dx: -2, dy: -2)
-        let r = min(ringRect.height / 2, cornerRadius + 2)
-        let holePath = UIBezierPath(roundedRect: ringRect, cornerRadius: r)
-
-        let full = UIBezierPath(rect: bounds)
-        full.append(holePath)
-        dimLayer.path = full.cgPath
-        ringLayer.path = holePath.cgPath
-
-        if lastTip != tip {
-            lastTip = tip
-            tipLabel.text = tip
-        }
-        let maxW = bounds.width - 2 * Tokens.Space.s4
-        let size = tipBubble.systemLayoutSizeFitting(
+    /// Centred on the target, kept inside the gutters; the arrow points at the ring's edge (or the anchor's).
+    private func placeTip(_ focus: TutorialFocus) {
+        let anchor = (focus.tipAnchor ?? focus.target).insetBy(dx: -Self.holeOutset, dy: -Self.holeOutset)
+        let gutter = Tokens.Space.s4
+        let arrow = Tokens.Space.s2
+        let gap = Tokens.Space.s1
+        let maxW = bounds.width - 2 * gutter
+        let size = tip.systemLayoutSizeFitting(
             CGSize(width: maxW, height: UIView.layoutFittingCompressedSize.height),
             withHorizontalFittingPriority: .fittingSizeLevel,
             verticalFittingPriority: .fittingSizeLevel
         )
         let w = min(maxW, ceil(size.width))
         let h = ceil(size.height)
-        let cx = targetRect.midX
-        let x = min(max(Tokens.Space.s4, cx - w / 2), bounds.width - Tokens.Space.s4 - w)
-        let arrowH: CGFloat = 7
-        let gap: CGFloat = 8
-        var y = tipAbove ? (ringRect.minY - gap - arrowH - h) : (ringRect.maxY + gap + arrowH)
-        var placedAbove = tipAbove
-        if y < Tokens.Space.s2 {
-            y = ringRect.maxY + gap + arrowH
-            placedAbove = false
-        } else if y + h > bounds.height - Tokens.Space.s4 {
-            y = ringRect.minY - gap - arrowH - h
-            placedAbove = true
-        }
-        tipBubble.frame = CGRect(x: x, y: y, width: w, height: h)
+        let cx = anchor.midX
+        let x = min(max(gutter, cx - w / 2), bounds.width - gutter - w)
 
-        let ax = min(max(16, cx - x), w - 16)
-        let arrow = UIBezierPath()
-        if placedAbove {
-            arrow.move(to: CGPoint(x: ax - 7, y: h))
-            arrow.addLine(to: CGPoint(x: ax + 7, y: h))
-            arrow.addLine(to: CGPoint(x: ax, y: h + arrowH))
+        let aboveY = anchor.minY - gap - arrow - h
+        let belowY = anchor.maxY + gap + arrow
+        var above = focus.tipAbove
+        if above, aboveY < band.maxY + gap { above = false }
+        if !above, belowY + h > bounds.height - gutter { above = true }
+        tip.frame = CGRect(x: x, y: above ? aboveY : belowY, width: w, height: h)
+
+        let inset = Tokens.Radius.inner + arrow
+        let ax = min(max(inset, cx - x), w - inset)
+        let path = UIBezierPath()
+        if above {
+            path.move(to: CGPoint(x: ax - arrow, y: h))
+            path.addLine(to: CGPoint(x: ax + arrow, y: h))
+            path.addLine(to: CGPoint(x: ax, y: h + arrow))
         } else {
-            arrow.move(to: CGPoint(x: ax - 7, y: 0))
-            arrow.addLine(to: CGPoint(x: ax + 7, y: 0))
-            arrow.addLine(to: CGPoint(x: ax, y: -arrowH))
+            path.move(to: CGPoint(x: ax - arrow, y: 0))
+            path.addLine(to: CGPoint(x: ax + arrow, y: 0))
+            path.addLine(to: CGPoint(x: ax, y: -arrow))
         }
-        arrow.close()
-        arrowLayer.path = arrow.cgPath
+        path.close()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        arrowLayer.path = path.cgPath
+        CATransaction.commit()
+    }
 
-        if tipBubble.alpha < 0.99 {
-            Motion.fade(Motion.fast) { self.tipBubble.alpha = 1 }
+    // MARK: Math
+
+    private static func mix(_ a: Shape, _ b: Shape, _ t: CGFloat) -> Shape {
+        func m(_ x: CGFloat, _ y: CGFloat) -> CGFloat { x + (y - x) * t }
+        return Shape(
+            rect: CGRect(x: m(a.rect.minX, b.rect.minX), y: m(a.rect.minY, b.rect.minY), width: m(a.rect.width, b.rect.width), height: m(a.rect.height, b.rect.height)),
+            radius: m(a.radius, b.radius)
+        )
+    }
+
+    /// The app's motion curve (`Motion.controlPoint1/2`) at progress `t`, solved for x by bisection.
+    private static func ease(_ t: CGFloat) -> CGFloat {
+        guard t > 0 else { return 0 }
+        guard t < 1 else { return 1 }
+        let p1 = Motion.controlPoint1
+        let p2 = Motion.controlPoint2
+        func bezier(_ s: CGFloat, _ a: CGFloat, _ b: CGFloat) -> CGFloat {
+            let u = 1 - s
+            return 3 * u * u * s * a + 3 * u * s * s * b + s * s * s
         }
+        var lo: CGFloat = 0
+        var hi: CGFloat = 1
+        var s = t
+        for _ in 0..<24 {
+            s = (lo + hi) / 2
+            if bezier(s, p1.x, p2.x) < t { lo = s } else { hi = s }
+        }
+        return bezier(s, p1.y, p2.y)
+    }
+}
+
+/// The app's scrim with clear holes, drawn by the GPU. Holes may overlap (a control inside its card),
+/// so they're merged into one outline first; even-odd then never re-dims an overlap.
+private final class TutorialScrimView: UIView {
+    override class var layerClass: AnyClass { CAShapeLayer.self }
+    private var shape: CAShapeLayer { layer as! CAShapeLayer }
+
+    var holes: [(CGRect, CGFloat)] = [] {
+        didSet {
+            let same = holes.count == oldValue.count && zip(holes, oldValue).allSatisfy { pair in pair.0.0 == pair.1.0 && pair.0.1 == pair.1.1 }
+            if !same { rebuild() }
+        }
+    }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        isUserInteractionEnabled = false
+        shape.fillColor = Tokens.Color.scrim.cgColor
+        shape.fillRule = .evenOdd
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        rebuild()
+    }
+
+    private func rebuild() {
+        var cut: CGPath?
+        for (r, radius) in holes where r.width >= 1 && r.height >= 1 {
+            let hole = UIBezierPath(roundedRect: r, cornerRadius: min(radius, r.height / 2, r.width / 2)).cgPath
+            cut = cut.map { $0.union(hole) } ?? hole
+        }
+        let path = CGMutablePath()
+        path.addRect(bounds)
+        if let cut { path.addPath(cut) }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        shape.path = path
+        CATransaction.commit()
     }
 }

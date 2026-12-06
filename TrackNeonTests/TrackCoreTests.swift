@@ -797,4 +797,11 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertEqual(merged.settings.notes?["bench press"], "Keep mine")
         XCTAssertEqual(merged.settings.notes?["squat"], "Belt on")
     }
+
+    func testTutorialTemplateStaysSmallAndOutOfTheRealList() {
+        let split = SplitTemplates.makeSplit(SplitTemplates.tutorial)
+        XCTAssertEqual(split.exercises.map(\.name), ["Bench press"])
+        XCTAssertEqual(Sets.plannedCount(split.exercises), 3)
+        XCTAssertFalse(SplitTemplates.all.contains { $0.name == SplitTemplates.tutorial.name })
+    }
 }

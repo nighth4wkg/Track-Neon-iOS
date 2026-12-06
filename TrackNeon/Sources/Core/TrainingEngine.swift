@@ -12,6 +12,9 @@ enum SplitTemplates {
         let exercises: [String]
     }
 
+    /// The tutorial's own small template, shown only in its demo sandbox: one lift, so the guided workout stays short.
+    static let tutorial = Template(name: "Push A", exercises: ["Bench press"])
+
     static let all: [Template] = [
         Template(name: "Push", exercises: [
             "Bench press",
