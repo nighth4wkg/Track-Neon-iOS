@@ -91,6 +91,7 @@ final class RootTabController: UIViewController {
     private var tabVCs: [UIViewController] { [homeVC, historyVC, progressVC, rankVC] }
 
     private let contentContainer = UIView()
+    private let topFadeOverlay = TopFadeView()
     private let fadeOverlay = BottomFadeView()
     let navPill = NavPillView(items: [
         NavPillView.Item(label: "Home", icon: Tokens.symbol("house", size: Tokens.IconSize.tab, weight: .semibold)),
@@ -111,6 +112,10 @@ final class RootTabController: UIViewController {
         contentContainer.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(contentContainer)
 
+        topFadeOverlay.translatesAutoresizingMaskIntoConstraints = false
+        topFadeOverlay.isUserInteractionEnabled = false
+        view.addSubview(topFadeOverlay)
+
         fadeOverlay.translatesAutoresizingMaskIntoConstraints = false
         fadeOverlay.isUserInteractionEnabled = false
         view.addSubview(fadeOverlay)
@@ -129,6 +134,11 @@ final class RootTabController: UIViewController {
             contentContainer.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             contentContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             contentContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+
+            topFadeOverlay.topAnchor.constraint(equalTo: view.topAnchor),
+            topFadeOverlay.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            topFadeOverlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            topFadeOverlay.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: Tokens.Space.s4),
 
             fadeOverlay.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             fadeOverlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -216,6 +226,19 @@ final class RootTabController: UIViewController {
             }
         }
     }
+}
+
+final class TopFadeView: UIView {
+    override class var layerClass: AnyClass { CAGradientLayer.self }
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        let g = layer as! CAGradientLayer
+        g.colors = [Tokens.Color.bg.cgColor, Tokens.Color.bg.cgColor, Tokens.Color.bg.withAlphaComponent(0).cgColor]
+        g.locations = [0, 0.7, 1]
+        g.startPoint = CGPoint(x: 0.5, y: 0)
+        g.endPoint = CGPoint(x: 0.5, y: 1)
+    }
+    required init?(coder: NSCoder) { fatalError() }
 }
 
 final class BottomFadeView: UIView {
