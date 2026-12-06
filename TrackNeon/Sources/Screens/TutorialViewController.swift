@@ -75,7 +75,6 @@ final class TutorialViewController: UIViewController {
     }
 
     deinit {
-        displayLink?.invalidate()
         if let id = observerId { TrackStore.detachObserver(id) }
         Task { @MainActor in
             TrackStore.shared.endDemo()
