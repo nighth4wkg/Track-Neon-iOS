@@ -168,9 +168,9 @@ final class RootTabController: UIViewController {
             checkedTutorial = true
             let args = ProcessInfo.processInfo.arguments
             let isAutomated = args.contains("-ui-testing") || args.contains("-seed") || args.contains("--seed")
-            if !isAutomated && !UserDefaults.standard.bool(forKey: TutorialViewController.seenKey) && presentedViewController == nil {
+            if !isAutomated && !TrackStore.shared.isDemoMode && !UserDefaults.standard.bool(forKey: TutorialViewController.seenKey) && presentedViewController == nil {
                 DispatchQueue.main.asyncAfter(deadline: .now() + (Motion.isReduced ? 0.15 : 0.92)) { [weak self] in
-                    guard let self, self.presentedViewController == nil, !UserDefaults.standard.bool(forKey: TutorialViewController.seenKey) else { return }
+                    guard let self, !TrackStore.shared.isDemoMode, self.presentedViewController == nil, !UserDefaults.standard.bool(forKey: TutorialViewController.seenKey) else { return }
                     self.present(TutorialViewController(), animated: true)
                 }
             }

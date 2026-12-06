@@ -13,6 +13,7 @@ enum RestLive {
     /// Starts or updates the resting Live Activity.
     /// If `untilMs` is already in the past, transitions straight to `idle()` instead of showing `0:00`.
     static func show(fromMs: Int64, untilMs: Int64, workout: String, sets: (done: Int, planned: Int)? = nil) {
+        if TrackStore.shared.isDemoMode { return }
         let now = nowMs()
         if untilMs <= now {
             idle()

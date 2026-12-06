@@ -17,6 +17,8 @@ final class TrackStore {
     private(set) var state: Training = .initial
     private(set) var hasUnreadableCopy: Bool = false
     private(set) var storageError: String? = nil
+    private var savedRealState: Training?
+    var isDemoMode: Bool { savedRealState != nil }
 
     /// Lightweight live state stored separately from completed session history
     /// so tapping sets during a workout never re-encodes or re-compresses years of past workouts.
@@ -293,8 +295,24 @@ final class TrackStore {
         scheduleSave(next)
     }
 
+    func beginDemo(_ demo: Training) {
+        if savedRealState == nil {
+            flushSync()
+            savedRealState = state
+        }
+        state = Metrics.prepareTraining(demo)
+        notify(.all)
+    }
+
+    func endDemo() {
+        guard let real = savedRealState else { return }
+        savedRealState = nil
+        state = real
+        notify(.all)
+    }
+
     private func scheduleSave(_ snapshot: Training) {
-        if isTestLaunch() { return }
+        if isTestLaunch() || isDemoMode { return }
         saveWorkItem?.cancel()
         let targetRev = sessionsRevision
         let writeSessions = (targetRev > persistedSessionsRevision) || !FileManager.default.fileExists(atPath: sessionsFileURL.path)
@@ -314,7 +332,7 @@ final class TrackStore {
     }
 
     func flushSync() {
-        if isTestLaunch() { return }
+        if isTestLaunch() || isDemoMode { return }
         saveWorkItem?.cancel()
         saveWorkItem = nil
         let snapshot = state

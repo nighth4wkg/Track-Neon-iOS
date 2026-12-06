@@ -8,6 +8,7 @@ enum RestAlert {
     private static var generation = 0
 
     static func schedule(untilMs: Int64) {
+        if TrackStore.shared.isDemoMode { return }
         generation += 1
         let gen = generation
         let center = UNUserNotificationCenter.current()
