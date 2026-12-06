@@ -213,6 +213,12 @@ final class TutorialViewController: UIViewController {
         step = next
         missingSince = nil
         updateBars(for: next, animated: true)
+        if next == .complete {
+            // Pre-build History, Progress, and Rank off-peak so the NavPill tab tour glides at 120fps with zero first-load stall.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
+                self?.demoTabs.prewarmTabs()
+            }
+        }
         if next == .done {
             // Let the Rank tab finish fading in before the last button rises.
             DispatchQueue.main.asyncAfter(deadline: .now() + Motion.standard) { [weak self] in
@@ -439,9 +445,14 @@ final class TutorialViewController: UIViewController {
         return (vc as? TrackSheetController)?.surface
     }
 
-    /// A view's frame in the spotlight's space; both windows fill the screen, so window points match.
+    /// A view's live on-screen frame in the spotlight's space (uses presentation layer so expanding cards
+    /// and sliding buttons track smoothly frame-by-frame instead of jumping ahead to the model layer).
     private func rect(_ v: UIView) -> CGRect {
-        spotlight.convert(v.convert(v.bounds, to: nil), from: nil)
+        if let pres = v.layer.presentation(), let winLayer = v.window?.layer.presentation() ?? v.window?.layer {
+            let r = pres.convert(pres.bounds, to: winLayer)
+            if r.width > 0, r.height > 0 { return spotlight.convert(r, from: nil) }
+        }
+        return spotlight.convert(v.convert(v.bounds, to: nil), from: nil)
     }
 
     private func labeled(in root: UIView?, _ label: String) -> UIView? {

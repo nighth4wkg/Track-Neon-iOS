@@ -177,6 +177,12 @@ final class RootTabController: UIViewController {
         }
     }
 
+    func prewarmTabs() {
+        for vc in tabVCs {
+            vc.loadViewIfNeeded()
+        }
+    }
+
     func selectTab(_ index: Int, animated: Bool) {
         guard index >= 0 && index < tabVCs.count else { return }
         if index == selectedIndex, let cur = currentVC {

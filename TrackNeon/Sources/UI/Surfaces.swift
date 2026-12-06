@@ -351,6 +351,8 @@ final class BadgeLabel: UIView {
     init(text: String, plain: Bool = false) {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
+        setContentHuggingPriority(.required, for: .horizontal)
+        setContentCompressionResistancePriority(.required, for: .horizontal)
         backgroundColor = plain ? Tokens.Color.wash : Tokens.Color.greenWash
         layer.cornerCurve = .circular
 
@@ -358,6 +360,8 @@ final class BadgeLabel: UIView {
         label.font = Tokens.Font.t12Bold
         label.textColor = plain ? Tokens.Color.muted : Tokens.Color.green
         label.translatesAutoresizingMaskIntoConstraints = false
+        label.setContentHuggingPriority(.required, for: .horizontal)
+        label.setContentCompressionResistancePriority(.required, for: .horizontal)
         addSubview(label)
 
         NSLayoutConstraint.activate([
