@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.83",
+          "buildVersion": "83",
+          "date": "2026-12-06T13:55:00Z",
+          "localizedDescription": "Fix BadgeLabel stretching, track presentation layer during card expansion, and prewarm tabs for 120fps NavPill glide",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.83/TrackNeon.ipa",
+          "size": 1690776,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.82",
           "buildVersion": "82",
           "date": "2026-12-06T13:36:04Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Fix Tutorial touch passthrough and add crisp 3D heartbeat launch intro",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.72/TrackNeon.ipa",
           "size": 1694565,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.71",
-          "buildVersion": "71",
-          "date": "2026-12-06T10:59:33Z",
-          "localizedDescription": "Use BarView in TutorialViewController",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.71/TrackNeon.ipa",
-          "size": 1687727,
           "minOSVersion": "26.0"
         }
       ],
