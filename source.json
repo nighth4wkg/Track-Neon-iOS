@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.80",
+          "buildVersion": "80",
+          "date": "2026-12-06T13:01:06Z",
+          "localizedDescription": "Polish Tutorial: eliminate cross-screen ring drift, suppress demo Undo toast, and snap tip fade-out",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.80/TrackNeon.ipa",
+          "size": 1685618,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.79",
           "buildVersion": "79",
           "date": "2026-12-06T12:46:48Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Refine pinned setup note styling and fix unilateral test RIR",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.67/TrackNeon.ipa",
           "size": 1626312,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.65",
-          "buildVersion": "65",
-          "date": "2026-12-06T09:28:07Z",
-          "localizedDescription": "Fix Story header collision, align icon, tighten weekday gap, and unify dot style across Story & Square",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.65/TrackNeon.ipa",
-          "size": 1618147,
           "minOSVersion": "26.0"
         }
       ],
