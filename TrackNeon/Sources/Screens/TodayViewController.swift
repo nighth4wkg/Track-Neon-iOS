@@ -418,11 +418,13 @@ final class TodayViewController: UIViewController {
             if on {
                 rowBtn?.cancelTracking(with: nil)
                 rowBtn?.isHighlighted = false
+                trash.isHidden = false
             }
             Motion.animate(Motion.fast) {
-                trash.isHidden = !on
                 trash.alpha = on ? 1 : 0
                 chev?.alpha = on ? 0 : 1
+            } completion: {
+                if !on && trash.alpha == 0 { trash.isHidden = true }
             }
             if on { Motion.popIn(trash) }
         }
@@ -505,6 +507,10 @@ final class TodayViewController: UIViewController {
             let summary = "\(Format.plural(split.exercises.count, "exercise"))\(Format.dot)\(Format.plural(Sets.plannedCount(split.exercises), "set"))"
             presentAsk(from: self, title: "Import \(split.name)?", message: summary, action: "Import split", immediateConfirm: true) { [weak self] yes in
                 guard let self, yes else { return }
+                guard TrackStore.shared.state.splits.count < Limits.splits else {
+                    ToastManager.shared.error("You’ve reached the \(Limits.splits)-split limit.")
+                    return
+                }
                 TrackStore.shared.commit { s in var n = s; n.splits.append(split); return n }
                 ToastManager.shared.toast("Split imported")
                 self.navigationController?.pushViewController(SplitViewController(splitId: split.id), animated: true)

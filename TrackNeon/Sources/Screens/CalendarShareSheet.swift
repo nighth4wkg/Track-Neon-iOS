@@ -69,22 +69,24 @@ enum CalendarShareRenderer {
     private static let pad: CGFloat = 26 * scale
     private static let storySafe: CGFloat = 58 * scale
 
-    static func render(_ data: CalendarShareData, shape: ShareShape) -> UIImage {
+    static func render(_ data: CalendarShareData, shape: ShareShape, transparent: Bool = false) -> UIImage {
         switch shape {
-        case .story: return renderStory(data)
-        case .square: return renderSquare(data)
+        case .story: return renderStory(data, transparent: transparent)
+        case .square: return renderSquare(data, transparent: transparent)
         }
     }
 
-    private static func renderStory(_ data: CalendarShareData) -> UIImage {
+    private static func renderStory(_ data: CalendarShareData, transparent: Bool) -> UIImage {
         let size = storySize
         let fmt = UIGraphicsImageRendererFormat()
         fmt.scale = 1
-        fmt.opaque = true
+        fmt.opaque = !transparent
         return UIGraphicsImageRenderer(size: size, format: fmt).image { ctx in
             let cg = ctx.cgContext
-            Tokens.Color.bg.setFill()
-            cg.fill(CGRect(origin: .zero, size: size))
+            if !transparent {
+                Tokens.Color.bg.setFill()
+                cg.fill(CGRect(origin: .zero, size: size))
+            }
 
             let innerW = size.width - 2 * pad
 
@@ -157,15 +159,17 @@ enum CalendarShareRenderer {
         }
     }
 
-    private static func renderSquare(_ data: CalendarShareData) -> UIImage {
+    private static func renderSquare(_ data: CalendarShareData, transparent: Bool) -> UIImage {
         let size = squareSize
         let fmt = UIGraphicsImageRendererFormat()
         fmt.scale = 1
-        fmt.opaque = true
+        fmt.opaque = !transparent
         return UIGraphicsImageRenderer(size: size, format: fmt).image { ctx in
             let cg = ctx.cgContext
-            Tokens.Color.bg.setFill()
-            cg.fill(CGRect(origin: .zero, size: size))
+            if !transparent {
+                Tokens.Color.bg.setFill()
+                cg.fill(CGRect(origin: .zero, size: size))
+            }
 
             let sqPad: CGFloat = 24 * scale
             let innerW = size.width - 2 * sqPad
@@ -283,18 +287,21 @@ enum CalendarShareRenderer {
     }
 }
 
-/// Share a monthly gym calendar as a crisp flat Story or Square card.
+/// Share a monthly gym calendar as a crisp flat Story or Square card (dark background or transparent PNG).
 final class CalendarShareSheetController: TrackSheetController {
     private let data: CalendarShareData
     private let shapeSeg = SegControl(options: ["Story", "Square"], selected: 0)
+    private let bgSeg = SegControl(options: ["Dark", "Clear"], selected: 0)
     private let previewBox = UIView()
     private let previewImage = UIImageView()
+    private let shareBtn = PillButton(style: .primary, title: "Share", icon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small, weight: .bold))
     private var previewHeightConstraint: NSLayoutConstraint!
     private var aspectConstraint: NSLayoutConstraint?
     private var rendered: UIImage?
     private var renderToken = 0
 
     private var shape: ShareShape { ShareShape(rawValue: shapeSeg.selectedIndex) ?? .story }
+    private var isTransparent: Bool { bgSeg.selectedIndex == 1 }
 
     init(data: CalendarShareData) {
         self.data = data
@@ -308,6 +315,7 @@ final class CalendarShareSheetController: TrackSheetController {
         pinnedContainer.addArrangedSubview(spacer(Tokens.Space.s3))
         pinnedContainer.addArrangedSubview(shapeSeg)
         shapeSeg.onChange = { [weak self] _ in self?.refresh() }
+        bgSeg.onChange = { [weak self] _ in self?.refresh() }
 
         previewBox.translatesAutoresizingMaskIntoConstraints = false
         previewImage.contentMode = .scaleAspectFit
@@ -337,8 +345,10 @@ final class CalendarShareSheetController: TrackSheetController {
         bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
         bodyStack.addArrangedSubview(previewBox)
         bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+        bodyStack.addArrangedSubview(bgSeg)
+        bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
 
-        let shareBtn = PillButton(style: .primary, title: "Share", icon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small, weight: .bold))
+        shareBtn.isEnabled = false
         shareBtn.addAction(UIAction { [weak self] _ in self?.share() }, for: .touchUpInside)
         footContainer.addArrangedSubview(shareBtn)
 
@@ -357,6 +367,9 @@ final class CalendarShareSheetController: TrackSheetController {
 
     private func refresh() {
         let currentShape = shape
+        let transparent = isTransparent
+        previewImage.backgroundColor = transparent ? Self.checker() : Tokens.Color.bg
+
         aspectConstraint?.isActive = false
         let ratio = currentShape.size.width / currentShape.size.height
         let nextAspect = previewImage.widthAnchor.constraint(equalTo: previewImage.heightAnchor, multiplier: ratio)
@@ -364,13 +377,16 @@ final class CalendarShareSheetController: TrackSheetController {
         nextAspect.isActive = true
         aspectConstraint = nextAspect
 
+        rendered = nil
+        shareBtn.isEnabled = false
         renderToken += 1
         let token = renderToken
         let dataCopy = data
-        Self.renderOffMain(data: dataCopy, shape: currentShape) { [weak self] img in
+        Self.renderOffMain(data: dataCopy, shape: currentShape, transparent: transparent) { [weak self] img in
             Task { @MainActor in
                 guard let self, self.renderToken == token else { return }
                 self.rendered = img
+                self.shareBtn.isEnabled = true
                 UIView.transition(with: self.previewImage, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
                     self.previewImage.image = img
                 }
@@ -378,22 +394,33 @@ final class CalendarShareSheetController: TrackSheetController {
         }
     }
 
+    private static func checker() -> UIColor {
+        let cell = Tokens.Size.checker
+        let tile = UIGraphicsImageRenderer(size: CGSize(width: cell * 2, height: cell * 2)).image { ctx in
+            Tokens.Color.well.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: cell * 2, height: cell * 2))
+            Tokens.Color.line.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: cell, height: cell))
+            ctx.fill(CGRect(x: cell, y: cell, width: cell, height: cell))
+        }
+        return UIColor(patternImage: tile)
+    }
+
     nonisolated private static func renderOffMain(
         data: CalendarShareData,
         shape: ShareShape,
+        transparent: Bool,
         completion: @escaping @Sendable (UIImage) -> Void
     ) {
         Task.detached(priority: .userInitiated) {
-            completion(CalendarShareRenderer.render(data, shape: shape))
+            completion(CalendarShareRenderer.render(data, shape: shape, transparent: transparent))
         }
     }
 
     private func share() {
-        guard let img = rendered else {
-            ToastManager.shared.error("Could not make the picture. Try again.")
-            return
-        }
-        let fileName = "track-calendar-\(shape.suffix).png"
+        guard let img = rendered else { return }
+        let suffix = isTransparent ? "\(shape.suffix)-clear" : shape.suffix
+        let fileName = "track-calendar-\(suffix).png"
         Self.writePngOffMain(image: img, fileName: fileName) { [weak self] url in
             Task { @MainActor in
                 guard let self else { return }
@@ -402,6 +429,9 @@ final class CalendarShareSheetController: TrackSheetController {
                     return
                 }
                 let act = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+                act.completionWithItemsHandler = { _, _, _, _ in
+                    try? FileManager.default.removeItem(at: url)
+                }
                 self.present(act, animated: true)
             }
         }

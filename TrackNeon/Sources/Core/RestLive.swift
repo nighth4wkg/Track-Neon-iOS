@@ -4,10 +4,11 @@ import UIKit
 
 /// Manages the rest timer Live Activity off the main thread with an exact app-wide expiry watcher
 /// so the Dynamic Island and Lock Screen never stay stuck at `0:00`.
+@MainActor
 enum RestLive {
-    nonisolated(unsafe) private static var pending: Task<Void, Never>?
-    @MainActor private static var expiryTask: Task<Void, Never>?
-    @MainActor private static var bgTaskId: UIBackgroundTaskIdentifier = .invalid
+    private static var pending: Task<Void, Never>?
+    private static var expiryTask: Task<Void, Never>?
+    private static var bgTaskId: UIBackgroundTaskIdentifier = .invalid
 
     /// Starts or updates the resting Live Activity.
     /// If `untilMs` is already in the past, transitions straight to `idle()` instead of showing `0:00`.
@@ -17,9 +18,7 @@ enum RestLive {
             idle()
             return
         }
-        Task { @MainActor in
-            scheduleExpiry(for: untilMs)
-        }
+        scheduleExpiry(for: untilMs)
         enqueue {
             guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
             let start = Date(timeIntervalSince1970: Double(fromMs) / 1000.0)
@@ -43,9 +42,7 @@ enum RestLive {
     }
 
     static func idle() {
-        Task { @MainActor in
-            cancelExpiry()
-        }
+        cancelExpiry()
         enqueue {
             let now = Date()
             for a in liveActivities {
@@ -59,9 +56,7 @@ enum RestLive {
     }
 
     static func end() {
-        Task { @MainActor in
-            cancelExpiry()
-        }
+        cancelExpiry()
         enqueue {
             for a in Activity<RestAttributes>.activities {
                 await a.end(nil, dismissalPolicy: .immediate)
@@ -71,7 +66,6 @@ enum RestLive {
 
     /// Reconciles Live Activity state on foreground/notification delivery so a timer that finished
     /// while suspended or on another tab immediately flips from `0:00` to `Go`.
-    @MainActor
     static func syncOnActive() {
         let data = TrackStore.shared.state
         guard let active = data.active else {
@@ -104,22 +98,19 @@ enum RestLive {
         }
     }
 
-    @MainActor
     private static func cancelExpiry() {
         expiryTask?.cancel()
         expiryTask = nil
         endBgTask()
     }
 
-    @MainActor
-    private static func endBgTask() {
-        if bgTaskId != .invalid {
-            UIApplication.shared.endBackgroundTask(bgTaskId)
-            bgTaskId = .invalid
-        }
+    private static func endBgTask(matching expected: UIBackgroundTaskIdentifier? = nil) {
+        guard bgTaskId != .invalid else { return }
+        if let expected, bgTaskId != expected { return }
+        UIApplication.shared.endBackgroundTask(bgTaskId)
+        bgTaskId = .invalid
     }
 
-    @MainActor
     private static func scheduleExpiry(for untilMs: Int64) {
         cancelExpiry()
         let waitSec = Double(untilMs - nowMs()) / 1000.0
@@ -127,19 +118,23 @@ enum RestLive {
 
         // Keep the app alive in the background when <= 28s remain (e.g. spamming −15s on the Lock Screen)
         // so the Live Activity flips from 0:00 -> Go immediately instead of waiting minutes for iOS staleDate.
+        let myBgId: UIBackgroundTaskIdentifier
         if waitSec <= 28 {
-            bgTaskId = UIApplication.shared.beginBackgroundTask(withName: "TrackRestExpiry") {
-                Task { @MainActor in endBgTask() }
+            myBgId = UIApplication.shared.beginBackgroundTask(withName: "TrackRestExpiry") {
+                MainActor.assumeIsolated { endBgTask() }
             }
+            bgTaskId = myBgId
+        } else {
+            myBgId = .invalid
         }
 
         expiryTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(waitSec + 0.05))
-            guard !Task.isCancelled else { endBgTask(); return }
+            // On cancellation, cancelExpiry() has already ended our background task; never end a newer timer's task.
+            guard !Task.isCancelled else { return }
             let state = TrackStore.shared.state
-            guard state.restUntil == untilMs else { endBgTask(); return }
+            guard state.restUntil == untilMs else { endBgTask(matching: myBgId); return }
             Haptics.alert()
-            RestAlert.cancel()
             if state.active != nil {
                 enqueue {
                     let now = Date()
@@ -161,11 +156,11 @@ enum RestLive {
             TrackStore.shared.commit { s in var n = s; n.restUntil = nil; return n }
             TrackStore.shared.flushSync()
             await awaitPending()
-            endBgTask()
+            endBgTask(matching: myBgId)
         }
     }
 
-    private static var liveActivities: [Activity<RestAttributes>] {
+    nonisolated private static var liveActivities: [Activity<RestAttributes>] {
         Activity<RestAttributes>.activities.filter { $0.activityState == .active || $0.activityState == .stale }
     }
 

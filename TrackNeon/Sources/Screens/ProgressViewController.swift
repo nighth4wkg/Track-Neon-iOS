@@ -211,6 +211,10 @@ final class ProgressViewController: UIViewController {
         guard !lifts.isEmpty else { return }
 
         let showSearch = lifts.count > 5
+        if !showSearch && !exerciseQuery.isEmpty {
+            exerciseQuery = ""
+            exerciseSearch.text = ""
+        }
         exerciseSearch.isHidden = !showSearch
         exerciseSearchGap.isHidden = !showSearch
 

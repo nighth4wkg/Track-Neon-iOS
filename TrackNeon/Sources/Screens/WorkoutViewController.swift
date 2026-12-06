@@ -1329,6 +1329,8 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             valueColor: Tokens.Color.muted,
             trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small)
         )
+        noteRow.valueLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        noteRow.valueLabel.lineBreakMode = .byTruncatingTail
         noteRow.addAction(UIAction { [weak self, weak sheet] _ in
             sheet?.dismissQuickly {
                 if let current = liveExercise() { self?.openSetupNoteSheet(current) }
@@ -1404,8 +1406,8 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         let field = SunkField(placeholder: "Seat 4 · Wrist cuff · 1s pause")
         field.text = existing
         field.addAction(UIAction { [weak field] _ in
-            guard let t = field?.text, t.count > Limits.cue else { return }
-            field?.text = String(t.prefix(Limits.cue))
+            guard let field, field.markedTextRange == nil, let t = field.text, t.count > Limits.cue else { return }
+            field.text = String(t.prefix(Limits.cue))
         }, for: .editingChanged)
 
         let saveBtn = PillButton(style: .primary, title: "Save")

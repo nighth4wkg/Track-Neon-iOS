@@ -745,7 +745,7 @@ final class PrivacyViewController: UIViewController {
             ("Stored on your phone", "Your workouts, splits, settings, and bodyweight are saved only on this iPhone. No account, no cloud sync, and no tracking."),
             ("We collect nothing", "We do not collect, sell, share, or send any of your data anywhere."),
             ("AI import", "If you use AI import, the photo you pick goes straight from your iPhone to Google Gemini with your own API key. We never see or keep it."),
-            ("Your control", "Export a full backup or erase your data any time in Settings › Data."),
+            ("Your control", "Export or restore a full backup any time in Settings › Data."),
         ]
         for (title, body) in sections {
             let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)

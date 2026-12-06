@@ -577,11 +577,13 @@ final class HistoryViewController: UIViewController {
             if on {
                 btn?.cancelTracking(with: nil)
                 btn?.isHighlighted = false
+                trash.isHidden = false
             }
             Motion.animate(Motion.fast) {
                 chev?.alpha = on ? 0 : 1
-                trash.isHidden = !on
                 trash.alpha = on ? 1 : 0
+            } completion: {
+                if !on && trash.alpha == 0 { trash.isHidden = true }
             }
             if on { Motion.popIn(trash) }
         }

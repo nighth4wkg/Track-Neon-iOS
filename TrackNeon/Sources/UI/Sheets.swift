@@ -23,7 +23,6 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
     private var maxHeightConstraint: NSLayoutConstraint!
     private var tallTopConstraint: NSLayoutConstraint!
     private var scrollHeightConstraint: NSLayoutConstraint!
-    private var keyboardHeight: CGFloat = 0
     private var dismissDurationOverride: TimeInterval?
     var onDismissed: (() -> Void)?
 
@@ -265,7 +264,6 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
         guard let endFrame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
         let frameInView = view.convert(endFrame, from: nil)
         let overlap = max(0, view.bounds.maxY - frameInView.minY)
-        keyboardHeight = overlap
         surfaceBottomConstraint.constant = -overlap
         let duration = (note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? Motion.fast
         let curveRaw = (note.userInfo?[UIResponder.keyboardAnimationCurveUserInfoKey] as? UInt) ?? 7

@@ -31,6 +31,10 @@ enum Backup {
         let live: [String: Any]?
         let sessions: [Any]?
         if let bundle = root as? [String: Any], bundle["live"] != nil || bundle["sessions"] != nil {
+            // A full backup (carries `version`) that failed decode is malformed — never downgrade it to sessions-only.
+            guard bundle["version"] == nil else {
+                throw TrackError.message("This file is not a valid Track backup.")
+            }
             live = bundle["live"] as? [String: Any]
             sessions = bundle["sessions"] as? [Any]
         } else {
@@ -85,6 +89,13 @@ enum Backup {
         var next = here
         next.splits = splits
         next.sessions = sessions
+        if let incomingNotes = backup.settings.notes, !incomingNotes.isEmpty {
+            var mergedNotes = next.settings.notes ?? [:]
+            for (k, v) in incomingNotes where mergedNotes[k] == nil {
+                mergedNotes[k] = v
+            }
+            next.settings.notes = mergedNotes.isEmpty ? nil : mergedNotes
+        }
         return next
     }
 
@@ -113,6 +124,9 @@ enum Backup {
 
         var exercises: [Exercise] = []
         for line in lines.dropFirst() {
+            guard exercises.count < Limits.exercises else {
+                throw TrackError.message("Split has too many exercises.")
+            }
             let body: String
             if line.hasPrefix("- ") { body = String(line.dropFirst(2)) }
             else if line.hasPrefix("• ") { body = String(line.dropFirst(2)) }
@@ -130,10 +144,13 @@ enum Backup {
 
             let exNameRaw: String
             let setCount: Int
+            if rest.hasSuffix("·") {
+                throw TrackError.message("That doesn’t look like a Track split.")
+            }
             if let sep = rest.range(of: " · ", options: .backwards) {
                 exNameRaw = String(rest[..<sep.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
                 let countStr = String(rest[sep.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
-                guard let parsed = Int(countStr), parsed >= 1 && parsed <= 20 else {
+                guard let parsed = Int(countStr), parsed >= 1 && parsed <= Limits.sets else {
                     throw TrackError.message("That doesn’t look like a Track split.")
                 }
                 setCount = parsed
@@ -162,12 +179,13 @@ enum Backup {
     static func uniqueSplitName(_ base: String, existing: [Split]) -> String {
         let trimmed = String(base.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Limits.name))
         if TrainingEngine.splitNameTaken(existing, name: trimmed) == nil { return trimmed }
-        for n in 2...99 {
+        for n in 2...999 {
             let suffix = " (\(n))"
             let head = String(trimmed.prefix(max(1, Limits.name - suffix.count)))
             let candidate = head + suffix
             if TrainingEngine.splitNameTaken(existing, name: candidate) == nil { return candidate }
         }
-        return trimmed
+        let tag = " (\(UUID().uuidString.prefix(4).lowercased()))"
+        return String(trimmed.prefix(max(1, Limits.name - tag.count))) + tag
     }
 }

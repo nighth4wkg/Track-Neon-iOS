@@ -753,5 +753,48 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertEqual(data.workoutCount, 3)
         XCTAssertEqual(CalendarShareRenderer.render(data, shape: .story).size, CalendarShareRenderer.storySize)
         XCTAssertEqual(CalendarShareRenderer.render(data, shape: .square).size, CalendarShareRenderer.squareSize)
+        let clear = CalendarShareRenderer.render(data, shape: .square, transparent: true)
+        XCTAssertEqual(clear.size, CalendarShareRenderer.squareSize)
+        if let cg = clear.cgImage {
+            var px = [UInt8](repeating: 0, count: 4)
+            px.withUnsafeMutableBytes { buf in
+                let ctx = CGContext(data: buf.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+                ctx?.draw(cg, in: CGRect(x: 0, y: -CGFloat(cg.height - 1), width: CGFloat(cg.width), height: CGFloat(cg.height)))
+            }
+            XCTAssertEqual(px[3], 0)
+        }
+    }
+
+    func testAuditEdgeCases() throws {
+        // 1. 21-set split round-trip & trailing separator rejection
+        let heavy = Split(name: "Volume", exercises: [
+            Exercise(name: "Bench press", sets: (0..<21).map { _ in TrainingSet() }),
+        ])
+        let decoded = try Backup.parseSharedSplit(Backup.encodeSplit(heavy))
+        XCTAssertEqual(Sets.setCount(decoded.exercises[0].sets), 21)
+        XCTAssertThrowsError(try Backup.parseSharedSplit("Track Split: Bad\n- Bench press ·"))
+
+        // 2. Unilateral half-logged set does not count as a completed group
+        let uni = Exercise(name: "Single-arm row", sets: [
+            TrainingSet(kg: 30, reps: 10, done: true, side: .left),
+            TrainingSet(kg: 30, reps: 10, done: false, side: .right),
+        ])
+        XCTAssertEqual(Sets.loggedCount([uni]), 0)
+        var uniDone = uni
+        uniDone.sets[1].done = true
+        XCTAssertEqual(Sets.loggedCount([uniDone]), 1)
+
+        // 3. Corrupted full backup (version present) must not silently downgrade to sessions-only
+        let badFull = Data(#"{"version":1,"settings":{"notes":["bad-shape"]},"splits":[],"sessions":[]}"#.utf8)
+        XCTAssertThrowsError(try Backup.parse(badFull))
+
+        // 4. Add from Backup merges missing setup notes without overwriting existing ones
+        var here = Training.initial
+        here.settings.notes = ["bench press": "Keep mine"]
+        var incoming = Training.initial
+        incoming.settings.notes = ["bench press": "Other", "squat": "Belt on"]
+        let merged = try Backup.addFromBackup(here: here, backup: incoming)
+        XCTAssertEqual(merged.settings.notes?["bench press"], "Keep mine")
+        XCTAssertEqual(merged.settings.notes?["squat"], "Belt on")
     }
 }

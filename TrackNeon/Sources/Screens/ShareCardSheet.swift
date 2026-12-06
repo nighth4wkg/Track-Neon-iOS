@@ -295,6 +295,8 @@ final class ShareSheetController: TrackSheetController {
     private let shapeSeg = SegControl(options: ["Story", "Square"], selected: 0)
     private let previewBox = UIView()
     private let previewImage = UIImageView()
+    private let shareBtn = PillButton(style: .primary, title: "Share", icon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small, weight: .bold))
+    private let saveBtn = PillButton(style: .secondary, title: "Save image", wide: true)
     private var previewHeightConstraint: NSLayoutConstraint!
     private var previewSquareAspect: NSLayoutConstraint!
     private var previewStoryAspect: NSLayoutConstraint!
@@ -362,10 +364,10 @@ final class ShareSheetController: TrackSheetController {
         }
         bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
 
-        let shareBtn = PillButton(style: .primary, title: "Share", icon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small, weight: .bold))
+        shareBtn.isEnabled = false
         shareBtn.addAction(UIAction { [weak self] _ in self?.shareImage() }, for: .touchUpInside)
 
-        let saveBtn = PillButton(style: .secondary, title: "Save image", wide: true)
+        saveBtn.isEnabled = false
         saveBtn.addAction(UIAction { [weak self] _ in self?.saveImage() }, for: .touchUpInside)
 
         footContainer.addArrangedSubview(shareBtn)
@@ -403,12 +405,17 @@ final class ShareSheetController: TrackSheetController {
         let currentShape = shape
         let currentStamp = stamp
         let spec = buildSpec(currentShape)
+        rendered = nil
+        shareBtn.isEnabled = false
+        saveBtn.isEnabled = false
         renderToken += 1
         let token = renderToken
         Self.renderOffMain(shape: currentShape, stamp: currentStamp, spec: spec) { [weak self] img in
             Task { @MainActor in
                 guard let self, self.renderToken == token else { return }
                 self.rendered = img
+                self.shareBtn.isEnabled = true
+                self.saveBtn.isEnabled = true
                 UIView.transition(with: self.previewImage, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
                     self.previewImage.image = img
                 }

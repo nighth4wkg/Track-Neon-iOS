@@ -64,7 +64,7 @@ enum Sets {
 
     static func loggedCount(_ exercises: [Exercise]) -> Int {
         exercises.reduce(0) { sum, ex in
-            sum + setCount(ex.sets.filter { $0.done && TrainingEngine.validSet($0) })
+            sum + setGroups(ex.sets).filter { $0.allSatisfy { $0.done && TrainingEngine.validSet($0) } }.count
         }
     }
 

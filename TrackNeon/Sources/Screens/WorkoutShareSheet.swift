@@ -152,6 +152,7 @@ final class WorkoutShareSheetController: TrackSheetController, PHPickerViewContr
     private let previewBox = UIView()
     private let previewImage = UIImageView()
     private let photoRow = UIStackView()
+    private let shareBtn = PillButton(style: .primary, title: "Share", icon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small, weight: .bold))
     private var previewHeightConstraint: NSLayoutConstraint!
     private var storyAspect: NSLayoutConstraint!
     private var widthFill: NSLayoutConstraint!
@@ -221,7 +222,7 @@ final class WorkoutShareSheetController: TrackSheetController, PHPickerViewContr
         bodyStack.addArrangedSubview(inkSeg)
         bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
 
-        let shareBtn = PillButton(style: .primary, title: "Share", icon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small, weight: .bold))
+        shareBtn.isEnabled = false
         shareBtn.addAction(UIAction { [weak self] _ in self?.share() }, for: .touchUpInside)
         footContainer.addArrangedSubview(shareBtn)
 
@@ -265,12 +266,15 @@ final class WorkoutShareSheetController: TrackSheetController, PHPickerViewContr
         previewImage.backgroundColor = stickerMode ? Self.checker(light: dark) : Tokens.Color.bg
 
         // Render the 1080×1920 image off the main thread so presenting the sheet and switching modes never stalls.
+        rendered = nil
+        shareBtn.isEnabled = false
         renderToken += 1
         let token = renderToken
         Self.renderOffMain(lines: lines, sticker: stickerMode, dark: dark, photo: pickedPhoto) { [weak self] img in
             Task { @MainActor in
                 guard let self, self.renderToken == token else { return }
                 self.rendered = img
+                self.shareBtn.isEnabled = true
                 UIView.transition(with: self.previewImage, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
                     self.previewImage.image = img
                 }
@@ -322,6 +326,9 @@ final class WorkoutShareSheetController: TrackSheetController, PHPickerViewContr
                     return
                 }
                 let act = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+                act.completionWithItemsHandler = { _, _, _, _ in
+                    try? FileManager.default.removeItem(at: url)
+                }
                 self.present(act, animated: true)
             }
         }
