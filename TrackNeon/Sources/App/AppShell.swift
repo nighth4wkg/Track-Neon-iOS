@@ -63,7 +63,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         let args = ProcessInfo.processInfo.arguments
         let isAutomated = args.contains("-ui-testing") || args.contains("-seed") || args.contains("--seed")
         if !isAutomated {
-            LaunchIntroView.play(in: win, contentView: nav.view)
+            LaunchIntroView.play(in: win)
         }
 
         ToastManager.shared.attach(to: ws)
@@ -272,14 +272,15 @@ final class BottomFadeView: UIView {
 }
 
 /// Lightweight GPU-only cold-start intro: crisp Track mark with a quick double-beat pulse
-/// followed by a subtle 3D perspective transition into the live app (~0.85s total, zero assets).
+/// followed by a subtle 3D perspective zoom-out into the live app (~0.84s total, zero assets).
+/// Never mutates the root view controller's transform so UIKit safeAreaInsets stay untouched.
 @MainActor
 private final class LaunchIntroView: UIView {
-    static func play(in window: UIWindow, contentView: UIView) {
+    static func play(in window: UIWindow) {
         let intro = LaunchIntroView(frame: window.bounds)
         intro.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         window.addSubview(intro)
-        intro.run(contentView: contentView)
+        intro.run()
     }
 
     private let markLayer = CAShapeLayer()
@@ -306,20 +307,13 @@ private final class LaunchIntroView: UIView {
         markLayer.position = CGPoint(x: bounds.midX, y: bounds.midY)
     }
 
-    private func run(contentView: UIView) {
+    private func run() {
         if Motion.isReduced {
             UIView.animate(withDuration: 0.2, animations: { self.alpha = 0 }) { _ in
                 self.removeFromSuperview()
             }
             return
         }
-
-        // Subtle 3D depth on the live screen underneath before reveal
-        var underStart = CATransform3DIdentity
-        underStart.m34 = -1.0 / 900.0
-        underStart = CATransform3DScale(underStart, 0.94, 0.94, 1)
-        underStart = CATransform3DRotate(underStart, 6 * .pi / 180, 1, 0, 0)
-        contentView.layer.transform = underStart
 
         // Crisp double-beat heartbeat on the Track mark (0.0s -> 0.48s)
         let beat = CAKeyframeAnimation(keyPath: "transform.scale")
@@ -334,13 +328,13 @@ private final class LaunchIntroView: UIView {
         beat.duration = 0.48
         markLayer.add(beat, forKey: "heartbeat")
 
-        // 3D transition into the app (0.50s -> 0.84s)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.50) { [weak self, weak contentView] in
+        // 3D perspective zoom-out into the live app (0.50s -> 0.84s)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.50) { [weak self] in
             guard let self else { return }
             var markEnd = CATransform3DIdentity
-            markEnd.m34 = -1.0 / 800.0
-            markEnd = CATransform3DScale(markEnd, 1.55, 1.55, 1)
-            markEnd = CATransform3DRotate(markEnd, -12 * .pi / 180, 1, 0, 0)
+            markEnd.m34 = -1.0 / 700.0
+            markEnd = CATransform3DScale(markEnd, 1.65, 1.65, 1)
+            markEnd = CATransform3DRotate(markEnd, -14 * .pi / 180, 1, 0, 0)
 
             let markAnim = CABasicAnimation(keyPath: "transform")
             markAnim.fromValue = CATransform3DIdentity
@@ -353,10 +347,8 @@ private final class LaunchIntroView: UIView {
 
             let animator = UIViewPropertyAnimator(duration: 0.34, controlPoint1: CGPoint(x: 0.32, y: 0.72), controlPoint2: CGPoint(x: 0, y: 1)) {
                 self.alpha = 0
-                contentView?.layer.transform = CATransform3DIdentity
             }
             animator.addCompletion { _ in
-                contentView?.layer.transform = CATransform3DIdentity
                 self.removeFromSuperview()
             }
             animator.startAnimation()

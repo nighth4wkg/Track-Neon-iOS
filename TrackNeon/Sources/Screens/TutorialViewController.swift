@@ -367,7 +367,7 @@ final class TutorialViewController: UIViewController {
     private func enterDemoWorkout() {
         setProgress(step: 1, fraction: 0.75)
         hideNavPill()
-        var set2Check: ControlButton!
+        var set2Check: UIButton!
         var set2Row: UIView!
         swapStage {
             let refs = buildDemoWorkout()
@@ -609,7 +609,9 @@ final class TutorialViewController: UIViewController {
     // MARK: - Demo Screen Builders
 
     private func buildDemoHome(highlightNewSplit: Bool) -> (plusBtn: ControlButton, splitsSection: UIView, startBtn: PillButton, upNextCard: UIView) {
-        let brand = UIStackView(arrangedSubviews: [TrackMarkView(), makeLabel("track", font: Tokens.Font.t20), UIView()])
+        let settingsBtn = ControlButton(icon: Tokens.symbol("gearshape", size: Tokens.IconSize.regular))
+        settingsBtn.isUserInteractionEnabled = false
+        let brand = UIStackView(arrangedSubviews: [TrackMarkView(), makeLabel("track", font: Tokens.Font.t20), UIView(), settingsBtn])
         brand.axis = .horizontal; brand.alignment = .center; brand.spacing = Tokens.Space.s2
         stageStack.addArrangedSubview(brand)
         stageStack.addArrangedSubview(spacer(Tokens.Space.s2))
@@ -628,12 +630,16 @@ final class TutorialViewController: UIViewController {
         ])
 
         let ring = RingView(size: Tokens.RingSpec.weekSize, stroke: Tokens.RingSpec.weekStroke, value: 0.75)
-        let ringLbl = makeLabel("3/4", font: Tokens.Font.t20)
-        ringLbl.translatesAutoresizingMaskIntoConstraints = false
-        ring.addSubview(ringLbl)
+        let countAttr = NSMutableAttributedString(string: "3", attributes: [.font: Tokens.Font.t28, .foregroundColor: Tokens.Color.text])
+        countAttr.append(NSAttributedString(string: "/4", attributes: [.font: Tokens.Font.t14, .foregroundColor: Tokens.Color.muted]))
+        let countLbl = UILabel()
+        countLbl.attributedText = countAttr
+        let ringStack = UIStackView(arrangedSubviews: [countLbl, makeLabel("week", font: Tokens.Font.t12, color: Tokens.Color.muted)])
+        ringStack.axis = .vertical; ringStack.alignment = .center; ringStack.spacing = 0; ringStack.translatesAutoresizingMaskIntoConstraints = false
+        ring.addSubview(ringStack)
         NSLayoutConstraint.activate([
-            ringLbl.centerXAnchor.constraint(equalTo: ring.centerXAnchor),
-            ringLbl.centerYAnchor.constraint(equalTo: ring.centerYAnchor),
+            ringStack.centerXAnchor.constraint(equalTo: ring.centerXAnchor),
+            ringStack.centerYAnchor.constraint(equalTo: ring.centerYAnchor),
         ])
         let nextName = demoSplits.first ?? "Push"
         let info = UIStackView(arrangedSubviews: [
@@ -653,8 +659,12 @@ final class TutorialViewController: UIViewController {
 
         stageStack.addArrangedSubview(spacer(Tokens.Space.s6))
         let splitsSection = UIStackView(); splitsSection.axis = .vertical; splitsSection.spacing = Tokens.Space.s3
+        let arrBtn = ControlButton(icon: Tokens.symbol("arrow.up.arrow.down", size: Tokens.IconSize.medium))
+        arrBtn.isUserInteractionEnabled = false
         let plusBtn = ControlButton(icon: Tokens.symbol("plus", size: Tokens.IconSize.medium))
-        let sHead = UIStackView(arrangedSubviews: [makeLabel("Your splits", font: Tokens.Font.t20), UIView(), plusBtn])
+        let pair = UIStackView(arrangedSubviews: [arrBtn, plusBtn])
+        pair.axis = .horizontal; pair.spacing = Tokens.Space.s1
+        let sHead = UIStackView(arrangedSubviews: [makeLabel("Your splits", font: Tokens.Font.t20), UIView(), pair])
         sHead.axis = .horizontal; sHead.alignment = .center
         splitsSection.addArrangedSubview(sHead)
 
@@ -678,7 +688,7 @@ final class TutorialViewController: UIViewController {
         return (plusBtn, splitsSection, startBtn, upNext)
     }
 
-    private func buildDemoWorkout() -> (set2Check: ControlButton, set2Row: UIView) {
+    private func buildDemoWorkout() -> (set2Check: UIButton, set2Row: UIView) {
         let setsLbl = makeLabel("\(demoDoneSets)/\(demoPlannedSets) sets\(Format.dot)38:00", font: Tokens.Font.t14Num, color: Tokens.Color.muted)
         workoutSetsLbl = setsLbl
         let titleCol = UIStackView(arrangedSubviews: [makeLabel(demoSplits.first ?? "Push", font: Tokens.Font.t16), setsLbl])
@@ -757,7 +767,7 @@ final class TutorialViewController: UIViewController {
         return (r2.check, r2.row)
     }
 
-    private func makeDemoSetRow(num: Int, kg: String, reps: String, rir: String, done: Bool, current: Bool) -> (row: UIView, check: ControlButton) {
+    private func makeDemoSetRow(num: Int, kg: String, reps: String, rir: String, done: Bool, current: Bool) -> (row: UIView, check: UIButton) {
         let numLbl = makeLabel("\(num)", font: Tokens.Font.t16, color: current ? Tokens.Color.green : Tokens.Color.text)
         numLbl.textAlignment = .center
         func box(_ text: String) -> UIView {
@@ -768,18 +778,28 @@ final class TutorialViewController: UIViewController {
             NSLayoutConstraint.activate([l.centerXAnchor.constraint(equalTo: w.centerXAnchor), l.centerYAnchor.constraint(equalTo: w.centerYAnchor)])
             return w
         }
-        let check = ControlButton(
-            icon: Tokens.symbol("checkmark", size: Tokens.IconSize.medium, weight: .bold),
-            flat: false,
-            color: done ? Tokens.Color.onGreen : Tokens.Color.muted
-        )
-        if done { check.backgroundColor = Tokens.Color.green }
-        let row = UIStackView(arrangedSubviews: [numLbl, box(kg), box(reps), box(rir), check])
+        let checkWrap = UIView()
+        let check = UIButton(type: .system)
+        check.setImage(Tokens.symbol("checkmark", size: Tokens.IconSize.medium, weight: .bold), for: .normal)
+        check.tintColor = done ? Tokens.Color.onGreen : Tokens.Color.muted
+        check.backgroundColor = done ? Tokens.Color.green : Tokens.Color.controlBot
+        check.layer.cornerRadius = Tokens.Size.control / 2
+        check.layer.cornerCurve = .continuous
+        check.translatesAutoresizingMaskIntoConstraints = false
+        checkWrap.addSubview(check)
+        NSLayoutConstraint.activate([
+            check.widthAnchor.constraint(equalToConstant: Tokens.Size.control),
+            check.heightAnchor.constraint(equalToConstant: Tokens.Size.control),
+            check.centerXAnchor.constraint(equalTo: checkWrap.centerXAnchor),
+            check.centerYAnchor.constraint(equalTo: checkWrap.centerYAnchor),
+            checkWrap.heightAnchor.constraint(equalToConstant: Tokens.Size.control),
+        ])
+        let row = UIStackView(arrangedSubviews: [numLbl, box(kg), box(reps), box(rir), checkWrap])
         row.axis = .horizontal; row.alignment = .center; row.spacing = Tokens.Space.s2; row.distribution = .fillEqually
         return (row, check)
     }
 
-    private func markDemoSetDone(button: ControlButton, row: UIView) {
+    private func markDemoSetDone(button: UIButton, row: UIView) {
         button.backgroundColor = Tokens.Color.green
         button.tintColor = Tokens.Color.onGreen
         Motion.popIn(button)
@@ -801,7 +821,7 @@ final class TutorialViewController: UIViewController {
             UIView(),
             makeLabel("−15s", font: Tokens.Font.t14Strong, color: Tokens.Color.muted),
             makeLabel("+15s", font: Tokens.Font.t14Strong, color: Tokens.Color.muted),
-            BadgeLabel(text: "Skip"),
+            PillButton(style: .primaryCompact, title: "Skip"),
         ])
         row.axis = .horizontal; row.alignment = .center; row.spacing = Tokens.Space.s3; row.translatesAutoresizingMaskIntoConstraints = false
         pill.addSubview(row)
@@ -978,17 +998,20 @@ final class TutorialViewController: UIViewController {
         if navPill.superview == nil {
             navPill.translatesAutoresizingMaskIntoConstraints = false
             floatingHost.addSubview(navPill)
+            let maxNavW = navPill.widthAnchor.constraint(lessThanOrEqualToConstant: Tokens.Size.navWidth)
+            let idealNavW = navPill.widthAnchor.constraint(equalTo: floatingHost.widthAnchor, constant: -2 * Tokens.Space.s4)
+            idealNavW.priority = .defaultHigh
             NSLayoutConstraint.activate([
                 navPill.centerXAnchor.constraint(equalTo: floatingHost.centerXAnchor),
-                navPill.widthAnchor.constraint(lessThanOrEqualToConstant: Tokens.Size.navWidth),
-                navPill.leadingAnchor.constraint(greaterThanOrEqualTo: floatingHost.leadingAnchor, constant: Tokens.Space.s4),
-                navPill.trailingAnchor.constraint(lessThanOrEqualTo: floatingHost.trailingAnchor, constant: -Tokens.Space.s4),
+                maxNavW,
+                idealNavW,
                 navPill.bottomAnchor.constraint(equalTo: floatingHost.safeAreaLayoutGuide.bottomAnchor, constant: -Tokens.Space.s3),
                 navPill.heightAnchor.constraint(equalToConstant: Tokens.Size.nav),
             ])
         }
         navPill.isHidden = false
         navPill.alpha = 1
+        view.layoutIfNeeded()
         navPill.setSelected(selected, animated: navPillVisible)
         navPillVisible = true
     }
@@ -1075,7 +1098,8 @@ private final class TutorialSpotlightOverlay: UIView {
         dimLayer.path = full.cgPath
 
         let ringRect = targetRect.insetBy(dx: -4, dy: -4)
-        let ringRadius = min(ringRect.height / 2, Tokens.Radius.card + 2)
+        let isCircular = abs(ringRect.width - ringRect.height) < 4
+        let ringRadius = isCircular ? ringRect.height / 2 : min(ringRect.height / 2, Tokens.Radius.card + 2)
         ringLayer.path = UIBezierPath(roundedRect: ringRect, cornerRadius: ringRadius).cgPath
 
         tipLabel.text = tip
