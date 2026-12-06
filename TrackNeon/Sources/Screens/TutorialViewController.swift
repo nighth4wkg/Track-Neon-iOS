@@ -214,9 +214,12 @@ final class TutorialViewController: UIViewController {
                     var n = s
                     guard var active = n.active, !active.exercises.isEmpty else { return s }
                     active.exercises[0].name = "Incline dumbbell press"
-                    // Mark remaining sets done so the real Finish button completes immediately without an error toast
+                    // Mark remaining sets done with valid demo numbers so real Finish completes cleanly with XP
                     for ei in active.exercises.indices {
                         for si in active.exercises[ei].sets.indices {
+                            if active.exercises[ei].sets[si].kg == nil { active.exercises[ei].sets[si].kg = 60 }
+                            if active.exercises[ei].sets[si].reps == nil { active.exercises[ei].sets[si].reps = 8 }
+                            if active.exercises[ei].sets[si].rir == nil { active.exercises[ei].sets[si].rir = 2 }
                             active.exercises[ei].sets[si].done = true
                         }
                     }
@@ -344,7 +347,7 @@ final class TutorialViewController: UIViewController {
             return TargetSpec(rect: r, radius: pillRadius(r), tip: "Tap + to create a split", tipAbove: true)
 
         case .startWorkout:
-            guard let v = findVisibleView(in: root, where: { ($0 as? PillButton)?.title == "Start workout" }) else { return nil }
+            guard let v = findVisibleView(in: root, where: { $0 is PillButton && $0.accessibilityLabel == "Start workout" }) else { return nil }
             let r = rectOf(v)
             return TargetSpec(rect: r, radius: pillRadius(r), tip: "Tap Start workout to begin", tipAbove: false)
 
@@ -375,12 +378,12 @@ final class TutorialViewController: UIViewController {
             return TargetSpec(rect: r, radius: pillRadius(r), tip: "Tap ··· to swap or pin a setup note", tipAbove: false)
 
         case .finishWorkout:
-            guard let v = findVisibleView(in: root, where: { ($0 as? PillButton)?.title == "Finish" }) else { return nil }
+            guard let v = findVisibleView(in: root, where: { $0 is PillButton && $0.accessibilityLabel == "Finish" }) else { return nil }
             let r = rectOf(v)
             return TargetSpec(rect: r, radius: pillRadius(r), tip: "Tap Finish to complete & earn XP", tipAbove: false)
 
         case .completeContinue:
-            guard let v = findVisibleView(in: root, where: { ($0 as? PillButton)?.title == "Continue" }) else { return nil }
+            guard let v = findVisibleView(in: root, where: { $0 is PillButton && $0.accessibilityLabel == "Continue" }) else { return nil }
             let r = rectOf(v)
             return TargetSpec(rect: r, radius: pillRadius(r), tip: "Tap Continue to explore tabs", tipAbove: true)
 

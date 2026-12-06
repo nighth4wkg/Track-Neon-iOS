@@ -119,6 +119,7 @@ final class PillButton: UIControl {
     /// `slim` keeps a wide secondary at control height so it reads below the primary action.
     init(style: Style, title: String, icon: UIImage? = nil, wide: Bool = false, slim: Bool = false) {
         self.style = style
+        self.title = title
         self.bgView = GradientSurfaceView(kind: style == .primary || style == .primaryCompact ? .green : .control, circular: true)
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
