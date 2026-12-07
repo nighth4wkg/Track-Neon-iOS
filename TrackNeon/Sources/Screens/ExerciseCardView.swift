@@ -523,7 +523,7 @@ private final class SetRowView: UIStackView {
         prRow.axis = .horizontal
         prRow.alignment = .center
         prRow.spacing = Tokens.Space.s2
-        prRow.addArrangedSubview(BadgeLabel(text: "New best"))
+        prRow.addArrangedSubview(BadgeLabel.makeTrophyIcon(size: 14))
         prRow.addArrangedSubview(prDetailLabel)
         prRow.addArrangedSubview(UIView())
         prRow.isHidden = true

@@ -188,7 +188,7 @@ final class RecapViewController: UIViewController, UIScrollViewDelegate {
             let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
             let line1 = UIStackView(arrangedSubviews: [makeLabel(Format.setText(kg: lift.kg, reps: lift.reps, unit: unit), font: Tokens.Font.t20Num)])
             line1.axis = .horizontal; line1.alignment = .center; line1.spacing = Tokens.Space.s2
-            if lift.fresh { line1.addArrangedSubview(BadgeLabel(text: "New best")) }
+            if lift.fresh { line1.addArrangedSubview(BadgeLabel.makeTrophyIcon(size: 15)) }
             line1.addArrangedSubview(UIView())
             let col = UIStackView(arrangedSubviews: [
                 line1,

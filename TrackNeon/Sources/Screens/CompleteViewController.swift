@@ -13,6 +13,7 @@ final class CompleteViewController: UIViewController {
     private var targetLevel = 1
     private var targetXP = 0
     private var hasCelebrated = false
+    private weak var levelUpIcon: UIImageView?
     private weak var trophySource: UIView?
 
     init(sessionId: String) {
@@ -88,9 +89,19 @@ final class CompleteViewController: UIViewController {
                 let sections = stack.arrangedSubviews.filter { type(of: $0) != UIView.self }
                 Motion.celebrate(sections)
                 levelRing?.setValue(targetRingValue, animated: true)
+                if let up = levelUpIcon {
+                    up.alpha = 0
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { [weak up] in
+                        guard let up else { return }
+                        up.alpha = 1
+                        BadgeLabel.animateLevelUp(up)
+                    }
+                }
                 if let src = trophySource {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self, weak src] in
+                    // Fire confetti after Best sets finishes arriving (~0.58s) so it never plays before the trophy is visible.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.58) { [weak self, weak src] in
                         guard let self, let src, let host = self.view.window else { return }
+                        Motion.popIn(src)
                         BadgeLabel.burstConfetti(from: src, in: host)
                     }
                 }
@@ -172,9 +183,9 @@ final class CompleteViewController: UIViewController {
         xpRow.alignment = .center
         if level.level > levelBefore {
             xpRow.addArrangedSubview(spacer(Tokens.Space.s2))
-            let lvlBadge = BadgeLabel(text: "Level up")
-            xpRow.addArrangedSubview(lvlBadge)
-            trophySource = lvlBadge
+            let upIcon = BadgeLabel.makeLevelUpIcon(size: 18)
+            xpRow.addArrangedSubview(upIcon)
+            levelUpIcon = upIcon
         }
         xpRow.addArrangedSubview(UIView())
 
@@ -239,9 +250,9 @@ final class CompleteViewController: UIViewController {
                 let r = UIStackView(arrangedSubviews: [left])
                 r.axis = .horizontal; r.alignment = .center; r.spacing = Tokens.Space.s3
                 if item.fresh {
-                    let nb = BadgeLabel(text: "New best")
-                    r.addArrangedSubview(nb)
-                    if trophySource == nil { trophySource = nb }
+                    let trophy = BadgeLabel.makeTrophyIcon(size: 18)
+                    r.addArrangedSubview(trophy)
+                    if trophySource == nil { trophySource = trophy }
                 }
                 r.translatesAutoresizingMaskIntoConstraints = false
                 card.addSubview(r)

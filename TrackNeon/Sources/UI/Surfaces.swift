@@ -389,6 +389,58 @@ final class BadgeLabel: UIView {
         layer.borderColor = plain ? nil : Tokens.Color.gold.withAlphaComponent(0.22).cgColor
     }
 
+    /// Bare metallic gold trophy icon for "New best" (no pill or background).
+    static func makeTrophyIcon(size: CGFloat = 16) -> UIImageView {
+        let iv = UIImageView(image: Tokens.symbol("trophy.fill", size: size, weight: .semibold))
+        iv.tintColor = Tokens.Color.gold
+        iv.contentMode = .scaleAspectFit
+        iv.isAccessibilityElement = true
+        iv.accessibilityLabel = "New best"
+        iv.translatesAutoresizingMaskIntoConstraints = false
+        iv.setContentHuggingPriority(.required, for: .horizontal)
+        iv.setContentCompressionResistancePriority(.required, for: .horizontal)
+        NSLayoutConstraint.activate([
+            iv.widthAnchor.constraint(equalToConstant: size),
+            iv.heightAnchor.constraint(equalToConstant: size),
+        ])
+        return iv
+    }
+
+    /// Bare Track Neon green UP arrow icon for "Level up" (no circle or background).
+    static func makeLevelUpIcon(size: CGFloat = 18) -> UIImageView {
+        let iv = UIImageView(image: Tokens.symbol("arrow.up", size: size, weight: .bold))
+        iv.tintColor = Tokens.Color.green
+        iv.contentMode = .scaleAspectFit
+        iv.isAccessibilityElement = true
+        iv.accessibilityLabel = "Level up"
+        iv.translatesAutoresizingMaskIntoConstraints = false
+        iv.setContentHuggingPriority(.required, for: .horizontal)
+        iv.setContentCompressionResistancePriority(.required, for: .horizontal)
+        NSLayoutConstraint.activate([
+            iv.widthAnchor.constraint(equalToConstant: size),
+            iv.heightAnchor.constraint(equalToConstant: size),
+        ])
+        return iv
+    }
+
+    /// Crisp upward double-rise animation for the bare green Level up arrow.
+    static func animateLevelUp(_ view: UIView) {
+        guard !Motion.isReduced else { return }
+        let rise = CAKeyframeAnimation(keyPath: "transform.translation.y")
+        rise.values = [10, -4, 1, -3, 0]
+        rise.keyTimes = [0, 0.40, 0.62, 0.82, 1.0]
+        rise.duration = 0.70
+        rise.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+        view.layer.add(rise, forKey: "levelup.rise")
+
+        let scale = CAKeyframeAnimation(keyPath: "transform.scale")
+        scale.values = [0.70, 1.16, 0.96, 1.06, 1.0]
+        scale.keyTimes = [0, 0.40, 0.62, 0.82, 1.0]
+        scale.duration = 0.70
+        scale.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+        view.layer.add(scale, forKey: "levelup.scale")
+    }
+
     /// Minimalist metallic gold confetti burst (GPU CAEmitterLayer, auto-removed after 0.9s).
     static func burstConfetti(from source: UIView, in host: UIView) {
         guard !Motion.isReduced else { return }
