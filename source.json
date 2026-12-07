@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.95",
+          "buildVersion": "95",
+          "date": "2026-12-07T08:52:42Z",
+          "localizedDescription": "Remove AI import from Settings, tuck eye inside SunkField, replace web dropzones with native buttons, 40% mint disabled CTAs, and unify .float sheet cards & 56pt rows",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.95/TrackNeon.ipa",
+          "size": 1751292,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.94",
           "buildVersion": "94",
           "date": "2026-12-07T08:32:24Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Replace New best pills with bare gold trophy icons, Level up with bare animated green UP arrow, and sync Finish confetti",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.85/TrackNeon.ipa",
           "size": 1698176,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.84",
-          "buildVersion": "84",
-          "date": "2026-12-07T05:20:36Z",
-          "localizedDescription": "Fix Next green crescent, suggested set uncheck, Swap Always dismiss, Finish header auto-show, PickerSheet order/spacing, and warm gold badges with minimalist confetti",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.84/TrackNeon.ipa",
-          "size": 1696641,
           "minOSVersion": "26.0"
         }
       ],
