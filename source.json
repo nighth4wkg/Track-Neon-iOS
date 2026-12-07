@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.92",
+          "buildVersion": "92",
+          "date": "2026-12-07T07:55:32Z",
+          "localizedDescription": "Fix circular SunkWellView cornerRadius in layoutSubviews to prevent pinched pill ends",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.92/TrackNeon.ipa",
+          "size": 1748943,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.91",
           "buildVersion": "91",
           "date": "2026-12-07T07:43:53Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Eliminate per-frame CGPath.union and redundant path/tip rebuilds in Tutorial for locked 120fps",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.82/TrackNeon.ipa",
           "size": 1691577,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.81",
-          "buildVersion": "81",
-          "date": "2026-12-06T13:24:09Z",
-          "localizedDescription": "Tutorial: close lit holes during screen changes, keep tips off the card and sheet, let go on tap, Let's go after the fade",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.81/TrackNeon.ipa",
-          "size": 1689692,
           "minOSVersion": "26.0"
         }
       ],
