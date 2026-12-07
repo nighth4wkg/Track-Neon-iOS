@@ -79,6 +79,7 @@ enum Tokens {
         static let activeDot: CGFloat = 7
         static let activeDotHiddenScale: CGFloat = 0.4
         static let levelBadge: CGFloat = 28
+        static let pasteBox: CGFloat = 112
         static let copyResetDelay: TimeInterval = 2.0
         static let padPrimary: CGFloat = 20
         static let padSecondary: CGFloat = 18

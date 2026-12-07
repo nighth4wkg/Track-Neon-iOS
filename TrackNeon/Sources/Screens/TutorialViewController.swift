@@ -342,8 +342,8 @@ final class TutorialViewController: UIViewController {
             return TutorialFocus(target: rect(v), radius: rect(v).height / 2, tip: "Tap + to make a split", tipAbove: false)
 
         case .pickTemplate:
-            guard let row = labeled(in: sheet, SplitTemplates.tutorial.name), let card = row.superview else { return nil }
-            return TutorialFocus(target: rect(card), radius: Tokens.Radius.card, tip: "Pick this template", tipAnchor: sheetSurface().map(rect), tipAbove: true)
+            guard let row = labeled(in: sheet, SplitTemplates.tutorial.name) else { return nil }
+            return TutorialFocus(target: rect(row), radius: Tokens.Radius.card, tip: "Pick this template", tipAnchor: sheetSurface().map(rect), tipAbove: true)
 
         case .startWorkout:
             guard let v = find(in: stage, { $0 is PillButton && $0.accessibilityLabel == "Start workout" }) else { return nil }

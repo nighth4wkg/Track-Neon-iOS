@@ -345,7 +345,12 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
 
         let impCard = CardGroupView()
         let aiRow = ListRowButton(title: "AI import", trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small), minHeight: Tokens.Size.rowControl)
-        aiRow.addAction(UIAction { [weak self] _ in self?.present(AiImportSheetController(), animated: true) }, for: .touchUpInside)
+        aiRow.addAction(UIAction { [weak self] _ in
+            let sheet = AddSplitSheetController(initialTab: .ai) { split in
+                SceneDelegate.navController?.pushViewController(SplitViewController(splitId: split.id), animated: true)
+            }
+            self?.present(sheet, animated: true)
+        }, for: .touchUpInside)
         impCard.addRow(aiRow)
 
         let csvRow = ListRowButton(title: "Import history", trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small), minHeight: Tokens.Size.rowControl)
