@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.84",
+          "buildVersion": "84",
+          "date": "2026-12-07T05:20:36Z",
+          "localizedDescription": "Fix Next green crescent, suggested set uncheck, Swap Always dismiss, Finish header auto-show, PickerSheet order/spacing, and warm gold badges with minimalist confetti",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.84/TrackNeon.ipa",
+          "size": 1696641,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.83",
           "buildVersion": "83",
           "date": "2026-12-06T13:55:00Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Fix LaunchIntro safe-area shift and Tutorial Home details, workout checkmarks, and Step 5 NavPill width",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.73/TrackNeon.ipa",
           "size": 1694468,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.72",
-          "buildVersion": "72",
-          "date": "2026-12-06T11:12:00Z",
-          "localizedDescription": "Fix Tutorial touch passthrough and add crisp 3D heartbeat launch intro",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.72/TrackNeon.ipa",
-          "size": 1694565,
           "minOSVersion": "26.0"
         }
       ],
