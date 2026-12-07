@@ -415,7 +415,7 @@ final class BadgeLabel: UIView {
         badge.translatesAutoresizingMaskIntoConstraints = false
 
         let arrow = UIImageView(image: Tokens.symbol("arrow.up", size: round(size * 0.52), weight: .bold))
-        arrow.tintColor = Tokens.Color.ink
+        arrow.tintColor = Tokens.Color.onGreen
         arrow.contentMode = .scaleAspectFit
         arrow.translatesAutoresizingMaskIntoConstraints = false
         badge.addSubview(arrow)
