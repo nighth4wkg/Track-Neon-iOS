@@ -32,20 +32,12 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
         switch stage {
         case .file:
             titleLabel.text = "Import history"
-            subtitleLabel.isHidden = true
-            let drop = UIControl()
-            drop.layer.cornerRadius = Tokens.Radius.inner
-            drop.layer.cornerCurve = .continuous
-            drop.layer.borderWidth = Tokens.Size.border
-            drop.layer.borderColor = Tokens.Color.faint.cgColor
-            drop.heightAnchor.constraint(equalToConstant: Tokens.Size.dropFile).isActive = true
-            drop.addAction(UIAction { [weak self] _ in self?.pickFile() }, for: .touchUpInside)
-            let lbl = makeLabel("Choose CSV file", font: Tokens.Font.t16, color: Tokens.Color.green)
-            lbl.isUserInteractionEnabled = false; lbl.translatesAutoresizingMaskIntoConstraints = false
-            drop.addSubview(lbl)
-            NSLayoutConstraint.activate([lbl.centerXAnchor.constraint(equalTo: drop.centerXAnchor), lbl.centerYAnchor.constraint(equalTo: drop.centerYAnchor)])
+            subtitleLabel.text = "Strong or Hevy CSV export"
+            subtitleLabel.isHidden = false
+            let pickBtn = PillButton(style: .secondary, title: "Choose CSV file", icon: Tokens.symbol("doc", size: Tokens.IconSize.small, weight: .semibold), wide: true)
+            pickBtn.addAction(UIAction { [weak self] _ in self?.pickFile() }, for: .touchUpInside)
             bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
-            bodyStack.addArrangedSubview(drop)
+            bodyStack.addArrangedSubview(pickBtn)
 
         case .preview(let fileName, let found):
             titleLabel.text = "From \(found.app.rawValue)"
@@ -122,7 +114,7 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
             subtitleLabel.text = fileName
             subtitleLabel.isHidden = false
 
-            let sumCard = GradientSurfaceView(kind: .control, radius: Tokens.Radius.card)
+            let sumCard = GradientSurfaceView(kind: .float, radius: Tokens.Radius.card)
             let s = UIStackView(arrangedSubviews: [
                 makeLabel("\(Format.plural(added, "workout")) added", font: Tokens.Font.t20),
                 makeLabel("From \(found.app.rawValue)\(Format.dot)\(Format.months(found.range))", font: Tokens.Font.t14, color: Tokens.Color.muted),

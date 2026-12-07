@@ -202,23 +202,26 @@ final class PillButton: UIControl {
     private func applyStyle() {
         switch style {
         case .primary, .primaryCompact:
-            bgView.surfaceKind = isEnabled ? .green : .control
-            let fg = isEnabled ? Tokens.Color.onGreen : Tokens.Color.muted
+            bgView.surfaceKind = .green
+            let fg = Tokens.Color.onGreen
             titleLabel.font = Tokens.Font.t16Bold
             titleLabel.textColor = fg
             iconView.tintColor = fg
+            alpha = isEnabled ? 1 : 0.4
         case .secondary:
             bgView.surfaceKind = .control
             let fg = isEnabled ? Tokens.Color.text : Tokens.Color.muted
             titleLabel.font = Tokens.Font.t16
             titleLabel.textColor = fg
             iconView.tintColor = fg
+            alpha = 1
         case .discard:
             bgView.surfaceKind = .control
             let fg = isEnabled ? Tokens.Color.red : Tokens.Color.muted
             titleLabel.font = Tokens.Font.t16Bold
             titleLabel.textColor = fg
             iconView.tintColor = fg
+            alpha = 1
         }
     }
 }
@@ -687,11 +690,17 @@ final class SunkField: UITextField {
     }
 
     override func textRect(forBounds bounds: CGRect) -> CGRect {
-        bounds.insetBy(dx: horizontalPadding, dy: 0)
+        let rightPad = rightView != nil ? Tokens.Size.control : horizontalPadding
+        return bounds.inset(by: UIEdgeInsets(top: 0, left: horizontalPadding, bottom: 0, right: rightPad))
     }
 
     override func editingRect(forBounds bounds: CGRect) -> CGRect {
-        bounds.insetBy(dx: horizontalPadding, dy: 0)
+        textRect(forBounds: bounds)
+    }
+
+    override func rightViewRect(forBounds bounds: CGRect) -> CGRect {
+        let side = min(Tokens.Size.control, bounds.height)
+        return CGRect(x: bounds.width - side, y: (bounds.height - side) / 2, width: side, height: side)
     }
 }
 

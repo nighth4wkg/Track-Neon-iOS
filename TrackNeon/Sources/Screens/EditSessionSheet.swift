@@ -63,7 +63,7 @@ final class EditSessionSheetController: TrackSheetController {
         bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
 
         for (ei, ex) in exercises.enumerated() {
-            let card = GradientSurfaceView(kind: .control, radius: Tokens.Radius.card)
+            let card = GradientSurfaceView(kind: .float, radius: Tokens.Radius.card)
             let cs = UIStackView(); cs.axis = .vertical; cs.spacing = Tokens.Space.s2; cs.translatesAutoresizingMaskIntoConstraints = false
             card.addSubview(cs)
             NSLayoutConstraint.activate([

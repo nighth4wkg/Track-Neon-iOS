@@ -559,7 +559,7 @@ final class XpHelpSheetController: TrackSheetController {
         let prog = Metrics.progression(TrackStore.shared.state.sessions)
         let lvl = Metrics.experienceProgress(prog.total)
 
-        let card = GradientSurfaceView(kind: .control, radius: Tokens.Radius.card)
+        let card = GradientSurfaceView(kind: .float, radius: Tokens.Radius.card)
         let head = UIStackView(arrangedSubviews: [
             makeLabel("Level \(lvl.level)", font: Tokens.Font.t16),
             UIView(),
@@ -614,7 +614,7 @@ final class AchievementsSheetController: TrackSheetController {
 
         let list = UIStackView(); list.axis = .vertical; list.spacing = Tokens.Space.s3
         for item in items {
-            let card = GradientSurfaceView(kind: .control, radius: Tokens.Radius.card)
+            let card = GradientSurfaceView(kind: .float, radius: Tokens.Radius.card)
             let xpStr = item.completed.map { "+\($0.xp) XP" } ?? "\(item.quest.xp) XP"
             let row = ListRowButton(title: item.quest.title, subtitle: item.quest.description, value: xpStr, valueColor: item.completed != nil ? Tokens.Color.green : Tokens.Color.muted)
             row.suppressHighlight = true

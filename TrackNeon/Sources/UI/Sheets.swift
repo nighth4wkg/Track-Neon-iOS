@@ -447,12 +447,12 @@ final class AskSheetController: TrackSheetController {
     }
 }
 
-/// Card container inside sheets (uses .control surface) or pages (uses .card surface) with hairline dividers.
+/// Card container inside sheets (uses .float surface) or pages (uses .card surface) with hairline dividers.
 final class CardGroupView: GradientSurfaceView {
     let stack = UIStackView()
 
     init(inSheet: Bool = false) {
-        super.init(kind: inSheet ? .control : .card, radius: Tokens.Radius.card)
+        super.init(kind: inSheet ? .float : .card, radius: Tokens.Radius.card)
         translatesAutoresizingMaskIntoConstraints = false
         stack.axis = .vertical
         stack.spacing = 0

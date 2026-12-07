@@ -344,15 +344,6 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         contentStack.addArrangedSubview(spacer(Tokens.Space.s3))
 
         let impCard = CardGroupView()
-        let aiRow = ListRowButton(title: "AI import", trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small), minHeight: Tokens.Size.rowControl)
-        aiRow.addAction(UIAction { [weak self] _ in
-            let sheet = AddSplitSheetController(initialTab: .ai) { split in
-                SceneDelegate.navController?.pushViewController(SplitViewController(splitId: split.id), animated: true)
-            }
-            self?.present(sheet, animated: true)
-        }, for: .touchUpInside)
-        impCard.addRow(aiRow)
-
         let csvRow = ListRowButton(title: "Import history", trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small), minHeight: Tokens.Size.rowControl)
         csvRow.addAction(UIAction { [weak self] _ in
             self?.present(CsvImportSheetController(onExportBackup: { [weak self] in self?.exportBackup() }), animated: true)

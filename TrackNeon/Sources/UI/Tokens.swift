@@ -62,7 +62,7 @@ enum Tokens {
         static let tile: CGFloat = 40
         static let cell: CGFloat = 48
         static let row: CGFloat = 56
-        static let rowControl: CGFloat = 76
+        static let rowControl: CGFloat = 56
         static let nav: CGFloat = 64
         static let compact: CGFloat = 32
         static let emblem: CGFloat = 56

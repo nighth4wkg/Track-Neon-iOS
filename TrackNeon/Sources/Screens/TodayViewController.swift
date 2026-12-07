@@ -762,7 +762,6 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
         templatesSection.addArrangedSubview(spacer(Tokens.Space.s2))
 
         let templatesCard = CardGroupView(inSheet: true)
-        templatesCard.surfaceKind = .float
         let templates = TrackStore.shared.isDemoMode ? [SplitTemplates.tutorial] : SplitTemplates.all
         for tmpl in templates {
             let sub = Format.plural(tmpl.exercises.count, "exercise")
@@ -1005,24 +1004,25 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
             self.aiReadBtn.isEnabled = !self.aiBusy && self.imageData != nil && !self.apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }, for: .editingChanged)
         let eye = ControlButton(icon: Tokens.symbol(showKey ? "eye.slash" : "eye", size: Tokens.IconSize.medium), flat: true)
+        eye.accessibilityLabel = showKey ? "Hide key" : "Show key"
         eye.addAction(UIAction { [weak self] _ in
             self?.showKey.toggle()
             self?.renderAiTab()
         }, for: .touchUpInside)
-        let keyRow = UIStackView(arrangedSubviews: [keyField, eye])
-        keyRow.axis = .horizontal; keyRow.alignment = .center; keyRow.spacing = Tokens.Space.s1
-        aiContainer.addArrangedSubview(keyRow)
+        keyField.rightView = eye
+        keyField.rightViewMode = .always
+        aiContainer.addArrangedSubview(keyField)
 
-        aiContainer.addArrangedSubview(spacer(Tokens.Space.s3))
-        let drop = UIControl()
-        drop.backgroundColor = Tokens.Color.well
-        drop.layer.cornerRadius = Tokens.Radius.inner
-        drop.layer.cornerCurve = .continuous
-        drop.layer.borderWidth = Tokens.Size.hairline
-        drop.layer.borderColor = Tokens.Color.line.cgColor
-        drop.heightAnchor.constraint(equalToConstant: Tokens.Size.dropPhoto).isActive = true
-        drop.addAction(UIAction { [weak self] _ in self?.pickAiPhoto() }, for: .touchUpInside)
+        aiContainer.addArrangedSubview(spacer(Tokens.Space.s4 + Tokens.Space.s1))
         if let img = previewImage {
+            let drop = UIControl()
+            drop.backgroundColor = Tokens.Color.well
+            drop.layer.cornerRadius = Tokens.Radius.inner
+            drop.layer.cornerCurve = .continuous
+            drop.layer.borderWidth = Tokens.Size.hairline
+            drop.layer.borderColor = Tokens.Color.line.cgColor
+            drop.heightAnchor.constraint(equalToConstant: Tokens.Size.dropPhoto).isActive = true
+            drop.addAction(UIAction { [weak self] _ in self?.pickAiPhoto() }, for: .touchUpInside)
             let iv = UIImageView(image: img)
             iv.contentMode = .scaleAspectFit
             iv.isUserInteractionEnabled = false
@@ -1034,20 +1034,12 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
                 iv.leadingAnchor.constraint(equalTo: drop.leadingAnchor, constant: Tokens.Space.s1),
                 iv.trailingAnchor.constraint(equalTo: drop.trailingAnchor, constant: -Tokens.Space.s1),
             ])
+            aiContainer.addArrangedSubview(drop)
         } else {
-            let ic = UIImageView(image: Tokens.symbol("photo.on.rectangle", size: Tokens.IconSize.logo))
-            ic.tintColor = Tokens.Color.muted
-            ic.isUserInteractionEnabled = false
-            let lbl = makeLabel("Choose workout photo", font: Tokens.Font.t16, color: Tokens.Color.green)
-            let hint = makeLabel("JPG, PNG, WebP or HEIC\(Format.dot)up to \(AiImport.maxPictureMB) MB", font: Tokens.Font.t12Regular, color: Tokens.Color.muted)
-            let box = UIStackView(arrangedSubviews: [ic, lbl, hint])
-            box.axis = .vertical; box.alignment = .center; box.spacing = Tokens.Space.s1
-            box.isUserInteractionEnabled = false
-            box.translatesAutoresizingMaskIntoConstraints = false
-            drop.addSubview(box)
-            NSLayoutConstraint.activate([box.centerXAnchor.constraint(equalTo: drop.centerXAnchor), box.centerYAnchor.constraint(equalTo: drop.centerYAnchor)])
+            let pickBtn = PillButton(style: .secondary, title: "Choose workout photo", icon: Tokens.symbol("photo", size: Tokens.IconSize.small, weight: .semibold), wide: true)
+            pickBtn.addAction(UIAction { [weak self] _ in self?.pickAiPhoto() }, for: .touchUpInside)
+            aiContainer.addArrangedSubview(pickBtn)
         }
-        aiContainer.addArrangedSubview(drop)
     }
 
     private func renderAiDraft(_ current: AiWorkout) {
@@ -1063,7 +1055,6 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
 
         aiContainer.addArrangedSubview(spacer(Tokens.Space.s3))
         let unitCard = CardGroupView(inSheet: true)
-        unitCard.surfaceKind = .float
         let uSeg = SegControl(options: ["kg", "lb"], selected: aiUnit == .kg ? 0 : 1, compact: true)
         uSeg.onChange = { [weak self] idx in
             guard let self else { return }

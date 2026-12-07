@@ -183,7 +183,7 @@ final class PickerSheetController: TrackSheetController {
 
     private func makeRow(name: String, choices: [String: String]) -> UIView {
         let added = addedNames.contains(name)
-        let card = GradientSurfaceView(kind: .control, radius: Tokens.Radius.card)
+        let card = GradientSurfaceView(kind: .float, radius: Tokens.Radius.card)
         card.translatesAutoresizingMaskIntoConstraints = false
 
         let nameLbl = makeLabel(name, font: Tokens.Font.t16, color: Tokens.Color.text)
