@@ -564,7 +564,7 @@ final class BarView: UIView {
         didSet { applyFillColor() }
     }
 
-    init(value: CGFloat = 0, color: UIColor = Tokens.Color.green) {
+    init(value: CGFloat = 0, color: UIColor = Tokens.Color.green, height: CGFloat = Tokens.Size.bar) {
         self.value = value
         self.fillColor = color
         super.init(frame: .zero)
@@ -577,7 +577,7 @@ final class BarView: UIView {
         applyFillColor()
 
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: Tokens.Size.bar),
+            heightAnchor.constraint(equalToConstant: height),
             track.topAnchor.constraint(equalTo: topAnchor),
             track.bottomAnchor.constraint(equalTo: bottomAnchor),
             track.leadingAnchor.constraint(equalTo: leadingAnchor),

@@ -67,6 +67,7 @@ enum Tokens {
         static let compact: CGFloat = 32
         static let emblem: CGFloat = 56
         static let bar: CGFloat = 8
+        static let thinBar: CGFloat = 3.5
         static let chart: CGFloat = 96
         static let shareMin: CGFloat = 160
         static let navWidth: CGFloat = 360
@@ -207,6 +208,7 @@ enum Tokens {
         static let t20       = UIFont.systemFont(ofSize: 20, weight: .bold)
         static let t28       = UIFont.monospacedDigitSystemFont(ofSize: 28, weight: .bold)
         static let t32       = UIFont.systemFont(ofSize: 32, weight: .bold)
+        static let t36       = UIFont.systemFont(ofSize: 36, weight: .heavy)
 
         static let t12Num    = UIFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
         static let t14Num    = UIFont.monospacedDigitSystemFont(ofSize: 15, weight: .regular)

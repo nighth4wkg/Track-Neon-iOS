@@ -4,8 +4,6 @@ final class RankViewController: UIViewController {
     private let scrollView = UIScrollView()
     private let stack = UIStackView()
     nonisolated(unsafe) private var observerId: UUID?
-    private var openedMuscle: String?
-    private var muscleTogglers: [String: (Bool) -> Void] = [:]
     private var isDirty = false
 
     override func viewDidLoad() {
@@ -104,43 +102,50 @@ final class RankViewController: UIViewController {
             return
         }
 
-        // Overall rank card
+        // Hero Overall Rank card
         let topIdx = MuscleRanks.ranks.count - 1
         let score: Double = ranked.isEmpty ? 0 : ranked.reduce(0.0) { $0 + min(Double(topIdx), Double($1.rank) + $1.progress) } / Double(ranked.count)
         let overall = min(topIdx, Int(floor(score)))
         let part = overall == topIdx ? 1.0 : (score - Double(overall))
         let closest = ranked.filter { $0.next != nil }.sorted { $0.progress > $1.progress }.first
+        let accent = ranked.isEmpty ? Tokens.Color.muted : Tokens.Color.rank[overall]
 
         stack.addArrangedSubview(spacer(Tokens.Space.s4))
-        let overallCard = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
+        let overallCard = HeroRankCardView(accent: accent)
         let oStack = UIStackView(); oStack.axis = .vertical; oStack.spacing = 0
         oStack.translatesAutoresizingMaskIntoConstraints = false
         overallCard.addSubview(oStack)
         NSLayoutConstraint.activate([
-            oStack.topAnchor.constraint(equalTo: overallCard.topAnchor, constant: Tokens.Space.s4),
+            oStack.topAnchor.constraint(equalTo: overallCard.topAnchor, constant: Tokens.Space.s4 + Tokens.Space.s1),
             oStack.bottomAnchor.constraint(equalTo: overallCard.bottomAnchor, constant: -Tokens.Space.s4),
             oStack.leadingAnchor.constraint(equalTo: overallCard.leadingAnchor, constant: Tokens.Space.s4),
             oStack.trailingAnchor.constraint(equalTo: overallCard.trailingAnchor, constant: -Tokens.Space.s4),
         ])
 
-        oStack.addArrangedSubview(makeLabel("Overall", font: Tokens.Font.t14, color: Tokens.Color.muted))
-        if ranked.isEmpty {
-            oStack.addArrangedSubview(makeLabel("Unranked", font: Tokens.Font.t20))
-            oStack.addArrangedSubview(makeLabel("Log a lift to get ranked", font: Tokens.Font.t14, color: Tokens.Color.muted))
-        } else {
-            oStack.addArrangedSubview(makeLabel(MuscleRanks.ranks[overall], font: Tokens.Font.t28, color: Tokens.Color.rank[overall]))
-            oStack.addArrangedSubview(makeLabel(toGo(overall, part), font: Tokens.Font.t14, color: Tokens.Color.muted))
-        }
+        let kicker = UILabel()
+        kicker.attributedText = NSAttributedString(
+            string: "OVERALL RANK",
+            attributes: [.font: Tokens.Font.t12, .foregroundColor: Tokens.Color.muted, .kern: 1.0]
+        )
+        kicker.textAlignment = .center
+        oStack.addArrangedSubview(kicker)
+        oStack.addArrangedSubview(spacer(Tokens.Space.s1))
 
-        // 5-tier ladder
+        let tierLbl = makeLabel(ranked.isEmpty ? "Unranked" : MuscleRanks.ranks[overall], font: Tokens.Font.t36, color: ranked.isEmpty ? Tokens.Color.text : accent, align: .center)
+        oStack.addArrangedSubview(tierLbl)
+        oStack.addArrangedSubview(spacer(Tokens.Space.s1))
+
+        let subLbl = makeLabel(ranked.isEmpty ? "Log a lift to get ranked" : toGo(overall, part), font: Tokens.Font.t14, color: Tokens.Color.muted, align: .center)
+        oStack.addArrangedSubview(subLbl)
+
+        // Thin 5-tier ladder
         oStack.addArrangedSubview(spacer(Tokens.Space.s4))
         let barRow = UIStackView(); barRow.axis = .horizontal; barRow.distribution = .fillEqually; barRow.spacing = Tokens.Space.s1
         let nameRow = UIStackView(); nameRow.axis = .horizontal; nameRow.distribution = .fillEqually; nameRow.spacing = Tokens.Space.s1
         for (i, tierName) in MuscleRanks.ranks.enumerated() {
             let val: CGFloat = ranked.isEmpty || i > overall ? 0 : (i < overall ? 1 : CGFloat(floor(part * 100) / 100))
-            barRow.addArrangedSubview(BarView(value: val, color: Tokens.Color.rank[i]))
-            let l = makeLabel(tierName, font: Tokens.Font.t12, color: (!ranked.isEmpty && i == overall) ? Tokens.Color.rank[i] : Tokens.Color.muted)
-            l.textAlignment = .center
+            barRow.addArrangedSubview(BarView(value: val, color: Tokens.Color.rank[i], height: Tokens.Size.thinBar))
+            let l = makeLabel(tierName, font: Tokens.Font.t12, color: (!ranked.isEmpty && i == overall) ? Tokens.Color.rank[i] : Tokens.Color.placeholder, align: .center)
             nameRow.addArrangedSubview(l)
         }
         oStack.addArrangedSubview(barRow)
@@ -148,177 +153,241 @@ final class RankViewController: UIViewController {
         oStack.addArrangedSubview(nameRow)
 
         if let win = closest, let next = win.next, let best = win.best {
-            oStack.addArrangedSubview(spacer(Tokens.Space.s3))
+            oStack.addArrangedSubview(spacer(Tokens.Space.s4))
             oStack.addArrangedSubview(HairlineView())
             oStack.addArrangedSubview(spacer(Tokens.Space.s3))
-            oStack.addArrangedSubview(makeLabel("Closest win: \(win.muscle) to \(MuscleRanks.ranks[win.rank + 1])", font: Tokens.Font.t14, color: Tokens.Color.muted))
-            oStack.addArrangedSubview(makeLabel("\(Format.liftWeight(next.kg, kind: best.kind, unit: unit, target: true))\(Format.times)\(next.reps) on \(best.exercise)", font: Tokens.Font.t16))
+
+            let leftAttr = NSMutableAttributedString(string: "Closest win\(Format.dot)", attributes: [.font: Tokens.Font.t12Regular, .foregroundColor: Tokens.Color.muted])
+            leftAttr.append(NSAttributedString(string: "\(win.muscle) → \(MuscleRanks.ranks[win.rank + 1])", attributes: [.font: Tokens.Font.t12, .foregroundColor: Tokens.Color.text]))
+            let leftLbl = UILabel()
+            leftLbl.attributedText = leftAttr
+            leftLbl.lineBreakMode = .byTruncatingTail
+            leftLbl.setContentHuggingPriority(.defaultLow, for: .horizontal)
+            leftLbl.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+            let valLbl = makeLabel("\(Format.liftWeight(next.kg, kind: best.kind, unit: unit, target: true))\(Format.times)\(next.reps)", font: Tokens.Font.t14NumStr)
+            valLbl.setContentHuggingPriority(.required, for: .horizontal)
+            valLbl.setContentCompressionResistancePriority(.required, for: .horizontal)
+
+            let nextRow = UIStackView(arrangedSubviews: [leftLbl, valLbl])
+            nextRow.axis = .horizontal; nextRow.alignment = .center; nextRow.spacing = Tokens.Space.s2
+            oStack.addArrangedSubview(nextRow)
         }
         stack.addArrangedSubview(overallCard)
 
-        // Muscles section
-        stack.addArrangedSubview(spacer(Tokens.Space.s6))
-        stack.addArrangedSubview(makeLabel("Muscles", font: Tokens.Font.t20))
-        stack.addArrangedSubview(spacer(Tokens.Space.s3))
+        // Single unified Muscles card
+        stack.addArrangedSubview(spacer(Tokens.Space.s4 + Tokens.Space.s1))
+        stack.addArrangedSubview(makeLabel("Muscles", font: Tokens.Font.t14Strong, color: Tokens.Color.muted))
+        stack.addArrangedSubview(spacer(Tokens.Space.s2))
 
         let counted = MuscleRanks.countedNames(data.sessions, choices: choices)
-        muscleTogglers = [:]
-        let musclesStack = UIStackView(); musclesStack.axis = .vertical; musclesStack.spacing = Tokens.Space.s3
-        musclesStack.accessibilityIdentifier = "musclesStack"
-        for rank in ranks {
-            let isOpen = openedMuscle == rank.muscle
-            let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
-            card.accessibilityIdentifier = "muscle.\(rank.muscle)"
-            let cStack = UIStackView(); cStack.axis = .vertical; cStack.spacing = 0
-            cStack.translatesAutoresizingMaskIntoConstraints = false
-            card.addSubview(cStack)
-            NSLayoutConstraint.activate([
-                cStack.topAnchor.constraint(equalTo: card.topAnchor), cStack.bottomAnchor.constraint(equalTo: card.bottomAnchor),
-                cStack.leadingAnchor.constraint(equalTo: card.leadingAnchor), cStack.trailingAnchor.constraint(equalTo: card.trailingAnchor),
-            ])
-
-            // Header button
-            let headBtn = UIControl()
-            headBtn.isAccessibilityElement = true
-            headBtn.accessibilityTraits = .button
-            headBtn.accessibilityLabel = rank.muscle
-            let chev = UIImageView(image: Tokens.symbol("chevron.down", size: Tokens.IconSize.small, weight: .semibold))
-            chev.tintColor = Tokens.Color.muted
-            chev.transform = isOpen ? CGAffineTransform(rotationAngle: .pi) : .identity
-            let topLine = UIStackView(arrangedSubviews: [
-                makeLabel(rank.muscle, font: Tokens.Font.t16),
-                UIView(),
-                makeLabel(rank.best != nil ? MuscleRanks.ranks[rank.rank] : "Unranked", font: Tokens.Font.t14Strong, color: rank.best != nil ? Tokens.Color.rank[rank.rank] : Tokens.Color.muted),
-                chev,
-            ])
-            topLine.axis = .horizontal; topLine.alignment = .center; topLine.spacing = Tokens.Space.s2; topLine.isUserInteractionEnabled = false
-            let bar = BarView(value: rank.best != nil ? CGFloat(rank.progress) : 0, color: Tokens.Color.rank[rank.rank])
-            bar.isUserInteractionEnabled = false
-            let hCol = UIStackView(arrangedSubviews: [topLine, bar])
-            hCol.axis = .vertical; hCol.spacing = Tokens.Space.s2; hCol.isUserInteractionEnabled = false; hCol.translatesAutoresizingMaskIntoConstraints = false
-            headBtn.addSubview(hCol)
-            NSLayoutConstraint.activate([
-                hCol.topAnchor.constraint(equalTo: headBtn.topAnchor, constant: Tokens.Space.s3),
-                hCol.bottomAnchor.constraint(equalTo: headBtn.bottomAnchor, constant: -Tokens.Space.s3),
-                hCol.leadingAnchor.constraint(equalTo: headBtn.leadingAnchor, constant: Tokens.Space.s4),
-                hCol.trailingAnchor.constraint(equalTo: headBtn.trailingAnchor, constant: -Tokens.Space.s4),
-            ])
-            cStack.addArrangedSubview(headBtn)
-
-            let detailWrap = UIStackView(); detailWrap.axis = .vertical; detailWrap.spacing = 0
-            detailWrap.addArrangedSubview(HairlineView())
-            let more = UIStackView(); more.axis = .vertical; more.spacing = Tokens.Space.s4
-            more.isLayoutMarginsRelativeArrangement = true
-            more.layoutMargins = UIEdgeInsets(top: Tokens.Space.s4, left: Tokens.Space.s4, bottom: Tokens.Space.s4, right: Tokens.Space.s4)
-
-            if let best = rank.best {
-                let infoBox = UIStackView(); infoBox.axis = .vertical; infoBox.spacing = Tokens.Space.s3
-                infoBox.addArrangedSubview(makeSplitLine(title: "Best", subtitle: best.exercise, value: "\(Format.liftWeight(best.kg, kind: best.kind, unit: unit))\(Format.times)\(best.reps)"))
-                if let next = rank.next {
-                    infoBox.addArrangedSubview(HairlineView())
-                    infoBox.addArrangedSubview(makeSplitLine(title: "For \(MuscleRanks.ranks[rank.rank + 1])", titleColor: Tokens.Color.rank[rank.rank + 1], subtitle: "Same lift, same reps", value: "\(Format.liftWeight(next.kg, kind: best.kind, unit: unit, target: true))\(Format.times)\(next.reps)"))
-                }
-                more.addArrangedSubview(infoBox)
-            } else if let hint = MuscleRanks.unrankedHint(rank) {
-                more.addArrangedSubview(makeLabel(hint, font: Tokens.Font.t14, color: Tokens.Color.muted))
-            }
-
-            let names = counted.filter { $0.groups.contains(rank.muscle) }
-            if !names.isEmpty {
-                more.addArrangedSubview(makeChipsSection(label: "Counts here", rows: names))
-            }
-
-            if rank.best != nil {
-                let shareLink = UIButton(type: .system)
-                shareLink.setImage(Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small, weight: .semibold), for: .normal)
-                shareLink.setTitle(" Share \(rank.muscle)", for: .normal)
-                shareLink.titleLabel?.font = Tokens.Font.t14Strong
-                shareLink.tintColor = Tokens.Color.green
-                shareLink.contentHorizontalAlignment = .leading
-                shareLink.addAction(UIAction { [weak self] _ in self?.openShare(muscle: rank.muscle) }, for: .touchUpInside)
-                more.addArrangedSubview(shareLink)
-            }
-            detailWrap.addArrangedSubview(more)
-            detailWrap.isHidden = !isOpen
-            detailWrap.alpha = isOpen ? 1 : 0
-            cStack.addArrangedSubview(detailWrap)
-
-            muscleTogglers[rank.muscle] = { [weak detailWrap, weak chev] open in
-                detailWrap?.isHidden = !open
-                detailWrap?.alpha = open ? 1 : 0
-                chev?.transform = open ? CGAffineTransform(rotationAngle: .pi) : .identity
-            }
-
-            headBtn.addAction(UIAction { [weak self] _ in
-                self?.toggleMuscle(rank.muscle)
-            }, for: .touchUpInside)
-
-            musclesStack.addArrangedSubview(card)
+        let sortedRanks = ranks.sorted { a, b in
+            let aHas = a.best != nil, bHas = b.best != nil
+            if aHas != bHas { return aHas }
+            if aHas { return Double(a.rank) + a.progress > Double(b.rank) + b.progress }
+            return a.muscle < b.muscle
         }
-        stack.addArrangedSubview(musclesStack)
 
+        let musclesCard = CardGroupView()
+        musclesCard.accessibilityIdentifier = "musclesStack"
+        for rank in sortedRanks {
+            let row = makeMuscleRow(rank, unit: unit)
+            row.addAction(UIAction { [weak self] _ in
+                self?.openMuscleSheet(rank, counted: counted, unit: unit)
+            }, for: .touchUpInside)
+            musclesCard.addRow(row)
+        }
+        stack.addArrangedSubview(musclesCard)
+
+        // Compact Not counted disclosure row
         let uncounted = counted.filter { $0.groups.isEmpty && (!$0.known || $0.chosen) }
         if !uncounted.isEmpty {
             stack.addArrangedSubview(spacer(Tokens.Space.s3))
-            let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
-            let chips = makeChipsSection(label: "Not counted", rows: uncounted, insetHeader: true)
-            chips.translatesAutoresizingMaskIntoConstraints = false
-            card.addSubview(chips)
-            NSLayoutConstraint.activate([
-                chips.topAnchor.constraint(equalTo: card.topAnchor),
-                chips.bottomAnchor.constraint(equalTo: card.bottomAnchor),
-                chips.leadingAnchor.constraint(equalTo: card.leadingAnchor),
-                chips.trailingAnchor.constraint(equalTo: card.trailingAnchor),
-            ])
+            let card = CardGroupView()
+            let row = ListRowButton(
+                title: "Not counted",
+                value: Format.plural(uncounted.count, "exercise"),
+                trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.chevron, weight: .semibold),
+                minHeight: Tokens.Size.row
+            )
+            row.addAction(UIAction { [weak self] _ in
+                self?.openNotCountedSheet(uncounted)
+            }, for: .touchUpInside)
+            card.addRow(row)
             stack.addArrangedSubview(card)
         }
     }
 
-    private func toggleMuscle(_ muscle: String) {
-        let prev = openedMuscle
-        let next = (prev == muscle) ? nil : muscle
-        openedMuscle = next
-        Motion.animate(Motion.standard) {
-            if let prev { self.muscleTogglers[prev]?(false) }
-            if let next { self.muscleTogglers[next]?(true) }
-            self.scrollView.layoutIfNeeded()
-        }
-    }
+    private func makeMuscleRow(_ rank: MuscleRank, unit: WeightUnit) -> UIControl {
+        let row = MuscleRankRowButton()
+        row.accessibilityIdentifier = "muscle.\(rank.muscle)"
+        row.isAccessibilityElement = true
+        row.accessibilityTraits = .button
+        row.accessibilityLabel = rank.muscle
 
-    private func makeSplitLine(title: String, titleColor: UIColor = Tokens.Color.text, subtitle: String, value: String) -> UIView {
-        let left = UIStackView(arrangedSubviews: [makeLabel(title, font: Tokens.Font.t16, color: titleColor), makeLabel(subtitle, font: Tokens.Font.t14, color: Tokens.Color.muted)])
-        left.axis = .vertical; left.spacing = Tokens.Space.tight
-        let val = makeLabel(value, font: Tokens.Font.t16Num)
-        val.setContentHuggingPriority(.required, for: .horizontal)
-        let row = UIStackView(arrangedSubviews: [left, val])
-        row.axis = .horizontal; row.alignment = .center; row.spacing = Tokens.Space.s3
+        let nameLbl = makeLabel(rank.muscle, font: Tokens.Font.t16)
+        let detailText: String
+        if let best = rank.best {
+            detailText = "\(best.exercise)\(Format.dot)\(Format.liftWeight(best.kg, kind: best.kind, unit: unit))\(Format.times)\(best.reps)"
+        } else {
+            detailText = MuscleRanks.unrankedHint(rank) ?? "No lift logged yet"
+        }
+        let detailLbl = makeLabel(detailText, font: Tokens.Font.t12Regular, color: Tokens.Color.muted, lines: 1)
+
+        let leftStack = UIStackView(arrangedSubviews: [nameLbl, detailLbl])
+        leftStack.axis = .vertical
+        leftStack.spacing = Tokens.Space.tight
+        leftStack.isUserInteractionEnabled = false
+        leftStack.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        leftStack.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+        let tierText = rank.best != nil ? MuscleRanks.ranks[rank.rank] : "Unranked"
+        let tierColor = rank.best != nil ? Tokens.Color.rank[rank.rank] : Tokens.Color.muted
+        let tierLbl = makeLabel(tierText, font: Tokens.Font.t14Strong, color: tierColor)
+        tierLbl.setContentHuggingPriority(.required, for: .horizontal)
+        tierLbl.setContentCompressionResistancePriority(.required, for: .horizontal)
+
+        let chev = UIImageView(image: Tokens.symbol("chevron.right", size: Tokens.IconSize.chevron, weight: .semibold))
+        chev.tintColor = Tokens.Color.placeholder
+        chev.contentMode = .scaleAspectFit
+        chev.setContentHuggingPriority(.required, for: .horizontal)
+        chev.setContentCompressionResistancePriority(.required, for: .horizontal)
+        NSLayoutConstraint.activate([
+            chev.widthAnchor.constraint(equalToConstant: Tokens.IconSize.chevron),
+            chev.heightAnchor.constraint(equalToConstant: Tokens.IconSize.chevron),
+        ])
+
+        let rightCluster = UIStackView(arrangedSubviews: [tierLbl, chev])
+        rightCluster.axis = .horizontal
+        rightCluster.alignment = .center
+        rightCluster.spacing = Tokens.Space.s2
+        rightCluster.isUserInteractionEnabled = false
+        rightCluster.setContentHuggingPriority(.required, for: .horizontal)
+        rightCluster.setContentCompressionResistancePriority(.required, for: .horizontal)
+
+        let topLine = UIStackView(arrangedSubviews: [leftStack, rightCluster])
+        topLine.axis = .horizontal
+        topLine.alignment = .center
+        topLine.spacing = Tokens.Space.s3
+        topLine.isUserInteractionEnabled = false
+
+        let bar = BarView(value: rank.best != nil ? CGFloat(rank.progress) : 0, color: Tokens.Color.rank[rank.rank], height: Tokens.Size.thinBar)
+        bar.isUserInteractionEnabled = false
+
+        let content = UIStackView(arrangedSubviews: [topLine, bar])
+        content.axis = .vertical
+        content.spacing = Tokens.Space.s2
+        content.isUserInteractionEnabled = false
+        content.translatesAutoresizingMaskIntoConstraints = false
+        row.addSubview(content)
+
+        NSLayoutConstraint.activate([
+            content.topAnchor.constraint(equalTo: row.topAnchor, constant: Tokens.Space.s3),
+            content.bottomAnchor.constraint(equalTo: row.bottomAnchor, constant: -Tokens.Space.s3),
+            content.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: Tokens.Space.s4),
+            content.trailingAnchor.constraint(equalTo: row.trailingAnchor, constant: -Tokens.Space.s4),
+        ])
         return row
     }
 
-    private func makeChipsSection(label: String, rows: [CountedName], insetHeader: Bool = false) -> UIView {
-        let s = UIStackView(); s.axis = .vertical; s.spacing = 0
-        let lbl = makeLabel(label, font: Tokens.Font.t12, color: Tokens.Color.muted)
-        if insetHeader {
-            let wrap = UIView()
-            lbl.translatesAutoresizingMaskIntoConstraints = false
-            wrap.addSubview(lbl)
-            NSLayoutConstraint.activate([
-                lbl.topAnchor.constraint(equalTo: wrap.topAnchor, constant: Tokens.Space.s3),
-                lbl.bottomAnchor.constraint(equalTo: wrap.bottomAnchor, constant: -Tokens.Space.tight),
-                lbl.leadingAnchor.constraint(equalTo: wrap.leadingAnchor, constant: Tokens.Space.s4),
-                lbl.trailingAnchor.constraint(equalTo: wrap.trailingAnchor, constant: -Tokens.Space.s4),
-            ])
-            s.addArrangedSubview(wrap)
-        } else {
-            s.addArrangedSubview(lbl)
+    private func openMuscleSheet(_ rank: MuscleRank, counted: [CountedName], unit: WeightUnit) {
+        let tierText = rank.best != nil ? MuscleRanks.ranks[rank.rank] : "Unranked"
+        let subText = rank.best != nil ? "\(tierText)\(Format.dot)\(toGo(rank.rank, rank.progress))" : "Log a lift to get ranked"
+        let sheet = TrackSheetController(title: rank.muscle, subtitle: subText)
+        if rank.best != nil {
+            sheet.subtitleLabel.textColor = Tokens.Color.rank[rank.rank]
         }
-        for (i, r) in rows.enumerated() {
-            if i > 0 { s.addArrangedSubview(HairlineView()) }
-            let btn = ListRowButton(title: r.name, trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small), minHeight: Tokens.Size.rowControl)
-            btn.addAction(UIAction { [weak self] _ in self?.openCountsForSheet(r) }, for: .touchUpInside)
-            s.addArrangedSubview(btn)
+
+        sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+        sheet.bodyStack.addArrangedSubview(BarView(value: rank.best != nil ? CGFloat(rank.progress) : 0, color: Tokens.Color.rank[rank.rank], height: Tokens.Size.thinBar))
+
+        if let best = rank.best {
+            sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s4))
+            let bestTile = makeRankTile(
+                title: "Best",
+                titleColor: Tokens.Color.muted,
+                value: "\(Format.liftWeight(best.kg, kind: best.kind, unit: unit))\(Format.times)\(best.reps)",
+                detail: best.exercise
+            )
+            let tilesRow = UIStackView(arrangedSubviews: [bestTile])
+            tilesRow.axis = .horizontal
+            tilesRow.distribution = .fillEqually
+            tilesRow.spacing = Tokens.Space.s3
+            if let next = rank.next {
+                let nextTile = makeRankTile(
+                    title: "For \(MuscleRanks.ranks[rank.rank + 1])",
+                    titleColor: Tokens.Color.rank[rank.rank + 1],
+                    value: "\(Format.liftWeight(next.kg, kind: best.kind, unit: unit, target: true))\(Format.times)\(next.reps)",
+                    detail: "Same lift, same reps"
+                )
+                tilesRow.addArrangedSubview(nextTile)
+            }
+            sheet.bodyStack.addArrangedSubview(tilesRow)
+        } else if let hint = MuscleRanks.unrankedHint(rank) {
+            sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+            sheet.bodyStack.addArrangedSubview(makeLabel(hint, font: Tokens.Font.t14, color: Tokens.Color.muted))
         }
-        return s
+
+        let names = counted.filter { $0.groups.contains(rank.muscle) }
+        if !names.isEmpty {
+            sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s4))
+            sheet.bodyStack.addArrangedSubview(makeLabel("Counts here", font: Tokens.Font.t12, color: Tokens.Color.muted))
+            sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s2))
+            let card = CardGroupView(inSheet: true)
+            for r in names {
+                let btn = ListRowButton(title: r.name, trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.chevron, weight: .semibold), minHeight: Tokens.Size.row)
+                btn.addAction(UIAction { [weak self, weak sheet] _ in
+                    sheet?.dismissQuickly { self?.openCountsForSheet(r) }
+                }, for: .touchUpInside)
+                card.addRow(btn)
+            }
+            sheet.bodyStack.addArrangedSubview(card)
+        }
+        sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+
+        if rank.best != nil {
+            let shareBtn = PillButton(style: .primary, title: "Share \(rank.muscle)", icon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small, weight: .bold), wide: true)
+            shareBtn.addAction(UIAction { [weak self, weak sheet] _ in
+                sheet?.dismissQuickly { self?.openShare(muscle: rank.muscle) }
+            }, for: .touchUpInside)
+            sheet.footContainer.addArrangedSubview(shareBtn)
+        }
+
+        present(sheet, animated: true)
+    }
+
+    private func makeRankTile(title: String, titleColor: UIColor, value: String, detail: String) -> UIView {
+        let card = GradientSurfaceView(kind: .float, radius: Tokens.Radius.card)
+        let titleLbl = makeLabel(title, font: Tokens.Font.t12, color: titleColor)
+        let valLbl = makeLabel(value, font: Tokens.Font.t20Num)
+        let detailLbl = makeLabel(detail, font: Tokens.Font.t12Regular, color: Tokens.Color.muted, lines: 2)
+        let s = UIStackView(arrangedSubviews: [titleLbl, valLbl, detailLbl])
+        s.axis = .vertical
+        s.spacing = Tokens.Space.s1
+        s.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(s)
+        NSLayoutConstraint.activate([
+            s.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s3),
+            s.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s3),
+            s.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s3),
+            s.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s3),
+        ])
+        return card
+    }
+
+    private func openNotCountedSheet(_ rows: [CountedName]) {
+        let sheet = TrackSheetController(title: "Not counted", subtitle: "Tap a lift to assign a muscle")
+        let card = CardGroupView(inSheet: true)
+        for r in rows {
+            let btn = ListRowButton(title: r.name, trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.chevron, weight: .semibold), minHeight: Tokens.Size.row)
+            btn.addAction(UIAction { [weak self, weak sheet] _ in
+                sheet?.dismissQuickly { self?.openCountsForSheet(r) }
+            }, for: .touchUpInside)
+            card.addRow(btn)
+        }
+        sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+        sheet.bodyStack.addArrangedSubview(card)
+        present(sheet, animated: true)
     }
 
     static func makeBodyweightForm(onDone: (() -> Void)?) -> UIView {
@@ -459,5 +528,34 @@ final class RankViewController: UIViewController {
         }
         shareSheet = sheet
         present(sheet, animated: true)
+    }
+}
+
+private final class HeroRankCardView: GradientSurfaceView {
+    private let glow = CAGradientLayer()
+
+    init(accent: UIColor) {
+        super.init(kind: .card, radius: Tokens.Radius.card)
+        glow.type = .radial
+        glow.colors = [accent.withAlphaComponent(0.18).cgColor, UIColor.clear.cgColor]
+        glow.startPoint = CGPoint(x: 0.5, y: 0)
+        glow.endPoint = CGPoint(x: 1.0, y: 0.72)
+        layer.addSublayer(glow)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        glow.frame = bounds
+        CATransaction.commit()
+    }
+}
+
+private final class MuscleRankRowButton: UIControl {
+    override var isHighlighted: Bool {
+        didSet { backgroundColor = isHighlighted ? Tokens.Color.wash : .clear }
     }
 }
