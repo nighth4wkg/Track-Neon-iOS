@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.94",
+          "buildVersion": "94",
+          "date": "2026-12-07T08:32:24Z",
+          "localizedDescription": "Unify Add Split sheet (New | Paste | AI), eliminate Paste deadspace, and sync Tutorial spotlight",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.94/TrackNeon.ipa",
+          "size": 1751886,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.93",
           "buildVersion": "93",
           "date": "2026-12-07T08:05:02Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Fix Next green crescent, suggested set uncheck, Swap Always dismiss, Finish header auto-show, PickerSheet order/spacing, and warm gold badges with minimalist confetti",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.84/TrackNeon.ipa",
           "size": 1696641,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.83",
-          "buildVersion": "83",
-          "date": "2026-12-06T13:55:00Z",
-          "localizedDescription": "Fix BadgeLabel stretching, track presentation layer during card expansion, and prewarm tabs for 120fps NavPill glide",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.83/TrackNeon.ipa",
-          "size": 1690776,
           "minOSVersion": "26.0"
         }
       ],
