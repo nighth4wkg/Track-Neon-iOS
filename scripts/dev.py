@@ -9,7 +9,10 @@ Usage:
   python scripts/dev.py wait [run_id]           # silently wait for latest (or given) CI run and sync source.json
   python scripts/dev.py status                  # 1-line check of latest CI run, HEAD, dirty count, and live version
   python scripts/dev.py sym <regex>             # compact file:line symbol search across Swift sources
-  python scripts/dev.py audit                   # fast static check (templates, privacy/secrets, git status)
+  python scripts/dev.py ctx <file> <regex> [r]  # show merged +/-r line windows around matches (default r=12)
+  python scripts/dev.py diff [range]            # triage summary of changed files + touched Swift signatures (default HEAD~1..HEAD)
+  python scripts/dev.py lint                    # fast invariant check (templates, privacy, UI/Swift 6 smells)
+  python scripts/dev.py audit                   # alias for lint
 """
 
 from __future__ import annotations
@@ -150,13 +153,92 @@ def cmd_audit() -> int:
             if rx.search(txt):
                 issues.append(f"Privacy ({tag}) hit in {f}")
 
-    # 3. Check git cleanliness + live version
+    # 3. Swift / UI hygiene warnings (comment-stripped, app sources only; non-blocking so legit code is never blocked)
+    warnings: list[str] = []
+    smell_pats = [
+        ("raw .suggest == true (use resolvedSuggest)", re.compile(r"\.suggest\s*==\s*true")),
+        ("unconverted endFrame.minY (use view.convert)", re.compile(r"view\.bounds\.height\s*-\s*endFrame\.minY")),
+        ("slow dismiss before present (use dismissQuickly)", re.compile(r"\.dismiss\(animated:\s*true\)\s*\{[^}]*\.present\(")),
+    ]
+    for base in ("TrackNeon/Sources", "TrackNeonWidgets"):
+        for path in sorted((ROOT / base).rglob("*.swift")):
+            rel = path.relative_to(ROOT).as_posix()
+            for i, raw_line in enumerate(path.read_text(encoding="utf-8", errors="ignore").splitlines(), 1):
+                code = raw_line.split("//", 1)[0]
+                for label, rx in smell_pats:
+                    if rx.search(code):
+                        warnings.append(f"{rel}:{i}: {label}")
+
+    # 4. Check git cleanliness + live version
     st = run(["git", "status", "-s"]).stdout.strip()
     dirty = len(st.splitlines()) if st else 0
-    print(f"Live: {read_live_version()} | Dirty files: {dirty} | Issues: {len(issues)}")
+    print(f"Live: {read_live_version()} | Dirty: {dirty} | Errors: {len(issues)} | Warnings: {len(warnings)}")
     for iss in issues:
-        print("  - " + iss)
+        print("  ERROR: " + iss)
+    for w in warnings[:20]:
+        print("  WARN:  " + w)
+    if len(warnings) > 20:
+        print(f"  ... ({len(warnings) - 20} more warnings)")
     return 1 if issues else 0
+
+
+def cmd_ctx(file_arg: str, pattern: str, radius: int = 12) -> int:
+    path = Path(file_arg)
+    if not path.is_absolute():
+        path = ROOT / file_arg
+    if not path.exists():
+        print(f"File not found: {file_arg}")
+        return 1
+    lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
+    rx = re.compile(pattern)
+    hits = [i for i, l in enumerate(lines) if rx.search(l)]
+    if not hits:
+        print(f"No matches in {file_arg} ({len(lines)} lines).")
+        return 0
+    # Merge overlapping [lo, hi] windows so lines are never duplicated or cut awkwardly
+    windows: list[list[int]] = []
+    for h in hits:
+        lo, hi = max(0, h - radius), min(len(lines) - 1, h + radius)
+        if windows and lo <= windows[-1][1] + 1:
+            windows[-1][1] = max(windows[-1][1], hi)
+        else:
+            windows.append([lo, hi])
+    print(f"{path.relative_to(ROOT).as_posix()} ({len(lines)} lines, {len(hits)} match(es)):")
+    shown = 0
+    for lo, hi in windows:
+        if shown >= 160:
+            print(f"... (truncated; use read_file for full context)")
+            break
+        print(f"--- lines {lo + 1}-{hi + 1} ---")
+        for idx in range(lo, hi + 1):
+            mark = ">" if idx in hits else " "
+            print(f"{mark}{idx + 1:4d}: {lines[idx]}")
+            shown += 1
+    return 0
+
+
+def cmd_diff(rev_range: str = "HEAD~1..HEAD") -> int:
+    stat = run(["git", "diff", "--stat", rev_range], check=False)
+    if stat.returncode != 0:
+        print((stat.stderr or stat.stdout).strip())
+        return stat.returncode
+    print(stat.stdout.strip())
+    raw = run(["git", "diff", "-U0", rev_range], check=False).stdout
+    sig_rx = re.compile(r"^[+-]\s*(?:(?:public|private|fileprivate|internal|final|override|static|nonisolated|@MainActor)\s+)*(?:func|struct|class|enum|var|let)\s+\w+")
+    cur_file = ""
+    sigs: list[str] = []
+    for line in raw.splitlines():
+        if line.startswith("+++ b/"):
+            cur_file = line[6:]
+        elif sig_rx.match(line):
+            sigs.append(f"  {cur_file}: {line[:120]}")
+    if sigs:
+        print("Touched declarations:")
+        for s in sigs[:40]:
+            print(s)
+        if len(sigs) > 40:
+            print(f"  ... ({len(sigs) - 40} more)")
+    return 0
 
 
 def cmd_status() -> int:
@@ -184,7 +266,12 @@ def main() -> int:
         return cmd_status()
     if cmd == "sym" and len(sys.argv) >= 3:
         return cmd_sym(sys.argv[2])
-    if cmd == "audit":
+    if cmd == "ctx" and len(sys.argv) >= 4:
+        r = int(sys.argv[4]) if len(sys.argv) >= 5 else 12
+        return cmd_ctx(sys.argv[2], sys.argv[3], r)
+    if cmd == "diff":
+        return cmd_diff(sys.argv[2] if len(sys.argv) >= 3 else "HEAD~1..HEAD")
+    if cmd in ("audit", "lint"):
         return cmd_audit()
     print(__doc__)
     return 1
