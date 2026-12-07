@@ -415,7 +415,7 @@ final class RankViewController: UIViewController {
         var showWeight = false
         let bwCard = CardGroupView(inSheet: true)
         let seg = SegControl(options: ["Hide", "Show"], selected: 0, compact: true)
-        bwCard.addRow(ListRowButton(title: "Bodyweight", trailingView: seg, minHeight: Tokens.Size.rowControl))
+        bwCard.addRow(ListRowButton(title: "Bodyweight", trailingView: seg, minHeight: Tokens.Size.row))
 
         weak var shareSheet: ShareSheetController?
         seg.onChange = { idx in

@@ -239,111 +239,79 @@ enum WorkoutShareRenderer {
 }
 
 /// Share a finished workout: a photo card (camera or library) or a transparent sticker.
-final class WorkoutShareSheetController: TrackSheetController, PHPickerViewControllerDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+final class WorkoutShareSheetController: BaseShareSheetController, PHPickerViewControllerDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
     private let sessionId: String
-    private let modeSeg = SegControl(options: ["Photo", "Sticker"], selected: 0)
-    private let layoutSeg = SegControl(options: ["Summary", "Top lifts"], selected: 0)
-    private let inkSeg = SegControl(options: ["White", "Black"], selected: 0)
-    private let previewBox = UIView()
-    private let previewImage = UIImageView()
-    private let photoRow = UIStackView()
-    private let copyBtn = PillButton(style: .secondary, title: "Copy", icon: Tokens.symbol("doc.on.doc", size: Tokens.IconSize.small, weight: .bold), wide: true)
-    private let shareBtn = PillButton(style: .primary, title: "Share", icon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small, weight: .bold), wide: true)
-    private var previewHeightConstraint: NSLayoutConstraint!
+    private let layoutSeg = SegControl(options: ["Summary", "Top lifts"], selected: 0, compact: true)
+    private let inkSeg = SegControl(options: ["White", "Black"], selected: 0, compact: true)
+    private var photoRowView: UIView!
+    private var inkRowView: UIView!
     private var storyAspect: NSLayoutConstraint!
     private var widthFill: NSLayoutConstraint!
     private var photo: UIImage?
-    private var rendered: UIImage?
     private var cachedLines: WorkoutShare.Lines?
-    private var renderToken = 0
-    private var isSticker: Bool { modeSeg.selectedIndex == 1 }
+    private var isSticker: Bool { topSeg.selectedIndex == 1 }
     private var selectedLayout: WorkoutShareRenderer.Layout { layoutSeg.selectedIndex == 1 ? .topLifts : .summary }
+
+    override var shareFileName: String { isSticker ? "track-sticker.png" : "track-workout.png" }
+    override var copyToastMessage: String { isSticker ? "Sticker copied to clipboard" : "Copied to clipboard" }
 
     init(sessionId: String) {
         self.sessionId = sessionId
-        super.init(title: "Share workout", tall: false)
+        let state = TrackStore.shared.state
+        let sub: String? = state.sessions.first(where: { $0.id == sessionId }).map { s in
+            let fin = s.finishedAt ?? s.startedAt
+            return "\(s.name)\(Format.dot)\(Format.shortDay(fin))"
+        }
+        super.init(title: "Share workout", subtitle: sub, topOptions: ["Photo", "Sticker"])
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        pinnedContainer.addArrangedSubview(spacer(0))
-        pinnedContainer.addArrangedSubview(modeSeg)
-        pinnedContainer.addArrangedSubview(spacer(Tokens.Space.s2))
-        pinnedContainer.addArrangedSubview(layoutSeg)
-        modeSeg.onChange = { [weak self] _ in self?.refresh() }
+        topSeg.onChange = { [weak self] _ in self?.refresh() }
         layoutSeg.onChange = { [weak self] _ in self?.refresh() }
         inkSeg.onChange = { [weak self] _ in self?.refresh() }
 
-        previewBox.translatesAutoresizingMaskIntoConstraints = false
-        previewImage.layer.cornerRadius = Tokens.Radius.card
-        previewImage.layer.cornerCurve = .continuous
-        previewImage.clipsToBounds = true
-        previewImage.translatesAutoresizingMaskIntoConstraints = false
-        previewImage.setContentHuggingPriority(.defaultLow, for: .vertical)
-        previewImage.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        previewImage.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
-        previewImage.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        previewBox.addSubview(previewImage)
-
-        previewHeightConstraint = previewBox.heightAnchor.constraint(equalToConstant: Tokens.Size.sharePreview)
         storyAspect = previewImage.widthAnchor.constraint(equalTo: previewImage.heightAnchor, multiplier: WorkoutShareRenderer.size.width / WorkoutShareRenderer.size.height)
         storyAspect.priority = .defaultHigh
         widthFill = previewImage.widthAnchor.constraint(equalTo: previewBox.widthAnchor)
         widthFill.priority = .defaultHigh
-        let hFill = previewImage.heightAnchor.constraint(equalTo: previewBox.heightAnchor)
-        hFill.priority = .defaultHigh
-        NSLayoutConstraint.activate([
-            previewHeightConstraint,
-            previewImage.centerXAnchor.constraint(equalTo: previewBox.centerXAnchor),
-            previewImage.centerYAnchor.constraint(equalTo: previewBox.centerYAnchor),
-            previewImage.heightAnchor.constraint(lessThanOrEqualTo: previewBox.heightAnchor),
-            previewImage.widthAnchor.constraint(lessThanOrEqualTo: previewBox.widthAnchor),
-            hFill,
-        ])
 
-        photoRow.axis = .horizontal
-        photoRow.distribution = .fillEqually
-        photoRow.spacing = Tokens.Space.s3
-        if UIImagePickerController.isSourceTypeAvailable(.camera) {
-            let cameraBtn = PillButton(style: .secondary, title: "Camera", icon: Tokens.symbol("camera", size: Tokens.IconSize.small, weight: .bold), wide: true, slim: true)
-            cameraBtn.addAction(UIAction { [weak self] _ in self?.takePhoto() }, for: .touchUpInside)
-            photoRow.addArrangedSubview(cameraBtn)
+        let state = TrackStore.shared.state
+        if let session = state.sessions.first(where: { $0.id == sessionId }) {
+            cachedLines = WorkoutShare.lines(state.sessions, session: session, unit: state.settings.unit)
         }
-        let libraryBtn = PillButton(style: .secondary, title: "Photos", icon: Tokens.symbol("photo", size: Tokens.IconSize.small, weight: .bold), wide: true, slim: true)
+
+        let photoBtns = UIStackView()
+        photoBtns.axis = .horizontal
+        photoBtns.spacing = Tokens.Space.s2
+        if UIImagePickerController.isSourceTypeAvailable(.camera) {
+            let cameraBtn = PillButton(style: .secondary, title: "Camera", icon: Tokens.symbol("camera", size: Tokens.IconSize.small, weight: .bold), slim: true)
+            cameraBtn.addAction(UIAction { [weak self] _ in self?.takePhoto() }, for: .touchUpInside)
+            photoBtns.addArrangedSubview(cameraBtn)
+        }
+        let libraryBtn = PillButton(style: .secondary, title: "Photos", icon: Tokens.symbol("photo", size: Tokens.IconSize.small, weight: .bold), slim: true)
         libraryBtn.addAction(UIAction { [weak self] _ in self?.pickPhoto() }, for: .touchUpInside)
-        photoRow.addArrangedSubview(libraryBtn)
+        photoBtns.addArrangedSubview(libraryBtn)
 
-        bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
-        bodyStack.addArrangedSubview(previewBox)
-        bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
-        bodyStack.addArrangedSubview(photoRow)
-        bodyStack.addArrangedSubview(inkSeg)
-        bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+        let card = CardGroupView(inSheet: true)
+        if let lines = cachedLines, !lines.topLifts.isEmpty {
+            card.addRow(ListRowButton(title: "Layout", trailingView: layoutSeg, minHeight: Tokens.Size.row))
+        }
+        let photoRow = ListRowButton(title: "Photo", trailingView: photoBtns, minHeight: Tokens.Size.row)
+        let inkRow = ListRowButton(title: "Ink", trailingView: inkSeg, minHeight: Tokens.Size.row)
+        self.photoRowView = photoRow
+        self.inkRowView = inkRow
 
-        copyBtn.isEnabled = false
-        copyBtn.isHidden = true
-        copyBtn.addAction(UIAction { [weak self] _ in self?.copySticker() }, for: .touchUpInside)
-        shareBtn.isEnabled = false
-        shareBtn.addAction(UIAction { [weak self] _ in self?.share() }, for: .touchUpInside)
-        let footRow = UIStackView(arrangedSubviews: [copyBtn, shareBtn])
-        footRow.axis = .horizontal
-        footRow.distribution = .fillEqually
-        footRow.spacing = Tokens.Space.s3
-        footContainer.addArrangedSubview(footRow)
+        // Wrap photoRow + inkRow in one slot so switching Photo <-> Sticker keeps a single clean hairline above it.
+        let modeSlot = UIStackView(arrangedSubviews: [photoRow, inkRow])
+        modeSlot.axis = .vertical
+        modeSlot.spacing = 0
+        card.addRow(modeSlot)
+        setSettingsView(card)
 
         refresh()
-    }
-
-    override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
-        if view.bounds.height > 0 {
-            let targetH = max(Tokens.Size.shareMin, min(Tokens.Size.sharePreviewMax, view.bounds.height * Tokens.Size.sharePreviewShare))
-            if abs(previewHeightConstraint.constant - targetH) > 1 {
-                previewHeightConstraint.constant = targetH
-            }
-        }
     }
 
     private func refresh() {
@@ -365,31 +333,19 @@ final class WorkoutShareSheetController: TrackSheetController, PHPickerViewContr
         let dark = inkSeg.selectedIndex == 1
         let pickedPhoto = photo
 
-        layoutSeg.isHidden = lines.topLifts.isEmpty
-        photoRow.isHidden = stickerMode
-        inkSeg.isHidden = !stickerMode
-        copyBtn.isHidden = !stickerMode
+        photoRowView.isHidden = stickerMode
+        inkRowView.isHidden = !stickerMode
         storyAspect.isActive = !stickerMode
         widthFill.isActive = stickerMode
         previewImage.contentMode = stickerMode ? .scaleAspectFit : .scaleAspectFill
         // Checks say "see-through" at a glance; light ones behind black text, dark ones behind white.
         previewImage.backgroundColor = stickerMode ? Self.checker(light: dark) : Tokens.Color.bg
 
-        // Render the 1080×1920 image off the main thread so presenting the sheet and switching modes never stalls.
-        rendered = nil
-        shareBtn.isEnabled = false
-        copyBtn.isEnabled = false
-        renderToken += 1
-        let token = renderToken
+        // Render off the main thread so presenting the sheet and switching modes never stalls.
+        let token = beginRender()
         Self.renderOffMain(lines: lines, sticker: stickerMode, dark: dark, layout: layout, photo: pickedPhoto) { [weak self] img in
             Task { @MainActor in
-                guard let self, self.renderToken == token else { return }
-                self.rendered = img
-                self.shareBtn.isEnabled = true
-                self.copyBtn.isEnabled = true
-                UIView.transition(with: self.previewImage, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
-                    self.previewImage.image = img
-                }
+                self?.finishRender(img, token: token)
             }
         }
     }
@@ -407,83 +363,6 @@ final class WorkoutShareSheetController: TrackSheetController, PHPickerViewContr
                 ? WorkoutShareRenderer.sticker(lines, dark: dark, layout: layout)
                 : WorkoutShareRenderer.photo(lines, photo: photo, layout: layout)
             completion(img)
-        }
-    }
-
-    private static let checkerTint: CGFloat = 0.3
-
-    private static func checker(light: Bool) -> UIColor {
-        let cell = Tokens.Size.checker
-        let base = light ? Tokens.Color.text : Tokens.Color.well
-        let tint = light ? Tokens.Color.muted.withAlphaComponent(checkerTint) : Tokens.Color.line
-        let tile = UIGraphicsImageRenderer(size: CGSize(width: cell * 2, height: cell * 2)).image { ctx in
-            base.setFill()
-            ctx.fill(CGRect(x: 0, y: 0, width: cell * 2, height: cell * 2))
-            tint.setFill()
-            ctx.fill(CGRect(x: 0, y: 0, width: cell, height: cell))
-            ctx.fill(CGRect(x: cell, y: cell, width: cell, height: cell))
-        }
-        return UIColor(patternImage: tile)
-    }
-
-    private func copySticker() {
-        guard let img = rendered else {
-            ToastManager.shared.error("Could not make the picture. Try again.")
-            return
-        }
-        Self.encodePngOffMain(image: img) { [weak self] data in
-            Task { @MainActor in
-                guard self != nil else { return }
-                guard let data else {
-                    ToastManager.shared.error("Could not copy sticker. Try again.")
-                    return
-                }
-                UIPasteboard.general.setData(data, forPasteboardType: "public.png")
-                Haptics.tap()
-                ToastManager.shared.toast("Sticker copied — paste in Instagram Stories")
-            }
-        }
-    }
-
-    nonisolated private static func encodePngOffMain(image: UIImage, completion: @escaping @Sendable (Data?) -> Void) {
-        Task.detached(priority: .userInitiated) {
-            completion(image.pngData())
-        }
-    }
-
-    private func share() {
-        // A PNG file keeps the sticker's transparency; encode & write off-main-thread so Share button never stalls.
-        guard let img = rendered else {
-            ToastManager.shared.error("Could not make the picture. Try again.")
-            return
-        }
-        let fileName = isSticker ? "track-sticker.png" : "track-workout.png"
-        Self.writePngOffMain(image: img, fileName: fileName) { [weak self] url in
-            Task { @MainActor in
-                guard let self else { return }
-                guard let url else {
-                    ToastManager.shared.error("Could not make the picture. Try again.")
-                    return
-                }
-                let act = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-                act.completionWithItemsHandler = { _, _, _, _ in
-                    try? FileManager.default.removeItem(at: url)
-                }
-                self.present(act, animated: true)
-            }
-        }
-    }
-
-    nonisolated private static func writePngOffMain(image: UIImage, fileName: String, completion: @escaping @Sendable (URL?) -> Void) {
-        Task.detached(priority: .userInitiated) {
-            guard let data = image.pngData() else { completion(nil); return }
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
-            do {
-                try data.write(to: url, options: .atomic)
-                completion(url)
-            } catch {
-                completion(nil)
-            }
         }
     }
 

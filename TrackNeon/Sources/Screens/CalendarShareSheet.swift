@@ -288,81 +288,37 @@ enum CalendarShareRenderer {
 }
 
 /// Share a monthly gym calendar as a crisp flat Story or Square card (dark background or transparent PNG).
-final class CalendarShareSheetController: TrackSheetController {
+final class CalendarShareSheetController: BaseShareSheetController {
     private let data: CalendarShareData
-    private let shapeSeg = SegControl(options: ["Story", "Square"], selected: 0)
-    private let bgSeg = SegControl(options: ["Dark", "Clear"], selected: 0)
-    private let previewBox = UIView()
-    private let previewImage = UIImageView()
-    private let shareBtn = PillButton(style: .primary, title: "Share", icon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small, weight: .bold))
-    private var previewHeightConstraint: NSLayoutConstraint!
+    private let bgSeg = SegControl(options: ["Dark", "Clear"], selected: 0, compact: true)
     private var aspectConstraint: NSLayoutConstraint?
-    private var rendered: UIImage?
-    private var renderToken = 0
 
-    private var shape: ShareShape { ShareShape(rawValue: shapeSeg.selectedIndex) ?? .story }
+    private var shape: ShareShape { ShareShape(rawValue: topSeg.selectedIndex) ?? .story }
     private var isTransparent: Bool { bgSeg.selectedIndex == 1 }
+
+    override var shareFileName: String {
+        let suffix = isTransparent ? "\(shape.suffix)-clear" : shape.suffix
+        return "track-calendar-\(suffix).png"
+    }
+    override var copyToastMessage: String { isTransparent ? "Sticker copied to clipboard" : "Copied to clipboard" }
 
     init(data: CalendarShareData) {
         self.data = data
-        super.init(title: "Share calendar", subtitle: data.monthTitle, tall: false)
+        super.init(title: "Share calendar", subtitle: data.monthTitle, topOptions: ["Story", "Square"])
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        pinnedContainer.addArrangedSubview(spacer(0))
-        pinnedContainer.addArrangedSubview(shapeSeg)
-        shapeSeg.onChange = { [weak self] _ in self?.refresh() }
+        topSeg.onChange = { [weak self] _ in self?.refresh() }
         bgSeg.onChange = { [weak self] _ in self?.refresh() }
 
-        previewBox.translatesAutoresizingMaskIntoConstraints = false
-        previewImage.contentMode = .scaleAspectFit
-        previewImage.layer.cornerRadius = Tokens.Radius.card
-        previewImage.layer.cornerCurve = .continuous
-        previewImage.clipsToBounds = true
-        previewImage.backgroundColor = Tokens.Color.bg
-        previewImage.translatesAutoresizingMaskIntoConstraints = false
-        previewImage.setContentHuggingPriority(.defaultLow, for: .vertical)
-        previewImage.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        previewImage.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
-        previewImage.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        previewBox.addSubview(previewImage)
-
-        previewHeightConstraint = previewBox.heightAnchor.constraint(equalToConstant: Tokens.Size.sharePreview)
-        let hFill = previewImage.heightAnchor.constraint(equalTo: previewBox.heightAnchor)
-        hFill.priority = .defaultHigh
-        NSLayoutConstraint.activate([
-            previewHeightConstraint,
-            previewImage.centerXAnchor.constraint(equalTo: previewBox.centerXAnchor),
-            previewImage.centerYAnchor.constraint(equalTo: previewBox.centerYAnchor),
-            previewImage.heightAnchor.constraint(lessThanOrEqualTo: previewBox.heightAnchor),
-            previewImage.widthAnchor.constraint(lessThanOrEqualTo: previewBox.widthAnchor),
-            hFill,
-        ])
-
-        bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
-        bodyStack.addArrangedSubview(previewBox)
-        bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
-        bodyStack.addArrangedSubview(bgSeg)
-        bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
-
-        shareBtn.isEnabled = false
-        shareBtn.addAction(UIAction { [weak self] _ in self?.share() }, for: .touchUpInside)
-        footContainer.addArrangedSubview(shareBtn)
+        let card = CardGroupView(inSheet: true)
+        card.addRow(ListRowButton(title: "Background", trailingView: bgSeg, minHeight: Tokens.Size.row))
+        setSettingsView(card)
 
         refresh()
-    }
-
-    override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
-        if view.bounds.height > 0 {
-            let targetH = max(Tokens.Size.shareMin, min(Tokens.Size.sharePreviewMax, view.bounds.height * Tokens.Size.sharePreviewShare))
-            if abs(previewHeightConstraint.constant - targetH) > 1 {
-                previewHeightConstraint.constant = targetH
-            }
-        }
     }
 
     private func refresh() {
@@ -377,33 +333,13 @@ final class CalendarShareSheetController: TrackSheetController {
         nextAspect.isActive = true
         aspectConstraint = nextAspect
 
-        rendered = nil
-        shareBtn.isEnabled = false
-        renderToken += 1
-        let token = renderToken
+        let token = beginRender()
         let dataCopy = data
         Self.renderOffMain(data: dataCopy, shape: currentShape, transparent: transparent) { [weak self] img in
             Task { @MainActor in
-                guard let self, self.renderToken == token else { return }
-                self.rendered = img
-                self.shareBtn.isEnabled = true
-                UIView.transition(with: self.previewImage, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
-                    self.previewImage.image = img
-                }
+                self?.finishRender(img, token: token)
             }
         }
-    }
-
-    private static func checker() -> UIColor {
-        let cell = Tokens.Size.checker
-        let tile = UIGraphicsImageRenderer(size: CGSize(width: cell * 2, height: cell * 2)).image { ctx in
-            Tokens.Color.well.setFill()
-            ctx.fill(CGRect(x: 0, y: 0, width: cell * 2, height: cell * 2))
-            Tokens.Color.line.setFill()
-            ctx.fill(CGRect(x: 0, y: 0, width: cell, height: cell))
-            ctx.fill(CGRect(x: cell, y: cell, width: cell, height: cell))
-        }
-        return UIColor(patternImage: tile)
     }
 
     nonisolated private static func renderOffMain(
@@ -414,39 +350,6 @@ final class CalendarShareSheetController: TrackSheetController {
     ) {
         Task.detached(priority: .userInitiated) {
             completion(CalendarShareRenderer.render(data, shape: shape, transparent: transparent))
-        }
-    }
-
-    private func share() {
-        guard let img = rendered else { return }
-        let suffix = isTransparent ? "\(shape.suffix)-clear" : shape.suffix
-        let fileName = "track-calendar-\(suffix).png"
-        Self.writePngOffMain(image: img, fileName: fileName) { [weak self] url in
-            Task { @MainActor in
-                guard let self else { return }
-                guard let url else {
-                    ToastManager.shared.error("Could not make the picture. Try again.")
-                    return
-                }
-                let act = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-                act.completionWithItemsHandler = { _, _, _, _ in
-                    try? FileManager.default.removeItem(at: url)
-                }
-                self.present(act, animated: true)
-            }
-        }
-    }
-
-    nonisolated private static func writePngOffMain(image: UIImage, fileName: String, completion: @escaping @Sendable (URL?) -> Void) {
-        Task.detached(priority: .userInitiated) {
-            guard let data = image.pngData() else { completion(nil); return }
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
-            do {
-                try data.write(to: url, options: .atomic)
-                completion(url)
-            } catch {
-                completion(nil)
-            }
         }
     }
 }

@@ -69,9 +69,14 @@ enum ShareCardRenderer {
             let innerW = size.width - 2 * pad
             var y = pad
 
-            // Brand header: "track" + stamp
-            drawText("track", at: CGPoint(x: pad, y: y), font: .systemFont(ofSize: 17 * scale, weight: .bold), color: Tokens.Color.text)
-            drawText(stamp, at: CGPoint(x: size.width - pad, y: y + 2 * scale), font: .systemFont(ofSize: 15 * scale, weight: .regular), color: Tokens.Color.muted, align: .right)
+            // Brand header: Track Neon mark (icon-only) + stamp
+            let markSide: CGFloat = 24 * scale
+            let markPath = TrackMarkView.markPath(side: markSide)
+            markPath.apply(CGAffineTransform(translationX: pad, y: y))
+            markPath.usesEvenOddFillRule = true
+            Tokens.Color.text.withAlphaComponent(0.85).setFill()
+            markPath.fill()
+            drawText(stamp, at: CGPoint(x: size.width - pad, y: y + 3 * scale), font: .systemFont(ofSize: 15 * scale, weight: .regular), color: Tokens.Color.muted, align: .right)
             y += 28 * scale + gap
 
             var footText: String? = nil
@@ -288,26 +293,25 @@ enum ShareCardRenderer {
     }
 }
 
-final class ShareSheetController: TrackSheetController {
-    private let stamp: String
-    private let buildSpec: (ShareShape) -> ShareCardSpec
-    private let extraView: UIView?
-    private let shapeSeg = SegControl(options: ["Story", "Square"], selected: 0)
-    private let previewBox = UIView()
-    private let previewImage = UIImageView()
-    private let shareBtn = PillButton(style: .primary, title: "Share", icon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small, weight: .bold))
-    private let saveBtn = PillButton(style: .secondary, title: "Save image", wide: true)
-    private var previewHeightConstraint: NSLayoutConstraint!
-    private var previewSquareAspect: NSLayoutConstraint!
-    private var previewStoryAspect: NSLayoutConstraint!
-    private var shape: ShareShape = .story
-    private var rendered: UIImage?
-    private var renderToken = 0
+/// Shared chrome for all share sheets (Calendar, Workout, Rank, Recap):
+/// 1 top toggle → live preview → optional settings card → unified [Copy] [Save] [Share] footer.
+class BaseShareSheetController: TrackSheetController {
+    let topSeg: SegControl
+    let previewBox = UIView()
+    let previewImage = UIImageView()
+    let settingsHost = UIStackView()
+    let copyBtn = ControlButton(icon: Tokens.symbol("doc.on.doc", size: Tokens.IconSize.regular, weight: .semibold))
+    let saveBtn = ControlButton(icon: Tokens.symbol("arrow.down.to.line", size: Tokens.IconSize.regular, weight: .semibold))
+    let shareBtn = PillButton(style: .primary, title: "Share", icon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small, weight: .bold), wide: true)
+    var previewHeightConstraint: NSLayoutConstraint!
+    var rendered: UIImage?
+    var renderToken = 0
 
-    init(title: String, subtitle: String, stamp: String? = nil, extraView: UIView? = nil, build: @escaping (ShareShape) -> ShareCardSpec) {
-        self.stamp = stamp ?? Format.shortDayYear(nowMs())
-        self.extraView = extraView
-        self.buildSpec = build
+    var shareFileName: String { "track-share.png" }
+    var copyToastMessage: String { "Copied to clipboard" }
+
+    init(title: String, subtitle: String? = nil, topOptions: [String]) {
+        self.topSeg = SegControl(options: topOptions, selected: 0)
         super.init(title: title, subtitle: subtitle, tall: false)
     }
 
@@ -316,19 +320,14 @@ final class ShareSheetController: TrackSheetController {
     override func viewDidLoad() {
         super.viewDidLoad()
         pinnedContainer.addArrangedSubview(spacer(0))
-        pinnedContainer.addArrangedSubview(shapeSeg)
-        shapeSeg.onChange = { [weak self] idx in
-            guard let self else { return }
-            self.shape = idx == 0 ? .story : .square
-            self.updateShapeLayout(animated: true)
-            self.refreshPreview()
-        }
+        pinnedContainer.addArrangedSubview(topSeg)
 
         previewBox.translatesAutoresizingMaskIntoConstraints = false
-        previewImage.contentMode = .scaleAspectFill
+        previewImage.contentMode = .scaleAspectFit
         previewImage.layer.cornerRadius = Tokens.Radius.card
         previewImage.layer.cornerCurve = .continuous
         previewImage.clipsToBounds = true
+        previewImage.backgroundColor = Tokens.Color.bg
         previewImage.translatesAutoresizingMaskIntoConstraints = false
         previewImage.setContentHuggingPriority(.defaultLow, for: .vertical)
         previewImage.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -338,14 +337,8 @@ final class ShareSheetController: TrackSheetController {
 
         previewHeightConstraint = previewBox.heightAnchor.constraint(equalToConstant: Tokens.Size.sharePreview)
         previewHeightConstraint.priority = .required
-        previewStoryAspect = previewImage.widthAnchor.constraint(equalTo: previewImage.heightAnchor, multiplier: 9.0 / 16.0)
-        previewStoryAspect.priority = .defaultHigh
-        previewSquareAspect = previewImage.widthAnchor.constraint(equalTo: previewImage.heightAnchor, multiplier: 1.0)
-        previewSquareAspect.priority = .defaultHigh
-
         let hFill = previewImage.heightAnchor.constraint(equalTo: previewBox.heightAnchor)
         hFill.priority = .defaultHigh
-
         NSLayoutConstraint.activate([
             previewHeightConstraint,
             previewImage.centerXAnchor.constraint(equalTo: previewBox.centerXAnchor),
@@ -353,28 +346,33 @@ final class ShareSheetController: TrackSheetController {
             previewImage.heightAnchor.constraint(lessThanOrEqualTo: previewBox.heightAnchor),
             previewImage.widthAnchor.constraint(lessThanOrEqualTo: previewBox.widthAnchor),
             hFill,
-            previewStoryAspect,
         ])
+
+        settingsHost.axis = .vertical
+        settingsHost.spacing = 0
+        settingsHost.isHidden = true
 
         bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
         bodyStack.addArrangedSubview(previewBox)
-        if let extraView {
-            bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
-            bodyStack.addArrangedSubview(extraView)
-        }
+        bodyStack.addArrangedSubview(settingsHost)
         bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+
+        copyBtn.accessibilityLabel = "Copy image"
+        copyBtn.isEnabled = false
+        copyBtn.addAction(UIAction { [weak self] _ in self?.copyImage() }, for: .touchUpInside)
+
+        saveBtn.accessibilityLabel = "Save image"
+        saveBtn.isEnabled = false
+        saveBtn.addAction(UIAction { [weak self] _ in self?.saveImage() }, for: .touchUpInside)
 
         shareBtn.isEnabled = false
         shareBtn.addAction(UIAction { [weak self] _ in self?.shareImage() }, for: .touchUpInside)
 
-        saveBtn.isEnabled = false
-        saveBtn.addAction(UIAction { [weak self] _ in self?.saveImage() }, for: .touchUpInside)
-
-        footContainer.addArrangedSubview(shareBtn)
-        footContainer.addArrangedSubview(saveBtn)
-
-        updateShapeLayout(animated: false)
-        refreshPreview()
+        let footRow = UIStackView(arrangedSubviews: [copyBtn, saveBtn, shareBtn])
+        footRow.axis = .horizontal
+        footRow.alignment = .center
+        footRow.spacing = Tokens.Space.s2
+        footContainer.addArrangedSubview(footRow)
     }
 
     override func viewDidLayoutSubviews() {
@@ -386,6 +384,171 @@ final class ShareSheetController: TrackSheetController {
                 previewHeightConstraint.constant = targetH
             }
         }
+    }
+
+    func setSettingsView(_ view: UIView?) {
+        settingsHost.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        if let view {
+            settingsHost.addArrangedSubview(spacer(Tokens.Space.s3))
+            settingsHost.addArrangedSubview(view)
+            settingsHost.isHidden = false
+        } else {
+            settingsHost.isHidden = true
+        }
+    }
+
+    func beginRender() -> Int {
+        rendered = nil
+        copyBtn.isEnabled = false
+        saveBtn.isEnabled = false
+        shareBtn.isEnabled = false
+        renderToken += 1
+        return renderToken
+    }
+
+    func finishRender(_ img: UIImage, token: Int) {
+        guard renderToken == token else { return }
+        rendered = img
+        copyBtn.isEnabled = true
+        saveBtn.isEnabled = true
+        shareBtn.isEnabled = true
+        UIView.transition(with: previewImage, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
+            self.previewImage.image = img
+        }
+    }
+
+    private func copyImage() {
+        guard let img = rendered else {
+            ToastManager.shared.error("Could not make the picture. Try again.")
+            return
+        }
+        let message = copyToastMessage
+        Self.encodePngOffMain(image: img) { [weak self] data in
+            Task { @MainActor in
+                guard self != nil else { return }
+                guard let data else {
+                    ToastManager.shared.error("Could not copy picture. Try again.")
+                    return
+                }
+                UIPasteboard.general.setData(data, forPasteboardType: "public.png")
+                Haptics.tap()
+                ToastManager.shared.toast(message)
+            }
+        }
+    }
+
+    private func saveImage() {
+        guard let img = rendered else {
+            ToastManager.shared.error("Could not make the picture. Try again.")
+            return
+        }
+        UIImageWriteToSavedPhotosAlbum(img, self, #selector(handleImageSaved(_:didFinishSavingWithError:contextInfo:)), nil)
+    }
+
+    @objc private func handleImageSaved(_ image: UIImage, didFinishSavingWithError error: Error?, contextInfo: UnsafeRawPointer?) {
+        if error != nil {
+            ToastManager.shared.error("Allow Photos access in Settings to save pictures.")
+        } else {
+            Haptics.tap()
+            ToastManager.shared.toast("Picture saved")
+        }
+    }
+
+    private func shareImage() {
+        guard let img = rendered else {
+            ToastManager.shared.error("Could not make the picture. Try again.")
+            return
+        }
+        Self.writePngOffMain(image: img, fileName: shareFileName) { [weak self] url in
+            Task { @MainActor in
+                guard let self else { return }
+                guard let url else {
+                    ToastManager.shared.error("Could not make the picture. Try again.")
+                    return
+                }
+                let act = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+                act.completionWithItemsHandler = { _, _, _, _ in
+                    try? FileManager.default.removeItem(at: url)
+                }
+                self.present(act, animated: true)
+            }
+        }
+    }
+
+    private static let checkerTint: CGFloat = 0.3
+
+    static func checker(light: Bool = false) -> UIColor {
+        let cell = Tokens.Size.checker
+        let base = light ? Tokens.Color.text : Tokens.Color.well
+        let tint = light ? Tokens.Color.muted.withAlphaComponent(checkerTint) : Tokens.Color.line
+        let tile = UIGraphicsImageRenderer(size: CGSize(width: cell * 2, height: cell * 2)).image { ctx in
+            base.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: cell * 2, height: cell * 2))
+            tint.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: cell, height: cell))
+            ctx.fill(CGRect(x: cell, y: cell, width: cell, height: cell))
+        }
+        return UIColor(patternImage: tile)
+    }
+
+    nonisolated static func encodePngOffMain(image: UIImage, completion: @escaping @Sendable (Data?) -> Void) {
+        Task.detached(priority: .userInitiated) {
+            completion(image.pngData())
+        }
+    }
+
+    nonisolated static func writePngOffMain(image: UIImage, fileName: String, completion: @escaping @Sendable (URL?) -> Void) {
+        Task.detached(priority: .userInitiated) {
+            guard let data = image.pngData() else { completion(nil); return }
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
+            do {
+                try data.write(to: url, options: .atomic)
+                completion(url)
+            } catch {
+                completion(nil)
+            }
+        }
+    }
+}
+
+final class ShareSheetController: BaseShareSheetController {
+    private let stamp: String
+    private let buildSpec: (ShareShape) -> ShareCardSpec
+    private let extraView: UIView?
+    private var previewSquareAspect: NSLayoutConstraint!
+    private var previewStoryAspect: NSLayoutConstraint!
+    private var shape: ShareShape = .story
+
+    override var shareFileName: String { "track-card-\(shape.suffix).png" }
+
+    init(title: String, subtitle: String, stamp: String? = nil, extraView: UIView? = nil, build: @escaping (ShareShape) -> ShareCardSpec) {
+        self.stamp = stamp ?? Format.shortDayYear(nowMs())
+        self.extraView = extraView
+        self.buildSpec = build
+        super.init(title: title, subtitle: subtitle, topOptions: ["Story", "Square"])
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        previewImage.contentMode = .scaleAspectFill
+        topSeg.onChange = { [weak self] idx in
+            guard let self else { return }
+            self.shape = idx == 0 ? .story : .square
+            self.updateShapeLayout(animated: true)
+            self.refreshPreview()
+        }
+
+        previewStoryAspect = previewImage.widthAnchor.constraint(equalTo: previewImage.heightAnchor, multiplier: 9.0 / 16.0)
+        previewStoryAspect.priority = .defaultHigh
+        previewSquareAspect = previewImage.widthAnchor.constraint(equalTo: previewImage.heightAnchor, multiplier: 1.0)
+        previewSquareAspect.priority = .defaultHigh
+        previewStoryAspect.isActive = true
+
+        setSettingsView(extraView)
+        updateShapeLayout(animated: false)
+        refreshPreview()
     }
 
     private func updateShapeLayout(animated: Bool) {
@@ -405,20 +568,10 @@ final class ShareSheetController: TrackSheetController {
         let currentShape = shape
         let currentStamp = stamp
         let spec = buildSpec(currentShape)
-        rendered = nil
-        shareBtn.isEnabled = false
-        saveBtn.isEnabled = false
-        renderToken += 1
-        let token = renderToken
+        let token = beginRender()
         Self.renderOffMain(shape: currentShape, stamp: currentStamp, spec: spec) { [weak self] img in
             Task { @MainActor in
-                guard let self, self.renderToken == token else { return }
-                self.rendered = img
-                self.shareBtn.isEnabled = true
-                self.saveBtn.isEnabled = true
-                UIView.transition(with: self.previewImage, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
-                    self.previewImage.image = img
-                }
+                self?.finishRender(img, token: token)
             }
         }
     }
@@ -427,31 +580,6 @@ final class ShareSheetController: TrackSheetController {
         Task.detached(priority: .userInitiated) {
             let img = ShareCardRenderer.render(shape: shape, stamp: stamp, spec: spec)
             completion(img)
-        }
-    }
-
-    private func shareImage() {
-        guard let img = rendered else {
-            ToastManager.shared.error("Could not make the picture. Try again.")
-            return
-        }
-        let act = UIActivityViewController(activityItems: [img], applicationActivities: nil)
-        present(act, animated: true)
-    }
-
-    private func saveImage() {
-        guard let img = rendered else {
-            ToastManager.shared.error("Could not make the picture. Try again.")
-            return
-        }
-        UIImageWriteToSavedPhotosAlbum(img, self, #selector(handleImageSaved(_:didFinishSavingWithError:contextInfo:)), nil)
-    }
-
-    @objc private func handleImageSaved(_ image: UIImage, didFinishSavingWithError error: Error?, contextInfo: UnsafeRawPointer?) {
-        if error != nil {
-            ToastManager.shared.error("Allow Photos access in Settings to save pictures.")
-        } else {
-            ToastManager.shared.toast("Picture saved")
         }
     }
 }
