@@ -13,7 +13,7 @@ final class CompleteViewController: UIViewController {
     private var targetLevel = 1
     private var targetXP = 0
     private var hasCelebrated = false
-    private weak var levelUpIcon: UIImageView?
+    private weak var levelUpBadge: UIView?
     private weak var trophySource: UIView?
     private weak var xpCardView: UIView?
     private weak var bestSetsStackView: UIView?
@@ -92,14 +92,14 @@ final class CompleteViewController: UIViewController {
                 Motion.celebrate(sections)
                 levelRing?.setValue(targetRingValue, animated: true)
                 let stepDelay = Motion.fast / 2
-                if let up = levelUpIcon {
-                    up.alpha = 0
+                if let badge = levelUpBadge {
+                    badge.alpha = 0
                     let xpIdx = xpCardView.flatMap { sections.firstIndex(of: $0) } ?? 1
                     let delay = Double(xpIdx) * stepDelay + Motion.standard * 0.65
-                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak up] in
-                        guard let up else { return }
-                        up.alpha = 1
-                        BadgeLabel.animateLevelUp(up)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak badge] in
+                        guard let badge else { return }
+                        badge.alpha = 1
+                        BadgeLabel.animateLevelUp(badge)
                     }
                 }
                 if let src = trophySource {
@@ -176,6 +176,15 @@ final class CompleteViewController: UIViewController {
             ringCenter.centerXAnchor.constraint(equalTo: ring.centerXAnchor),
             ringCenter.centerYAnchor.constraint(equalTo: ring.centerYAnchor),
         ])
+        if level.level > levelBefore {
+            let badge = BadgeLabel.makeLevelUpBadge()
+            ring.addSubview(badge)
+            NSLayoutConstraint.activate([
+                badge.trailingAnchor.constraint(equalTo: ring.trailingAnchor, constant: 2),
+                badge.bottomAnchor.constraint(equalTo: ring.bottomAnchor, constant: 2),
+            ])
+            levelUpBadge = badge
+        }
 
         let xpNumRoll = RollNumberView(font: Tokens.Font.t28, color: Tokens.Color.green)
         xpNumRoll.setText("0", animated: false)
@@ -188,12 +197,6 @@ final class CompleteViewController: UIViewController {
         ])
         xpRow.axis = .horizontal
         xpRow.alignment = .center
-        if level.level > levelBefore {
-            xpRow.addArrangedSubview(spacer(Tokens.Space.s2))
-            let upIcon = BadgeLabel.makeLevelUpIcon(size: 18)
-            xpRow.addArrangedSubview(upIcon)
-            levelUpIcon = upIcon
-        }
         xpRow.addArrangedSubview(UIView())
 
         let xpInfo = UIStackView(arrangedSubviews: [

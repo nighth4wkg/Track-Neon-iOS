@@ -402,40 +402,53 @@ final class BadgeLabel: UIView {
         return iv
     }
 
-    /// Bare Track Neon green UP arrow icon for "Level up" (no circle or background).
-    static func makeLevelUpIcon(size: CGFloat = 18) -> UIImageView {
-        let iv = UIImageView(image: Tokens.symbol("arrow.up", size: size, weight: .bold))
-        iv.tintColor = Tokens.Color.green
-        iv.contentMode = .scaleAspectFit
-        iv.isAccessibilityElement = true
-        iv.accessibilityLabel = "Level up"
-        iv.translatesAutoresizingMaskIntoConstraints = false
-        iv.setContentHuggingPriority(.required, for: .horizontal)
-        iv.setContentCompressionResistancePriority(.required, for: .horizontal)
+    /// Circular green Level up badge with dark UP arrow, designed to dock at the bottom-right of the level ring.
+    static func makeLevelUpBadge(size: CGFloat = 28) -> UIView {
+        let badge = UIView()
+        badge.backgroundColor = Tokens.Color.green
+        badge.layer.cornerRadius = size / 2
+        badge.layer.borderWidth = 2
+        badge.layer.borderColor = Tokens.Color.cardBot.cgColor
+        badge.clipsToBounds = true
+        badge.isAccessibilityElement = true
+        badge.accessibilityLabel = "Level up"
+        badge.translatesAutoresizingMaskIntoConstraints = false
+
+        let arrow = UIImageView(image: Tokens.symbol("arrow.up", size: round(size * 0.52), weight: .bold))
+        arrow.tintColor = Tokens.Color.ink
+        arrow.contentMode = .scaleAspectFit
+        arrow.translatesAutoresizingMaskIntoConstraints = false
+        badge.addSubview(arrow)
+
         NSLayoutConstraint.activate([
-            iv.widthAnchor.constraint(equalToConstant: size),
-            iv.heightAnchor.constraint(equalToConstant: size),
+            badge.widthAnchor.constraint(equalToConstant: size),
+            badge.heightAnchor.constraint(equalToConstant: size),
+            arrow.centerXAnchor.constraint(equalTo: badge.centerXAnchor),
+            arrow.centerYAnchor.constraint(equalTo: badge.centerYAnchor),
         ])
-        return iv
+        return badge
     }
 
-    /// Crisp upward double-rise animation for the bare green Level up arrow.
-    static func animateLevelUp(_ view: UIView) {
+    /// Springy pop-in for the green ring badge + upward double-rise for its inner UP arrow.
+    static func animateLevelUp(_ badge: UIView) {
         guard !Motion.isReduced else { return }
-        let dur = 0.70 * Motion.scale
-        let rise = CAKeyframeAnimation(keyPath: "transform.translation.y")
-        rise.values = [10, -4, 1, -3, 0]
-        rise.keyTimes = [0, 0.40, 0.62, 0.82, 1.0]
-        rise.duration = dur
-        rise.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
-        view.layer.add(rise, forKey: "levelup.rise")
+        let curve = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
 
-        let scale = CAKeyframeAnimation(keyPath: "transform.scale")
-        scale.values = [0.70, 1.16, 0.96, 1.06, 1.0]
-        scale.keyTimes = [0, 0.40, 0.62, 0.82, 1.0]
-        scale.duration = dur
-        scale.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
-        view.layer.add(scale, forKey: "levelup.scale")
+        let pop = CAKeyframeAnimation(keyPath: "transform.scale")
+        pop.values = [0.25, 1.18, 0.94, 1.03, 1.0]
+        pop.keyTimes = [0, 0.42, 0.68, 0.86, 1.0]
+        pop.duration = 0.56 * Motion.scale
+        pop.timingFunction = curve
+        badge.layer.add(pop, forKey: "levelup.pop")
+
+        if let arrow = badge.subviews.first {
+            let rise = CAKeyframeAnimation(keyPath: "transform.translation.y")
+            rise.values = [10, -3, 1, -2, 0]
+            rise.keyTimes = [0, 0.42, 0.64, 0.82, 1.0]
+            rise.duration = 0.68 * Motion.scale
+            rise.timingFunction = curve
+            arrow.layer.add(rise, forKey: "levelup.rise")
+        }
     }
 
     /// Minimalist metallic gold confetti burst (GPU CAEmitterLayer, auto-removed after 0.9s).
