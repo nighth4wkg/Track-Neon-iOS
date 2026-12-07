@@ -4,6 +4,11 @@ import PhotosUI
 /// Draws the post-workout share picture: a story-size photo card, or a tight transparent sticker
 /// to lay over the user's own photo in Instagram or any editor.
 enum WorkoutShareRenderer {
+    enum Layout: Int, CaseIterable, Sendable {
+        case summary
+        case topLifts
+    }
+
     static let size = CGSize(width: 1080, height: 1920)
     private static let scale: CGFloat = 3
     private static let pad: CGFloat = 24 * scale
@@ -15,27 +20,37 @@ enum WorkoutShareRenderer {
     private static let labelGap: CGFloat = 8 * scale
     private static let numberGap: CGFloat = 3 * scale
     private static let unitGap: CGFloat = 6 * scale
-    private static let bottomGap: CGFloat = 12 * scale
-    private static let opticalShift: CGFloat = 1 * scale
+    private static let bottomGap: CGFloat = 5 * scale
+    private static let opticalShift: CGFloat = 3 * scale
+    private static let liftRowGap: CGFloat = 7 * scale
+    private static let liftColGap: CGFloat = 14 * scale
+    private static let liftStickerMinWidth: CGFloat = 276 * scale
+    private static let trophySize: CGFloat = 13 * scale
+    private static let trophyGap: CGFloat = 5 * scale
     private static let fadeStart: CGFloat = 0.45
     private static let fadeAlpha: CGFloat = 0.8
     private static let markShadowBlur: CGFloat = 6 * scale
     private static let markShadowAlpha: CGFloat = 0.45
-    private static let markAlpha: CGFloat = 0.75
-    private static let inlineMarkAlpha: CGFloat = 0.65
+    private static let stickerShadowOffset = CGSize(width: 0, height: 1 * scale)
+    private static let stickerShadowBlur: CGFloat = 4 * scale
+    private static let stickerShadowAlpha: CGFloat = 0.45
+    private static let markAlpha: CGFloat = 0.80
+    private static let inlineMarkAlpha: CGFloat = 0.78
     private static let topSize: CGFloat = 11 * scale
     private static let labelSize: CGFloat = 10 * scale
     private static let numberSize: CGFloat = 44 * scale
     private static let unitSize: CGFloat = 20 * scale
     private static let bottomSize: CGFloat = 13 * scale
+    private static let liftNameSize: CGFloat = 15 * scale
+    private static let liftDetailSize: CGFloat = 14 * scale
     private static let capsTrack: CGFloat = 0.08
     private static let numberTrack: CGFloat = -0.03
-    private static let topAlpha: CGFloat = 0.65
-    private static let labelAlpha: CGFloat = 0.5
-    private static let unitAlpha: CGFloat = 0.65
-    private static let bottomAlpha: CGFloat = 0.7
+    private static let topAlpha: CGFloat = 0.78
+    private static let labelAlpha: CGFloat = 0.72
+    private static let unitAlpha: CGFloat = 0.78
+    private static let bottomAlpha: CGFloat = 0.80
 
-    static func photo(_ lines: WorkoutShare.Lines, photo: UIImage?) -> UIImage {
+    static func photo(_ lines: WorkoutShare.Lines, photo: UIImage?, layout: Layout = .summary) -> UIImage {
         let fmt = UIGraphicsImageRendererFormat()
         fmt.scale = 1
         fmt.opaque = true
@@ -58,19 +73,31 @@ enum WorkoutShareRenderer {
             let ink = TrackMarkView.markPath(side: markSize).bounds
             drawMark(in: CGRect(x: size.width - pad - ink.maxX, y: storySafe - ink.minY, width: markSize, height: markSize), color: UIColor.white.withAlphaComponent(markAlpha))
             cg.restoreGState()
-            let block = lockup(lines, color: .white, mark: false)
+            let block = (layout == .topLifts && !lines.topLifts.isEmpty)
+                ? topLiftsLockup(lines, color: .white, mark: false, targetWidth: size.width - 2 * pad)
+                : lockup(lines, color: .white, mark: false)
             block.draw(CGPoint(x: pad, y: size.height - storySafe - block.size.height))
         }
     }
 
-    static func sticker(_ lines: WorkoutShare.Lines, dark: Bool) -> UIImage {
-        let block = lockup(lines, color: dark ? .black : .white, mark: true)
+    static func sticker(_ lines: WorkoutShare.Lines, dark: Bool, layout: Layout = .summary) -> UIImage {
+        let inkColor: UIColor = dark ? .black : .white
+        let block = (layout == .topLifts && !lines.topLifts.isEmpty)
+            ? topLiftsLockup(lines, color: inkColor, mark: true, targetWidth: liftStickerMinWidth)
+            : lockup(lines, color: inkColor, mark: true)
         let canvas = CGSize(width: ceil(block.size.width + 2 * stickerPad), height: ceil(block.size.height + 2 * stickerPad))
         let fmt = UIGraphicsImageRendererFormat()
         fmt.scale = 1
         fmt.opaque = false
-        return UIGraphicsImageRenderer(size: canvas, format: fmt).image { _ in
+        return UIGraphicsImageRenderer(size: canvas, format: fmt).image { ctx in
+            let cg = ctx.cgContext
+            // Barely-there drop shadow keeps transparent white stickers legible over bright gym photos.
+            if !dark {
+                cg.saveGState()
+                cg.setShadow(offset: stickerShadowOffset, blur: stickerShadowBlur, color: UIColor.black.withAlphaComponent(stickerShadowAlpha).cgColor)
+            }
             block.draw(CGPoint(x: stickerPad, y: stickerPad))
+            if !dark { cg.restoreGState() }
         }
     }
 
@@ -131,6 +158,73 @@ enum WorkoutShareRenderer {
         })
     }
 
+    private static func topLiftsLockup(_ lines: WorkoutShare.Lines, color: UIColor, mark: Bool, targetWidth: CGFloat) -> (size: CGSize, draw: (CGPoint) -> Void) {
+        let top = text(lines.top, font: .systemFont(ofSize: topSize, weight: .semibold), color: color.withAlphaComponent(topAlpha), track: capsTrack)
+        let label = text("TOP LIFTS", font: .systemFont(ofSize: labelSize, weight: .semibold), color: color.withAlphaComponent(labelAlpha), track: capsTrack)
+        let nameFont = UIFont.systemFont(ofSize: liftNameSize, weight: .semibold)
+        let detailFont = UIFont.monospacedDigitSystemFont(ofSize: liftDetailSize, weight: .medium)
+        let bottomText = "\(lines.volume) \(lines.unit)\(Format.dot)\(lines.bottom)"
+        let bottom = text(bottomText, font: .systemFont(ofSize: bottomSize, weight: .regular), color: color.withAlphaComponent(bottomAlpha), track: 0)
+        let trophyImg = UIImage(systemName: "trophy.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: trophySize, weight: .semibold))?
+            .withTintColor(Tokens.Color.gold, renderingMode: .alwaysOriginal)
+
+        let topBox = top.size()
+        let markSide = mark ? ceil(topBox.height) : 0
+        let topIndent = mark ? markSide + markGap : 0
+
+        let rows: [(name: NSAttributedString, detail: NSAttributedString, isPR: Bool)] = lines.topLifts.map { lift in
+            let p = NSMutableParagraphStyle()
+            p.lineBreakMode = .byTruncatingTail
+            let nameAttr = NSAttributedString(string: lift.name, attributes: [
+                .font: nameFont,
+                .foregroundColor: color,
+                .paragraphStyle: p,
+            ])
+            let detailAttr = text(lift.detail, font: detailFont, color: color.withAlphaComponent(topAlpha), track: 0)
+            return (nameAttr, detailAttr, lift.isPR)
+        }
+
+        let naturalRowMax = rows.map { r -> CGFloat in
+            r.name.size().width + liftColGap + r.detail.size().width + (r.isPR ? trophyGap + trophySize : 0)
+        }.max() ?? 0
+        let width = max(targetWidth, topIndent + topBox.width, bottom.size().width, min(size.width - 2 * pad, naturalRowMax))
+
+        let labelY = ceil(topBox.height) + labelGap
+        let rowsStartY = labelY + ceil(label.size().height) + labelGap
+        let rowHeight = ceil(max(nameFont.lineHeight, detailFont.lineHeight))
+        let rowsTotalH = rows.isEmpty ? 0 : CGFloat(rows.count) * rowHeight + CGFloat(rows.count - 1) * liftRowGap
+        let bottomY = rowsStartY + rowsTotalH + labelGap + bottomGap
+        let height = bottomY + ceil(bottom.size().height)
+
+        return (CGSize(width: ceil(width), height: ceil(height)), { o in
+            if mark {
+                drawMark(in: CGRect(x: o.x, y: o.y, width: markSide, height: markSide), color: color.withAlphaComponent(inlineMarkAlpha))
+            }
+            top.draw(at: CGPoint(x: o.x + topIndent, y: o.y))
+            label.draw(at: CGPoint(x: o.x, y: o.y + labelY))
+
+            var y = o.y + rowsStartY
+            for row in rows {
+                let dSize = row.detail.size()
+                let trophySpace = row.isPR ? trophyGap + trophySize : 0
+                let rightBlockW = dSize.width + trophySpace
+                let maxNameW = max(40 * scale, width - rightBlockW - liftColGap)
+                row.name.draw(in: CGRect(x: o.x, y: y + (rowHeight - nameFont.lineHeight) / 2, width: maxNameW, height: nameFont.lineHeight))
+                let detailX = o.x + width - rightBlockW
+                row.detail.draw(at: CGPoint(x: detailX, y: y + (rowHeight - dSize.height) / 2))
+                if row.isPR, let trophyImg {
+                    let tW = trophyImg.size.width
+                    let tH = trophyImg.size.height
+                    let tX = o.x + width - tW
+                    let tY = y + (rowHeight - tH) / 2
+                    trophyImg.draw(in: CGRect(x: tX, y: tY, width: tW, height: tH))
+                }
+                y += rowHeight + liftRowGap
+            }
+            bottom.draw(at: CGPoint(x: o.x, y: o.y + bottomY))
+        })
+    }
+
     private static func text(_ s: String, font: UIFont, color: UIColor, track: CGFloat) -> NSAttributedString {
         NSAttributedString(string: s, attributes: [.font: font, .foregroundColor: color, .kern: track * font.pointSize])
     }
@@ -148,11 +242,13 @@ enum WorkoutShareRenderer {
 final class WorkoutShareSheetController: TrackSheetController, PHPickerViewControllerDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
     private let sessionId: String
     private let modeSeg = SegControl(options: ["Photo", "Sticker"], selected: 0)
+    private let layoutSeg = SegControl(options: ["Summary", "Top lifts"], selected: 0)
     private let inkSeg = SegControl(options: ["White", "Black"], selected: 0)
     private let previewBox = UIView()
     private let previewImage = UIImageView()
     private let photoRow = UIStackView()
-    private let shareBtn = PillButton(style: .primary, title: "Share", icon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small, weight: .bold))
+    private let copyBtn = PillButton(style: .secondary, title: "Copy", icon: Tokens.symbol("doc.on.doc", size: Tokens.IconSize.small, weight: .bold), wide: true)
+    private let shareBtn = PillButton(style: .primary, title: "Share", icon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small, weight: .bold), wide: true)
     private var previewHeightConstraint: NSLayoutConstraint!
     private var storyAspect: NSLayoutConstraint!
     private var widthFill: NSLayoutConstraint!
@@ -161,6 +257,7 @@ final class WorkoutShareSheetController: TrackSheetController, PHPickerViewContr
     private var cachedLines: WorkoutShare.Lines?
     private var renderToken = 0
     private var isSticker: Bool { modeSeg.selectedIndex == 1 }
+    private var selectedLayout: WorkoutShareRenderer.Layout { layoutSeg.selectedIndex == 1 ? .topLifts : .summary }
 
     init(sessionId: String) {
         self.sessionId = sessionId
@@ -173,7 +270,10 @@ final class WorkoutShareSheetController: TrackSheetController, PHPickerViewContr
         super.viewDidLoad()
         pinnedContainer.addArrangedSubview(spacer(0))
         pinnedContainer.addArrangedSubview(modeSeg)
+        pinnedContainer.addArrangedSubview(spacer(Tokens.Space.s2))
+        pinnedContainer.addArrangedSubview(layoutSeg)
         modeSeg.onChange = { [weak self] _ in self?.refresh() }
+        layoutSeg.onChange = { [weak self] _ in self?.refresh() }
         inkSeg.onChange = { [weak self] _ in self?.refresh() }
 
         previewBox.translatesAutoresizingMaskIntoConstraints = false
@@ -222,9 +322,16 @@ final class WorkoutShareSheetController: TrackSheetController, PHPickerViewContr
         bodyStack.addArrangedSubview(inkSeg)
         bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
 
+        copyBtn.isEnabled = false
+        copyBtn.isHidden = true
+        copyBtn.addAction(UIAction { [weak self] _ in self?.copySticker() }, for: .touchUpInside)
         shareBtn.isEnabled = false
         shareBtn.addAction(UIAction { [weak self] _ in self?.share() }, for: .touchUpInside)
-        footContainer.addArrangedSubview(shareBtn)
+        let footRow = UIStackView(arrangedSubviews: [copyBtn, shareBtn])
+        footRow.axis = .horizontal
+        footRow.distribution = .fillEqually
+        footRow.spacing = Tokens.Space.s3
+        footContainer.addArrangedSubview(footRow)
 
         refresh()
     }
@@ -254,11 +361,14 @@ final class WorkoutShareSheetController: TrackSheetController, PHPickerViewContr
         }
 
         let stickerMode = isSticker
+        let layout = lines.topLifts.isEmpty ? .summary : selectedLayout
         let dark = inkSeg.selectedIndex == 1
         let pickedPhoto = photo
 
+        layoutSeg.isHidden = lines.topLifts.isEmpty
         photoRow.isHidden = stickerMode
         inkSeg.isHidden = !stickerMode
+        copyBtn.isHidden = !stickerMode
         storyAspect.isActive = !stickerMode
         widthFill.isActive = stickerMode
         previewImage.contentMode = stickerMode ? .scaleAspectFit : .scaleAspectFill
@@ -268,13 +378,15 @@ final class WorkoutShareSheetController: TrackSheetController, PHPickerViewContr
         // Render the 1080×1920 image off the main thread so presenting the sheet and switching modes never stalls.
         rendered = nil
         shareBtn.isEnabled = false
+        copyBtn.isEnabled = false
         renderToken += 1
         let token = renderToken
-        Self.renderOffMain(lines: lines, sticker: stickerMode, dark: dark, photo: pickedPhoto) { [weak self] img in
+        Self.renderOffMain(lines: lines, sticker: stickerMode, dark: dark, layout: layout, photo: pickedPhoto) { [weak self] img in
             Task { @MainActor in
                 guard let self, self.renderToken == token else { return }
                 self.rendered = img
                 self.shareBtn.isEnabled = true
+                self.copyBtn.isEnabled = true
                 UIView.transition(with: self.previewImage, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
                     self.previewImage.image = img
                 }
@@ -286,11 +398,14 @@ final class WorkoutShareSheetController: TrackSheetController, PHPickerViewContr
         lines: WorkoutShare.Lines,
         sticker: Bool,
         dark: Bool,
+        layout: WorkoutShareRenderer.Layout,
         photo: UIImage?,
         completion: @escaping @Sendable (UIImage) -> Void
     ) {
         Task.detached(priority: .userInitiated) {
-            let img = sticker ? WorkoutShareRenderer.sticker(lines, dark: dark) : WorkoutShareRenderer.photo(lines, photo: photo)
+            let img = sticker
+                ? WorkoutShareRenderer.sticker(lines, dark: dark, layout: layout)
+                : WorkoutShareRenderer.photo(lines, photo: photo, layout: layout)
             completion(img)
         }
     }
@@ -309,6 +424,31 @@ final class WorkoutShareSheetController: TrackSheetController, PHPickerViewContr
             ctx.fill(CGRect(x: cell, y: cell, width: cell, height: cell))
         }
         return UIColor(patternImage: tile)
+    }
+
+    private func copySticker() {
+        guard let img = rendered else {
+            ToastManager.shared.error("Could not make the picture. Try again.")
+            return
+        }
+        Self.encodePngOffMain(image: img) { [weak self] data in
+            Task { @MainActor in
+                guard self != nil else { return }
+                guard let data else {
+                    ToastManager.shared.error("Could not copy sticker. Try again.")
+                    return
+                }
+                UIPasteboard.general.setData(data, forPasteboardType: "public.png")
+                Haptics.tap()
+                ToastManager.shared.toast("Sticker copied — paste in Instagram Stories")
+            }
+        }
+    }
+
+    nonisolated private static func encodePngOffMain(image: UIImage, completion: @escaping @Sendable (Data?) -> Void) {
+        Task.detached(priority: .userInitiated) {
+            completion(image.pngData())
+        }
     }
 
     private func share() {

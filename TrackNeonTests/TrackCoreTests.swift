@@ -692,6 +692,13 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertEqual(lines.volume, Format.total(1000, unit: .kg))
         XCTAssertEqual(lines.unit, "kg")
         XCTAssertEqual(lines.bottom, "2 exercises · 2 sets · 1 PR")
+        XCTAssertEqual(lines.topLifts.count, 2)
+        XCTAssertEqual(lines.topLifts[0].name, "Bench press")
+        XCTAssertTrue(lines.topLifts[0].isPR)
+        XCTAssertEqual(lines.topLifts[1].name, "Row")
+        XCTAssertFalse(lines.topLifts[1].isPR)
+        XCTAssertEqual(WorkoutShareRenderer.photo(lines, photo: nil, layout: .topLifts).size, WorkoutShareRenderer.size)
+        XCTAssertGreaterThan(WorkoutShareRenderer.sticker(lines, dark: false, layout: .topLifts).size.width, 0)
         XCTAssertEqual(Format.hoursMinutes(110), "1h 50m")
         XCTAssertEqual(Format.hoursMinutes(120), "2h")
     }
