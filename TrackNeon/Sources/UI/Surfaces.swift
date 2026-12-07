@@ -54,8 +54,10 @@ class GradientSurfaceView: UIView {
 /// Sunk well container with inner top shadow look and 1px hairline border.
 class SunkWellView: UIView {
     private let topShade = CAGradientLayer()
+    private let isCircular: Bool
 
     init(radius: CGFloat = Tokens.Radius.inner, circular: Bool = false) {
+        self.isCircular = circular
         super.init(frame: .zero)
         backgroundColor = Tokens.Color.well
         layer.cornerRadius = radius
@@ -74,6 +76,9 @@ class SunkWellView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        if isCircular {
+            layer.cornerRadius = bounds.height / 2
+        }
         topShade.frame = CGRect(x: 0, y: 0, width: bounds.width, height: Tokens.Size.topShade)
     }
 }
