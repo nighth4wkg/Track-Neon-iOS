@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.91",
+          "buildVersion": "91",
+          "date": "2026-12-07T07:43:53Z",
+          "localizedDescription": "Fix compact SegControl width/height, stop Share footer button blink, elevate Photo pills, and align 48pt Copy/Save buttons",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.91/TrackNeon.ipa",
+          "size": 1748826,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.90",
           "buildVersion": "90",
           "date": "2026-12-07T07:18:27Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Tutorial: close lit holes during screen changes, keep tips off the card and sheet, let go on tap, Let's go after the fade",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.81/TrackNeon.ipa",
           "size": 1689692,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.80",
-          "buildVersion": "80",
-          "date": "2026-12-06T13:01:06Z",
-          "localizedDescription": "Polish Tutorial: eliminate cross-screen ring drift, suppress demo Undo toast, and snap tip fade-out",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.80/TrackNeon.ipa",
-          "size": 1685618,
           "minOSVersion": "26.0"
         }
       ],
