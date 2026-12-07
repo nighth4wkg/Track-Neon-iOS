@@ -131,11 +131,13 @@ final class RankViewController: UIViewController {
         oStack.addArrangedSubview(kicker)
         oStack.addArrangedSubview(spacer(Tokens.Space.s1))
 
-        let tierLbl = makeLabel(ranked.isEmpty ? "Unranked" : MuscleRanks.ranks[overall], font: Tokens.Font.t36, color: ranked.isEmpty ? Tokens.Color.text : accent, align: .center)
+        let tierLbl = makeLabel(ranked.isEmpty ? "Unranked" : MuscleRanks.ranks[overall], font: Tokens.Font.t36, color: ranked.isEmpty ? Tokens.Color.text : accent)
+        tierLbl.textAlignment = .center
         oStack.addArrangedSubview(tierLbl)
         oStack.addArrangedSubview(spacer(Tokens.Space.s1))
 
-        let subLbl = makeLabel(ranked.isEmpty ? "Log a lift to get ranked" : toGo(overall, part), font: Tokens.Font.t14, color: Tokens.Color.muted, align: .center)
+        let subLbl = makeLabel(ranked.isEmpty ? "Log a lift to get ranked" : toGo(overall, part), font: Tokens.Font.t14, color: Tokens.Color.muted)
+        subLbl.textAlignment = .center
         oStack.addArrangedSubview(subLbl)
 
         // Thin 5-tier ladder
@@ -145,7 +147,8 @@ final class RankViewController: UIViewController {
         for (i, tierName) in MuscleRanks.ranks.enumerated() {
             let val: CGFloat = ranked.isEmpty || i > overall ? 0 : (i < overall ? 1 : CGFloat(floor(part * 100) / 100))
             barRow.addArrangedSubview(BarView(value: val, color: Tokens.Color.rank[i], height: Tokens.Size.thinBar))
-            let l = makeLabel(tierName, font: Tokens.Font.t12, color: (!ranked.isEmpty && i == overall) ? Tokens.Color.rank[i] : Tokens.Color.placeholder, align: .center)
+            let l = makeLabel(tierName, font: Tokens.Font.t12, color: (!ranked.isEmpty && i == overall) ? Tokens.Color.rank[i] : Tokens.Color.placeholder)
+            l.textAlignment = .center
             nameRow.addArrangedSubview(l)
         }
         oStack.addArrangedSubview(barRow)
