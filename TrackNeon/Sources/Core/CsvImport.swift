@@ -23,6 +23,15 @@ enum CsvImport {
     static let untitled = "Workout"
     private static let minuteMs: Int64 = 60_000
     private static let englishMonths = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+    private static let fallbackLock = NSLock()
+    nonisolated(unsafe) private static let fallbackFormatters: [DateFormatter] = [
+        "MMM d, yyyy, h:mm a", "MMM d, yyyy, HH:mm", "dd.MM.yyyy, HH:mm", "yyyy/MM/dd HH:mm", "d MMM yyyy, HH:mm"
+    ].map { fmt in
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US")
+        f.dateFormat = fmt
+        return f
+    }
 
     static func readCsv(_ text: String) -> [[String]] {
         let body = text.hasPrefix("\u{FEFF}") ? String(text.dropFirst()) : text
@@ -139,14 +148,10 @@ enum CsvImport {
             }
         }
 
-        // Fallback localized formats via DateFormatter (Hevy web exports)
-        let formats = [
-            "MMM d, yyyy, h:mm a", "MMM d, yyyy, HH:mm", "dd.MM.yyyy, HH:mm", "yyyy/MM/dd HH:mm", "d MMM yyyy, HH:mm"
-        ]
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US")
-        for fmt in formats {
-            f.dateFormat = fmt
+        // Fallback localized formats via cached DateFormatters (Hevy web exports)
+        fallbackLock.lock()
+        defer { fallbackLock.unlock() }
+        for f in fallbackFormatters {
             if let d = f.date(from: t) { return Int64(d.timeIntervalSince1970 * 1000) }
         }
         return nil

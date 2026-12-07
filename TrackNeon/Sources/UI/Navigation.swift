@@ -122,6 +122,7 @@ private final class SlideTransitionAnimator: NSObject, UIViewControllerAnimatedT
         topView.layer.shadowOpacity = Tokens.Shadow.edgeOpacity
         topView.layer.shadowRadius = Tokens.Shadow.edgeRadius
         topView.layer.shadowOffset = Tokens.Shadow.edgeOffset
+        topView.layer.shadowPath = UIBezierPath(rect: topView.bounds).cgPath
 
         let duration = transitionDuration(using: ctx)
         let animator = UIViewPropertyAnimator(duration: duration, timingParameters: Motion.timing)
@@ -139,6 +140,7 @@ private final class SlideTransitionAnimator: NSObject, UIViewControllerAnimatedT
         animator.addCompletion { _ in
             shade.removeFromSuperview()
             topView.layer.shadowOpacity = 0
+            topView.layer.shadowPath = nil
             underView.frame = finalFrame
             if ctx.transitionWasCancelled {
                 fromVC.view.frame = finalFrame

@@ -257,6 +257,7 @@ final class StackReorderController {
         row.layer.shadowOpacity = Tokens.Shadow.liftOpacity
         row.layer.shadowRadius = Tokens.Shadow.liftRadius
         row.layer.shadowOffset = Tokens.Shadow.liftOffset
+        row.layer.shadowPath = UIBezierPath(roundedRect: row.bounds, cornerRadius: Tokens.Radius.card).cgPath
         Haptics.tap()
 
         startEdgeScroll()
@@ -308,6 +309,7 @@ final class StackReorderController {
             row.surfaceKind = .card
             row.layer.zPosition = 0
             row.layer.shadowOpacity = 0
+            row.layer.shadowPath = nil
             if finalTo != finalFrom {
                 self.onMove?(finalFrom, finalTo - finalFrom)
             }

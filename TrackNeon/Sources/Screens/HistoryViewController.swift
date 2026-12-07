@@ -17,11 +17,13 @@ final class HistoryViewController: UIViewController {
     private var swipeHandlers: [SwipeArmHandler] = []
     private var deleting = false
 
+    private static let pageSize = 20
+
     private var query = ""
     private var fromDate = ""
     private var toDate = ""
     private var showDateFilter = false
-    private var shownCount = 20
+    private var shownCount = HistoryViewController.pageSize
     private var displayedMonth: Date = {
         let cal = Calendar.current
         let c = cal.dateComponents([.year, .month], from: Date())
@@ -88,8 +90,8 @@ final class HistoryViewController: UIViewController {
 
         searchField.onInput = { [weak self] text in
             self?.query = text
-            self?.shownCount = 20
-            self?.renderAnimated()
+            self?.shownCount = Self.pageSize
+            self?.renderAnimated(animateList: false)
         }
 
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
@@ -138,7 +140,7 @@ final class HistoryViewController: UIViewController {
         }
     }
 
-    private func renderAnimated(swapList: Bool = false) {
+    private func renderAnimated(swapList: Bool = false, animateList: Bool = true) {
         let hasQuery = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         if showDateFilter { rebuildDateFilter() }
         if !hasQuery {
@@ -150,11 +152,13 @@ final class HistoryViewController: UIViewController {
         if calendarHost.isHidden != !showCal || recapHost.isHidden != !showRecap {
             Motion.animate(Motion.standard) {
                 self.calendarHost.isHidden = !showCal
+                self.calendarHost.alpha = showCal ? 1 : 0
                 self.recapHost.isHidden = !showRecap
+                self.recapHost.alpha = showRecap ? 1 : 0
                 self.scrollView.layoutIfNeeded()
             }
         }
-        rebuildList(animated: true, rise: swapList)
+        rebuildList(animated: animateList, rise: swapList)
     }
 
     private func render() {
@@ -165,7 +169,10 @@ final class HistoryViewController: UIViewController {
         rebuildCalendar(animated: false)
         rebuildRecap()
         calendarHost.isHidden = hasQuery
-        recapHost.isHidden = hasQuery || recapHost.arrangedSubviews.isEmpty
+        calendarHost.alpha = hasQuery ? 0 : 1
+        let hideRecap = hasQuery || recapHost.arrangedSubviews.isEmpty
+        recapHost.isHidden = hideRecap
+        recapHost.alpha = hideRecap ? 0 : 1
         rebuildList(animated: false, rise: false)
     }
 
@@ -174,10 +181,10 @@ final class HistoryViewController: UIViewController {
         dateFilterHost.addArrangedSubview(spacer(Tokens.Space.s3))
         let grid = UIStackView(arrangedSubviews: [
             makeDateFilterButton(label: "From", key: fromDate) { [weak self] picked in
-                self?.fromDate = picked; self?.shownCount = 20; self?.renderAnimated(swapList: true)
+                self?.fromDate = picked; self?.shownCount = Self.pageSize; self?.renderAnimated(swapList: true)
             },
             makeDateFilterButton(label: "To", key: toDate) { [weak self] picked in
-                self?.toDate = picked; self?.shownCount = 20; self?.renderAnimated(swapList: true)
+                self?.toDate = picked; self?.shownCount = Self.pageSize; self?.renderAnimated(swapList: true)
             },
         ])
         grid.axis = .horizontal; grid.distribution = .fillEqually; grid.spacing = Tokens.Space.s3
@@ -251,7 +258,7 @@ final class HistoryViewController: UIViewController {
                     self?.searchField.text = ""
                     self?.fromDate = ""
                     self?.toDate = ""
-                    self?.shownCount = 20
+                    self?.shownCount = Self.pageSize
                     self?.renderAnimated(swapList: true)
                 }, for: .touchUpInside)
                 listHead.addArrangedSubview(clearBtn)
@@ -274,7 +281,7 @@ final class HistoryViewController: UIViewController {
                     self.listHost.addArrangedSubview(spacer(Tokens.Space.s3))
                     let more = PillButton(style: .secondary, title: "Show more", wide: true)
                     more.addAction(UIAction { [weak self] _ in
-                        self?.shownCount += 20
+                        self?.shownCount += Self.pageSize
                         self?.rebuildList(animated: true, rise: false)
                     }, for: .touchUpInside)
                     self.listHost.addArrangedSubview(more)

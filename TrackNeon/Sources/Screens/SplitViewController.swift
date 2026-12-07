@@ -11,6 +11,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
     private let fadeOverlay = BottomFadeView()
     private var pinBehavior: PinHeaderBehavior!
     nonisolated(unsafe) private var observerId: UUID?
+    private var isDirty = false
     private var reorderController: StackReorderController?
 
     private var editingMode = false
@@ -95,9 +96,19 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
         ])
 
         observerId = TrackStore.shared.observe([.splits, .sessions, .active, .settings]) { [weak self] _ in
-            self?.render()
+            guard let self else { return }
+            if self.view.window == nil { self.isDirty = true; return }
+            self.render()
         }
         render()
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        if isDirty {
+            isDirty = false
+            render()
+        }
     }
 
     override func viewDidLayoutSubviews() {

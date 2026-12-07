@@ -21,6 +21,7 @@ final class TodayViewController: UIViewController {
     private weak var upNextNameLabel: UILabel?
     private weak var upNextDetailLabel: UILabel?
     private weak var upNextLastLabel: UILabel?
+    private var upNextAnimToken = 0
     private var isDirty = false
 
     override func viewDidLoad() {
@@ -441,11 +442,14 @@ final class TodayViewController: UIViewController {
             applyText()
             return
         }
-        let shift: CGFloat = delta > 0 ? -16 : 16
-        UIView.animate(withDuration: 0.11, delay: 0, options: [.curveEaseIn, .allowUserInteraction]) {
+        upNextAnimToken += 1
+        let token = upNextAnimToken
+        let shift: CGFloat = delta > 0 ? -Tokens.Space.s4 : Tokens.Space.s4
+        UIView.animate(withDuration: Motion.fast * 0.45, delay: 0, options: [.curveEaseIn, .allowUserInteraction, .beginFromCurrentState]) {
             box.alpha = 0
             box.transform = CGAffineTransform(translationX: shift, y: 0)
-        } completion: { _ in
+        } completion: { [weak self] _ in
+            guard let self, self.upNextAnimToken == token else { return }
             applyText()
             box.transform = CGAffineTransform(translationX: -shift, y: 0)
             Motion.animate(Motion.fast) {

@@ -354,17 +354,13 @@ final class BadgeLabel: UIView {
         setContentHuggingPriority(.required, for: .horizontal)
         setContentCompressionResistancePriority(.required, for: .horizontal)
         layer.cornerCurve = .circular
-        layer.borderWidth = plain ? 0 : 1
-        layer.borderColor = plain ? nil : Tokens.Color.gold.withAlphaComponent(0.22).cgColor
-        backgroundColor = plain ? Tokens.Color.wash : Tokens.Color.goldWash
 
-        label.text = text
         label.font = Tokens.Font.t12Bold
-        label.textColor = plain ? Tokens.Color.muted : Tokens.Color.gold
         label.translatesAutoresizingMaskIntoConstraints = false
         label.setContentHuggingPriority(.required, for: .horizontal)
         label.setContentCompressionResistancePriority(.required, for: .horizontal)
         addSubview(label)
+        setText(text, plain: plain)
 
         NSLayoutConstraint.activate([
             label.topAnchor.constraint(equalTo: topAnchor, constant: Tokens.Size.padBadge),
@@ -385,7 +381,7 @@ final class BadgeLabel: UIView {
         label.text = text
         backgroundColor = plain ? Tokens.Color.wash : Tokens.Color.goldWash
         label.textColor = plain ? Tokens.Color.muted : Tokens.Color.gold
-        layer.borderWidth = plain ? 0 : 1
+        layer.borderWidth = plain ? 0 : Tokens.Size.hairline
         layer.borderColor = plain ? nil : Tokens.Color.gold.withAlphaComponent(0.22).cgColor
     }
 
@@ -426,17 +422,18 @@ final class BadgeLabel: UIView {
     /// Crisp upward double-rise animation for the bare green Level up arrow.
     static func animateLevelUp(_ view: UIView) {
         guard !Motion.isReduced else { return }
+        let dur = 0.70 * Motion.scale
         let rise = CAKeyframeAnimation(keyPath: "transform.translation.y")
         rise.values = [10, -4, 1, -3, 0]
         rise.keyTimes = [0, 0.40, 0.62, 0.82, 1.0]
-        rise.duration = 0.70
+        rise.duration = dur
         rise.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
         view.layer.add(rise, forKey: "levelup.rise")
 
         let scale = CAKeyframeAnimation(keyPath: "transform.scale")
         scale.values = [0.70, 1.16, 0.96, 1.06, 1.0]
         scale.keyTimes = [0, 0.40, 0.62, 0.82, 1.0]
-        scale.duration = 0.70
+        scale.duration = dur
         scale.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
         view.layer.add(scale, forKey: "levelup.scale")
     }
@@ -480,10 +477,10 @@ final class BadgeLabel: UIView {
         }
 
         host.layer.addSublayer(emitter)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14 * Motion.scale) {
             emitter.birthRate = 0
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.05) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.05 * Motion.scale) {
             emitter.removeFromSuperlayer()
         }
     }

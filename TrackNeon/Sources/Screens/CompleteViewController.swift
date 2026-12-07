@@ -15,6 +15,8 @@ final class CompleteViewController: UIViewController {
     private var hasCelebrated = false
     private weak var levelUpIcon: UIImageView?
     private weak var trophySource: UIView?
+    private weak var xpCardView: UIView?
+    private weak var bestSetsStackView: UIView?
 
     init(sessionId: String) {
         self.sessionId = sessionId
@@ -89,17 +91,21 @@ final class CompleteViewController: UIViewController {
                 let sections = stack.arrangedSubviews.filter { type(of: $0) != UIView.self }
                 Motion.celebrate(sections)
                 levelRing?.setValue(targetRingValue, animated: true)
+                let stepDelay = Motion.fast / 2
                 if let up = levelUpIcon {
                     up.alpha = 0
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { [weak up] in
+                    let xpIdx = xpCardView.flatMap { sections.firstIndex(of: $0) } ?? 1
+                    let delay = Double(xpIdx) * stepDelay + Motion.standard * 0.65
+                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak up] in
                         guard let up else { return }
                         up.alpha = 1
                         BadgeLabel.animateLevelUp(up)
                     }
                 }
                 if let src = trophySource {
-                    // Fire confetti after Best sets finishes arriving (~0.58s) so it never plays before the trophy is visible.
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.58) { [weak self, weak src] in
+                    let bestIdx = bestSetsStackView.flatMap { sections.firstIndex(of: $0) } ?? max(0, sections.count - 1)
+                    let delay = Double(bestIdx) * stepDelay + Motion.standard
+                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self, weak src] in
                         guard let self, let src, let host = self.view.window else { return }
                         Motion.popIn(src)
                         BadgeLabel.burstConfetti(from: src, in: host)
@@ -108,7 +114,8 @@ final class CompleteViewController: UIViewController {
             }
         }
         // Roll digits up from before -> after
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+        let rollDelay = Motion.isReduced ? 0 : Motion.fast * 0.2
+        DispatchQueue.main.asyncAfter(deadline: .now() + rollDelay) { [weak self] in
             guard let self else { return }
             self.levelRoll?.setText("\(self.targetLevel)", animated: true)
             self.xpRoll?.setText("\(self.targetXP)", animated: true)
@@ -209,6 +216,7 @@ final class CompleteViewController: UIViewController {
             xpBody.trailingAnchor.constraint(equalTo: xpCard.trailingAnchor, constant: -Tokens.Space.s4),
         ])
         stack.addArrangedSubview(xpCard)
+        xpCardView = xpCard
 
         // 2x2 Totals grid
         stack.addArrangedSubview(spacer(Tokens.Space.s3))
@@ -266,6 +274,7 @@ final class CompleteViewController: UIViewController {
                 bStack.addArrangedSubview(card)
             }
             stack.addArrangedSubview(bStack)
+            bestSetsStackView = bStack
         }
     }
 }

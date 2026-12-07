@@ -45,6 +45,11 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     static weak var navController: TrackNavigationController?
     static weak var rootTabs: RootTabController?
 
+    static var isAutomatedLaunch: Bool {
+        let args = ProcessInfo.processInfo.arguments
+        return args.contains("-ui-testing") || args.contains("-seed") || args.contains("--seed")
+    }
+
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let ws = scene as? UIWindowScene else { return }
         let win = UIWindow(windowScene: ws)
@@ -60,15 +65,19 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         win.makeKeyAndVisible()
         self.window = win
 
-        let args = ProcessInfo.processInfo.arguments
-        let isAutomated = args.contains("-ui-testing") || args.contains("-seed") || args.contains("--seed")
-        if !isAutomated {
-            LaunchIntroView.play(in: win)
+        ToastManager.shared.attach(to: ws)
+
+        let finishStartup = { [weak tabs] in
+            if let err = TrackStore.shared.storageError {
+                ToastManager.shared.error(err)
+            }
+            tabs?.presentTutorialIfNeeded()
         }
 
-        ToastManager.shared.attach(to: ws)
-        if let err = TrackStore.shared.storageError {
-            ToastManager.shared.error(err)
+        if !Self.isAutomatedLaunch {
+            LaunchIntroView.play(in: win, onFinished: finishStartup)
+        } else {
+            finishStartup()
         }
 
         // Pre-warm lift detection on background task so first Picker open is instant
@@ -164,16 +173,13 @@ final class RootTabController: UIViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         ToastManager.shared.setBottomBarHeight(Tokens.Size.nav)
-        if !checkedTutorial {
-            checkedTutorial = true
-            let args = ProcessInfo.processInfo.arguments
-            let isAutomated = args.contains("-ui-testing") || args.contains("-seed") || args.contains("--seed")
-            if !isAutomated && !TrackStore.shared.isDemoMode && !UserDefaults.standard.bool(forKey: TutorialViewController.seenKey) && presentedViewController == nil {
-                DispatchQueue.main.asyncAfter(deadline: .now() + (Motion.isReduced ? 0.15 : 0.92)) { [weak self] in
-                    guard let self, !TrackStore.shared.isDemoMode, self.presentedViewController == nil, !UserDefaults.standard.bool(forKey: TutorialViewController.seenKey) else { return }
-                    self.present(TutorialViewController(), animated: true)
-                }
-            }
+    }
+
+    func presentTutorialIfNeeded() {
+        guard !checkedTutorial else { return }
+        checkedTutorial = true
+        if !SceneDelegate.isAutomatedLaunch && !TrackStore.shared.isDemoMode && !UserDefaults.standard.bool(forKey: TutorialViewController.seenKey) && presentedViewController == nil {
+            present(TutorialViewController(), animated: true)
         }
     }
 
@@ -282,11 +288,11 @@ final class BottomFadeView: UIView {
 /// Never mutates the root view controller's transform so UIKit safeAreaInsets stay untouched.
 @MainActor
 private final class LaunchIntroView: UIView {
-    static func play(in window: UIWindow) {
+    static func play(in window: UIWindow, onFinished: @escaping () -> Void) {
         let intro = LaunchIntroView(frame: window.bounds)
         intro.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         window.addSubview(intro)
-        intro.run()
+        intro.run(onFinished: onFinished)
     }
 
     private let markLayer = CAShapeLayer()
@@ -313,15 +319,19 @@ private final class LaunchIntroView: UIView {
         markLayer.position = CGPoint(x: bounds.midX, y: bounds.midY)
     }
 
-    private func run() {
+    private func run(onFinished: @escaping () -> Void) {
         if Motion.isReduced {
-            UIView.animate(withDuration: 0.2, animations: { self.alpha = 0 }) { _ in
+            Motion.fade(Motion.fast, animations: { self.alpha = 0 }) {
                 self.removeFromSuperview()
+                onFinished()
             }
             return
         }
 
-        // Crisp double-beat heartbeat on the Track mark (0.0s -> 0.48s)
+        let beatDur = 0.48 * Motion.scale
+        let zoomDur = 0.34 * Motion.scale
+
+        // Crisp double-beat heartbeat on the Track mark
         let beat = CAKeyframeAnimation(keyPath: "transform.scale")
         beat.values = [0.76, 1.12, 0.97, 1.08, 1.0]
         beat.keyTimes = [0, 0.30, 0.52, 0.74, 1.0]
@@ -331,12 +341,12 @@ private final class LaunchIntroView: UIView {
             CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0),
             CAMediaTimingFunction(name: .easeOut),
         ]
-        beat.duration = 0.48
+        beat.duration = beatDur
         markLayer.add(beat, forKey: "heartbeat")
 
-        // 3D perspective zoom-out into the live app (0.50s -> 0.84s)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.50) { [weak self] in
-            guard let self else { return }
+        // 3D perspective zoom-out into the live app
+        DispatchQueue.main.asyncAfter(deadline: .now() + beatDur + 0.02) { [weak self] in
+            guard let self else { onFinished(); return }
             var markEnd = CATransform3DIdentity
             markEnd.m34 = -1.0 / 700.0
             markEnd = CATransform3DScale(markEnd, 1.65, 1.65, 1)
@@ -345,17 +355,17 @@ private final class LaunchIntroView: UIView {
             let markAnim = CABasicAnimation(keyPath: "transform")
             markAnim.fromValue = CATransform3DIdentity
             markAnim.toValue = markEnd
-            markAnim.duration = 0.34
-            markAnim.timingFunction = CAMediaTimingFunction(controlPoints: 0.32, 0.72, 0, 1)
+            markAnim.duration = zoomDur
+            markAnim.timingFunction = Motion.caTiming
             markAnim.fillMode = .forwards
             markAnim.isRemovedOnCompletion = false
             self.markLayer.add(markAnim, forKey: "zoomOut")
 
-            let animator = UIViewPropertyAnimator(duration: 0.34, controlPoint1: CGPoint(x: 0.32, y: 0.72), controlPoint2: CGPoint(x: 0, y: 1)) {
-                self.alpha = 0
-            }
+            let animator = UIViewPropertyAnimator(duration: zoomDur, timingParameters: Motion.timing)
+            animator.addAnimations { self.alpha = 0 }
             animator.addCompletion { _ in
                 self.removeFromSuperview()
+                onFinished()
             }
             animator.startAnimation()
         }

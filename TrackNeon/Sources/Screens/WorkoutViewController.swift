@@ -461,6 +461,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             wasPillExpanded = false
         }
 
+        let restSlideOff = Tokens.Size.nav + Tokens.Size.dockBottom + Tokens.Space.s4
         if shouldShowPill {
             let wasHidden = restPill.isHidden
             if wasHidden || restPill.alpha < 0.99 {
@@ -468,7 +469,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                 if wasHidden {
                     restPill.isHidden = false
                     restPill.alpha = 0
-                    restPill.transform = CGAffineTransform(translationX: 0, y: 80)
+                    restPill.transform = CGAffineTransform(translationX: 0, y: restSlideOff)
                 }
                 Motion.animate(Motion.standard) { self.restPill.transform = .identity }
                 Motion.fade(Motion.standard) { self.restPill.alpha = 1 }
@@ -479,7 +480,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                 restAnimToken += 1
                 let token = restAnimToken
                 Motion.animate(Motion.standard) {
-                    self.restPill.transform = CGAffineTransform(translationX: 0, y: 80)
+                    self.restPill.transform = CGAffineTransform(translationX: 0, y: restSlideOff)
                 }
                 Motion.fade(Motion.standard) {
                     self.restPill.alpha = 0
@@ -1014,6 +1015,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             found.card.layer.shadowOpacity = Tokens.Shadow.liftOpacity
             found.card.layer.shadowRadius = Tokens.Shadow.liftRadius
             found.card.layer.shadowOffset = Tokens.Shadow.liftOffset
+            found.card.layer.shadowPath = UIBezierPath(roundedRect: found.card.bounds, cornerRadius: Tokens.Radius.card).cgPath
             Motion.animate(Motion.fast) {
                 found.card.transform = CGAffineTransform(scaleX: Tokens.Size.liftScale, y: Tokens.Size.liftScale)
             }
@@ -1028,6 +1030,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                     card.surface.surfaceKind = .card
                     card.layer.zPosition = 0
                     card.layer.shadowOpacity = 0
+                    card.layer.shadowPath = nil
                     card.transform = .identity
                 }
                 holdLiftedCard = nil
@@ -1058,6 +1061,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                 card.surface.surfaceKind = .card
                 card.layer.zPosition = 0
                 card.layer.shadowOpacity = 0
+                card.layer.shadowPath = nil
                 card.transform = .identity
             }
             holdLiftedCard = nil
