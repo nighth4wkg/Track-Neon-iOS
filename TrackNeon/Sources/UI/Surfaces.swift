@@ -116,11 +116,12 @@ final class PillButton: UIControl {
         }
     }
 
-    /// `slim` keeps a wide secondary at control height so it reads below the primary action.
-    init(style: Style, title: String, icon: UIImage? = nil, wide: Bool = false, slim: Bool = false) {
+    /// `slim` keeps a wide secondary at control height; `compact` fits elevated pills neatly inside a settings row.
+    init(style: Style, title: String, icon: UIImage? = nil, wide: Bool = false, slim: Bool = false, compact: Bool = false) {
         self.style = style
         self.title = title
-        self.bgView = GradientSurfaceView(kind: style == .primary || style == .primaryCompact ? .green : .control, circular: true)
+        let surfaceKind: SurfaceKind = (style == .primary || style == .primaryCompact) ? .green : (compact ? .float : .control)
+        self.bgView = GradientSurfaceView(kind: surfaceKind, circular: true)
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         isAccessibilityElement = true
@@ -132,7 +133,7 @@ final class PillButton: UIControl {
 
         stack.axis = .horizontal
         stack.alignment = .center
-        stack.spacing = Tokens.Space.s2
+        stack.spacing = compact ? Tokens.Space.s1 + 2 : Tokens.Space.s2
         stack.isUserInteractionEnabled = false
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
@@ -147,9 +148,9 @@ final class PillButton: UIControl {
         stack.addArrangedSubview(titleLabel)
 
         let isPrimaryHeight = (style == .primary || style == .discard || (style == .secondary && wide && !slim))
-        let h: CGFloat = isPrimaryHeight ? Tokens.Size.primary : Tokens.Size.control
-        let pad: CGFloat = (style == .primary || style == .primaryCompact || style == .discard) ? Tokens.Size.padPrimary : Tokens.Size.padSecondary
-        let isCompact = (style == .primaryCompact || (style == .secondary && !wide))
+        let h: CGFloat = compact ? Tokens.Size.compact + Tokens.Space.s1 : (isPrimaryHeight ? Tokens.Size.primary : Tokens.Size.control)
+        let pad: CGFloat = compact ? Tokens.Space.s3 : ((style == .primary || style == .primaryCompact || style == .discard) ? Tokens.Size.padPrimary : Tokens.Size.padSecondary)
+        let isCompact = (compact || style == .primaryCompact || (style == .secondary && !wide))
         if isCompact {
             setContentHuggingPriority(.required, for: .horizontal)
             setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -240,7 +241,7 @@ final class ControlButton: UIControl {
         }
     }
 
-    init(icon: UIImage? = nil, label: String? = nil, flat: Bool = false, surface: SurfaceKind = .control, color: UIColor? = nil, roundedSquare: Bool = false) {
+    init(icon: UIImage? = nil, label: String? = nil, flat: Bool = false, surface: SurfaceKind = .control, color: UIColor? = nil, roundedSquare: Bool = false, size: CGFloat = Tokens.Size.control) {
         self.isFlat = flat
         self.surfaceKind = surface
         self.iconColor = color ?? (flat ? Tokens.Color.muted : Tokens.Color.text)
@@ -271,8 +272,8 @@ final class ControlButton: UIControl {
         addSubview(textLabel)
 
         NSLayoutConstraint.activate([
-            widthAnchor.constraint(equalToConstant: Tokens.Size.control),
-            heightAnchor.constraint(equalToConstant: Tokens.Size.control),
+            widthAnchor.constraint(equalToConstant: size),
+            heightAnchor.constraint(equalToConstant: size),
             bgView.topAnchor.constraint(equalTo: topAnchor),
             bgView.bottomAnchor.constraint(equalTo: bottomAnchor),
             bgView.leadingAnchor.constraint(equalTo: leadingAnchor),

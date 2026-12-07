@@ -287,11 +287,11 @@ final class WorkoutShareSheetController: BaseShareSheetController, PHPickerViewC
         photoBtns.axis = .horizontal
         photoBtns.spacing = Tokens.Space.s2
         if UIImagePickerController.isSourceTypeAvailable(.camera) {
-            let cameraBtn = PillButton(style: .secondary, title: "Camera", icon: Tokens.symbol("camera", size: Tokens.IconSize.small, weight: .bold), slim: true)
+            let cameraBtn = PillButton(style: .secondary, title: "Camera", icon: Tokens.symbol("camera", size: Tokens.IconSize.small, weight: .semibold), compact: true)
             cameraBtn.addAction(UIAction { [weak self] _ in self?.takePhoto() }, for: .touchUpInside)
             photoBtns.addArrangedSubview(cameraBtn)
         }
-        let libraryBtn = PillButton(style: .secondary, title: "Photos", icon: Tokens.symbol("photo", size: Tokens.IconSize.small, weight: .bold), slim: true)
+        let libraryBtn = PillButton(style: .secondary, title: "Photos", icon: Tokens.symbol("photo", size: Tokens.IconSize.small, weight: .semibold), compact: true)
         libraryBtn.addAction(UIAction { [weak self] _ in self?.pickPhoto() }, for: .touchUpInside)
         photoBtns.addArrangedSubview(libraryBtn)
 

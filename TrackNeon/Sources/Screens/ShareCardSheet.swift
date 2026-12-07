@@ -300,12 +300,13 @@ class BaseShareSheetController: TrackSheetController {
     let previewBox = UIView()
     let previewImage = UIImageView()
     let settingsHost = UIStackView()
-    let copyBtn = ControlButton(icon: Tokens.symbol("doc.on.doc", size: Tokens.IconSize.regular, weight: .semibold))
-    let saveBtn = ControlButton(icon: Tokens.symbol("arrow.down.to.line", size: Tokens.IconSize.regular, weight: .semibold))
+    let copyBtn = ControlButton(icon: Tokens.symbol("doc.on.doc", size: Tokens.IconSize.regular, weight: .semibold), size: Tokens.Size.primary)
+    let saveBtn = ControlButton(icon: Tokens.symbol("arrow.down.to.line", size: Tokens.IconSize.regular, weight: .semibold), size: Tokens.Size.primary)
     let shareBtn = PillButton(style: .primary, title: "Share", icon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small, weight: .bold), wide: true)
     var previewHeightConstraint: NSLayoutConstraint!
     var rendered: UIImage?
     var renderToken = 0
+    private var hasRenderedOnce = false
 
     var shareFileName: String { "track-share.png" }
     var copyToastMessage: String { "Copied to clipboard" }
@@ -399,9 +400,11 @@ class BaseShareSheetController: TrackSheetController {
 
     func beginRender() -> Int {
         rendered = nil
-        copyBtn.isEnabled = false
-        saveBtn.isEnabled = false
-        shareBtn.isEnabled = false
+        if !hasRenderedOnce {
+            copyBtn.isEnabled = false
+            saveBtn.isEnabled = false
+            shareBtn.isEnabled = false
+        }
         renderToken += 1
         return renderToken
     }
@@ -409,9 +412,12 @@ class BaseShareSheetController: TrackSheetController {
     func finishRender(_ img: UIImage, token: Int) {
         guard renderToken == token else { return }
         rendered = img
-        copyBtn.isEnabled = true
-        saveBtn.isEnabled = true
-        shareBtn.isEnabled = true
+        if !hasRenderedOnce {
+            hasRenderedOnce = true
+            copyBtn.isEnabled = true
+            saveBtn.isEnabled = true
+            shareBtn.isEnabled = true
+        }
         UIView.transition(with: previewImage, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
             self.previewImage.image = img
         }

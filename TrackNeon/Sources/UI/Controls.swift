@@ -66,11 +66,17 @@ final class SegControl: UIView, UIGestureRecognizerDelegate {
     override var intrinsicContentSize: CGSize {
         let rows = columns > 0 ? Int(ceil(Double(buttons.count) / Double(columns))) : 1
         let pad = Tokens.Space.s1
-        let h = CGFloat(rows) * Tokens.Size.control + CGFloat(max(0, rows - 1)) * pad + 2 * pad
         if compact && columns == 0 {
-            let w = CGFloat(buttons.count) * Tokens.Size.cell + CGFloat(max(0, buttons.count - 1)) * pad + 2 * pad
+            let maxLabelW = buttons.map { btn -> CGFloat in
+                let title = btn.title(for: .normal) ?? ""
+                return (title as NSString).size(withAttributes: [.font: Tokens.Font.t14Strong]).width
+            }.max() ?? 0
+            let cellW = max(Tokens.Size.cell, ceil(maxLabelW) + 2 * Tokens.Space.s3)
+            let w = CGFloat(buttons.count) * cellW + CGFloat(max(0, buttons.count - 1)) * pad + 2 * pad
+            let h = Tokens.Size.compact + 2 * pad
             return CGSize(width: w, height: h)
         }
+        let h = CGFloat(rows) * Tokens.Size.control + CGFloat(max(0, rows - 1)) * pad + 2 * pad
         return CGSize(width: UIView.noIntrinsicMetric, height: h)
     }
 
