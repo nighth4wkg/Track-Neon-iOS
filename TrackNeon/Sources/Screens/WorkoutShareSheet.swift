@@ -286,6 +286,8 @@ final class WorkoutShareSheetController: BaseShareSheetController, PHPickerViewC
         let photoBtns = UIStackView()
         photoBtns.axis = .horizontal
         photoBtns.spacing = Tokens.Space.s2
+        photoBtns.setContentHuggingPriority(.required, for: .horizontal)
+        photoBtns.setContentCompressionResistancePriority(.required, for: .horizontal)
         if UIImagePickerController.isSourceTypeAvailable(.camera) {
             let cameraBtn = PillButton(style: .secondary, title: "Camera", icon: Tokens.symbol("camera", size: Tokens.IconSize.small, weight: .semibold), compact: true)
             cameraBtn.addAction(UIAction { [weak self] _ in self?.takePhoto() }, for: .touchUpInside)

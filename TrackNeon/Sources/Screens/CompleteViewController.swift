@@ -261,7 +261,7 @@ final class CompleteViewController: UIViewController {
                 let r = UIStackView(arrangedSubviews: [left])
                 r.axis = .horizontal; r.alignment = .center; r.spacing = Tokens.Space.s3
                 if item.fresh {
-                    let trophy = BadgeLabel.makeTrophyIcon(size: 18)
+                    let trophy = BadgeLabel.makeTrophyIcon(size: Tokens.IconSize.medium)
                     r.addArrangedSubview(trophy)
                     if trophySource == nil { trophySource = trophy }
                 }

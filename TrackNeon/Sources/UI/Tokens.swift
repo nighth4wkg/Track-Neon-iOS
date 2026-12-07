@@ -12,6 +12,8 @@ enum Tokens {
         static let greenPick   = UIColor(hex: PaletteHex.green, alpha: 38.0 / 255.0)
         static let onGreen     = UIColor(hex: PaletteHex.onGreen)
         static let gold        = UIColor(hex: PaletteHex.gold)
+        static let goldWarm    = UIColor(hex: PaletteHex.goldWarm)
+        static let goldBright  = UIColor(hex: PaletteHex.goldBright)
         static let goldWash    = UIColor(hex: PaletteHex.goldWarm, alpha: 36.0 / 255.0)
         static let red         = UIColor(hex: PaletteHex.red)
         static let well        = UIColor(hex: PaletteHex.well)
@@ -74,6 +76,10 @@ enum Tokens {
         static let handleTop: CGFloat = 10
         static let hairline: CGFloat = 1
         static let dot: CGFloat = 5
+        static let activeDot: CGFloat = 7
+        static let activeDotHiddenScale: CGFloat = 0.4
+        static let levelBadge: CGFloat = 28
+        static let copyResetDelay: TimeInterval = 2.0
         static let padPrimary: CGFloat = 20
         static let padSecondary: CGFloat = 18
         static let padField: CGFloat = 14
@@ -174,18 +180,22 @@ enum Tokens {
     }
 
     enum IconSize {
+        static let micro: CGFloat = 11
+        static let chevron: CGFloat = 12
+        static let close: CGFloat = 13
+        static let compact: CGFloat = 14
+        static let badge: CGFloat = 15
         static let small: CGFloat = 16
         static let medium: CGFloat = 18
         static let regular: CGFloat = 20
         static let logo: CGFloat = 22
         static let emblem: CGFloat = 26
         static let mark: CGFloat = 28
-        static let chevron: CGFloat = 12
-        static let close: CGFloat = 13
         static let tab: CGFloat = 22
     }
 
     enum Font {
+        static let t12Regular = UIFont.systemFont(ofSize: 12, weight: .regular)
         static let t12       = UIFont.systemFont(ofSize: 12, weight: .semibold)
         static let t12Bold   = UIFont.systemFont(ofSize: 12, weight: .bold)
         static let t14       = UIFont.systemFont(ofSize: 15, weight: .regular)

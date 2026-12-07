@@ -22,7 +22,7 @@ final class SegControl: UIView, UIGestureRecognizerDelegate {
         self.compact = compact
         self.selectedIndex = selected
         let wrap = columns > 0
-        self.well = SunkWellView(radius: wrap ? Tokens.Radius.wrap : 26, circular: !wrap)
+        self.well = SunkWellView(radius: wrap ? Tokens.Radius.wrap : 0, circular: !wrap)
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
 

@@ -467,15 +467,15 @@ final class TodayViewController: UIViewController {
         let detail = "\(Format.plural(split.exercises.count, "exercise"))\(Format.dot)\(Format.plural(Sets.plannedCount(split.exercises), "set"))"
         let dot = UIView()
         dot.backgroundColor = Tokens.Color.green
-        dot.layer.cornerRadius = 3.5
+        dot.layer.cornerRadius = Tokens.Size.activeDot / 2
         dot.isUserInteractionEnabled = false
         dot.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            dot.widthAnchor.constraint(equalToConstant: 7),
-            dot.heightAnchor.constraint(equalToConstant: 7),
+            dot.widthAnchor.constraint(equalToConstant: Tokens.Size.activeDot),
+            dot.heightAnchor.constraint(equalToConstant: Tokens.Size.activeDot),
         ])
         dot.alpha = isUpNext ? 1 : 0
-        dot.transform = isUpNext ? .identity : CGAffineTransform(scaleX: 0.4, y: 0.4)
+        dot.transform = isUpNext ? .identity : CGAffineTransform(scaleX: Tokens.Size.activeDotHiddenScale, y: Tokens.Size.activeDotHiddenScale)
 
         let chev = UIImageView(image: Tokens.symbol("chevron.right", size: Tokens.IconSize.small))
         chev.tintColor = Tokens.Color.muted
@@ -532,7 +532,7 @@ final class TodayViewController: UIViewController {
             guard let dot else { return }
             let apply = {
                 dot.alpha = active ? 1 : 0
-                dot.transform = active ? .identity : CGAffineTransform(scaleX: 0.4, y: 0.4)
+                dot.transform = active ? .identity : CGAffineTransform(scaleX: Tokens.Size.activeDotHiddenScale, y: Tokens.Size.activeDotHiddenScale)
             }
             if animated && !Motion.isReduced {
                 Motion.animate(Motion.fast) { apply() }
@@ -650,7 +650,7 @@ final class TodayViewController: UIViewController {
 
 final class ImportSplitSheetController: TrackSheetController, UITextViewDelegate {
     private let textView = UITextView()
-    private let placeholder = makeLabel("Track Split: Push A\n- Bench press · 3", font: Tokens.Font.t14, color: UIColor.white.withAlphaComponent(0.36))
+    private let placeholder = makeLabel("Track Split: Push A\n- Bench press · 3", font: Tokens.Font.t14, color: Tokens.Color.placeholder)
     private let errLbl = makeLabel("", font: Tokens.Font.t14, color: Tokens.Color.red)
     private let importBtn = PillButton(style: .primary, title: "Import")
     private let onParsed: (Split) -> Void

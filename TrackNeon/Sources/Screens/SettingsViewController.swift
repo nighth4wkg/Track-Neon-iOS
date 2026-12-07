@@ -773,7 +773,7 @@ final class PrivacyViewController: UIViewController {
             UIPasteboard.general.string = "n1ghthawq"
             Haptics.tap()
             contactRow?.valueLabel.text = "Copied"
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak contactRow] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + Tokens.Size.copyResetDelay) { [weak contactRow] in
                 contactRow?.valueLabel.text = "Copy"
             }
         }, for: .touchUpInside)

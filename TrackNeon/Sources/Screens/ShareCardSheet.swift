@@ -390,6 +390,9 @@ class BaseShareSheetController: TrackSheetController {
     func setSettingsView(_ view: UIView?) {
         settingsHost.arrangedSubviews.forEach { $0.removeFromSuperview() }
         if let view {
+            if let card = view as? CardGroupView {
+                card.surfaceKind = .float
+            }
             settingsHost.addArrangedSubview(spacer(Tokens.Space.s3))
             settingsHost.addArrangedSubview(view)
             settingsHost.isHidden = false

@@ -56,7 +56,7 @@ final class ExerciseCardView: UIView {
     private let openName = makeLabel("", font: Tokens.Font.t20)
     private let openSub = makeLabel("", font: Tokens.Font.t14, color: Tokens.Color.muted)
     private let setupNoteBtn = UIControl()
-    private let setupNoteLabel = makeLabel("", font: .systemFont(ofSize: 12, weight: .regular), color: UIColor.white.withAlphaComponent(0.62), lines: 2)
+    private let setupNoteLabel = makeLabel("", font: Tokens.Font.t12Regular, color: Tokens.Color.muted, lines: 2)
     private let moreBtn = ControlButton(icon: Tokens.symbol("ellipsis", size: Tokens.IconSize.regular), flat: true)
     private let removeExBtn = ControlButton(icon: Tokens.symbol("xmark", size: Tokens.IconSize.regular, weight: .bold), flat: true, color: Tokens.Color.red)
     private var headerSwipe: SwipeArmHandler?
@@ -132,8 +132,8 @@ final class ExerciseCardView: UIView {
     private func setupOpen() {
         openHeader.translatesAutoresizingMaskIntoConstraints = false
 
-        let pinIcon = UIImageView(image: Tokens.symbol("pin.fill", size: 11, weight: .regular))
-        pinIcon.tintColor = UIColor.white.withAlphaComponent(0.45)
+        let pinIcon = UIImageView(image: Tokens.symbol("pin.fill", size: Tokens.IconSize.micro, weight: .regular))
+        pinIcon.tintColor = Tokens.Color.placeholder
         pinIcon.contentMode = .scaleAspectFit
         pinIcon.isUserInteractionEnabled = false
         pinIcon.translatesAutoresizingMaskIntoConstraints = false
@@ -149,13 +149,13 @@ final class ExerciseCardView: UIView {
         setupNoteBtn.accessibilityLabel = "Edit setup note"
         setupNoteBtn.isHidden = true
         NSLayoutConstraint.activate([
-            setupNoteLabel.topAnchor.constraint(equalTo: setupNoteBtn.topAnchor, constant: 10),
-            setupNoteLabel.bottomAnchor.constraint(equalTo: setupNoteBtn.bottomAnchor, constant: -4),
+            setupNoteLabel.topAnchor.constraint(equalTo: setupNoteBtn.topAnchor, constant: Tokens.Space.s2),
+            setupNoteLabel.bottomAnchor.constraint(equalTo: setupNoteBtn.bottomAnchor, constant: -Tokens.Space.s1),
             pinIcon.leadingAnchor.constraint(equalTo: setupNoteBtn.leadingAnchor),
-            pinIcon.topAnchor.constraint(equalTo: setupNoteLabel.topAnchor, constant: 2),
-            pinIcon.widthAnchor.constraint(equalToConstant: 11),
-            pinIcon.heightAnchor.constraint(equalToConstant: 11),
-            setupNoteLabel.leadingAnchor.constraint(equalTo: pinIcon.trailingAnchor, constant: 6),
+            pinIcon.topAnchor.constraint(equalTo: setupNoteLabel.topAnchor, constant: Tokens.Space.tight),
+            pinIcon.widthAnchor.constraint(equalToConstant: Tokens.IconSize.micro),
+            pinIcon.heightAnchor.constraint(equalToConstant: Tokens.IconSize.micro),
+            setupNoteLabel.leadingAnchor.constraint(equalTo: pinIcon.trailingAnchor, constant: Tokens.Space.s1 + Tokens.Space.tight),
             setupNoteLabel.trailingAnchor.constraint(equalTo: setupNoteBtn.trailingAnchor),
         ])
 
@@ -523,7 +523,7 @@ private final class SetRowView: UIStackView {
         prRow.axis = .horizontal
         prRow.alignment = .center
         prRow.spacing = Tokens.Space.s2
-        prRow.addArrangedSubview(BadgeLabel.makeTrophyIcon(size: 14))
+        prRow.addArrangedSubview(BadgeLabel.makeTrophyIcon(size: Tokens.IconSize.compact))
         prRow.addArrangedSubview(prDetailLabel)
         prRow.addArrangedSubview(UIView())
         prRow.isHidden = true

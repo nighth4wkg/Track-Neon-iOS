@@ -125,8 +125,12 @@ final class PillButton: UIControl {
     init(style: Style, title: String, icon: UIImage? = nil, wide: Bool = false, slim: Bool = false, compact: Bool = false) {
         self.style = style
         self.title = title
-        let surfaceKind: SurfaceKind = (style == .primary || style == .primaryCompact) ? .green : (compact ? .float : .control)
+        let surfaceKind: SurfaceKind = (style == .primary || style == .primaryCompact) ? .green : .control
         self.bgView = GradientSurfaceView(kind: surfaceKind, circular: true)
+        if compact && style == .secondary {
+            self.bgView.layer.borderWidth = Tokens.Size.hairline
+            self.bgView.layer.borderColor = Tokens.Color.line.cgColor
+        }
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         isAccessibilityElement = true
@@ -146,6 +150,8 @@ final class PillButton: UIControl {
         iconView.contentMode = .scaleAspectFit
         iconView.isHidden = icon == nil
         iconView.image = icon
+        iconView.setContentHuggingPriority(.required, for: .horizontal)
+        iconView.setContentCompressionResistancePriority(.required, for: .horizontal)
         stack.addArrangedSubview(iconView)
 
         titleLabel.text = title
@@ -409,11 +415,11 @@ final class BadgeLabel: UIView {
     }
 
     /// Circular green Level up badge with dark UP arrow, designed to dock at the bottom-right of the level ring.
-    static func makeLevelUpBadge(size: CGFloat = 28) -> UIView {
+    static func makeLevelUpBadge(size: CGFloat = Tokens.Size.levelBadge) -> UIView {
         let badge = UIView()
         badge.backgroundColor = Tokens.Color.green
         badge.layer.cornerRadius = size / 2
-        badge.layer.borderWidth = 2
+        badge.layer.borderWidth = Tokens.Size.border
         badge.layer.borderColor = Tokens.Color.cardBot.cgColor
         badge.clipsToBounds = true
         badge.isAccessibilityElement = true
@@ -474,8 +480,8 @@ final class BadgeLabel: UIView {
 
         let palette: [UIColor] = [
             Tokens.Color.gold,
-            UIColor(hex: PaletteHex.goldWarm),
-            UIColor(hex: 0xFFE699),
+            Tokens.Color.goldWarm,
+            Tokens.Color.goldBright,
         ]
         emitter.emitterCells = palette.map { color in
             let cell = CAEmitterCell()
