@@ -21,7 +21,7 @@ final class ProgressViewController: UIViewController {
     private let exercisesSection = UIStackView()
     private let exercisesCountLabel = makeLabel("", font: Tokens.Font.t14, color: Tokens.Color.muted)
     private let exerciseSearch = SearchFieldView(accessibilityLabel: "Search exercises")
-    private let exerciseSearchGap = spacer(Tokens.Space.s2)
+    private let exerciseSearchGap = spacer(Tokens.Space.s3)
     private lazy var orderSeg = SegControl(options: Order.allCases.map(\.label), selected: order.rawValue)
     private let exercisesListHost = UIStackView()
     private lazy var periodSeg = SegControl(options: ["D", "W", "M"], selected: ActivityPeriod.allCases.firstIndex(of: period) ?? 1)

@@ -353,12 +353,14 @@ final class BadgeLabel: UIView {
         translatesAutoresizingMaskIntoConstraints = false
         setContentHuggingPriority(.required, for: .horizontal)
         setContentCompressionResistancePriority(.required, for: .horizontal)
-        backgroundColor = plain ? Tokens.Color.wash : Tokens.Color.greenWash
         layer.cornerCurve = .circular
+        layer.borderWidth = plain ? 0 : 1
+        layer.borderColor = plain ? nil : Tokens.Color.gold.withAlphaComponent(0.22).cgColor
+        backgroundColor = plain ? Tokens.Color.wash : Tokens.Color.goldWash
 
         label.text = text
         label.font = Tokens.Font.t12Bold
-        label.textColor = plain ? Tokens.Color.muted : Tokens.Color.green
+        label.textColor = plain ? Tokens.Color.muted : Tokens.Color.gold
         label.translatesAutoresizingMaskIntoConstraints = false
         label.setContentHuggingPriority(.required, for: .horizontal)
         label.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -381,8 +383,57 @@ final class BadgeLabel: UIView {
 
     func setText(_ text: String, plain: Bool = false) {
         label.text = text
-        backgroundColor = plain ? Tokens.Color.wash : Tokens.Color.greenWash
-        label.textColor = plain ? Tokens.Color.muted : Tokens.Color.green
+        backgroundColor = plain ? Tokens.Color.wash : Tokens.Color.goldWash
+        label.textColor = plain ? Tokens.Color.muted : Tokens.Color.gold
+        layer.borderWidth = plain ? 0 : 1
+        layer.borderColor = plain ? nil : Tokens.Color.gold.withAlphaComponent(0.22).cgColor
+    }
+
+    /// Minimalist metallic gold confetti burst (GPU CAEmitterLayer, auto-removed after 0.9s).
+    static func burstConfetti(from source: UIView, in host: UIView) {
+        guard !Motion.isReduced else { return }
+        let origin = source.convert(CGPoint(x: source.bounds.midX, y: source.bounds.midY), to: host)
+        let emitter = CAEmitterLayer()
+        emitter.emitterPosition = origin
+        emitter.emitterSize = CGSize(width: max(40, source.bounds.width * 0.6), height: 4)
+        emitter.emitterShape = .line
+        emitter.beginTime = CACurrentMediaTime()
+
+        let dotImage = UIGraphicsImageRenderer(size: CGSize(width: 6, height: 6)).image { ctx in
+            UIColor.white.setFill()
+            ctx.cgContext.fillEllipse(in: CGRect(x: 0, y: 0, width: 6, height: 6))
+        }.cgImage
+
+        let palette: [UIColor] = [
+            Tokens.Color.gold,
+            UIColor(hex: PaletteHex.goldWarm),
+            UIColor(hex: 0xFFE699),
+        ]
+        emitter.emitterCells = palette.map { color in
+            let cell = CAEmitterCell()
+            cell.contents = dotImage
+            cell.color = color.cgColor
+            cell.birthRate = 22
+            cell.lifetime = 0.72
+            cell.lifetimeRange = 0.2
+            cell.velocity = 115
+            cell.velocityRange = 45
+            cell.emissionLongitude = -.pi / 2
+            cell.emissionRange = .pi * 0.85
+            cell.yAcceleration = 260
+            cell.scale = 0.65
+            cell.scaleRange = 0.3
+            cell.alphaSpeed = -1.35
+            return cell
+        }
+
+        host.layer.addSublayer(emitter)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+            emitter.birthRate = 0
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.05) {
+            emitter.removeFromSuperlayer()
+        }
     }
 }
 

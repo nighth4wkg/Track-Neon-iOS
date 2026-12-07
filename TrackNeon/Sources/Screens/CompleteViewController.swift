@@ -13,6 +13,7 @@ final class CompleteViewController: UIViewController {
     private var targetLevel = 1
     private var targetXP = 0
     private var hasCelebrated = false
+    private weak var trophySource: UIView?
 
     init(sessionId: String) {
         self.sessionId = sessionId
@@ -87,6 +88,12 @@ final class CompleteViewController: UIViewController {
                 let sections = stack.arrangedSubviews.filter { type(of: $0) != UIView.self }
                 Motion.celebrate(sections)
                 levelRing?.setValue(targetRingValue, animated: true)
+                if let src = trophySource {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self, weak src] in
+                        guard let self, let src, let host = self.view.window else { return }
+                        BadgeLabel.burstConfetti(from: src, in: host)
+                    }
+                }
             }
         }
         // Roll digits up from before -> after
@@ -165,7 +172,9 @@ final class CompleteViewController: UIViewController {
         xpRow.alignment = .center
         if level.level > levelBefore {
             xpRow.addArrangedSubview(spacer(Tokens.Space.s2))
-            xpRow.addArrangedSubview(BadgeLabel(text: "Level up"))
+            let lvlBadge = BadgeLabel(text: "Level up")
+            xpRow.addArrangedSubview(lvlBadge)
+            trophySource = lvlBadge
         }
         xpRow.addArrangedSubview(UIView())
 
@@ -229,7 +238,11 @@ final class CompleteViewController: UIViewController {
                 left.axis = .vertical; left.spacing = Tokens.Space.tight
                 let r = UIStackView(arrangedSubviews: [left])
                 r.axis = .horizontal; r.alignment = .center; r.spacing = Tokens.Space.s3
-                if item.fresh { r.addArrangedSubview(BadgeLabel(text: "New best")) }
+                if item.fresh {
+                    let nb = BadgeLabel(text: "New best")
+                    r.addArrangedSubview(nb)
+                    if trophySource == nil { trophySource = nb }
+                }
                 r.translatesAutoresizingMaskIntoConstraints = false
                 card.addSubview(r)
                 NSLayoutConstraint.activate([

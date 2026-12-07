@@ -445,6 +445,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                 self.minusRestBtn.isHidden = isTyping || !isResting
                 self.plusRestBtn.isHidden = isTyping || !isResting
                 self.skipRestBtn.isHidden = isTyping || !isResting
+                self.skipRestBtn.alpha = (isTyping || !isResting) ? 0 : 1
                 self.kbNextBtn.isHidden = !isTyping || (SunkField.activeField?.onNextField == nil)
                 self.kbDoneBtn.isHidden = !isTyping
             }
@@ -960,6 +961,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                 let targetY = max(-self.scrollView.contentInset.top, card.frame.minY - self.headerContainer.bounds.height - Tokens.Space.s2)
                 self.scrollView.setContentOffset(CGPoint(x: 0, y: targetY), animated: true)
             } else {
+                self.pinBehavior.show(animated: true)
                 self.scrollView.setContentOffset(CGPoint(x: 0, y: -self.scrollView.contentInset.top), animated: true)
             }
         }

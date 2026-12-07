@@ -315,7 +315,7 @@ final class ShareSheetController: TrackSheetController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        pinnedContainer.addArrangedSubview(spacer(Tokens.Space.s3))
+        pinnedContainer.addArrangedSubview(spacer(0))
         pinnedContainer.addArrangedSubview(shapeSeg)
         shapeSeg.onChange = { [weak self] idx in
             guard let self else { return }

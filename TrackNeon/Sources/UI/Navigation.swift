@@ -250,6 +250,7 @@ final class PinHeaderBehavior {
         let y = min(max(scrollView.contentOffset.y + scrollView.adjustedContentInset.top, 0), maxScroll)
         guard scrollView.isDragging || scrollView.isDecelerating else {
             lastY = y
+            if y <= 0 && offset < 0 { show(animated: true) }
             return
         }
         let dy = y - lastY

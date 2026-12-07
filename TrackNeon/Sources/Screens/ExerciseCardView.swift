@@ -556,7 +556,12 @@ private final class SetRowView: UIStackView {
         let toggleAction = UIAction { [weak self] _ in
             guard let self, let set = self.currentSet else { return }
             self.rirTyped = false
-            self.callbacks?.onToggleSet(set, self.readInput(fillHint: true), [self.kgField, self.repsField], self.kgField, self.repsField)
+            let input = self.readInput(fillHint: true)
+            if !set.done {
+                if (self.kgField.text ?? "").isEmpty, !input.weight.isEmpty { self.kgField.text = input.weight }
+                if (self.repsField.text ?? "").isEmpty, !input.reps.isEmpty { self.repsField.text = input.reps }
+            }
+            self.callbacks?.onToggleSet(set, input, [self.kgField, self.repsField], self.kgField, self.repsField)
         }
         undoneBtn.addAction(toggleAction, for: .touchUpInside)
         doneBtn.addAction(toggleAction, for: .touchUpInside)
@@ -660,8 +665,12 @@ private final class SetRowView: UIStackView {
         }
 
         if set.done, let kg = set.kg, let pr = prKg, kg > pr + 1e-3 {
+            let wasHidden = prRow.isHidden
             prDetailLabel.text = "\(Format.displayWeight(kg, unit: unit)) \(unit.rawValue) beats \(Format.displayWeight(pr, unit: unit)) \(unit.rawValue)"
             prRow.isHidden = false
+            if justCompleted && wasHidden, let host = window {
+                BadgeLabel.burstConfetti(from: prRow, in: host)
+            }
         } else {
             prRow.isHidden = true
         }

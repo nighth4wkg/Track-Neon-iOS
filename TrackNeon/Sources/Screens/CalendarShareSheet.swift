@@ -312,7 +312,7 @@ final class CalendarShareSheetController: TrackSheetController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        pinnedContainer.addArrangedSubview(spacer(Tokens.Space.s3))
+        pinnedContainer.addArrangedSubview(spacer(0))
         pinnedContainer.addArrangedSubview(shapeSeg)
         shapeSeg.onChange = { [weak self] _ in self?.refresh() }
         bgSeg.onChange = { [weak self] _ in self?.refresh() }

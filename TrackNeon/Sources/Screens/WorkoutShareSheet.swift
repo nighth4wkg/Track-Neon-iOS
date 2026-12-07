@@ -171,7 +171,7 @@ final class WorkoutShareSheetController: TrackSheetController, PHPickerViewContr
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        pinnedContainer.addArrangedSubview(spacer(Tokens.Space.s3))
+        pinnedContainer.addArrangedSubview(spacer(0))
         pinnedContainer.addArrangedSubview(modeSeg)
         modeSeg.onChange = { [weak self] _ in self?.refresh() }
         inkSeg.onChange = { [weak self] _ in self?.refresh() }

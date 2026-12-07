@@ -54,11 +54,10 @@ final class PickerSheetController: TrackSheetController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        pinnedContainer.addArrangedSubview(spacer(0))
         if let topView {
-            pinnedContainer.addArrangedSubview(spacer(Tokens.Space.s3))
             pinnedContainer.addArrangedSubview(topView)
         }
-        pinnedContainer.addArrangedSubview(spacer(Tokens.Space.s3))
         pinnedContainer.addArrangedSubview(searchField)
         pinnedContainer.addArrangedSubview(muscleSeg)
 
@@ -83,17 +82,13 @@ final class PickerSheetController: TrackSheetController {
         let choices = TrackStore.shared.state.settings.lifts ?? [:]
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        // Custom name row if typed and not in library
-        if !trimmed.isEmpty, !library.contains(where: { ld.exerciseKey($0) == ld.exerciseKey(trimmed) }) {
-            bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
-            bodyStack.addArrangedSubview(makeRow(name: trimmed, choices: choices))
-        }
+        let hasCustom = !trimmed.isEmpty && !library.contains(where: { ld.exerciseKey($0) == ld.exerciseKey(trimmed) })
 
         // Best match (for swap / CSV match)
         if trimmed.isEmpty && selectedMuscle == "All", let matchMuscle {
             let matches = bestMatches(muscle: matchMuscle, choices: choices)
             if !matches.isEmpty {
-                bodyStack.addArrangedSubview(spacer(Tokens.Space.s6))
+                bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
                 bodyStack.addArrangedSubview(makeLabel("Best match", font: Tokens.Font.t14, color: Tokens.Color.muted))
                 bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
                 let stack = makeStack()
@@ -105,7 +100,7 @@ final class PickerSheetController: TrackSheetController {
         // Recent (when adding)
         if matchMuscle == nil && trimmed.isEmpty && selectedMuscle == "All" {
             if !recents.isEmpty {
-                bodyStack.addArrangedSubview(spacer(Tokens.Space.s6))
+                bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
                 bodyStack.addArrangedSubview(makeLabel("Recent", font: Tokens.Font.t14, color: Tokens.Color.muted))
                 bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
                 let stack = makeStack()
@@ -114,28 +109,38 @@ final class PickerSheetController: TrackSheetController {
             }
         }
 
-        // Filtered results
+        // Filtered results first so algo matches appear immediately at the top
         let pool = selectedMuscle == "All" ? library : library.filter { ld.musclesFor($0, choices: choices).contains(selectedMuscle) }
         let results = ExerciseSearch.rankedExercises(names: pool, query: trimmed, usage: usage)
 
-        bodyStack.addArrangedSubview(spacer(Tokens.Space.s6))
-        bodyStack.addArrangedSubview(makeLabel(trimmed.isEmpty ? "All exercises" : "\(results.count) results", font: Tokens.Font.t14, color: Tokens.Color.muted))
-        bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
-
-        let stack = makeStack()
-        for name in results.prefix(shownCount) {
-            stack.addArrangedSubview(makeRow(name: name, choices: choices))
-        }
-        bodyStack.addArrangedSubview(stack)
-
-        if results.count > shownCount {
+        if !results.isEmpty || trimmed.isEmpty {
+            bodyStack.addArrangedSubview(spacer(bodyStack.arrangedSubviews.isEmpty ? Tokens.Space.s3 : Tokens.Space.s6))
+            bodyStack.addArrangedSubview(makeLabel(trimmed.isEmpty ? "All exercises" : Format.plural(results.count, "result"), font: Tokens.Font.t14, color: Tokens.Color.muted))
             bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
-            let moreBtn = PillButton(style: .secondary, title: "Show more", wide: true)
-            moreBtn.addAction(UIAction { [weak self] _ in
-                self?.shownCount += 30
-                self?.rebuildList()
-            }, for: .touchUpInside)
-            bodyStack.addArrangedSubview(moreBtn)
+
+            let stack = makeStack()
+            for name in results.prefix(shownCount) {
+                stack.addArrangedSubview(makeRow(name: name, choices: choices))
+            }
+            bodyStack.addArrangedSubview(stack)
+
+            if results.count > shownCount {
+                bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+                let moreBtn = PillButton(style: .secondary, title: "Show more", wide: true)
+                moreBtn.addAction(UIAction { [weak self] _ in
+                    self?.shownCount += 30
+                    self?.rebuildList()
+                }, for: .touchUpInside)
+                bodyStack.addArrangedSubview(moreBtn)
+            }
+        }
+
+        // Custom name row sits below algo matches (or at top when there are 0 matches)
+        if hasCustom {
+            bodyStack.addArrangedSubview(spacer(bodyStack.arrangedSubviews.isEmpty ? Tokens.Space.s3 : Tokens.Space.s4))
+            bodyStack.addArrangedSubview(makeLabel("Or add custom", font: Tokens.Font.t14, color: Tokens.Color.muted))
+            bodyStack.addArrangedSubview(spacer(Tokens.Space.s2))
+            bodyStack.addArrangedSubview(makeRow(name: trimmed, choices: choices))
         }
     }
 
@@ -206,8 +211,8 @@ final class PickerSheetController: TrackSheetController {
         let pickAction = UIAction { [weak self, weak btn, weak metaLbl] _ in
             guard let self else { return }
             if self.isAdding && self.addedNames.contains(name) { return }
-            self.onPick(name)
             if self.isAdding {
+                self.onPick(name)
                 self.addedNames.append(name)
                 Haptics.tap()
                 btn?.surfaceKind = .green
@@ -217,7 +222,8 @@ final class PickerSheetController: TrackSheetController {
                 metaLbl?.textColor = Tokens.Color.green
                 Motion.popIn(btn)
             } else {
-                self.dismiss(animated: true)
+                // Dismiss picker BEFORE invoking onPick so follow-up confirm sheets (e.g. Swap "Always") stay visible.
+                self.dismissQuickly { self.onPick(name) }
             }
         }
         hit.addAction(pickAction, for: .touchUpInside)

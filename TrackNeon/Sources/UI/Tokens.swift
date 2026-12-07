@@ -11,6 +11,8 @@ enum Tokens {
         static let greenWash   = UIColor(hex: PaletteHex.green, alpha: 31.0 / 255.0)
         static let greenPick   = UIColor(hex: PaletteHex.green, alpha: 38.0 / 255.0)
         static let onGreen     = UIColor(hex: PaletteHex.onGreen)
+        static let gold        = UIColor(hex: PaletteHex.gold)
+        static let goldWash    = UIColor(hex: PaletteHex.goldWarm, alpha: 36.0 / 255.0)
         static let red         = UIColor(hex: PaletteHex.red)
         static let well        = UIColor(hex: PaletteHex.well)
         static let handle      = UIColor(hex: PaletteHex.handle)

@@ -9,6 +9,8 @@ enum PaletteHex {
     static let faint: UInt32      = 0x5A6066
     static let green: UInt32      = 0x48E58D
     static let onGreen: UInt32    = 0x0B2A18
+    static let gold: UInt32       = 0xF4C430
+    static let goldWarm: UInt32   = 0xE5A93C
     static let red: UInt32        = 0xFF6B6B
     static let well: UInt32       = 0x0E1013
     static let handle: UInt32     = 0x6E757C
