@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.115",
+          "buildVersion": "115",
+          "date": "2026-12-13T08:14:42Z",
+          "localizedDescription": "Keep Share Photo label single-line when remove-photo X appears",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.115/TrackNeon.ipa",
+          "size": 1820819,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.114",
           "buildVersion": "114",
           "date": "2026-12-13T07:58:01Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Fix Motion.glideList call in EditSessionSheet",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.105/TrackNeon.ipa",
           "size": 1802421,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.103",
-          "buildVersion": "103",
-          "date": "2026-12-13T02:56:10Z",
-          "localizedDescription": "Restore rest timer on Home Discard Undo, preserve elapsed ring on Workout Discard Undo, and hook RestLive.onEnterBackground",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.103/TrackNeon.ipa",
-          "size": 1788340,
           "minOSVersion": "26.0"
         }
       ],
