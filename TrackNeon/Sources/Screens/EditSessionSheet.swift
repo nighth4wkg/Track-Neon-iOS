@@ -188,7 +188,7 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
         }
 
         if animated && !Motion.isReduced {
-            Motion.glide(in: scrollView, views: { [weak self] in self?.stack.arrangedSubviews ?? [] }) {
+            Motion.glideList(in: scrollView, views: { [weak self] in self?.stack.arrangedSubviews ?? [] }) {
                 rebuild()
                 self.scrollView.layoutIfNeeded()
             }
