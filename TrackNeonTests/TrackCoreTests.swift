@@ -899,4 +899,26 @@ final class TrackCoreTests: XCTestCase {
             XCTAssertLessThanOrEqual(photoRow.titleLabel.bounds.height, 26, "Photo title must stay on one line when × is shown")
         }
     }
+
+    @MainActor
+    func testReorderExternalDragPreservesInitialLiftOnShortList() {
+        let stack = UIStackView()
+        stack.axis = .vertical
+        stack.spacing = Tokens.Space.s3
+        stack.frame = CGRect(x: 0, y: 0, width: 361, height: 150)
+        let r0 = ArrangeRowView(id: "e1", name: "Bench", detail: "3 sets") { _, _ in }
+        let r1 = ArrangeRowView(id: "e2", name: "Fly", detail: "3 sets") { _, _ in }
+        stack.addArrangedSubview(r0)
+        stack.addArrangedSubview(r1)
+        stack.layoutIfNeeded()
+
+        let rc = StackReorderController(stack: stack) { _, _ in }
+        // Holding the last exercise after an open card above collapsed gives a positive initialLift (e.g. +220pt)
+        rc.beginExternalDrag(row: r1, fingerWindowY: 400, initialLift: 220)
+        XCTAssertEqual(r1.transform.ty, 220, accuracy: 0.5, "Dragged row must stay under finger instead of snapping up")
+
+        // Moving finger up 265pt glides row past slot 0
+        rc.updateExternalDrag(fingerWindowY: 135)
+        XCTAssertEqual(r1.transform.ty, -45, accuracy: 0.5)
+    }
 }

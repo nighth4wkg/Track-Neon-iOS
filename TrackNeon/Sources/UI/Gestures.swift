@@ -248,7 +248,7 @@ final class StackReorderController {
         startFingerWindowY = fingerWindowY
         currentFingerWindowY = fingerWindowY
         startScrollY = scrollView?.contentOffset.y ?? 0
-        initialLiftOffset = min(offset(to: rows.count - 1), max(offset(to: 0), initialLift))
+        initialLiftOffset = initialLift
 
         scrollView?.isScrollEnabled = false
         row.surfaceKind = .float
@@ -273,12 +273,14 @@ final class StackReorderController {
         guard let row = activeRow, !rows.isEmpty else { return }
         let scrollDelta = (scrollView?.contentOffset.y ?? 0) - startScrollY
         let raw = initialLiftOffset + (currentFingerWindowY - startFingerWindowY) + scrollDelta
-        let clamped = min(offset(to: rows.count - 1), max(offset(to: 0), raw))
-        row.transform = CGAffineTransform(translationX: 0, y: clamped)
+        let minAllowed = min(offset(to: 0), initialLiftOffset)
+        let maxAllowed = max(offset(to: rows.count - 1), initialLiftOffset)
+        let visualY = min(maxAllowed, max(minAllowed, raw))
+        row.transform = CGAffineTransform(translationX: 0, y: visualY)
 
         var next = fromIndex
         for i in rows.indices {
-            if abs(clamped - offset(to: i)) < abs(clamped - offset(to: next)) { next = i }
+            if abs(visualY - offset(to: i)) < abs(visualY - offset(to: next)) { next = i }
         }
         if next != toIndex {
             toIndex = next
