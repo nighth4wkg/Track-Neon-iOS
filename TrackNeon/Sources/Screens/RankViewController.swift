@@ -71,7 +71,7 @@ final class RankViewController: UIViewController {
         return "\(max(1, Int(ceil((1 - progress) * 100))))% left to \(MuscleRanks.ranks[rank + 1])"
     }
 
-    private static func overallRank(_ ranked: [MuscleRank]) -> (rank: Int, progress: Double) {
+    static func overallRank(_ ranked: [MuscleRank]) -> (rank: Int, progress: Double) {
         let topIdx = MuscleRanks.ranks.count - 1
         let score: Double = ranked.isEmpty ? 0 : ranked.reduce(0.0) { $0 + min(Double(topIdx), Double($1.rank) + $1.progress) } / Double(ranked.count)
         let overall = min(topIdx, Int(floor(score)))

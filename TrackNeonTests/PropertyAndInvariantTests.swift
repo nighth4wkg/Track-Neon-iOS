@@ -39,7 +39,7 @@ final class PropertyAndInvariantTests: XCTestCase {
 
         for _ in 0..<200 {
             let name = rng.pick(names)
-            var ex = Sets.withSets(Sets.newExercise(name), count: rng.int(in: 1...5))
+            var ex = Sets.withSets(Sets.newExercise(name), rng.int(in: 1...5))
             let unilateral = Sets.usesSides(ex)
             let initialCount = Sets.setCount(ex.sets)
 
@@ -79,7 +79,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         for trial in 0..<120 {
             let exCount = rng.int(in: 1...4)
             let splitExercises = (0..<exCount).map { _ in
-                Sets.withSets(Sets.newExercise(rng.pick(lifts)), count: rng.int(in: 1...3))
+                Sets.withSets(Sets.newExercise(rng.pick(lifts)), rng.int(in: 1...3))
             }
             let split = Split(id: "sp_\(trial)", name: "Split \(trial)", exercises: splitExercises)
             var state = Training.initial
@@ -132,7 +132,7 @@ final class PropertyAndInvariantTests: XCTestCase {
 
         for trial in 0..<100 {
             let exs = (0..<rng.int(in: 1...5)).map { _ in
-                Sets.withSets(Sets.newExercise(rng.pick(lifts)), count: rng.int(in: 1...4))
+                Sets.withSets(Sets.newExercise(rng.pick(lifts)), rng.int(in: 1...4))
             }
             let split = Split(id: "s\(trial)", name: "Push \(trial)", exercises: exs)
             let encoded = Backup.encodeSplit(split)
@@ -194,7 +194,7 @@ final class PropertyAndInvariantTests: XCTestCase {
             let csv = lines.joined(separator: "\n")
             if expectedWorkingRows > 0 {
                 do {
-                    let res = try CsvImport.importCsv(text: csv, existing: .initial, unit: .kg, library: LiftDetection.shared.names)
+                    let res = try CsvImport.importCsv(text: csv, existing: .initial, unit: .kg, library: LiftDetection.shared.withOwnNames(.initial))
                     XCTAssertEqual(res.sessions.count, 1)
                     var candidate = Training.initial
                     candidate.sessions = res.sessions
