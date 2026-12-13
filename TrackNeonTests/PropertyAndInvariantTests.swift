@@ -32,6 +32,12 @@ private struct SeededRNG {
 
 final class PropertyAndInvariantTests: XCTestCase {
 
+    private func makeExercise(_ name: String, sets count: Int) -> Exercise {
+        var ex = Sets.withSets(Sets.newExercise(name))
+        while Sets.setCount(ex.sets) < count { ex.sets = Sets.addSet(ex) }
+        return ex
+    }
+
     // MARK: - Invariant 1: Sets unilateral pairing & set-count conservation
     func testProperty_SetsUnilateralConservation() {
         var rng = SeededRNG(seed: 101)
@@ -39,7 +45,7 @@ final class PropertyAndInvariantTests: XCTestCase {
 
         for _ in 0..<200 {
             let name = rng.pick(names)
-            var ex = Sets.withSets(Sets.newExercise(name), rng.int(in: 1...5))
+            var ex = makeExercise(name, sets: rng.int(in: 1...5))
             let unilateral = Sets.usesSides(ex)
             let initialCount = Sets.setCount(ex.sets)
 
@@ -79,7 +85,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         for trial in 0..<120 {
             let exCount = rng.int(in: 1...4)
             let splitExercises = (0..<exCount).map { _ in
-                Sets.withSets(Sets.newExercise(rng.pick(lifts)), rng.int(in: 1...3))
+                makeExercise(rng.pick(lifts), sets: rng.int(in: 1...3))
             }
             let split = Split(id: "sp_\(trial)", name: "Split \(trial)", exercises: splitExercises)
             var state = Training.initial
@@ -132,7 +138,7 @@ final class PropertyAndInvariantTests: XCTestCase {
 
         for trial in 0..<100 {
             let exs = (0..<rng.int(in: 1...5)).map { _ in
-                Sets.withSets(Sets.newExercise(rng.pick(lifts)), rng.int(in: 1...4))
+                makeExercise(rng.pick(lifts), sets: rng.int(in: 1...4))
             }
             let split = Split(id: "s\(trial)", name: "Push \(trial)", exercises: exs)
             let encoded = Backup.encodeSplit(split)
