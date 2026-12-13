@@ -584,6 +584,7 @@ func makeLabel(_ text: String, font: UIFont, color: UIColor = Tokens.Color.text,
     let l = UILabel()
     l.text = text
     l.font = font
+    l.adjustsFontForContentSizeCategory = true
     l.textColor = color
     l.numberOfLines = lines
     l.translatesAutoresizingMaskIntoConstraints = false

@@ -55,39 +55,39 @@ struct RestLiveWidget: Widget {
                     startRadius: 8,
                     endRadius: 210
                 )
-                VStack(spacing: 14) {
-                    HStack(spacing: 12) {
-                        statusRing(state: context.state, resting: resting, wellSize: 46, ringSize: 30, checkSize: 18)
+                VStack(spacing: WidgetMetrics.stackGap) {
+                    HStack(spacing: WidgetMetrics.rowGap) {
+                        statusRing(state: context.state, resting: resting, wellSize: WidgetMetrics.wellLarge, ringSize: WidgetMetrics.ringLarge, checkSize: WidgetMetrics.checkLarge)
 
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 6) {
+                        VStack(alignment: .leading, spacing: WidgetMetrics.microGap) {
+                            HStack(spacing: WidgetMetrics.tightGap) {
                                 if resting {
                                     Text("REST")
-                                        .font(.system(size: 11, weight: .bold))
+                                        .font(.system(size: WidgetMetrics.badgeFont, weight: .bold))
                                         .tracking(0.8)
                                         .foregroundStyle(WidgetPalette.green)
                                         .padding(.horizontal, 7)
-                                        .padding(.vertical, 2)
+                                        .padding(.vertical, WidgetMetrics.microGap)
                                         .background(Capsule().fill(WidgetPalette.green.opacity(0.15)))
                                 }
-                                setCount(context.state, size: 12)
+                                setCount(context.state, size: WidgetMetrics.metaFont)
                             }
                             Text(context.attributes.workout)
-                                .font(.system(size: 16, weight: .bold))
+                                .font(.system(size: WidgetMetrics.titleFont, weight: .bold))
                                 .foregroundStyle(WidgetPalette.text)
                                 .lineLimit(1)
                         }
 
                         Spacer(minLength: 8)
-                        trailingReadout(state: context.state, resting: resting, timerSize: 32, goSize: 28)
+                        trailingReadout(state: context.state, resting: resting, timerSize: WidgetMetrics.timerFont, goSize: WidgetMetrics.goFont)
                     }
 
                     if resting {
                         controlsRow()
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 14)
+                .padding(.horizontal, WidgetMetrics.padH)
+                .padding(.vertical, WidgetMetrics.padV)
             }
             .activityBackgroundTint(WidgetPalette.bg)
             .activitySystemActionForegroundColor(WidgetPalette.green)
@@ -96,21 +96,21 @@ struct RestLiveWidget: Widget {
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     HStack(spacing: 10) {
-                        statusRing(state: context.state, resting: resting, wellSize: 38, ringSize: 24, checkSize: 15)
+                        statusRing(state: context.state, resting: resting, wellSize: WidgetMetrics.wellCompact, ringSize: WidgetMetrics.ringCompact, checkSize: WidgetMetrics.checkCompact)
                         VStack(alignment: .leading, spacing: 1) {
                             let hasCount = (context.state.setsPlanned ?? 0) > 0
                             if resting {
                                 Text("Rest")
-                                    .font(.system(size: 15, weight: .bold))
+                                    .font(.system(size: WidgetMetrics.bodyFont, weight: .bold))
                                     .foregroundStyle(WidgetPalette.text)
                                     .lineLimit(1)
                             }
                             if hasCount {
-                                setCount(context.state, size: 12)
+                                setCount(context.state, size: WidgetMetrics.metaFont)
                             }
                             if !resting || !hasCount {
                                 Text(context.attributes.workout)
-                                    .font(.system(size: resting ? 12 : 15, weight: resting ? .medium : .bold))
+                                    .font(.system(size: resting ? WidgetMetrics.metaFont : WidgetMetrics.bodyFont, weight: resting ? .medium : .bold))
                                     .foregroundStyle(resting ? WidgetPalette.muted : WidgetPalette.text)
                                     .lineLimit(1)
                             }

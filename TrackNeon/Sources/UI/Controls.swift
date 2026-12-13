@@ -1,5 +1,37 @@
 import UIKit
 
+/// Shared presentation-layer-safe knob glide driver for `SegControl` and `NavPill`.
+@MainActor
+final class SlidingKnobDriver {
+    private var animator: UIViewPropertyAnimator?
+    private var targetFrame: CGRect = .zero
+
+    var isRunning: Bool { animator?.isRunning == true }
+
+    func stop() {
+        animator?.stopAnimation(true)
+        animator = nil
+    }
+
+    func move(_ knob: UIView, to target: CGRect, animated: Bool) {
+        guard target.width > 0 else { return }
+        if animated && isRunning && targetFrame == target { return }
+        if let live = knob.layer.presentation()?.frame, isRunning {
+            animator?.stopAnimation(true)
+            knob.frame = live
+        } else {
+            animator?.stopAnimation(true)
+        }
+        animator = nil
+        targetFrame = target
+        if animated {
+            animator = Motion.animate(Motion.fast) { knob.frame = target }
+        } else {
+            knob.frame = target
+        }
+    }
+}
+
 /// Sliding, finger-draggable segmented control matching `.seg` (single row or 3-column wrap).
 final class SegControl: UIView, UIGestureRecognizerDelegate {
     private let well: SunkWellView
@@ -14,8 +46,7 @@ final class SegControl: UIView, UIGestureRecognizerDelegate {
     private var dragStartX: CGFloat = 0
     private var isDraggingKnob = false
     private var nearIndex: Int?
-    private var knobAnimator: UIViewPropertyAnimator?
-    private var knobTargetFrame: CGRect = .zero
+    private let knobDriver = SlidingKnobDriver()
 
     init(options: [String], selected: Int = 0, columns: Int = 0, compact: Bool = false) {
         self.columns = columns
@@ -96,7 +127,7 @@ final class SegControl: UIView, UIGestureRecognizerDelegate {
                 height: cellH
             )
         }
-        if !isDraggingKnob && knobAnimator?.isRunning != true, selectedIndex < buttons.count {
+        if !isDraggingKnob && !knobDriver.isRunning, selectedIndex < buttons.count {
             knob.frame = buttons[selectedIndex].frame
         }
     }
@@ -125,8 +156,7 @@ final class SegControl: UIView, UIGestureRecognizerDelegate {
         let loc = gr.location(in: well)
         switch gr.state {
         case .began:
-            knobAnimator?.stopAnimation(true)
-            knobAnimator = nil
+            knobDriver.stop()
             isDraggingKnob = true
             dragStartX = loc.x
             nearIndex = selectedIndex
@@ -175,23 +205,7 @@ final class SegControl: UIView, UIGestureRecognizerDelegate {
     }
 
     private func animateKnob(to target: CGRect, animated: Bool) {
-        guard target.width > 0 else { return }
-        if animated && knobAnimator?.isRunning == true && knobTargetFrame == target {
-            return
-        }
-        if let live = knob.layer.presentation()?.frame, knobAnimator?.isRunning == true {
-            knobAnimator?.stopAnimation(true)
-            knob.frame = live
-        } else {
-            knobAnimator?.stopAnimation(true)
-        }
-        knobAnimator = nil
-        knobTargetFrame = target
-        if animated {
-            knobAnimator = Motion.animate(Motion.fast) { self.knob.frame = target }
-        } else {
-            knob.frame = target
-        }
+        knobDriver.move(knob, to: target, animated: animated)
     }
 
     private func updateSelection(animated: Bool) {
@@ -227,8 +241,7 @@ final class NavPillView: UIView, UIGestureRecognizerDelegate {
 
     private var isDragging = false
     private var nearIndex: Int?
-    private var knobAnimator: UIViewPropertyAnimator?
-    private var knobTargetFrame: CGRect = .zero
+    private let knobDriver = SlidingKnobDriver()
 
     init(items: [Item], selected: Int = 0) {
         self.selectedIndex = selected
@@ -311,7 +324,7 @@ final class NavPillView: UIView, UIGestureRecognizerDelegate {
         for (i, tv) in tabViews.enumerated() {
             tv.button.frame = CGRect(x: pad + CGFloat(i) * (w + pad), y: pad, width: w, height: h)
         }
-        if !isDragging && knobAnimator?.isRunning != true, selectedIndex < tabViews.count {
+        if !isDragging && !knobDriver.isRunning, selectedIndex < tabViews.count {
             knob.frame = tabViews[selectedIndex].button.frame
         }
     }
@@ -325,23 +338,7 @@ final class NavPillView: UIView, UIGestureRecognizerDelegate {
     }
 
     private func animateKnob(to target: CGRect, animated: Bool) {
-        guard target.width > 0 else { return }
-        if animated && knobAnimator?.isRunning == true && knobTargetFrame == target {
-            return
-        }
-        if let live = knob.layer.presentation()?.frame, knobAnimator?.isRunning == true {
-            knobAnimator?.stopAnimation(true)
-            knob.frame = live
-        } else {
-            knobAnimator?.stopAnimation(true)
-        }
-        knobAnimator = nil
-        knobTargetFrame = target
-        if animated {
-            knobAnimator = Motion.animate(Motion.fast) { self.knob.frame = target }
-        } else {
-            knob.frame = target
-        }
+        knobDriver.move(knob, to: target, animated: animated)
     }
 
     func setSelected(_ index: Int, animated: Bool) {
@@ -377,8 +374,7 @@ final class NavPillView: UIView, UIGestureRecognizerDelegate {
         let loc = gr.location(in: bg)
         switch gr.state {
         case .began:
-            knobAnimator?.stopAnimation(true)
-            knobAnimator = nil
+            knobDriver.stop()
             isDragging = true
             nearIndex = selectedIndex
         case .changed:

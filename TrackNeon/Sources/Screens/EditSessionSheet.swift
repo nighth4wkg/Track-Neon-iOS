@@ -594,22 +594,7 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
     }
 
     private func columnHeader() -> UIView {
-        let setLbl = makeLabel("Set", font: Tokens.Font.t12, color: Tokens.Color.muted, lines: 1)
-        let unitLbl = makeLabel(unit.rawValue, font: Tokens.Font.t12, color: Tokens.Color.muted, lines: 1)
-        let repsLbl = makeLabel("Reps", font: Tokens.Font.t12, color: Tokens.Color.muted, lines: 1)
-        let rirLbl = makeLabel("RIR", font: Tokens.Font.t12, color: Tokens.Color.muted, lines: 1)
-        let doneLbl = makeLabel("Done", font: Tokens.Font.t12, color: Tokens.Color.muted, lines: 1)
-        let stack = UIStackView(arrangedSubviews: [setLbl, unitLbl, repsLbl, rirLbl, doneLbl])
-        stack.axis = .horizontal
-        stack.spacing = Tokens.Space.s1
-        for l in [setLbl, unitLbl, repsLbl, rirLbl, doneLbl] { l.textAlignment = .center }
-        NSLayoutConstraint.activate([
-            setLbl.widthAnchor.constraint(equalToConstant: Tokens.Size.colSet),
-            doneLbl.widthAnchor.constraint(equalToConstant: Tokens.Size.colDone),
-            repsLbl.widthAnchor.constraint(equalTo: unitLbl.widthAnchor),
-            rirLbl.widthAnchor.constraint(equalTo: unitLbl.widthAnchor),
-        ])
-        return stack
+        SetColumnHeaderView(unit: unit, includeLast: false)
     }
 
     private func openExerciseOptions(_ ex: Exercise, index ei: Int) {

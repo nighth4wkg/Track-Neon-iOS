@@ -306,7 +306,7 @@ private final class LaunchIntroView: UIView {
         backgroundColor = Tokens.Color.bg
         isUserInteractionEnabled = true
 
-        let side: CGFloat = 68
+        let side = Tokens.LaunchIntro.markSize
         let path = TrackMarkView.markPath(side: side)
         markLayer.path = path.cgPath
         markLayer.fillRule = .evenOdd
@@ -332,29 +332,29 @@ private final class LaunchIntroView: UIView {
             return
         }
 
-        let beatDur = 0.48 * Motion.scale
-        let zoomDur = 0.34 * Motion.scale
+        let beatDur = Tokens.LaunchIntro.beatDuration * Motion.scale
+        let zoomDur = Tokens.LaunchIntro.zoomDuration * Motion.scale
 
         // Crisp double-beat heartbeat on the Track mark
         let beat = CAKeyframeAnimation(keyPath: "transform.scale")
-        beat.values = [0.76, 1.12, 0.97, 1.08, 1.0]
-        beat.keyTimes = [0, 0.30, 0.52, 0.74, 1.0]
+        beat.values = Tokens.LaunchIntro.beatScales
+        beat.keyTimes = Tokens.LaunchIntro.beatKeyTimes
         beat.timingFunctions = [
-            CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0),
+            Motion.caTiming,
             CAMediaTimingFunction(name: .easeInEaseOut),
-            CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0),
+            Motion.caTiming,
             CAMediaTimingFunction(name: .easeOut),
         ]
         beat.duration = beatDur
         markLayer.add(beat, forKey: "heartbeat")
 
         // 3D perspective zoom-out into the live app
-        DispatchQueue.main.asyncAfter(deadline: .now() + beatDur + 0.02) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + beatDur + Tokens.LaunchIntro.pauseDuration * Motion.scale) { [weak self] in
             guard let self else { onFinished(); return }
             var markEnd = CATransform3DIdentity
-            markEnd.m34 = -1.0 / 700.0
-            markEnd = CATransform3DScale(markEnd, 1.65, 1.65, 1)
-            markEnd = CATransform3DRotate(markEnd, -14 * .pi / 180, 1, 0, 0)
+            markEnd.m34 = Tokens.LaunchIntro.perspective
+            markEnd = CATransform3DScale(markEnd, Tokens.LaunchIntro.zoomScale, Tokens.LaunchIntro.zoomScale, 1)
+            markEnd = CATransform3DRotate(markEnd, Tokens.LaunchIntro.tiltRadians, 1, 0, 0)
 
             let markAnim = CABasicAnimation(keyPath: "transform")
             markAnim.fromValue = CATransform3DIdentity

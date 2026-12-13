@@ -1,5 +1,57 @@
 import UIKit
 
+/// Shared column header (`Set | [Last |] kg/lb | Reps | RIR | Done`) used by Workout and Edit Workout.
+final class SetColumnHeaderView: UIView {
+    private let unitLabel: UILabel
+
+    init(unit: WeightUnit, includeLast: Bool) {
+        self.unitLabel = makeLabel(unit.rawValue, font: Tokens.Font.t12, color: Tokens.Color.muted, lines: 1)
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+
+        let stack = UIStackView()
+        stack.axis = .horizontal
+        stack.spacing = Tokens.Space.s1
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: topAnchor),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor),
+        ])
+
+        let setLbl = makeLabel("Set", font: Tokens.Font.t12, color: Tokens.Color.muted, lines: 1)
+        let repsLbl = makeLabel("Reps", font: Tokens.Font.t12, color: Tokens.Color.muted, lines: 1)
+        let rirLbl = makeLabel("RIR", font: Tokens.Font.t12, color: Tokens.Color.muted, lines: 1)
+        let doneLbl = makeLabel("Done", font: Tokens.Font.t12, color: Tokens.Color.muted, lines: 1)
+        var labels: [UILabel] = [setLbl]
+        var constraints: [NSLayoutConstraint] = [
+            setLbl.widthAnchor.constraint(equalToConstant: Tokens.Size.colSet),
+            doneLbl.widthAnchor.constraint(equalToConstant: Tokens.Size.colDone),
+            repsLbl.widthAnchor.constraint(equalTo: unitLabel.widthAnchor),
+            rirLbl.widthAnchor.constraint(equalTo: unitLabel.widthAnchor),
+        ]
+        if includeLast {
+            let lastLbl = makeLabel("Last", font: Tokens.Font.t12, color: Tokens.Color.muted, lines: 1)
+            labels.append(lastLbl)
+            constraints.append(lastLbl.widthAnchor.constraint(equalToConstant: Tokens.Size.colLast))
+        }
+        labels.append(contentsOf: [unitLabel, repsLbl, rirLbl, doneLbl])
+        for l in labels {
+            l.textAlignment = .center
+            stack.addArrangedSubview(l)
+        }
+        NSLayoutConstraint.activate(constraints)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func setUnit(_ unit: WeightUnit) {
+        unitLabel.text = unit.rawValue
+    }
+}
+
 /// Persistent UIKit exercise card with a clipsToBounds viewport so its height animates in lockstep
 /// with sibling cards' Y positions (zero collision on expand/collapse).
 final class ExerciseCardView: UIView {
@@ -63,8 +115,7 @@ final class ExerciseCardView: UIView {
 
     // Open body (column headers + set rows + Add set)
     private let bodyContainer = UIView()
-    private let colHeader = UIView()
-    private let colUnitLabel = makeLabel("kg", font: Tokens.Font.t12, color: Tokens.Color.muted, lines: 1)
+    private let colHeader = SetColumnHeaderView(unit: .kg, includeLast: true)
     private let rowsStack = UIStackView()
     private let addSetBtn = UIButton(type: .system)
 
@@ -240,33 +291,6 @@ final class ExerciseCardView: UIView {
 
     private func setupColumnHeader() {
         colHeader.translatesAutoresizingMaskIntoConstraints = false
-        let stack = UIStackView()
-        stack.axis = .horizontal
-        stack.spacing = Tokens.Space.s1
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        colHeader.addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: colHeader.topAnchor),
-            stack.bottomAnchor.constraint(equalTo: colHeader.bottomAnchor),
-            stack.leadingAnchor.constraint(equalTo: colHeader.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: colHeader.trailingAnchor),
-        ])
-        let setLbl = makeLabel("Set", font: Tokens.Font.t12, color: Tokens.Color.muted, lines: 1)
-        let lastLbl = makeLabel("Last", font: Tokens.Font.t12, color: Tokens.Color.muted, lines: 1)
-        let repsLbl = makeLabel("Reps", font: Tokens.Font.t12, color: Tokens.Color.muted, lines: 1)
-        let rirLbl = makeLabel("RIR", font: Tokens.Font.t12, color: Tokens.Color.muted, lines: 1)
-        let doneLbl = makeLabel("Done", font: Tokens.Font.t12, color: Tokens.Color.muted, lines: 1)
-        for l in [setLbl, lastLbl, colUnitLabel, repsLbl, rirLbl, doneLbl] {
-            l.textAlignment = .center
-            stack.addArrangedSubview(l)
-        }
-        NSLayoutConstraint.activate([
-            setLbl.widthAnchor.constraint(equalToConstant: Tokens.Size.colSet),
-            lastLbl.widthAnchor.constraint(equalToConstant: Tokens.Size.colLast),
-            doneLbl.widthAnchor.constraint(equalToConstant: Tokens.Size.colDone),
-            repsLbl.widthAnchor.constraint(equalTo: colUnitLabel.widthAnchor),
-            rirLbl.widthAnchor.constraint(equalTo: colUnitLabel.widthAnchor),
-        ])
     }
 
     /// Updates card content and returns true ONLY when expanded/collapsed state actually flipped.
@@ -300,7 +324,7 @@ final class ExerciseCardView: UIView {
         removeExBtn.accessibilityLabel = "Remove \(ex.name)"
         moreBtn.isHidden = cfg.armedHeader
         removeExBtn.isHidden = !cfg.armedHeader
-        colUnitLabel.text = cfg.unit.rawValue
+        colHeader.setUnit(cfg.unit)
 
         // ONLY build/update set rows when this card is expanded (keeps Start/Continue workout instant!)
         if cfg.isExpanded {

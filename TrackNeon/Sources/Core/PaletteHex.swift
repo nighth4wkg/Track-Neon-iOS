@@ -35,3 +35,25 @@ enum PaletteHex {
     static let greenTop: UInt32   = 0x5AEE9A
     static let greenBot: UInt32   = 0x44DC87
 }
+
+/// Shared spacing & typography constants for `TrackNeonWidgets` (SwiftUI target cannot import UIKit `Tokens`).
+enum WidgetMetrics {
+    static let padH: CGFloat = 16
+    static let padV: CGFloat = 14
+    static let stackGap: CGFloat = 14
+    static let rowGap: CGFloat = 12
+    static let tightGap: CGFloat = 6
+    static let microGap: CGFloat = 2
+    static let badgeFont: CGFloat = 11
+    static let metaFont: CGFloat = 12
+    static let bodyFont: CGFloat = 15
+    static let titleFont: CGFloat = 16
+    static let goFont: CGFloat = 28
+    static let timerFont: CGFloat = 32
+    static let wellLarge: CGFloat = 46
+    static let ringLarge: CGFloat = 30
+    static let checkLarge: CGFloat = 18
+    static let wellCompact: CGFloat = 38
+    static let ringCompact: CGFloat = 24
+    static let checkCompact: CGFloat = 15
+}

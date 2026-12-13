@@ -194,25 +194,41 @@ enum Tokens {
         static let tab: CGFloat = 22
     }
 
-    enum Font {
-        static let t12Regular = UIFont.systemFont(ofSize: 12, weight: .regular)
-        static let t12       = UIFont.systemFont(ofSize: 12, weight: .semibold)
-        static let t12Bold   = UIFont.systemFont(ofSize: 12, weight: .bold)
-        static let t14       = UIFont.systemFont(ofSize: 15, weight: .regular)
-        static let t14Strong = UIFont.systemFont(ofSize: 15, weight: .semibold)
-        static let t14Bold   = UIFont.systemFont(ofSize: 15, weight: .bold)
-        static let t16       = UIFont.systemFont(ofSize: 17, weight: .semibold)
-        static let t16Bold   = UIFont.systemFont(ofSize: 17, weight: .bold)
-        static let t20       = UIFont.systemFont(ofSize: 20, weight: .bold)
-        static let t28       = UIFont.monospacedDigitSystemFont(ofSize: 28, weight: .bold)
-        static let t32       = UIFont.systemFont(ofSize: 32, weight: .bold)
-        static let t36       = UIFont.systemFont(ofSize: 36, weight: .heavy)
+    enum LaunchIntro {
+        static let markSize: CGFloat = 68
+        static let beatDuration: TimeInterval = 0.48
+        static let zoomDuration: TimeInterval = 0.34
+        static let pauseDuration: TimeInterval = 0.02
+        static let beatScales: [CGFloat] = [0.76, 1.12, 0.97, 1.08, 1.0]
+        static let beatKeyTimes: [NSNumber] = [0, 0.30, 0.52, 0.74, 1.0]
+        static let perspective: CGFloat = -1.0 / 700.0
+        static let zoomScale: CGFloat = 1.65
+        static let tiltRadians: CGFloat = -14 * .pi / 180
+    }
 
-        static let t12Num    = UIFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
-        static let t14Num    = UIFont.monospacedDigitSystemFont(ofSize: 15, weight: .regular)
-        static let t14NumStr = UIFont.monospacedDigitSystemFont(ofSize: 15, weight: .semibold)
-        static let t16Num    = UIFont.monospacedDigitSystemFont(ofSize: 17, weight: .semibold)
-        static let t20Num    = UIFont.monospacedDigitSystemFont(ofSize: 20, weight: .bold)
+    enum Font {
+        private static func scaled(_ font: UIFont, style: UIFont.TextStyle, max: CGFloat) -> UIFont {
+            UIFontMetrics(forTextStyle: style).scaledFont(for: font, maximumPointSize: max)
+        }
+
+        static let t12Regular = scaled(.systemFont(ofSize: 12, weight: .regular), style: .caption1, max: 16)
+        static let t12        = scaled(.systemFont(ofSize: 12, weight: .semibold), style: .caption1, max: 16)
+        static let t12Bold    = scaled(.systemFont(ofSize: 12, weight: .bold), style: .caption1, max: 16)
+        static let t14        = scaled(.systemFont(ofSize: 15, weight: .regular), style: .subheadline, max: 20)
+        static let t14Strong  = scaled(.systemFont(ofSize: 15, weight: .semibold), style: .subheadline, max: 20)
+        static let t14Bold    = scaled(.systemFont(ofSize: 15, weight: .bold), style: .subheadline, max: 20)
+        static let t16        = scaled(.systemFont(ofSize: 17, weight: .semibold), style: .body, max: 22)
+        static let t16Bold    = scaled(.systemFont(ofSize: 17, weight: .bold), style: .body, max: 22)
+        static let t20        = scaled(.systemFont(ofSize: 20, weight: .bold), style: .title3, max: 26)
+        static let t28        = scaled(.monospacedDigitSystemFont(ofSize: 28, weight: .bold), style: .title1, max: 36)
+        static let t32        = scaled(.systemFont(ofSize: 32, weight: .bold), style: .largeTitle, max: 40)
+        static let t36        = scaled(.systemFont(ofSize: 36, weight: .heavy), style: .largeTitle, max: 44)
+
+        static let t12Num     = scaled(.monospacedDigitSystemFont(ofSize: 12, weight: .semibold), style: .caption1, max: 16)
+        static let t14Num     = scaled(.monospacedDigitSystemFont(ofSize: 15, weight: .regular), style: .subheadline, max: 20)
+        static let t14NumStr  = scaled(.monospacedDigitSystemFont(ofSize: 15, weight: .semibold), style: .subheadline, max: 20)
+        static let t16Num     = scaled(.monospacedDigitSystemFont(ofSize: 17, weight: .semibold), style: .body, max: 22)
+        static let t20Num     = scaled(.monospacedDigitSystemFont(ofSize: 20, weight: .bold), style: .title3, max: 26)
     }
 
     static func symbol(_ name: String, size: CGFloat = IconSize.regular, weight: UIImage.SymbolWeight = .medium) -> UIImage? {
