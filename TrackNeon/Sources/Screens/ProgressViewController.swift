@@ -20,6 +20,7 @@ final class ProgressViewController: UIViewController {
     nonisolated(unsafe) private var observerId: UUID?
     private var isDirty = false
     private var cachedLifts: [LiftSummary] = []
+    private var cachedLiftsRevision = -1
 
     private var period: ActivityPeriod = .week
     private var measure: Measure = .volume
@@ -287,7 +288,11 @@ final class ProgressViewController: UIViewController {
         highlightsHost.addArrangedSubview(spacer(Tokens.Space.s3))
         highlightsHost.addArrangedSubview(r2)
 
-        cachedLifts = computeLifts(data.sessions)
+        let rev = TrackStore.shared.currentSessionsRevision
+        if cachedLiftsRevision != rev {
+            cachedLifts = computeLifts(data.sessions)
+            cachedLiftsRevision = rev
+        }
         refreshExercisesList(animated: false)
     }
 
@@ -327,12 +332,9 @@ final class ProgressViewController: UIViewController {
 
         let cal = Calendar.current
         let nowDate = Date(timeIntervalSince1970: Double(now) / 1000)
+        struct BarBucket { let label: String; let full: String; let from: Int64; let to: Int64 }
         struct BarItem { let label: String; let full: String; let value: Double }
-        var bars: [BarItem] = []
-
-        func sumRange(_ a: Int64, _ b: Int64) -> Double {
-            amount(sessions.filter { guard let f = $0.finishedAt else { return false }; return f >= a && f < b })
-        }
+        var buckets: [BarBucket] = []
 
         switch period {
         case .day:
@@ -345,7 +347,7 @@ final class ProgressViewController: UIViewController {
                 let to = Int64(cal.date(byAdding: .day, value: 1, to: dayDate)!.timeIntervalSince1970 * 1000)
                 let wd = (cal.component(.weekday, from: dayDate) + 5) % 7
                 let isToday = (d == 6)
-                bars.append(BarItem(label: shortDays[wd], full: isToday ? "Today" : fullDays[wd], value: sumRange(from, to)))
+                buckets.append(BarBucket(label: shortDays[wd], full: isToday ? "Today" : fullDays[wd], from: from, to: to))
             }
         case .week:
             let thisWeekStart = Date(timeIntervalSince1970: Double(Metrics.weekStart(now)) / 1000)
@@ -356,7 +358,7 @@ final class ProgressViewController: UIViewController {
                 let wkDate = cal.date(byAdding: .day, value: offset * 7, to: thisWeekStart)!
                 let from = Int64(wkDate.timeIntervalSince1970 * 1000)
                 let to = Int64(cal.date(byAdding: .day, value: 7, to: wkDate)!.timeIntervalSince1970 * 1000)
-                bars.append(BarItem(label: shortWks[idx], full: fullWks[idx], value: sumRange(from, to)))
+                buckets.append(BarBucket(label: shortWks[idx], full: fullWks[idx], from: from, to: to))
             }
         case .month:
             let comps = cal.dateComponents([.year, .month], from: nowDate)
@@ -370,9 +372,22 @@ final class ProgressViewController: UIViewController {
                 let from = Int64(mDate.timeIntervalSince1970 * 1000)
                 let to = Int64(nextM.timeIntervalSince1970 * 1000)
                 let mIdx = max(0, min(11, cal.component(.month, from: mDate) - 1))
-                bars.append(BarItem(label: shortMonths[mIdx], full: fullMonths[mIdx], value: sumRange(from, to)))
+                buckets.append(BarBucket(label: shortMonths[mIdx], full: fullMonths[mIdx], from: from, to: to))
             }
         }
+
+        // Single-pass bucketing over sessions (O(sessions) instead of O(bars * sessions))
+        var totals = Array(repeating: 0.0, count: buckets.count)
+        if let minFrom = buckets.first?.from, let maxTo = buckets.last?.to {
+            for s in sessions {
+                guard let f = s.finishedAt, f >= minFrom && f < maxTo else { continue }
+                for (i, b) in buckets.enumerated() where f >= b.from && f < b.to {
+                    totals[i] += amount([s])
+                    break
+                }
+            }
+        }
+        let bars: [BarItem] = zip(buckets, totals).map { BarItem(label: $0.label, full: $0.full, value: $1) }
 
         let lastIdx = max(0, bars.count - 1)
         let activeIdx = (selectedBarIndex != nil && selectedBarIndex! < bars.count) ? selectedBarIndex! : lastIdx

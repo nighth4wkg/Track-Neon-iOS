@@ -40,6 +40,7 @@ final class TrackStore {
     private let unreadableURL: URL
     private var saveWorkItem: DispatchWorkItem?
     private var sessionsRevision: UInt64 = 0
+    var currentSessionsRevision: Int { Int(sessionsRevision) }
     private var persistedSessionsRevision: UInt64 = 0
     private var observers: [UUID: (mask: StoreChange, handler: (StoreChange) -> Void)] = [:]
 
@@ -291,11 +292,12 @@ final class TrackStore {
         } else {
             synced = updated
         }
-        let next = Metrics.prepareTraining(synced)
+        let sessionsChanged = synced.sessions != current.sessions
+        let next = (sessionsChanged || synced.questVersion == 0) ? Metrics.prepareTraining(synced) : synced
 
         var diff: StoreChange = []
         if next.splits != current.splits { diff.insert(.splits) }
-        if next.sessions != current.sessions { diff.insert(.sessions) }
+        if sessionsChanged || next.sessions != current.sessions { diff.insert(.sessions) }
         if next.active != current.active { diff.insert(.active) }
         if next.settings != current.settings { diff.insert(.settings) }
         if next.restUntil != current.restUntil { diff.insert(.rest) }
@@ -312,6 +314,7 @@ final class TrackStore {
             savedRealState = state
         }
         state = Metrics.prepareTraining(demo)
+        sessionsRevision += 1
         notify(.all)
     }
 
@@ -319,6 +322,7 @@ final class TrackStore {
         guard let real = savedRealState else { return }
         savedRealState = nil
         state = real
+        sessionsRevision += 1
         notify(.all)
     }
 

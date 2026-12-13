@@ -5,6 +5,19 @@ final class RankViewController: UIViewController {
     private let stack = UIStackView()
     nonisolated(unsafe) private var observerId: UUID?
     private var isDirty = false
+    private var cachedRanksKey: (rev: Int, bw: Double, choices: [String: String])?
+    private var cachedRanks: [MuscleRank] = []
+
+    private func ranksFor(sessions: [Session], bw: Double, choices: [String: String]) -> [MuscleRank] {
+        let rev = TrackStore.shared.currentSessionsRevision
+        if let k = cachedRanksKey, k.rev == rev, k.bw == bw, k.choices == choices {
+            return cachedRanks
+        }
+        let computed = MuscleRanks.compute(sessions, bodyweightKg: bw, choices: choices)
+        cachedRanksKey = (rev, bw, choices)
+        cachedRanks = computed
+        return computed
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -72,7 +85,7 @@ final class RankViewController: UIViewController {
         let unit = data.settings.unit
         let bw = data.settings.bodyweight
         let choices = data.settings.lifts ?? [:]
-        let ranks = bw.map { MuscleRanks.compute(data.sessions, bodyweightKg: $0, choices: choices) } ?? []
+        let ranks = bw.map { ranksFor(sessions: data.sessions, bw: $0, choices: choices) } ?? []
         let ranked = ranks.filter { $0.best != nil }
 
         // Header
@@ -498,7 +511,7 @@ final class RankViewController: UIViewController {
         guard let bw = data.settings.bodyweight else { return }
         let unit = data.settings.unit
         let choices = data.settings.lifts ?? [:]
-        let ranks = MuscleRanks.compute(data.sessions, bodyweightKg: bw, choices: choices)
+        let ranks = ranksFor(sessions: data.sessions, bw: bw, choices: choices)
         let ranked = ranks.filter { $0.best != nil }
 
         var showWeight = false

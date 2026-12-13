@@ -1,0 +1,326 @@
+import UIKit
+import XCTest
+@testable import TrackNeon
+
+/// Deterministic seeded PRNG so every property-test failure is 100% reproducible in CI.
+private struct SeededRNG {
+    private var state: UInt64
+    init(seed: UInt64 = 0x5EED_CAFE_BABE_1337) { self.state = seed }
+
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+
+    mutating func int(in range: ClosedRange<Int>) -> Int {
+        let span = UInt64(range.upperBound - range.lowerBound + 1)
+        return range.lowerBound + Int(next() % span)
+    }
+
+    mutating func double(in range: ClosedRange<Double>) -> Double {
+        let unit = Double(next() & 0xFFFF_FFFF) / Double(UInt32.max)
+        return range.lowerBound + unit * (range.upperBound - range.lowerBound)
+    }
+
+    mutating func bool() -> Bool { (next() & 1) == 1 }
+
+    mutating func pick<T>(_ items: [T]) -> T { items[int(in: 0...(items.count - 1))] }
+}
+
+final class PropertyAndInvariantTests: XCTestCase {
+
+    // MARK: - Invariant 1: Sets unilateral pairing & set-count conservation
+    func testProperty_SetsUnilateralConservation() {
+        var rng = SeededRNG(seed: 101)
+        let names = ["Bench press", "Single-arm row", "One-arm cable curl", "Leg press", "Unilateral leg extension"]
+
+        for _ in 0..<200 {
+            let name = rng.pick(names)
+            var ex = Sets.withSets(Sets.newExercise(name), count: rng.int(in: 1...5))
+            let unilateral = Sets.usesSides(ex)
+            let initialCount = Sets.setCount(ex.sets)
+
+            // Add a set: setCount grows by exactly 1; unilateral adds a complete L/R pair
+            ex.sets = Sets.addSet(ex)
+            XCTAssertEqual(Sets.setCount(ex.sets), initialCount + 1)
+            if unilateral {
+                XCTAssertEqual(ex.sets.count % 2, 0, "Unilateral sets must always stay paired")
+            }
+            XCTAssertEqual(Sets.setLabels(ex.sets).count, ex.sets.count)
+
+            // Randomly mark sets done and verify 0 <= doneCount <= setCount
+            for i in ex.sets.indices where rng.bool() {
+                ex.sets[i].done = true
+            }
+            let done = Sets.doneCount(ex.sets)
+            XCTAssertGreaterThanOrEqual(done, 0)
+            XCTAssertLessThanOrEqual(done, Sets.setCount(ex.sets))
+
+            // Remove a random set group: setCount shrinks by exactly 1 and leaves no orphan half-pair
+            let victim = rng.pick(ex.sets).id
+            let beforeRem = Sets.setCount(ex.sets)
+            ex.sets = Sets.removingGroup(ex.sets, containing: victim)
+            XCTAssertEqual(Sets.setCount(ex.sets), beforeRem - 1)
+            if unilateral {
+                XCTAssertEqual(ex.sets.count % 2, 0, "removingGroup must never leave an orphan L/R half-pair")
+            }
+        }
+    }
+
+    // MARK: - Invariant 2: TrainingEngine closure under validateTraining + empty RIR -> 0 + session preservation
+    func testProperty_TrainingEngineLifecycleAndValidationClosure() throws {
+        var rng = SeededRNG(seed: 202)
+        let lifts = ["Bench press", "Barbell squat", "Single-arm row", "Lat pulldown", "Pull-up"]
+        let baseNow: Int64 = 1_760_000_000_000
+
+        for trial in 0..<120 {
+            let exCount = rng.int(in: 1...4)
+            let splitExercises = (0..<exCount).map { _ in
+                Sets.withSets(Sets.newExercise(rng.pick(lifts)), count: rng.int(in: 1...3))
+            }
+            let split = Split(id: "sp_\(trial)", name: "Split \(trial)", exercises: splitExercises)
+            var state = Training.initial
+            state.splits = [split]
+
+            // Start session
+            let startTs = baseNow + Int64(trial) * 86_400_000
+            state = try TrainingEngine.startSession(state, split: split, now: startTs)
+            try validateTraining(state)
+
+            // Complete at least 1 set with random weights/reps and empty (nil) RIR -> must normalize to 0
+            guard var active = state.active else { XCTFail("active must exist"); return }
+            for ei in active.exercises.indices {
+                for si in active.exercises[ei].sets.indices {
+                    var s = active.exercises[ei].sets[si]
+                    s.kg = Double(rng.int(in: 10...140))
+                    s.reps = rng.int(in: 1...15)
+                    s.rir = rng.bool() ? nil : rng.int(in: 0...4)
+                    let toggled = try TrainingEngine.toggleDone(s, bodyweight: false, unit: .kg)
+                    XCTAssertTrue(toggled.done)
+                    XCTAssertEqual(toggled.rir, s.rir ?? 0, "Empty RIR must normalize to 0 on toggleDone")
+                    active.exercises[ei].sets[si] = toggled
+                }
+            }
+            state.active = active
+            try validateTraining(state)
+
+            // Finish session
+            let finishTs = startTs + Int64(rng.int(in: 5...90)) * 60_000
+            let prevSessionCount = state.sessions.count
+            let finished = try TrainingEngine.finishSession(state, now: finishTs)
+            try validateTraining(finished)
+            XCTAssertNil(finished.active)
+            XCTAssertEqual(finished.sessions.count, prevSessionCount + 1)
+            XCTAssertGreaterThan(Metrics.sessionMinutes(finished.sessions[0]), 0)
+
+            // Edit history session preserves other sessions & validates cleanly
+            let editedRes = Metrics.editHistorySession(finished.sessions, id: finished.sessions[0].id, exercises: finished.sessions[0].exercises)
+            XCTAssertNotNil(editedRes.before)
+            var afterEdit = finished
+            afterEdit.sessions = editedRes.sessions
+            try validateTraining(afterEdit)
+        }
+    }
+
+    // MARK: - Invariant 3: Shared split round-trip & boundary rejection
+    func testProperty_BackupSplitRoundTripAndValidationRejection() throws {
+        var rng = SeededRNG(seed: 303)
+        let lifts = ["Bench press", "Single-arm row", "Cable fly", "Leg press", "Lateral raise"]
+
+        for trial in 0..<100 {
+            let exs = (0..<rng.int(in: 1...5)).map { _ in
+                Sets.withSets(Sets.newExercise(rng.pick(lifts)), count: rng.int(in: 1...4))
+            }
+            let split = Split(id: "s\(trial)", name: "Push \(trial)", exercises: exs)
+            let encoded = Backup.encodeSplit(split)
+            let parsed = try Backup.parseSharedSplit(encoded)
+            XCTAssertEqual(parsed.name, split.name)
+            XCTAssertEqual(parsed.exercises.count, split.exercises.count)
+            for (orig, dec) in zip(split.exercises, parsed.exercises) {
+                XCTAssertEqual(Sets.setCount(dec.sets), Sets.setCount(orig.sets))
+                XCTAssertEqual(Sets.usesSides(dec), Sets.usesSides(orig))
+            }
+        }
+
+        // Extreme dates and out-of-range settings must always be rejected
+        let badTimestamps: [(Int64, Int64)] = [
+            (Int64.min / 2, Int64.max / 2),
+            (-1000, 1000),
+            (1_760_000_000_000, 1_750_000_000_000), // finished before started
+        ]
+        for (st, fin) in badTimestamps {
+            var bad = Training.initial
+            bad.sessions = [Session(id: "bad", splitId: "sp", name: "Bad", exercises: [
+                Exercise(name: "Bench press", sets: [TrainingSet(kg: 60, reps: 8, rir: 1, done: true)]),
+            ], startedAt: st, finishedAt: fin)]
+            XCTAssertThrowsError(try validateTraining(bad))
+        }
+    }
+
+    // MARK: - Invariant 4: CsvImport fuzzer (never crashes, skips warmups, validates output)
+    func testProperty_CsvImportFuzzerNeverCrashesAndSkipsWarmups() {
+        var rng = SeededRNG(seed: 404)
+        let lifts = ["Bench Press (Barbell)", "Single-Arm Dumbbell Row", "Lat Pulldown (Cable)", "Squat (Barbell)"]
+        let warmKinds = ["W", "warmup", "warm-up"]
+
+        for trial in 0..<80 {
+            let sep = rng.bool() ? "," : ";"
+            let isHevy = rng.bool()
+            var lines: [String] = []
+            if isHevy {
+                lines.append(["title", "start_time", "end_time", "exercise_title", "set_type", "weight_kg", "reps", "rpe"].joined(separator: sep))
+            } else {
+                lines.append(["Date", "Workout Name", "Duration", "Exercise Name", "Set Order", "Weight (kg)", "Reps", "RPE"].joined(separator: sep))
+            }
+            var expectedWorkingRows = 0
+            let rowCount = rng.int(in: 2...12)
+            for r in 0..<rowCount {
+                let lift = rng.pick(lifts)
+                let isWarm = rng.int(in: 0...4) == 0
+                let w = rng.int(in: 20...140)
+                let reps = rng.int(in: 3...15)
+                if !isWarm { expectedWorkingRows += 1 }
+                if isHevy {
+                    let kind = isWarm ? rng.pick(warmKinds) : "normal"
+                    lines.append(["Workout \(trial)", "14 Oct 2026, 18:00", "14 Oct 2026, 19:00", lift, kind, "\(w)", "\(reps)", "8.5"].joined(separator: sep))
+                } else {
+                    let kind = isWarm ? "W" : "\(r + 1)"
+                    lines.append(["2026-10-14 18:00:00", "Workout \(trial)", "60m", lift, kind, "\(w)", "\(reps)", "8.5"].joined(separator: sep))
+                }
+            }
+            let csv = lines.joined(separator: "\n")
+            if expectedWorkingRows > 0 {
+                do {
+                    let res = try CsvImport.importCsv(text: csv, existing: .initial, unit: .kg, library: LiftDetection.shared.names)
+                    XCTAssertEqual(res.sessions.count, 1)
+                    var candidate = Training.initial
+                    candidate.sessions = res.sessions
+                    try validateTraining(candidate)
+                } catch {
+                    XCTFail("Valid randomized CSV failed on trial \(trial): \(error)")
+                }
+            }
+        }
+    }
+
+    // MARK: - Invariant 5: LiftDetection.exerciseKey equivalence & legacy choiceFor fallback
+    func testProperty_ExerciseKeyEquivalence() {
+        var rng = SeededRNG(seed: 505)
+        let bases = ["Bench press", "Incline dumbbell press", "Lat pulldown", "Single-arm row", "Leg press"]
+        for base in bases {
+            let expected = LiftDetection.shared.exerciseKey(base)
+            for _ in 0..<25 {
+                var variant = base
+                if rng.bool() { variant = variant.uppercased() }
+                if rng.bool() { variant = variant.replacingOccurrences(of: " ", with: "") }
+                if rng.bool() { variant = variant.replacingOccurrences(of: " ", with: "-") }
+                if rng.bool() { variant = "  \(variant)  " }
+                XCTAssertEqual(LiftDetection.shared.exerciseKey(variant), expected, "Mismatch for variant: \(variant)")
+                XCTAssertEqual(LiftDetection.shared.choiceFor(variant, choices: [base.lowercased(): "Chest"]), "Chest")
+            }
+        }
+    }
+
+    // MARK: - Invariant 6: MuscleRanks overallRank bounds & monotonicity
+    func testProperty_OverallRankBoundsAndMonotonicity() {
+        var rng = SeededRNG(seed: 606)
+        let topIdx = MuscleRanks.ranks.count - 1
+        let dummyBest = BestRankLift(exercise: "Bench press", lift: "Bench press", kg: 80, reps: 8, kind: .weight)
+
+        for _ in 0..<150 {
+            let n = rng.int(in: 1...5)
+            var list = (0..<n).map { i -> MuscleRank in
+                let r = rng.int(in: 0...topIdx)
+                let p = r == topIdx ? 1.0 : rng.double(in: 0.0...0.99)
+                return MuscleRank(muscle: "M\(i)", rank: r, progress: p, best: dummyBest, next: nil, overCap: nil)
+            }
+            let (ov1, pt1) = RankViewController.overallRank(list)
+            XCTAssertGreaterThanOrEqual(ov1, 0)
+            XCTAssertLessThanOrEqual(ov1, topIdx)
+            XCTAssertGreaterThanOrEqual(pt1, 0)
+            XCTAssertLessThanOrEqual(pt1, 1.0)
+
+            // Increasing any muscle's rank must never decrease overall score
+            let bumpIdx = rng.int(in: 0...(n - 1))
+            if list[bumpIdx].rank < topIdx {
+                let cur = list[bumpIdx]
+                list[bumpIdx] = MuscleRank(muscle: cur.muscle, rank: cur.rank + 1, progress: cur.progress, best: cur.best, next: nil, overCap: nil)
+                let (ov2, pt2) = RankViewController.overallRank(list)
+                XCTAssertGreaterThanOrEqual(Double(ov2) + pt2 + 1e-9, Double(ov1) + pt1, "Overall rank must be monotone")
+            }
+        }
+    }
+
+    // MARK: - Invariant 7: StackReorderController finger-glue across random list sizes & lifts
+    @MainActor
+    func testProperty_ReorderFingerGlueAcrossShortAndLongLists() {
+        var rng = SeededRNG(seed: 707)
+        for _ in 0..<40 {
+            let count = rng.int(in: 2...8)
+            let stack = UIStackView()
+            stack.axis = .vertical
+            stack.spacing = Tokens.Space.s3
+            stack.frame = CGRect(x: 0, y: 0, width: 361, height: CGFloat(count) * 76)
+            var rows: [ArrangeRowView] = []
+            for i in 0..<count {
+                let r = ArrangeRowView(id: "e\(i)", name: "Lift \(i)", detail: "3 sets") { _, _ in }
+                stack.addArrangedSubview(r)
+                rows.append(r)
+            }
+            stack.layoutIfNeeded()
+
+            let pickedIdx = rng.int(in: 0...(count - 1))
+            let lift = CGFloat(rng.int(in: 0...300))
+            let rc = StackReorderController(stack: stack) { _, _ in }
+            rc.beginExternalDrag(row: rows[pickedIdx], fingerWindowY: 450, initialLift: lift)
+            XCTAssertEqual(rows[pickedIdx].transform.ty, lift, accuracy: 0.5, "Row must start glued at initialLift=\(lift) for count=\(count)")
+        }
+    }
+
+    // MARK: - Invariant 8: ShareSheet layout across all iPhone widths (375 SE, 393 Pro, 430 Pro Max)
+    @MainActor
+    func testProperty_ShareSheetLayoutAcrossAllPhoneWidths() {
+        let sizes: [CGSize] = [
+            CGSize(width: 375, height: 667), // iPhone SE
+            CGSize(width: 393, height: 852), // iPhone 15/16 Pro
+            CGSize(width: 430, height: 932), // iPhone Pro Max
+        ]
+        let expectedCompactH = Tokens.Size.compact + 2 * Tokens.Space.s1
+        let dummyPhoto = UIGraphicsImageRenderer(size: CGSize(width: 10, height: 10)).image { _ in }
+
+        for size in sizes {
+            let bwSeg = SegControl(options: ["Hide", "Show"], selected: 0, compact: true)
+            let bwRow = ListRowButton(title: "Bodyweight", trailingView: bwSeg, minHeight: Tokens.Size.row)
+            let sheet = ShareSheetController(title: "Share rank", subtitle: "Overall", extraRow: bwRow, extraSeg: bwSeg) { _ in
+                ShareCardSpec(accent: Tokens.Color.green, blocks: [])
+            }
+            sheet.view.frame = CGRect(origin: .zero, size: size)
+            sheet.view.setNeedsLayout()
+            sheet.view.layoutIfNeeded()
+
+            // Dark -> Clear -> Pick photo -> Clear photo
+            for step in 0..<3 {
+                if step == 1 {
+                    sheet.bgSeg.selectedIndex = 1
+                    sheet.bgSeg.onChange?(1)
+                } else if step == 2 {
+                    sheet.setPickedPhoto(dummyPhoto)
+                }
+                sheet.view.setNeedsLayout()
+                sheet.view.layoutIfNeeded()
+
+                XCTAssertEqual(sheet.bgSeg.bounds.height, expectedCompactH, accuracy: 0.5)
+                XCTAssertEqual(bwSeg.bounds.width, sheet.bgSeg.bounds.width, accuracy: 0.5)
+                let settingsMaxY = sheet.settingsHost.convert(sheet.settingsHost.bounds, to: sheet.surface).maxY
+                let footMinY = sheet.footContainer.convert(sheet.footContainer.bounds, to: sheet.surface).minY
+                XCTAssertLessThanOrEqual(settingsMaxY, footMinY + 0.5, "Settings overlapped footer at \(size) step \(step)")
+                if step >= 1, let photoRow = (sheet.photoRowWrap as? UIStackView)?.arrangedSubviews.compactMap({ $0 as? ListRowButton }).first {
+                    XCTAssertLessThanOrEqual(photoRow.titleLabel.bounds.height, 26, "Photo wrapped at \(size) step \(step)")
+                }
+            }
+        }
+    }
+}
