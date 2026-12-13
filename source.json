@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.116",
+          "buildVersion": "116",
+          "date": "2026-12-13T08:43:23Z",
+          "localizedDescription": "Keep hold-to-arrange row glued under finger on short exercise lists",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.116/TrackNeon.ipa",
+          "size": 1820521,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.115",
           "buildVersion": "115",
           "date": "2026-12-13T08:14:42Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Match Edit workout 1:1 with WorkoutViewController: top-right Save pill, TileRingView closed cards, top-right ... open header, fixed Done column swipe-to-delete (zero field squish), centered + Add set",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.106/TrackNeon.ipa",
           "size": 1811625,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.105",
-          "buildVersion": "105",
-          "date": "2026-12-13T04:36:43Z",
-          "localizedDescription": "Fix Motion.glideList call in EditSessionSheet",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.105/TrackNeon.ipa",
-          "size": 1802421,
           "minOSVersion": "26.0"
         }
       ],
