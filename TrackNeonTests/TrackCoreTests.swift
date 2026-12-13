@@ -811,4 +811,51 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertEqual(Sets.plannedCount(split.exercises), 3)
         XCTAssertFalse(SplitTemplates.all.contains { $0.name == SplitTemplates.tutorial.name })
     }
+
+    func testOpenAuditBugFixes() throws {
+        // #5 Extreme dates rejected by validateTraining and never overflow sessionMinutes
+        var bad = Training.initial
+        bad.sessions = [Session(name: "Bad", exercises: [
+            Exercise(name: "Bench press", sets: [TrainingSet(kg: 60, reps: 5, rir: 1, done: true)]),
+        ], startedAt: Int64.min / 2, finishedAt: Int64.max / 2)]
+        XCTAssertThrowsError(try validateTraining(bad)) { err in
+            XCTAssertTrue(err.localizedDescription.contains("Session dates"))
+        }
+        XCTAssertGreaterThan(Metrics.sessionMinutes(bad.sessions[0]), 0)
+
+        // #13 Backup.parse preserves real validation error message
+        var badBw = Training.initial
+        badBw.settings.bodyweight = 999
+        let badBwData = try JSONEncoder().encode(badBw)
+        XCTAssertThrowsError(try Backup.parse(badBwData)) { err in
+            XCTAssertEqual(err.localizedDescription, "Bodyweight is out of range.")
+        }
+
+        // #8 Unilateral detection on pasted split and AI import
+        let pasted = try Backup.parseSharedSplit("Track Split: Arms\n- Single-arm row · 2")
+        XCTAssertEqual(pasted.exercises[0].sets.count, 4)
+        XCTAssertEqual(pasted.exercises[0].sets[0].side, .left)
+        XCTAssertEqual(pasted.exercises[0].sets[1].side, .right)
+
+        let aiDraft = AiWorkout(name: "Back", exercises: [
+            AiExercise(name: "Single-arm row", sets: [AiSet(weight: 30, unit: .kg, reps: 10, rir: 2)]),
+        ])
+        let aiSplit = try AiImport.toImportedSplit(aiDraft)
+        XCTAssertEqual(aiSplit.exercises[0].sets.count, 2)
+        XCTAssertEqual(aiSplit.exercises[0].sets[0].side, .left)
+        XCTAssertEqual(aiSplit.exercises[0].sets[1].side, .right)
+
+        // #9 Bench press & Benchpress unify in Rank countedNames and CSV, while nameKey fallback keeps legacy overrides
+        let now = nowMs()
+        let s1 = Session(name: "A", exercises: [
+            Exercise(name: "Bench press", sets: [TrainingSet(kg: 80, reps: 5, rir: 1, done: true)]),
+            Exercise(name: "Benchpress", sets: [TrainingSet(kg: 85, reps: 5, rir: 1, done: true)]),
+        ], startedAt: now - 600_000, finishedAt: now)
+        let counted = MuscleRanks.countedNames([s1])
+        XCTAssertEqual(counted.count, 1)
+        XCTAssertEqual(LiftDetection.shared.choiceFor("Benchpress", choices: ["bench press": "Chest"]), "Chest")
+        let mergedCsv = CsvImport.nameImported([s1], to: [:])
+        XCTAssertEqual(mergedCsv[0].exercises.count, 1)
+        XCTAssertEqual(mergedCsv[0].exercises[0].sets.count, 2)
+    }
 }

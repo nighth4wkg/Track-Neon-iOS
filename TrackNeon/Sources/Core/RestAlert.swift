@@ -44,6 +44,7 @@ enum RestAlert {
     }
 
     static func cancel() {
+        if TrackStore.shared.isDemoMode { return }
         generation += 1
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id])
     }

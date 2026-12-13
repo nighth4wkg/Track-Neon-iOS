@@ -12,11 +12,15 @@ enum Backup {
         let decoded: Training
         do {
             decoded = try decodeTraining(jsonData)
+        } catch let err as TrackError {
+            throw err
         } catch {
             throw TrackError.message("This file is not a valid Track backup.")
         }
         do {
             try validateTraining(decoded)
+        } catch let err as TrackError {
+            throw err
         } catch {
             throw TrackError.message("This file is not a valid Track backup.")
         }
@@ -163,7 +167,7 @@ enum Backup {
             guard !exName.isEmpty else { throw TrackError.message("That doesn’t look like a Track split.") }
 
             var sets: [TrainingSet] = []
-            if let first = explicitSide {
+            if let first = explicitSide ?? Sets.firstSide(exName) {
                 for _ in 0..<setCount {
                     sets.append(TrainingSet(side: first))
                     sets.append(TrainingSet(side: first.other))

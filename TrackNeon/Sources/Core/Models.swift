@@ -333,16 +333,21 @@ func validateTraining(_ state: Training) throws {
         try validateExercises(sp.exercises)
     }
 
+    let validTs: (Int64) -> Bool = { $0 >= Limits.minTimestamp && $0 <= Limits.maxTimestamp }
+    if let until = state.restUntil, !validTs(until) {
+        throw TrackError.message("Rest timer date is invalid.")
+    }
     let sessionIds = Set(state.sessions.map(\.id))
     guard sessionIds.count == state.sessions.count else { throw TrackError.message("Session identifiers must be unique.") }
     if let active = state.active {
+        guard validTs(active.startedAt) else { throw TrackError.message("Session dates are invalid.") }
         guard active.finishedAt == nil else { throw TrackError.message("An active workout cannot already be finished.") }
         guard !sessionIds.contains(active.id) else { throw TrackError.message("Session identifiers must be unique.") }
         if let notes = active.notes, notes.count > Limits.notes { throw TrackError.message("Workout notes are too long.") }
         try validateExercises(active.exercises)
     }
     for s in state.sessions {
-        guard let fin = s.finishedAt, fin >= s.startedAt else {
+        guard validTs(s.startedAt), let fin = s.finishedAt, validTs(fin), fin >= s.startedAt else {
             throw TrackError.message("Session dates are invalid.")
         }
         guard s.exercises.contains(where: { $0.sets.contains(where: \.done) }) else {

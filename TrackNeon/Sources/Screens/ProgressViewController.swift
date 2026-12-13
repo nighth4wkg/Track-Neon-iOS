@@ -346,7 +346,8 @@ final class ProgressViewController: UIViewController {
         let lastWord: String = period == .day ? "yesterday" : (period == .week ? "last week" : "last month")
         let unitLabel: String = measure == .volume ? unit.rawValue : (measure == .sets ? "sets" : (measure == .workouts ? "workouts" : "min"))
 
-        let curVal = amount(sessions.filter { inPeriod($0, at: now) })
+        let curSessions = sessions.filter { inPeriod($0, at: now) }
+        let curVal = amount(curSessions)
         let then = Metrics.previousPeriodTime(now, period: period)
         let prevVal = amount(sessions.filter { ($0.finishedAt ?? Int64.max) <= then && inPeriod($0, at: then) })
         let pct: Int? = prevVal > 0 ? Int(((curVal - prevVal) / prevVal * 100).rounded()) : nil
@@ -358,8 +359,11 @@ final class ProgressViewController: UIViewController {
 
         let deltaText: String
         let deltaColor: UIColor
-        if curVal == 0 {
+        if curSessions.isEmpty {
             deltaText = "Nothing logged \(periodWord) yet"
+            deltaColor = Tokens.Color.muted
+        } else if curVal == 0 {
+            deltaText = "Bodyweight only \(periodWord)"
             deltaColor = Tokens.Color.muted
         } else if let pct {
             deltaText = "\(pct >= 0 ? "+" : "")\(pct)% vs \(lastWord)"

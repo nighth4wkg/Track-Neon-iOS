@@ -422,7 +422,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             restRing.setValue(frac, animated: !wasHidden, duration: isShiftingRest ? Motion.standard : 0.95, linear: !isShiftingRest)
             restTimeRoll.setText(Format.duration(ceil(Double(leftMs) / 1000)), animated: !wasHidden)
         } else if data.restUntil != nil {
-            Haptics.alert()
+            Haptics.win()
             RestAlert.cancel()
             RestLive.idle()
             TrackStore.shared.commit { s in var n = s; n.restUntil = nil; return n }
@@ -1221,6 +1221,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             guard let self, let sheet else { return }
             presentAsk(from: sheet, title: "Discard this workout?", message: "Logged sets won’t be saved.", action: "Discard workout", danger: true, immediateConfirm: true) { yes in
                 guard yes, let kept = TrackStore.shared.state.active else { return }
+                let keptRest = TrackStore.shared.state.restUntil
                 self.isExiting = true
                 RestAlert.cancel()
                 RestLive.end()
@@ -1232,7 +1233,12 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                 self.navigationController?.popToRootViewController(animated: true)
                 ToastManager.shared.offerUndo("Workout discarded.") {
                     guard TrackStore.shared.state.active == nil else { return false }
-                    TrackStore.shared.commit { s in var n = s; n.active = kept; return n }
+                    let validRest: Int64? = (keptRest ?? 0) > nowMs() ? keptRest : nil
+                    TrackStore.shared.commit { s in var n = s; n.active = kept; n.restUntil = validRest; return n }
+                    if let until = validRest {
+                        RestAlert.schedule(untilMs: until)
+                        RestLive.show(fromMs: nowMs(), untilMs: until, workout: kept.name)
+                    }
                     return true
                 }
             }
@@ -1256,6 +1262,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         let saveBtn = PillButton(style: .primary, title: "Save")
 
         field.addAction(UIAction { [weak field, weak errLbl, weak saveBtn] _ in
+            if field?.markedTextRange != nil { return }
             let text = String((field?.text ?? "").prefix(Limits.name))
             if field?.text != text { field?.text = text }
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1381,7 +1388,9 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                     n.settings.steps = steps.isEmpty ? nil : steps
                     return n
                 }
-                let updatedStep = TrackStore.shared.state.settings.steps?[key] ?? SuggestedSets.weightStep(sessions: TrackStore.shared.state.sessions, name: ex.name)
+                let curState = TrackStore.shared.state
+                let curKg = liveExercise()?.sets.compactMap(\.kg).last
+                let updatedStep = curState.settings.steps?[key] ?? SuggestedSets.weightStep(sessions: curState.sessions, active: curState.active, name: ex.name, unit: unit, currentKg: curKg)
                 let autoNow = TrackStore.shared.state.settings.steps?[key] == nil
                 stepRow?.valueLabel.text = "\(autoNow ? "Auto\(Format.dot)" : "")\(Format.displayWeight(updatedStep, unit: unit)) \(unit.rawValue)"
             }, for: .touchUpInside)

@@ -247,7 +247,7 @@ enum CsvImport {
             var map: [String: Exercise] = [:]
             for ex in session.exercises {
                 let name = (to[ex.name] ?? nil) ?? ex.name
-                let low = name.lowercased()
+                let low = LiftDetection.shared.exerciseKey(name)
                 if var same = map[low] {
                     same.sets = Array((same.sets + ex.sets).prefix(Limits.sets))
                     map[low] = same

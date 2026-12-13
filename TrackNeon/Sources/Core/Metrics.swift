@@ -101,7 +101,9 @@ enum Metrics {
 
     static func sessionMinutes(_ session: Session) -> Int {
         guard let fin = session.finishedAt, fin >= session.startedAt else { return 0 }
-        return max(1, Int((Double(fin - session.startedAt) / 60_000).rounded()))
+        let mins = ((Double(fin) - Double(session.startedAt)) / 60_000).rounded()
+        guard mins.isFinite else { return 0 }
+        return max(1, Int(min(Double(Int.max), mins)))
     }
 
     static func dayKey(_ ms: Int64) -> String {

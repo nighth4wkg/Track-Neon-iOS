@@ -68,7 +68,7 @@ enum MuscleRanks {
         var names: [String: String] = [:]
         for s in sessions {
             for ex in s.exercises {
-                names[ld.nameKey(ex.name)] = ex.name
+                names[ld.exerciseKey(ex.name)] = ex.name
             }
         }
         return names.map { key, name in

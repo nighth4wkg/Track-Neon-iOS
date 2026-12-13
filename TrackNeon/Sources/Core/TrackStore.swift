@@ -110,15 +110,23 @@ final class TrackStore {
         #endif
         hasUnreadableCopy = FileManager.default.fileExists(atPath: unreadableURL.path)
         let fm = FileManager.default
-        if fm.fileExists(atPath: liveFileURL.path) {
+        let hasLive = fm.fileExists(atPath: liveFileURL.path)
+        let hasSessions = fm.fileExists(atPath: sessionsFileURL.path)
+        if hasLive || hasSessions {
             // If sessions file is missing while a legacy single-file backup still exists, recover from legacy instead of wiping history.
-            if fm.fileExists(atPath: sessionsFileURL.path) || (!fm.fileExists(atPath: fileURL.path) && !fm.fileExists(atPath: legacyFileURL.path)) {
+            if hasSessions || (!fm.fileExists(atPath: fileURL.path) && !fm.fileExists(atPath: legacyFileURL.path)) {
                 do {
-                    let liveRaw = try Data(contentsOf: liveFileURL)
-                    let liveJson = try (liveRaw as NSData).decompressed(using: .lzfse) as Data
-                    let live = try JSONDecoder().decode(LiveSnapshot.self, from: liveJson)
+                    let live: LiveSnapshot
+                    if hasLive {
+                        let liveRaw = try Data(contentsOf: liveFileURL)
+                        let liveJson = try (liveRaw as NSData).decompressed(using: .lzfse) as Data
+                        live = try JSONDecoder().decode(LiveSnapshot.self, from: liveJson)
+                    } else {
+                        let empty = Training.initial
+                        live = LiveSnapshot(version: empty.version, splits: empty.splits, questVersion: empty.questVersion, active: nil, settings: empty.settings, restUntil: nil, editedAt: nil)
+                    }
                     let sessions: [Session]
-                    if fm.fileExists(atPath: sessionsFileURL.path) {
+                    if hasSessions {
                         let sRaw = try Data(contentsOf: sessionsFileURL)
                         let sJson = try (sRaw as NSData).decompressed(using: .lzfse) as Data
                         sessions = try JSONDecoder().decode([Session].self, from: sJson)
@@ -128,7 +136,7 @@ final class TrackStore {
                     // Crash recovery: if a crash happened between writing sessions and live after finishing a workout,
                     // the finished workout is already safely in `sessions`, so drop the duplicate `active`.
                     var active = live.active
-                    var recoveredCrash = false
+                    var recoveredCrash = !hasLive
                     if let act = active, sessions.contains(where: { $0.id == act.id }) {
                         active = nil
                         recoveredCrash = true
@@ -190,18 +198,21 @@ final class TrackStore {
             return String(data: bytes, encoding: .utf8) ?? bytes.base64EncodedString()
         }
         var bundle: [String: Any] = [:]
-        if let liveObj = readableJSONObject(from: liveFileURL) { bundle["live"] = liveObj }
-        if let sessObj = readableJSONObject(from: sessionsFileURL) { bundle["sessions"] = sessObj }
+        let liveObj = readableJSONObject(from: liveFileURL)
+        let sessObj = readableJSONObject(from: sessionsFileURL)
+        if let liveObj { bundle["live"] = liveObj }
+        if let sessObj { bundle["sessions"] = sessObj }
 
         let destURL: URL = !hasUnreadableCopy
             ? unreadableURL
             : liveFileURL.deletingLastPathComponent().appendingPathComponent("track-neon-unreadable-\(nowMs()).json")
         var copied = false
-        if let data = try? JSONSerialization.data(withJSONObject: bundle, options: [.prettyPrinted, .sortedKeys]) {
+        if !bundle.isEmpty, let data = try? JSONSerialization.data(withJSONObject: bundle, options: [.prettyPrinted, .sortedKeys]) {
             copied = (try? data.write(to: destURL, options: .atomic)) != nil
         }
-        setAside(liveFileURL, copied: copied)
-        setAside(sessionsFileURL, copied: copied)
+        // Only delete an original if its own contents made it into the quarantine bundle; otherwise rename aside.
+        setAside(liveFileURL, copied: copied && liveObj != nil)
+        setAside(sessionsFileURL, copied: copied && sessObj != nil)
         hasUnreadableCopy = FileManager.default.fileExists(atPath: unreadableURL.path)
         storageError = "Kept unreadable data in Settings › Data."
         state = .initial
@@ -453,28 +464,33 @@ final class TrackStore {
         try? Data(contentsOf: unreadableURL)
     }
 
-    func removeUnreadable() -> Data? {
-        let kept = unreadableData()
-        try? FileManager.default.removeItem(at: unreadableURL)
+    func removeUnreadable() -> [(URL, Data)]? {
+        var kept: [(URL, Data)] = []
+        if let data = unreadableData() {
+            kept.append((unreadableURL, data))
+            try? FileManager.default.removeItem(at: unreadableURL)
+        }
         let dir = unreadableURL.deletingLastPathComponent()
         if let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) {
             for f in files where f.lastPathComponent.hasPrefix("track-neon-unreadable-") {
+                if let data = try? Data(contentsOf: f) { kept.append((f, data)) }
                 try? FileManager.default.removeItem(at: f)
             }
         }
         hasUnreadableCopy = false
         notify(.settings)
-        return kept
+        return kept.isEmpty ? nil : kept
     }
 
-    func restoreUnreadable(_ data: Data) -> Bool {
-        do {
-            try data.write(to: unreadableURL, options: .atomic)
-            hasUnreadableCopy = true
-            notify(.settings)
-            return true
-        } catch {
-            return false
+    func restoreUnreadable(_ copies: [(URL, Data)]) -> Bool {
+        var restored = false
+        for (url, data) in copies {
+            if (try? data.write(to: url, options: .atomic)) != nil {
+                restored = true
+            }
         }
+        hasUnreadableCopy = FileManager.default.fileExists(atPath: unreadableURL.path)
+        notify(.settings)
+        return restored
     }
 }

@@ -289,8 +289,7 @@ final class LiftDetection: @unchecked Sendable {
     }
 
     func choiceFor(_ name: String, choices: [String: String]) -> String? {
-        let key = nameKey(name)
-        guard let choice = choices[key] else { return nil }
+        guard let choice = choices[exerciseKey(name)] ?? choices[nameKey(name)] else { return nil }
         return (choice == Self.noneChoice || standards[choice] != nil) ? choice : nil
     }
 

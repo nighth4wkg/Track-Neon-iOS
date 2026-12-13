@@ -165,7 +165,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
             let errLbl = makeLabel(nameProblem ?? "", font: Tokens.Font.t14, color: Tokens.Color.red)
             errLbl.isHidden = nameProblem == nil
             field.addAction(UIAction { [weak self, weak field, weak errLbl] _ in
-                guard let self, let text = field?.text else { return }
+                guard let self, field?.markedTextRange == nil, let text = field?.text else { return }
                 let clipped = String(text.prefix(Limits.name))
                 if field?.text != clipped { field?.text = clipped }
                 let prob = clipped.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : TrainingEngine.splitNameTaken(TrackStore.shared.state.splits, name: clipped, except: self.splitId)
@@ -366,7 +366,12 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                                 self?.updateSplit { s in
                                     var c = s
                                     if let idx = c.exercises.firstIndex(where: { $0.id == ex.id }) {
-                                        c.exercises[idx].name = String(newName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Limits.name))
+                                        let trimmed = String(newName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Limits.name))
+                                        let count = Sets.setCount(c.exercises[idx].sets)
+                                        c.exercises[idx].name = trimmed
+                                        if let side = Sets.firstSide(trimmed), Sets.sidesMode(c.exercises[idx]) == .both {
+                                            c.exercises[idx].sets = (0..<count).flatMap { _ in [TrainingSet(side: side), TrainingSet(side: side.other)] }
+                                        }
                                     }
                                     return c
                                 }

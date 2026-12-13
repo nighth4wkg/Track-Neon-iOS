@@ -43,6 +43,7 @@ enum RestLive {
     }
 
     static func idle() {
+        if TrackStore.shared.isDemoMode { return }
         cancelExpiry()
         enqueue {
             let now = Date()
@@ -57,6 +58,7 @@ enum RestLive {
     }
 
     static func end() {
+        if TrackStore.shared.isDemoMode { return }
         cancelExpiry()
         enqueue {
             for a in Activity<RestAttributes>.activities {
@@ -135,7 +137,7 @@ enum RestLive {
             guard !Task.isCancelled else { return }
             let state = TrackStore.shared.state
             guard state.restUntil == untilMs else { endBgTask(matching: myBgId); return }
-            Haptics.alert()
+            Haptics.win()
             if state.active != nil {
                 enqueue {
                     let now = Date()

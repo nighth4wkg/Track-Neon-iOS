@@ -148,6 +148,7 @@ enum AiImport {
             guard !exName.isEmpty && exName.count <= Limits.name && !ex.sets.isEmpty else {
                 throw TrackError.message("Exercise \(ei + 1): Check the names and numbers.")
             }
+            let defaultSide = Sets.firstSide(exName)
             var sets: [TrainingSet] = []
             for (si, s) in ex.sets.enumerated() {
                 if let w = s.weight {
@@ -160,7 +161,12 @@ enum AiImport {
                     throw TrackError.message("Exercise \(ei + 1), set \(si + 1): Check the names and numbers.")
                 }
                 let kg = s.weight.map { s.unit == .lb ? $0 / Limits.lbPerKg : $0 }
-                sets.append(TrainingSet(id: newId(), kg: kg, reps: s.reps, rir: s.rir, done: false))
+                if let side = defaultSide {
+                    sets.append(TrainingSet(id: newId(), kg: kg, reps: s.reps, rir: s.rir, done: false, side: side))
+                    sets.append(TrainingSet(id: newId(), kg: kg, reps: s.reps, rir: s.rir, done: false, side: side.other))
+                } else {
+                    sets.append(TrainingSet(id: newId(), kg: kg, reps: s.reps, rir: s.rir, done: false))
+                }
             }
             exercises.append(Exercise(id: newId(), name: exName, sets: sets))
         }

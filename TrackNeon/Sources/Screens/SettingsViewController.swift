@@ -690,7 +690,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
                 return true
             }
         } catch {
-            ToastManager.shared.error("Too big for this device.")
+            ToastManager.shared.error(error.localizedDescription)
         }
     }
 

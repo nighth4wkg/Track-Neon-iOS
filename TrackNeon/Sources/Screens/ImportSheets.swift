@@ -150,7 +150,7 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
         }
     }
 
-    private func makeNameMatchRow(_ item: CsvImportName) -> UIView {
+    private func makeNameMatchRow(_ item: CsvImportName, onChanged: (() -> Void)? = nil) -> UIView {
         let mapped = nameMap[item.name] ?? nil
         let row = ListRowButton(
             title: item.name,
@@ -158,20 +158,24 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
             valueColor: mapped != nil ? Tokens.Color.green : Tokens.Color.muted,
             trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small)
         )
-        row.addAction(UIAction { [weak self] _ in self?.openNameMatcher(item) }, for: .touchUpInside)
+        row.addAction(UIAction { [weak self] _ in self?.openNameMatcher(item, onChanged: onChanged) }, for: .touchUpInside)
         return row
     }
 
     private func openMatchedSheet(_ items: [CsvImportName]) {
         let sheet = TrackSheetController(title: "Matched\(Format.dot)\(Format.number(items.count))")
         let card = CardGroupView(inSheet: true)
-        for item in items { card.addRow(makeNameMatchRow(item)) }
+        func rebuild() {
+            card.clearRows()
+            for item in items { card.addRow(makeNameMatchRow(item, onChanged: { rebuild() })) }
+        }
+        rebuild()
         sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
         sheet.bodyStack.addArrangedSubview(card)
         present(sheet, animated: true)
     }
 
-    private func openNameMatcher(_ item: CsvImportName) {
+    private func openNameMatcher(_ item: CsvImportName, onChanged: (() -> Void)? = nil) {
         let keepCard = CardGroupView(inSheet: true)
         let isOwn = (nameMap[item.name] ?? nil) == nil
         let notRanked = LiftDetection.shared.rankingFor(item.name, choices: TrackStore.shared.state.settings.lifts ?? [:]) == nil
@@ -191,10 +195,14 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
         ) { [weak self] picked in
             self?.nameMap[item.name] = picked
             self?.render()
+            onChanged?()
         }
         keepRow.addAction(UIAction { [weak self, weak picker] _ in
             self?.nameMap[item.name] = nil
-            picker?.dismiss(animated: true) { self?.render() }
+            picker?.dismiss(animated: true) {
+                self?.render()
+                onChanged?()
+            }
         }, for: .touchUpInside)
         var top: UIViewController = self
         while let next = top.presentedViewController { top = next }

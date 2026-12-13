@@ -795,6 +795,7 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
     }
 
     @objc private func nameChanged() {
+        if nameField.markedTextRange != nil { return }
         let text = String((nameField.text ?? "").prefix(Limits.name))
         if nameField.text != text { nameField.text = text }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -887,8 +888,10 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
                     return
                 }
                 TrackStore.shared.commit { s in var n = s; n.splits.append(split); return n }
-                ToastManager.shared.toast("Split imported")
-                self.dismiss(animated: true) { self.onCreated(split) }
+                self.dismiss(animated: true) {
+                    self.onCreated(split)
+                    ToastManager.shared.toast("Split imported")
+                }
             } catch {
                 self.pasteErrLbl.text = error.localizedDescription
                 self.pasteErrLbl.isHidden = false
@@ -1239,10 +1242,8 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
     private func saveAiDraft() {
         guard let draft else { return }
         do {
-            let split = try AiImport.toImportedSplit(draft)
-            if let taken = TrainingEngine.splitNameTaken(TrackStore.shared.state.splits, name: split.name) {
-                aiError = taken; renderAiTab(); return
-            }
+            var split = try AiImport.toImportedSplit(draft)
+            split.name = Backup.uniqueSplitName(split.name, existing: TrackStore.shared.state.splits)
             guard TrackStore.shared.state.splits.count < Limits.splits else {
                 aiError = "You’ve reached the \(Limits.splits)-split limit."; renderAiTab(); return
             }

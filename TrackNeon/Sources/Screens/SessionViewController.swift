@@ -280,6 +280,7 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
     }
 
     func textViewDidChange(_ textView: UITextView) {
+        if textView.markedTextRange != nil { return }
         if textView.text.count > Limits.notes {
             textView.text = String(textView.text.prefix(Limits.notes))
         }
