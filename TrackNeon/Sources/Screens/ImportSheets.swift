@@ -35,7 +35,7 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
             subtitleLabel.isHidden = true
 
             let card = GradientSurfaceView(kind: .float, radius: Tokens.Radius.card)
-            let icon = UIImageView(image: Tokens.symbol("cylinder.split.1x2", size: Tokens.IconSize.brand))
+            let icon = UIImageView(image: Tokens.symbol("cylinder.split.1x2", size: Tokens.IconSize.mark))
             icon.tintColor = Tokens.Color.green
             icon.contentMode = .scaleAspectFit
 
