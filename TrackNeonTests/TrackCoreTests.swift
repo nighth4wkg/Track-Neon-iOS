@@ -815,7 +815,7 @@ final class TrackCoreTests: XCTestCase {
     func testOpenAuditBugFixes() throws {
         // #5 Extreme dates rejected by validateTraining and never overflow sessionMinutes
         var bad = Training.initial
-        bad.sessions = [Session(name: "Bad", exercises: [
+        bad.sessions = [Session(id: newId(), splitId: "sp1", name: "Bad", exercises: [
             Exercise(name: "Bench press", sets: [TrainingSet(kg: 60, reps: 5, rir: 1, done: true)]),
         ], startedAt: Int64.min / 2, finishedAt: Int64.max / 2)]
         XCTAssertThrowsError(try validateTraining(bad)) { err in
@@ -847,7 +847,7 @@ final class TrackCoreTests: XCTestCase {
 
         // #9 Bench press & Benchpress unify in Rank countedNames and CSV, while nameKey fallback keeps legacy overrides
         let now = nowMs()
-        let s1 = Session(name: "A", exercises: [
+        let s1 = Session(id: newId(), splitId: "sp1", name: "A", exercises: [
             Exercise(name: "Bench press", sets: [TrainingSet(kg: 80, reps: 5, rir: 1, done: true)]),
             Exercise(name: "Benchpress", sets: [TrainingSet(kg: 85, reps: 5, rir: 1, done: true)]),
         ], startedAt: now - 600_000, finishedAt: now)
