@@ -26,6 +26,7 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
     private var pinBehavior: PinHeaderBehavior!
 
     private var openedExId: String?
+    private var cardTogglers: [String: (Bool) -> Void] = [:]
     private var armedHeaderExId: String?
     private var headerArmUpdaters: [String: (Bool) -> Void] = [:]
     private var armedSetId: String?
@@ -203,6 +204,7 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
         let rebuild = {
             self.stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
             self.fields = [:]
+            self.cardTogglers = [:]
             self.armedHeaderExId = nil
             self.headerArmUpdaters = [:]
             self.armedSetId = nil
@@ -232,8 +234,8 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
         }
 
         if animated && !Motion.isReduced {
-            Motion.glideList(in: scrollView, views: { [weak self] in self?.stack.arrangedSubviews ?? [] }) {
-                rebuild()
+            Motion.animate(Motion.standard) {
+                UIView.performWithoutAnimation { rebuild() }
                 self.scrollView.layoutIfNeeded()
             }
         } else {
@@ -244,72 +246,72 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
     private func makeExerciseCard(_ ex: Exercise, index ei: Int) -> UIView {
         let isOpen = openedExId == ex.id
         let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
+        card.clipsToBounds = true
         card.accessibilityIdentifier = "editEx.\(ex.id)"
 
-        if !isOpen {
-            // Closed card — 1:1 with ExerciseCardView (numbered TileRingView, title + muted detail, chevron.down)
-            let btn = UIControl()
-            btn.translatesAutoresizingMaskIntoConstraints = false
-            btn.addAction(UIAction { [weak self] _ in self?.openExercise(ex.id) }, for: .touchUpInside)
+        let cardStack = UIStackView()
+        cardStack.axis = .vertical
+        cardStack.spacing = 0
+        cardStack.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(cardStack)
+        NSLayoutConstraint.activate([
+            cardStack.topAnchor.constraint(equalTo: card.topAnchor),
+            cardStack.bottomAnchor.constraint(equalTo: card.bottomAnchor),
+            cardStack.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+            cardStack.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+        ])
 
-            let tile = TileRingView()
-            tile.configure(number: ei + 1, progress: 0, isCurrent: false)
-            tile.isUserInteractionEnabled = false
+        // Closed view — 1:1 with ExerciseCardView (numbered TileRingView, title + muted detail, chevron.down)
+        let closedBtn = UIControl()
+        closedBtn.translatesAutoresizingMaskIntoConstraints = false
+        closedBtn.addAction(UIAction { [weak self] _ in self?.toggleExercise(ex.id) }, for: .touchUpInside)
 
-            let best = Sets.bestSet(ex.sets)
-            let setCountStr = Format.plural(Sets.setCount(ex.sets), "set")
-            let detailText = best.map { "\(setCountStr)\(Format.dot)\(Format.displayWeight($0.kg, unit: unit))\(Format.times)\($0.reps ?? 0)" } ?? setCountStr
-            let titles = UIStackView(arrangedSubviews: [
-                makeLabel(ex.name, font: Tokens.Font.t16),
-                makeLabel(detailText, font: Tokens.Font.t14, color: Tokens.Color.muted, lines: 1),
-            ])
-            titles.axis = .vertical
-            titles.spacing = Tokens.Space.tight
-            titles.isUserInteractionEnabled = false
+        let tile = TileRingView()
+        tile.configure(number: ei + 1, progress: 0, isCurrent: false)
+        tile.isUserInteractionEnabled = false
 
-            let chev = UIImageView(image: Tokens.symbol("chevron.down", size: Tokens.IconSize.medium, weight: .semibold))
-            chev.tintColor = Tokens.Color.muted
-            chev.setContentHuggingPriority(.required, for: .horizontal)
+        let best = Sets.bestSet(ex.sets)
+        let setCountStr = Format.plural(Sets.setCount(ex.sets), "set")
+        let detailText = best.map { "\(setCountStr)\(Format.dot)\(Format.displayWeight($0.kg, unit: unit))\(Format.times)\($0.reps ?? 0)" } ?? setCountStr
+        let titles = UIStackView(arrangedSubviews: [
+            makeLabel(ex.name, font: Tokens.Font.t16),
+            makeLabel(detailText, font: Tokens.Font.t14, color: Tokens.Color.muted, lines: 1),
+        ])
+        titles.axis = .vertical
+        titles.spacing = Tokens.Space.tight
+        titles.isUserInteractionEnabled = false
 
-            let row = UIStackView(arrangedSubviews: [tile, titles, chev])
-            row.axis = .horizontal
-            row.alignment = .center
-            row.spacing = Tokens.Space.s3
-            row.isUserInteractionEnabled = false
-            row.translatesAutoresizingMaskIntoConstraints = false
-            btn.addSubview(row)
-            card.addSubview(btn)
+        let chev = UIImageView(image: Tokens.symbol("chevron.down", size: Tokens.IconSize.medium, weight: .semibold))
+        chev.tintColor = Tokens.Color.muted
+        chev.setContentHuggingPriority(.required, for: .horizontal)
 
-            NSLayoutConstraint.activate([
-                btn.topAnchor.constraint(equalTo: card.topAnchor),
-                btn.bottomAnchor.constraint(equalTo: card.bottomAnchor),
-                btn.leadingAnchor.constraint(equalTo: card.leadingAnchor),
-                btn.trailingAnchor.constraint(equalTo: card.trailingAnchor),
-                btn.heightAnchor.constraint(greaterThanOrEqualToConstant: Tokens.Size.control + 2 * Tokens.Space.s3),
-                row.topAnchor.constraint(equalTo: btn.topAnchor, constant: Tokens.Space.s3),
-                row.bottomAnchor.constraint(equalTo: btn.bottomAnchor, constant: -Tokens.Space.s3),
-                row.leadingAnchor.constraint(equalTo: btn.leadingAnchor, constant: Tokens.Space.s4),
-                row.trailingAnchor.constraint(equalTo: btn.trailingAnchor, constant: -Tokens.Space.s4),
-            ])
-            return card
-        }
+        let closedRow = UIStackView(arrangedSubviews: [tile, titles, chev])
+        closedRow.axis = .horizontal
+        closedRow.alignment = .center
+        closedRow.spacing = Tokens.Space.s3
+        closedRow.isUserInteractionEnabled = false
+        closedRow.translatesAutoresizingMaskIntoConstraints = false
+        closedBtn.addSubview(closedRow)
+        NSLayoutConstraint.activate([
+            closedBtn.heightAnchor.constraint(greaterThanOrEqualToConstant: Tokens.Size.control + 2 * Tokens.Space.s3),
+            closedRow.topAnchor.constraint(equalTo: closedBtn.topAnchor, constant: Tokens.Space.s3),
+            closedRow.bottomAnchor.constraint(equalTo: closedBtn.bottomAnchor, constant: -Tokens.Space.s3),
+            closedRow.leadingAnchor.constraint(equalTo: closedBtn.leadingAnchor, constant: Tokens.Space.s4),
+            closedRow.trailingAnchor.constraint(equalTo: closedBtn.trailingAnchor, constant: -Tokens.Space.s4),
+        ])
+        closedBtn.isHidden = isOpen
+        closedBtn.alpha = isOpen ? 0 : 1
+        cardStack.addArrangedSubview(closedBtn)
 
-        // Open card — 1:1 with ExerciseCardView (t20 title + muscle subtitle + top-right ..., Set|kg|Reps|RIR|Done, centered + Add set)
+        // Open view — 1:1 with ExerciseCardView (t20 title + muscle subtitle + top-right ..., Set|kg|Reps|RIR|Done, centered + Add set)
         let inner = UIStackView()
         inner.axis = .vertical
         inner.spacing = Tokens.Space.s2
-        inner.translatesAutoresizingMaskIntoConstraints = false
-        card.addSubview(inner)
-        NSLayoutConstraint.activate([
-            inner.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s4),
-            inner.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s3),
-            inner.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s4),
-            inner.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
-        ])
+        inner.isLayoutMarginsRelativeArrangement = true
+        inner.layoutMargins = UIEdgeInsets(top: Tokens.Space.s4, left: Tokens.Space.s4, bottom: Tokens.Space.s3, right: Tokens.Space.s4)
 
         let muscle = LiftDetection.shared.musclesFor(ex.name, choices: TrackStore.shared.state.settings.lifts ?? [:]).first
-        let countStr = Format.plural(Sets.setCount(ex.sets), "set")
-        let subText = muscle.map { "\($0)\(Format.dot)\(countStr)" } ?? countStr
+        let subText = muscle.map { "\($0)\(Format.dot)\(setCountStr)" } ?? setCountStr
 
         let headTap = UIControl()
         let headTitles = UIStackView(arrangedSubviews: [
@@ -321,7 +323,7 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
         headTitles.isUserInteractionEnabled = false
         headTitles.translatesAutoresizingMaskIntoConstraints = false
         headTap.addSubview(headTitles)
-        headTap.addAction(UIAction { [weak self] _ in self?.openExercise(nil) }, for: .touchUpInside)
+        headTap.addAction(UIAction { [weak self] _ in self?.toggleExercise(ex.id) }, for: .touchUpInside)
         NSLayoutConstraint.activate([
             headTitles.topAnchor.constraint(equalTo: headTap.topAnchor),
             headTitles.bottomAnchor.constraint(equalTo: headTap.bottomAnchor),
@@ -389,15 +391,37 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
         if let lastRow = inner.arrangedSubviews.last { inner.setCustomSpacing(Tokens.Space.s3, after: lastRow) }
         inner.addArrangedSubview(addBtn)
 
+        inner.isHidden = !isOpen
+        inner.alpha = isOpen ? 1 : 0
+        cardStack.addArrangedSubview(inner)
+
+        cardTogglers[ex.id] = { [weak closedBtn, weak inner] open in
+            closedBtn?.isHidden = open
+            closedBtn?.alpha = open ? 0 : 1
+            inner?.isHidden = !open
+            inner?.alpha = open ? 1 : 0
+        }
         return card
     }
 
-    private func openExercise(_ id: String?) {
+    private func toggleExercise(_ id: String) {
         view.endEditing(true)
         setArmedHeader(nil)
         setArmedSet(nil)
-        openedExId = (openedExId == id) ? nil : id
-        render(animated: true)
+        let prev = openedExId
+        let next = (prev == id) ? nil : id
+        openedExId = next
+        if Motion.isReduced {
+            if let prev { cardTogglers[prev]?(false) }
+            if let next { cardTogglers[next]?(true) }
+            scrollView.layoutIfNeeded()
+        } else {
+            Motion.animate(Motion.standard) {
+                if let prev { self.cardTogglers[prev]?(false) }
+                if let next { self.cardTogglers[next]?(true) }
+                self.scrollView.layoutIfNeeded()
+            }
+        }
     }
 
     private func makeSetRow(_ set: TrainingSet, label: String, exerciseIndex ei: Int) -> UIView {
@@ -651,8 +675,7 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
             Haptics.alert()
             errorText = problem
             if let invalidExId, openedExId != invalidExId {
-                openedExId = invalidExId
-                render(animated: true)
+                toggleExercise(invalidExId)
             }
             return
         }
