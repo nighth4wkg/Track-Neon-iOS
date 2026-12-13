@@ -319,7 +319,7 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
         edit.addAction(UIAction { [weak self, weak sheet] _ in
             sheet?.dismissQuickly {
                 guard let self, let live = TrackStore.shared.state.sessions.first(where: { $0.id == self.sessionId }) else { return }
-                self.present(EditSessionSheetController(session: live), animated: true)
+                self.navigationController?.pushViewController(EditSessionSheetController(session: live), animated: true)
             }
         }, for: .touchUpInside)
         card.addRow(edit)
