@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.111",
+          "buildVersion": "111",
+          "date": "2026-12-13T05:55:28Z",
+          "localizedDescription": "Fix Tokens.IconSize.mark in ImportSheets",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.111/TrackNeon.ipa",
+          "size": 1820186,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.109",
           "buildVersion": "109",
           "date": "2026-12-13T05:41:32Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Fix makeLabel textAlignment in RankViewController",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.97/TrackNeon.ipa",
           "size": 1758717,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.95",
-          "buildVersion": "95",
-          "date": "2026-12-07T08:52:42Z",
-          "localizedDescription": "Remove AI import from Settings, tuck eye inside SunkField, replace web dropzones with native buttons, 40% mint disabled CTAs, and unify .float sheet cards & 56pt rows",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.95/TrackNeon.ipa",
-          "size": 1751292,
           "minOSVersion": "26.0"
         }
       ],
