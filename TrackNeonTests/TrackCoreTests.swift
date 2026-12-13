@@ -889,5 +889,14 @@ final class TrackCoreTests: XCTestCase {
         let compactPill = PillButton(style: .secondary, title: "Photos", compact: true)
         let pillH = compactPill.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height
         XCTAssertEqual(pillH, expectedCompactH, accuracy: 0.5)
+
+        // Picking a photo reveals × without wrapping "Photo" onto 2 lines
+        let dummy = UIGraphicsImageRenderer(size: CGSize(width: 10, height: 10)).image { _ in }
+        sheet.setPickedPhoto(dummy)
+        sheet.view.setNeedsLayout()
+        sheet.view.layoutIfNeeded()
+        if let photoRow = (sheet.photoRowWrap as? UIStackView)?.arrangedSubviews.compactMap({ $0 as? ListRowButton }).first {
+            XCTAssertLessThanOrEqual(photoRow.titleLabel.bounds.height, 26, "Photo title must stay on one line when × is shown")
+        }
     }
 }

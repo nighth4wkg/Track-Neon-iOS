@@ -586,7 +586,7 @@ class BaseShareSheetController: TrackSheetController, PHPickerViewControllerDele
         let photoBtns = UIStackView()
         photoBtns.axis = .horizontal
         photoBtns.alignment = .center
-        photoBtns.spacing = Tokens.Space.s2
+        photoBtns.spacing = Tokens.Space.s1 + 2
         photoBtns.setContentHuggingPriority(.required, for: .horizontal)
         photoBtns.setContentCompressionResistancePriority(.required, for: .horizontal)
         if UIImagePickerController.isSourceTypeAvailable(.camera) {
@@ -598,7 +598,7 @@ class BaseShareSheetController: TrackSheetController, PHPickerViewControllerDele
         libraryBtn.addAction(UIAction { [weak self] _ in self?.pickPhoto() }, for: .touchUpInside)
         photoBtns.addArrangedSubview(libraryBtn)
 
-        let clearBtn = ControlButton(icon: Tokens.symbol("xmark", size: Tokens.IconSize.close, weight: .bold), size: Tokens.Size.compact + 2 * Tokens.Space.s1)
+        let clearBtn = ControlButton(icon: Tokens.symbol("xmark", size: Tokens.IconSize.close, weight: .bold), size: Tokens.Size.compact)
         clearBtn.accessibilityLabel = "Remove photo"
         clearBtn.isHidden = pickedPhoto == nil
         clearBtn.addAction(UIAction { [weak self] _ in
@@ -610,7 +610,10 @@ class BaseShareSheetController: TrackSheetController, PHPickerViewControllerDele
         self.clearPhotoBtn = clearBtn
         photoBtns.addArrangedSubview(clearBtn)
 
-        return ListRowButton(title: "Photo", trailingView: photoBtns, minHeight: Tokens.Size.row)
+        let row = ListRowButton(title: "Photo", trailingView: photoBtns, minHeight: Tokens.Size.row)
+        row.titleLabel.numberOfLines = 1
+        row.titleLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+        return row
     }
 
     func photoDidChange() {}
