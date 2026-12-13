@@ -25,8 +25,26 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
     private let errorLabel = makeLabel("", font: Tokens.Font.t14, color: Tokens.Color.red)
     private var pinBehavior: PinHeaderBehavior!
 
+    private struct CardSlot {
+        let closedBtn: UIView
+        let inner: UIView
+        let height: NSLayoutConstraint
+
+        func targetHeight(open: Bool, width: CGFloat) -> CGFloat {
+            let target = CGSize(width: width, height: UIView.layoutFittingCompressedSize.height)
+            let h = (open ? inner : closedBtn).systemLayoutSizeFitting(
+                target,
+                withHorizontalFittingPriority: .required,
+                verticalFittingPriority: .fittingSizeLevel
+            ).height
+            return ceil(open ? h : max(Tokens.Size.control + 2 * Tokens.Space.s3, h))
+        }
+    }
+
     private var openedExId: String?
-    private var cardTogglers: [String: (Bool) -> Void] = [:]
+    private var cardSlots: [String: CardSlot] = [:]
+    private var cardAnimator: UIViewPropertyAnimator?
+    private var lastLayoutWidth: CGFloat = 0
     private var armedHeaderExId: String?
     private var headerArmUpdaters: [String: (Bool) -> Void] = [:]
     private var armedSetId: String?
@@ -149,9 +167,18 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
         pinBehavior = PinHeaderBehavior(header: headerContainer)
     }
 
+    private var cardWidth: CGFloat { max(200, scrollView.bounds.width - 2 * Tokens.Space.s4) }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         pinBehavior.syncTopInset(for: scrollView)
+        let innerW = max(0, scrollView.bounds.width - 2 * Tokens.Space.s4)
+        if innerW > 0 && abs(innerW - lastLayoutWidth) > 0.5 {
+            lastLayoutWidth = innerW
+            for (id, slot) in cardSlots {
+                slot.height.constant = slot.targetHeight(open: openedExId == id, width: innerW)
+            }
+        }
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -200,11 +227,13 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
     }
 
     private func render(animated: Bool) {
+        cardAnimator?.stopAnimation(true)
+        cardAnimator = nil
         updateMeta()
         let rebuild = {
             self.stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
             self.fields = [:]
-            self.cardTogglers = [:]
+            self.cardSlots = [:]
             self.armedHeaderExId = nil
             self.headerArmUpdaters = [:]
             self.armedSetId = nil
@@ -249,18 +278,6 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
         card.clipsToBounds = true
         card.accessibilityIdentifier = "editEx.\(ex.id)"
 
-        let cardStack = UIStackView()
-        cardStack.axis = .vertical
-        cardStack.spacing = 0
-        cardStack.translatesAutoresizingMaskIntoConstraints = false
-        card.addSubview(cardStack)
-        NSLayoutConstraint.activate([
-            cardStack.topAnchor.constraint(equalTo: card.topAnchor),
-            cardStack.bottomAnchor.constraint(equalTo: card.bottomAnchor),
-            cardStack.leadingAnchor.constraint(equalTo: card.leadingAnchor),
-            cardStack.trailingAnchor.constraint(equalTo: card.trailingAnchor),
-        ])
-
         // Closed view — 1:1 with ExerciseCardView (numbered TileRingView, title + muted detail, chevron.down)
         let closedBtn = UIControl()
         closedBtn.translatesAutoresizingMaskIntoConstraints = false
@@ -292,7 +309,11 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
         closedRow.isUserInteractionEnabled = false
         closedRow.translatesAutoresizingMaskIntoConstraints = false
         closedBtn.addSubview(closedRow)
+        card.addSubview(closedBtn)
         NSLayoutConstraint.activate([
+            closedBtn.topAnchor.constraint(equalTo: card.topAnchor),
+            closedBtn.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+            closedBtn.trailingAnchor.constraint(equalTo: card.trailingAnchor),
             closedBtn.heightAnchor.constraint(greaterThanOrEqualToConstant: Tokens.Size.control + 2 * Tokens.Space.s3),
             closedRow.topAnchor.constraint(equalTo: closedBtn.topAnchor, constant: Tokens.Space.s3),
             closedRow.bottomAnchor.constraint(equalTo: closedBtn.bottomAnchor, constant: -Tokens.Space.s3),
@@ -301,10 +322,11 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
         ])
         closedBtn.isHidden = isOpen
         closedBtn.alpha = isOpen ? 0 : 1
-        cardStack.addArrangedSubview(closedBtn)
+        closedBtn.isUserInteractionEnabled = !isOpen
 
         // Open view — 1:1 with ExerciseCardView (t20 title + muscle subtitle + top-right ..., Set|kg|Reps|RIR|Done, centered + Add set)
         let inner = UIStackView()
+        inner.translatesAutoresizingMaskIntoConstraints = false
         inner.axis = .vertical
         inner.spacing = Tokens.Space.s2
         inner.isLayoutMarginsRelativeArrangement = true
@@ -393,14 +415,19 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
 
         inner.isHidden = !isOpen
         inner.alpha = isOpen ? 1 : 0
-        cardStack.addArrangedSubview(inner)
+        inner.isUserInteractionEnabled = isOpen
+        card.addSubview(inner)
+        let heightConstraint = card.heightAnchor.constraint(equalToConstant: 0)
+        NSLayoutConstraint.activate([
+            inner.topAnchor.constraint(equalTo: card.topAnchor),
+            inner.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+            inner.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+            heightConstraint,
+        ])
 
-        cardTogglers[ex.id] = { [weak closedBtn, weak inner] open in
-            closedBtn?.isHidden = open
-            closedBtn?.alpha = open ? 0 : 1
-            inner?.isHidden = !open
-            inner?.alpha = open ? 1 : 0
-        }
+        let slot = CardSlot(closedBtn: closedBtn, inner: inner, height: heightConstraint)
+        heightConstraint.constant = slot.targetHeight(open: isOpen, width: cardWidth)
+        cardSlots[ex.id] = slot
         return card
     }
 
@@ -408,18 +435,68 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
         view.endEditing(true)
         setArmedHeader(nil)
         setArmedSet(nil)
+        cardAnimator?.stopAnimation(true)
+        cardAnimator = nil
+
         let prev = openedExId
         let next = (prev == id) ? nil : id
         openedExId = next
-        if Motion.isReduced {
-            if let prev { cardTogglers[prev]?(false) }
-            if let next { cardTogglers[next]?(true) }
+
+        let w = cardWidth
+        let prevSlot = prev.flatMap { cardSlots[$0] }
+        let nextSlot = next.flatMap { cardSlots[$0] }
+        let prevTarget = prevSlot?.targetHeight(open: false, width: w)
+        let nextTarget = nextSlot?.targetHeight(open: true, width: w)
+
+        var maxDist: CGFloat = 0
+        if let prevSlot, let prevTarget { maxDist = max(maxDist, abs(prevTarget - prevSlot.height.constant)) }
+        if let nextSlot, let nextTarget { maxDist = max(maxDist, abs(nextTarget - nextSlot.height.constant)) }
+
+        prevSlot?.closedBtn.isUserInteractionEnabled = true
+        prevSlot?.inner.isUserInteractionEnabled = false
+        nextSlot?.closedBtn.isUserInteractionEnabled = false
+        nextSlot?.inner.isUserInteractionEnabled = true
+
+        if Motion.isReduced || maxDist < 1 {
+            if let prevSlot, let prevTarget {
+                prevSlot.height.constant = prevTarget
+                prevSlot.closedBtn.isHidden = false
+                prevSlot.closedBtn.alpha = 1
+                prevSlot.inner.isHidden = true
+                prevSlot.inner.alpha = 0
+            }
+            if let nextSlot, let nextTarget {
+                nextSlot.height.constant = nextTarget
+                nextSlot.closedBtn.isHidden = true
+                nextSlot.closedBtn.alpha = 0
+                nextSlot.inner.isHidden = false
+                nextSlot.inner.alpha = 1
+            }
             scrollView.layoutIfNeeded()
         } else {
-            Motion.animate(Motion.standard) {
-                if let prev { self.cardTogglers[prev]?(false) }
-                if let next { self.cardTogglers[next]?(true) }
+            // Match WorkoutViewController.layoutCards: keep both views visible during the paced glide so they cross-fade cleanly
+            for slot in [prevSlot, nextSlot].compactMap({ $0 }) {
+                slot.closedBtn.isHidden = false
+                slot.inner.isHidden = false
+            }
+            cardAnimator = Motion.animate(Motion.paced(maxDist)) {
+                if let prevSlot, let prevTarget {
+                    prevSlot.height.constant = prevTarget
+                    prevSlot.closedBtn.alpha = 1
+                    prevSlot.inner.alpha = 0
+                }
+                if let nextSlot, let nextTarget {
+                    nextSlot.height.constant = nextTarget
+                    nextSlot.closedBtn.alpha = 0
+                    nextSlot.inner.alpha = 1
+                }
                 self.scrollView.layoutIfNeeded()
+            } completion: { [weak self] in
+                prevSlot?.closedBtn.isHidden = false
+                prevSlot?.inner.isHidden = true
+                nextSlot?.closedBtn.isHidden = true
+                nextSlot?.inner.isHidden = false
+                self?.cardAnimator = nil
             }
         }
     }
