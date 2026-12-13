@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.114",
+          "buildVersion": "114",
+          "date": "2026-12-13T07:58:01Z",
+          "localizedDescription": "Unify Share settings card + clear-photo button, deduplicate UI helpers, add layout invariant tests",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.114/TrackNeon.ipa",
+          "size": 1820620,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.113",
           "buildVersion": "113",
           "date": "2026-12-13T07:48:34Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Restore rest timer on Home Discard Undo, preserve elapsed ring on Workout Discard Undo, and hook RestLive.onEnterBackground",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.103/TrackNeon.ipa",
           "size": 1788340,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.102",
-          "buildVersion": "102",
-          "date": "2026-12-13T02:33:20Z",
-          "localizedDescription": "Use Sets.estimate(best) in WorkoutShare",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.102/TrackNeon.ipa",
-          "size": 1787776,
           "minOSVersion": "26.0"
         }
       ],
