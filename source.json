@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.112",
+          "buildVersion": "112",
+          "date": "2026-12-13T06:08:56Z",
+          "localizedDescription": "Align Share pill sizes and fit preview height so Ink row never clips footer",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.112/TrackNeon.ipa",
+          "size": 1820242,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.111",
           "buildVersion": "111",
           "date": "2026-12-13T05:55:28Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Add hidden automated PromoDemoController walkthrough (long-press Version in Settings > About)",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.98/TrackNeon.ipa",
           "size": 1777822,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.97",
-          "buildVersion": "97",
-          "date": "2026-12-07T09:16:22Z",
-          "localizedDescription": "Fix makeLabel textAlignment in RankViewController",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.97/TrackNeon.ipa",
-          "size": 1758717,
           "minOSVersion": "26.0"
         }
       ],
