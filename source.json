@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.106",
+          "buildVersion": "106",
+          "date": "2026-12-13T04:50:11Z",
+          "localizedDescription": "Match Edit workout 1:1 with WorkoutViewController: top-right Save pill, TileRingView closed cards, top-right ... open header, fixed Done column swipe-to-delete (zero field squish), centered + Add set",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.106/TrackNeon.ipa",
+          "size": 1811625,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.105",
           "buildVersion": "105",
           "date": "2026-12-13T04:36:43Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Fix circular SunkWellView cornerRadius in layoutSubviews to prevent pinched pill ends",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.92/TrackNeon.ipa",
           "size": 1748943,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.91",
-          "buildVersion": "91",
-          "date": "2026-12-07T07:43:53Z",
-          "localizedDescription": "Fix compact SegControl width/height, stop Share footer button blink, elevate Photo pills, and align 48pt Copy/Save buttons",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.91/TrackNeon.ipa",
-          "size": 1748826,
           "minOSVersion": "26.0"
         }
       ],
