@@ -52,9 +52,9 @@ final class ProgressViewController: UIViewController {
 
         chartHost.axis = .vertical
         chartHost.spacing = 0
-        stack.addArrangedSubview(chartHost)
-        stack.addArrangedSubview(spacer(Tokens.Space.s3))
         stack.addArrangedSubview(measureSeg)
+        stack.addArrangedSubview(spacer(Tokens.Space.s3))
+        stack.addArrangedSubview(chartHost)
 
         highlightsHost.axis = .vertical
         highlightsHost.spacing = 0
