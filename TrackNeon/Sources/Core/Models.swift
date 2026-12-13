@@ -20,8 +20,6 @@ enum Limits {
     static let repGoalMin: Int = 1
     static let repGoalMax: Int = 30
     static let repGoalDefault: Int = 12
-    static let liftChoices: Int = 500
-    static let liftKey: Int = 1000
     static let lbPerKg: Double = 2.2046226218
     static let minTimestamp: Int64 = -8_640_000_000_000_000
     static let maxTimestamp: Int64 = 8_640_000_000_000_000

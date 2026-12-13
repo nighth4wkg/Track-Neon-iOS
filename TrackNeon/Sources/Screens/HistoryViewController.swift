@@ -500,7 +500,7 @@ final class HistoryViewController: UIViewController {
                         let same = self.fromDate == key && self.toDate == key
                         self.fromDate = same ? "" : key
                         self.toDate = same ? "" : key
-                        self.shownCount = 20
+                        self.shownCount = Self.pageSize
                         self.renderAnimated(swapList: true)
                     }, for: .touchUpInside)
                 }

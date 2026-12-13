@@ -58,6 +58,14 @@ final class RankViewController: UIViewController {
         return "\(max(1, Int(ceil((1 - progress) * 100))))% left to \(MuscleRanks.ranks[rank + 1])"
     }
 
+    private static func overallRank(_ ranked: [MuscleRank]) -> (rank: Int, progress: Double) {
+        let topIdx = MuscleRanks.ranks.count - 1
+        let score: Double = ranked.isEmpty ? 0 : ranked.reduce(0.0) { $0 + min(Double(topIdx), Double($1.rank) + $1.progress) } / Double(ranked.count)
+        let overall = min(topIdx, Int(floor(score)))
+        let part = overall == topIdx ? 1.0 : (score - Double(overall))
+        return (overall, part)
+    }
+
     private func render() {
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let data = TrackStore.shared.state
@@ -103,10 +111,7 @@ final class RankViewController: UIViewController {
         }
 
         // Hero Overall Rank card
-        let topIdx = MuscleRanks.ranks.count - 1
-        let score: Double = ranked.isEmpty ? 0 : ranked.reduce(0.0) { $0 + min(Double(topIdx), Double($1.rank) + $1.progress) } / Double(ranked.count)
-        let overall = min(topIdx, Int(floor(score)))
-        let part = overall == topIdx ? 1.0 : (score - Double(overall))
+        let (overall, part) = Self.overallRank(ranked)
         let closest = ranked.filter { $0.next != nil }.sorted { $0.progress > $1.progress }.first
         let accent = ranked.isEmpty ? Tokens.Color.muted : Tokens.Color.rank[overall]
 
@@ -511,10 +516,7 @@ final class RankViewController: UIViewController {
                     .stats(stats),
                 ] + foot)
             } else {
-                let topIdx = MuscleRanks.ranks.count - 1
-                let score = ranked.isEmpty ? 0 : ranked.reduce(0.0) { $0 + min(Double(topIdx), Double($1.rank) + $1.progress) } / Double(ranked.count)
-                let overall = min(topIdx, Int(floor(score)))
-                let part = overall == topIdx ? 1.0 : (score - Double(overall))
+                let (overall, part) = Self.overallRank(ranked)
                 let color = Tokens.Color.rank[overall]
                 var rows: [ShareCardRow] = ranked.sorted { Double($0.rank) + $0.progress > Double($1.rank) + $1.progress }.map { r in
                     ShareCardRow(name: r.muscle, detail: "\(r.best!.exercise) \(Format.liftWeight(r.best!.kg, kind: r.best!.kind, unit: unit))\(Format.times)\(r.best!.reps)", value: MuscleRanks.ranks[r.rank], color: Tokens.Color.rank[r.rank], from: nil)

@@ -379,8 +379,19 @@ final class WorkoutShareSheetController: BaseShareSheetController, PHPickerViewC
     func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
         picker.dismiss(animated: true)
         guard let img = info[.originalImage] as? UIImage else { return }
-        photo = WorkoutShareRenderer.fitted(img)
-        refresh()
+        Self.fitPhotoOffMain(img) { [weak self] fitted in
+            Task { @MainActor in
+                guard let self else { return }
+                self.photo = fitted
+                self.refresh()
+            }
+        }
+    }
+
+    nonisolated private static func fitPhotoOffMain(_ image: UIImage, completion: @escaping @Sendable (UIImage) -> Void) {
+        Task.detached(priority: .userInitiated) {
+            completion(WorkoutShareRenderer.fitted(image))
+        }
     }
 
     func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {

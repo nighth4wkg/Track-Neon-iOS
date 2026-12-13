@@ -26,11 +26,10 @@ struct MonthRecapData {
 
 enum MonthRecap {
     static func monthGoal(weekly: Int, year: Int, month: Int) -> Int {
-        var comps = DateComponents(year: year, month: month, day: 1)
+        let comps = DateComponents(year: year, month: month, day: 1)
         let cal = Calendar.current
         let date = cal.date(from: comps)!
         let days = cal.range(of: .day, in: .month, for: date)?.count ?? 30
-        comps.day = days
         return Int((Double(weekly * days) / 7).rounded())
     }
 

@@ -418,8 +418,11 @@ final class TrackStore {
         DispatchWorkItem {
             do {
                 try persistSplit(snapshot: snapshot, liveURL: liveURL, sessionsURL: sessionsURL, writeSessions: writeSessions, legacyURLs: legacyURLs)
-                if let onSuccess {
-                    Task { @MainActor in onSuccess(writeSessions) }
+                Task { @MainActor in
+                    if TrackStore.shared.storageError == "Not saved on this device." {
+                        TrackStore.shared.storageError = nil
+                    }
+                    onSuccess?(writeSessions)
                 }
             } catch {
                 Task { @MainActor in

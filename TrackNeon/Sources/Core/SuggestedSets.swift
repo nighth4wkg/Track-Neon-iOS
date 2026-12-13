@@ -5,7 +5,6 @@ enum SuggestedSets {
     static let top = 12
     static let aim = 2
     static let hard = 0
-    static let easy = 4
     static let defaultStep: Double = 2.5
     static let stepsKg: [Double] = [1, 2, 2.5, 5, 10]
     static let stepsLb: [Double] = [2.5, 5, 10, 20]

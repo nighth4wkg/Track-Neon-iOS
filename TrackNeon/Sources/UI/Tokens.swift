@@ -8,7 +8,6 @@ enum Tokens {
         static let placeholder = UIColor(hex: PaletteHex.placeholder)
         static let faint       = UIColor(hex: PaletteHex.faint)
         static let green       = UIColor(hex: PaletteHex.green)
-        static let greenWash   = UIColor(hex: PaletteHex.green, alpha: 31.0 / 255.0)
         static let greenPick   = UIColor(hex: PaletteHex.green, alpha: 38.0 / 255.0)
         static let onGreen     = UIColor(hex: PaletteHex.onGreen)
         static let gold        = UIColor(hex: PaletteHex.gold)
@@ -26,10 +25,10 @@ enum Tokens {
 
         static let rank: [UIColor] = [
             UIColor(hex: PaletteHex.muted),
-            UIColor(hex: 0x5AA7EC),
-            UIColor(hex: 0x4CC38A),
-            UIColor(hex: 0xE8A93A),
-            UIColor(hex: 0xB287F5),
+            UIColor(hex: PaletteHex.rankNovice),
+            UIColor(hex: PaletteHex.rankSolid),
+            UIColor(hex: PaletteHex.rankStrong),
+            UIColor(hex: PaletteHex.rankElite),
         ]
 
         // Raised surface gradients (top -> bottom)
@@ -116,7 +115,6 @@ enum Tokens {
         static let chartBar: CGFloat = 10
         static let keyDot: CGFloat = 8
         static let dropPhoto: CGFloat = 120
-        static let dropFile: CGFloat = 112
         static let sharePreview: CGFloat = 360
         static let liftScale: CGFloat = 1.02
         static let exitScale: CGFloat = 0.94

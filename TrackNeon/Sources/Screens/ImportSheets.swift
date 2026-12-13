@@ -220,22 +220,47 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
 
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         guard let url = urls.first else { return }
-        let secured = url.startAccessingSecurityScopedResource()
-        defer { if secured { url.stopAccessingSecurityScopedResource() } }
-        do {
-            let text = try String(contentsOf: url, encoding: .utf8)
-            rawText = text
-            let state = TrackStore.shared.state
-            let found = try CsvImport.importCsv(text: text, existing: state, unit: state.settings.unit, library: LiftDetection.shared.withOwnNames(state))
-            if found.sessions.isEmpty {
-                ToastManager.shared.error("Everything in this file is already in Track.")
-                return
+        let fileName = url.lastPathComponent
+        let state = TrackStore.shared.state
+        let unit = state.settings.unit
+        let library = LiftDetection.shared.withOwnNames(state)
+        Self.loadCsvOffMain(url: url, existing: state, unit: unit, library: library) { [weak self] result in
+            Task { @MainActor in
+                guard let self else { return }
+                switch result {
+                case .success(let pair):
+                    if pair.found.sessions.isEmpty {
+                        ToastManager.shared.error("Everything in this file is already in Track.")
+                        return
+                    }
+                    self.rawText = pair.text
+                    self.nameMap = Dictionary(uniqueKeysWithValues: pair.found.names.map { ($0.name, $0.to) })
+                    self.stage = .preview(fileName: fileName, found: pair.found)
+                    self.render()
+                case .failure(let error):
+                    ToastManager.shared.error(error.localizedDescription)
+                }
             }
-            nameMap = Dictionary(uniqueKeysWithValues: found.names.map { ($0.name, $0.to) })
-            stage = .preview(fileName: url.lastPathComponent, found: found)
-            render()
-        } catch {
-            ToastManager.shared.error(error.localizedDescription)
+        }
+    }
+
+    nonisolated private static func loadCsvOffMain(
+        url: URL,
+        existing: Training,
+        unit: WeightUnit,
+        library: [String],
+        completion: @escaping @Sendable (Result<(text: String, found: CsvImportResult), Error>) -> Void
+    ) {
+        Task.detached(priority: .userInitiated) {
+            let secured = url.startAccessingSecurityScopedResource()
+            defer { if secured { url.stopAccessingSecurityScopedResource() } }
+            do {
+                let text = try String(contentsOf: url, encoding: .utf8)
+                let found = try CsvImport.importCsv(text: text, existing: existing, unit: unit, library: library)
+                completion(.success((text, found)))
+            } catch {
+                completion(.failure(error))
+            }
         }
     }
 

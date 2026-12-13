@@ -23,6 +23,10 @@ enum CsvImport {
     static let untitled = "Workout"
     private static let minuteMs: Int64 = 60_000
     private static let englishMonths = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+    private static let durationRegex = try! NSRegularExpression(pattern: #"^(?:(\d+)\s*h)?\s*(?:(\d+)\s*m(?:in)?)?\s*(?:(\d+)\s*s)?$"#, options: .caseInsensitive)
+    private static let isoDateRegex = try! NSRegularExpression(pattern: #"^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?$"#)
+    private static let namedDateRegex = try! NSRegularExpression(pattern: #"^(\d{1,2}) ([A-Za-z]{3})[a-z]* (\d{4}),? (\d{1,2}):(\d{2})(?::(\d{2}))?$"#)
+
     private static let fallbackLock = NSLock()
     nonisolated(unsafe) private static let fallbackFormatters: [DateFormatter] = [
         "MMM d, yyyy, h:mm a", "MMM d, yyyy, HH:mm", "dd.MM.yyyy, HH:mm", "yyyy/MM/dd HH:mm", "d MMM yyyy, HH:mm"
@@ -88,8 +92,7 @@ enum CsvImport {
         let t = value.trimmingCharacters(in: .whitespacesAndNewlines)
         if t.isEmpty { return nil }
         if t.allSatisfy(\.isNumber) { return Int(t) }
-        let regex = try! NSRegularExpression(pattern: #"^(?:(\d+)\s*h)?\s*(?:(\d+)\s*m(?:in)?)?\s*(?:(\d+)\s*s)?$"#, options: .caseInsensitive)
-        guard let m = regex.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)) else { return nil }
+        guard let m = durationRegex.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)) else { return nil }
         func group(_ idx: Int) -> Int {
             let r = m.range(at: idx)
             guard r.location != NSNotFound, let sr = Range(r, in: t) else { return 0 }
@@ -124,8 +127,7 @@ enum CsvImport {
         }
 
         // ISO: 2024-03-01 18:30(:00)
-        let isoRegex = try! NSRegularExpression(pattern: #"^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?$"#)
-        if let m = isoRegex.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)) {
+        if let m = isoDateRegex.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)) {
             func g(_ i: Int) -> Int {
                 let r = m.range(at: i)
                 guard r.location != NSNotFound, let sr = Range(r, in: t) else { return 0 }
@@ -135,8 +137,7 @@ enum CsvImport {
         }
 
         // English named: 1 Mar 2024, 18:30
-        let namedRegex = try! NSRegularExpression(pattern: #"^(\d{1,2}) ([A-Za-z]{3})[a-z]* (\d{4}),? (\d{1,2}):(\d{2})(?::(\d{2}))?$"#)
-        if let m = namedRegex.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)) {
+        if let m = namedDateRegex.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)) {
             let mr = Range(m.range(at: 2), in: t)!
             if let monthIdx = englishMonths.firstIndex(of: String(t[mr]).lowercased()) {
                 func g(_ i: Int) -> Int {

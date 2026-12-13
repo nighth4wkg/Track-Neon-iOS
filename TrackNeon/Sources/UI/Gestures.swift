@@ -339,11 +339,13 @@ final class StackReorderController {
         let topZone = svFrame.minY + sv.adjustedContentInset.top + zone
         let bottomZone = svFrame.maxY - Tokens.Size.nav - Tokens.Space.s4 - zone
 
+        let dt = displayLink.map { max(1.0 / 120.0, min(0.05, $0.targetTimestamp - $0.timestamp)) } ?? (1.0 / 60.0)
+        let frameScale = CGFloat(dt * 60.0)
         var push: CGFloat = 0
         if currentFingerWindowY > bottomZone && currentFingerWindowY - startFingerWindowY > zone * Tokens.Drag.edgeScrollStart {
-            push = min(currentFingerWindowY - bottomZone, zone) * Tokens.Drag.edgeScrollRate
+            push = min(currentFingerWindowY - bottomZone, zone) * Tokens.Drag.edgeScrollRate * frameScale
         } else if currentFingerWindowY < topZone && startFingerWindowY - currentFingerWindowY > zone * Tokens.Drag.edgeScrollStart {
-            push = -min(topZone - currentFingerWindowY, zone) * Tokens.Drag.edgeScrollRate
+            push = -min(topZone - currentFingerWindowY, zone) * Tokens.Drag.edgeScrollRate * frameScale
         }
         guard abs(push) > 0.5 else { return }
         let minY = -sv.adjustedContentInset.top

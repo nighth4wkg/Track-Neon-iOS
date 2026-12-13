@@ -194,11 +194,6 @@ final class PillButton: UIControl {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    func setStyle(_ newStyle: Style) {
-        self.style = newStyle
-        applyStyle()
-    }
-
     private func applyStyle() {
         switch style {
         case .primary, .primaryCompact:
@@ -642,13 +637,6 @@ final class SunkField: UITextField {
     }
 
     required init?(coder: NSCoder) { fatalError() }
-
-    func setPlaceholder(_ text: String) {
-        attributedPlaceholder = NSAttributedString(
-            string: text,
-            attributes: [.foregroundColor: Tokens.Color.placeholder]
-        )
-    }
 
     func cueInvalid() {
         isInvalid = true

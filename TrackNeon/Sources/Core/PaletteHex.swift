@@ -17,6 +17,11 @@ enum PaletteHex {
     static let handle: UInt32     = 0x6E757C
     static let previous: UInt32   = 0x30343B
 
+    static let rankNovice: UInt32 = 0x5AA7EC
+    static let rankSolid: UInt32  = 0x4CC38A
+    static let rankStrong: UInt32 = 0xE8A93A
+    static let rankElite: UInt32  = 0xB287F5
+
     static let cardTop: UInt32    = 0x22252B
     static let cardBot: UInt32    = 0x1C1F24
     static let sheetTop: UInt32   = 0x25292F

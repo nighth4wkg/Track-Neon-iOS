@@ -214,12 +214,12 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         let minus = ControlButton(icon: Tokens.symbol("minus", size: Tokens.IconSize.medium), flat: true)
         minus.isEnabled = settings.weeklyGoal > Limits.weeklyGoalMin
         minus.addAction(UIAction { _ in
-            TrackStore.shared.commit { s in var n = s; n.settings.weeklyGoal -= 1; return n }
+            TrackStore.shared.commit { s in var n = s; n.settings.weeklyGoal = max(Limits.weeklyGoalMin, n.settings.weeklyGoal - 1); return n }
         }, for: .touchUpInside)
         let plus = ControlButton(icon: Tokens.symbol("plus", size: Tokens.IconSize.medium), flat: true)
         plus.isEnabled = settings.weeklyGoal < Limits.weeklyGoalMax
         plus.addAction(UIAction { _ in
-            TrackStore.shared.commit { s in var n = s; n.settings.weeklyGoal += 1; return n }
+            TrackStore.shared.commit { s in var n = s; n.settings.weeklyGoal = min(Limits.weeklyGoalMax, n.settings.weeklyGoal + 1); return n }
         }, for: .touchUpInside)
         let goalVal = makeLabel("\(settings.weeklyGoal)", font: Tokens.Font.t16Num)
         goalVal.textAlignment = .center
@@ -534,6 +534,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         }
         let act = UIActivityViewController(activityItems: [url], applicationActivities: nil)
         act.completionWithItemsHandler = { _, completed, _, err in
+            try? FileManager.default.removeItem(at: url)
             DispatchQueue.main.async {
                 if err != nil { ToastManager.shared.error("Could not export backup.") }
                 else if completed { ToastManager.shared.toast("Backup exported") }
@@ -558,6 +559,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         }
         let act = UIActivityViewController(activityItems: [url], applicationActivities: nil)
         act.completionWithItemsHandler = { _, completed, _, err in
+            try? FileManager.default.removeItem(at: url)
             DispatchQueue.main.async {
                 if err != nil { ToastManager.shared.error("Could not export kept copy.") }
                 else if completed { ToastManager.shared.toast("Kept copy exported") }
@@ -616,7 +618,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         let times = backup.sessions.map(\.startedAt)
         let rangeStr = times.isEmpty ? nil : Format.months((times.min()!, times.max()!))
 
-        let sumCard = GradientSurfaceView(kind: .control, radius: Tokens.Radius.card)
+        let sumCard = GradientSurfaceView(kind: .float, radius: Tokens.Radius.card)
         var sub = Format.plural(backup.splits.count, "split")
         if let rangeStr { sub += "\(Format.dot)\(rangeStr)" }
         let s = UIStackView(arrangedSubviews: [
