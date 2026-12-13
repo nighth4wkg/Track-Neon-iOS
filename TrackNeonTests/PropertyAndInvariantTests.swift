@@ -154,7 +154,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         // Extreme dates and out-of-range settings must always be rejected
         let badTimestamps: [(Int64, Int64)] = [
             (Int64.min / 2, Int64.max / 2),
-            (-1000, 1000),
+            (Limits.minTimestamp - 1, 1000),
             (1_760_000_000_000, 1_750_000_000_000), // finished before started
         ]
         for (st, fin) in badTimestamps {
@@ -191,7 +191,8 @@ final class PropertyAndInvariantTests: XCTestCase {
                 if !isWarm { expectedWorkingRows += 1 }
                 if isHevy {
                     let kind = isWarm ? rng.pick(warmKinds) : "normal"
-                    lines.append(["Workout \(trial)", "14 Oct 2026, 18:00", "14 Oct 2026, 19:00", lift, kind, "\(w)", "\(reps)", "8.5"].joined(separator: sep))
+                    let fields = ["\"Workout \(trial)\"", "\"14 Oct 2026, 18:00\"", "\"14 Oct 2026, 19:00\"", "\"\(lift)\"", kind, "\(w)", "\(reps)", "8.5"]
+                    lines.append(fields.joined(separator: sep))
                 } else {
                     let kind = isWarm ? "W" : "\(r + 1)"
                     lines.append(["2026-10-14 18:00:00", "Workout \(trial)", "60m", lift, kind, "\(w)", "\(reps)", "8.5"].joined(separator: sep))
