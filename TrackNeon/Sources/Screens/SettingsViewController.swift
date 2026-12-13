@@ -511,7 +511,8 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
             let row = ListRowButton(title: item.name, trailingView: Motion.scale == item.scale ? greenCheck() : nil)
             row.addAction(UIAction { [weak self, weak sheet] _ in
                 Motion.scale = item.scale
-                sheet?.dismiss(animated: true) { self?.render() }
+                self?.render()
+                sheet?.dismiss(animated: true)
             }, for: .touchUpInside)
             card.addRow(row)
         }

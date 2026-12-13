@@ -1,4 +1,5 @@
 import UIKit
+import PhotosUI
 
 enum ShareShape: Int {
     case story = 0
@@ -44,27 +45,29 @@ enum ShareCardRenderer {
     private static let pad: CGFloat = 24 * scale
     private static let gap: CGFloat = 12 * scale
 
-    static func render(shape: ShareShape, stamp: String, spec: ShareCardSpec) -> UIImage {
+    static func drawPhotoBackground(_ photo: UIImage, in size: CGSize, cg: CGContext) {
+        let scale = max(size.width / max(1, photo.size.width), size.height / max(1, photo.size.height))
+        let w = photo.size.width * scale
+        let h = photo.size.height * scale
+        photo.draw(in: CGRect(x: (size.width - w) / 2, y: (size.height - h) / 2, width: w, height: h))
+        UIColor.black.withAlphaComponent(0.45).setFill()
+        cg.fill(CGRect(origin: .zero, size: size))
+    }
+
+    static func render(shape: ShareShape, stamp: String, spec: ShareCardSpec, transparent: Bool = false, photo: UIImage? = nil) -> UIImage {
         let size = shape.size
         let fmt = UIGraphicsImageRendererFormat()
         fmt.scale = 1
-        fmt.opaque = true
+        fmt.opaque = !transparent || photo != nil
         let renderer = UIGraphicsImageRenderer(size: size, format: fmt)
         return renderer.image { ctx in
             let cg = ctx.cgContext
-            // Background
-            Tokens.Color.bg.setFill()
-            cg.fill(CGRect(origin: .zero, size: size))
-
-            // Top radial accent glow
-            cg.saveGState()
-            let colors = [spec.accent.withAlphaComponent(0.22).cgColor, UIColor.clear.cgColor] as CFArray
-            if let grad = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!, colors: colors, locations: [0, 0.7]) {
-                cg.translateBy(x: size.width / 2, y: 0)
-                cg.scaleBy(x: size.width * 1.2, y: size.height * 0.55)
-                cg.drawRadialGradient(grad, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: 1, options: [])
+            if !transparent {
+                Tokens.Color.bg.setFill()
+                cg.fill(CGRect(origin: .zero, size: size))
+            } else if let photo {
+                drawPhotoBackground(photo, in: size, cg: cg)
             }
-            cg.restoreGState()
 
             let innerW = size.width - 2 * pad
             var y = pad
@@ -295,7 +298,7 @@ enum ShareCardRenderer {
 
 /// Shared chrome for all share sheets (Calendar, Workout, Rank, Recap):
 /// 1 top toggle → live preview → optional settings card → unified [Copy] [Save] [Share] footer.
-class BaseShareSheetController: TrackSheetController {
+class BaseShareSheetController: TrackSheetController, PHPickerViewControllerDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
     let topSeg: SegControl
     let previewBox = UIView()
     let previewImage = UIImageView()
@@ -305,6 +308,7 @@ class BaseShareSheetController: TrackSheetController {
     let shareBtn = PillButton(style: .primary, title: "Share", icon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small, weight: .bold), wide: true)
     var previewHeightConstraint: NSLayoutConstraint!
     var rendered: UIImage?
+    var pickedPhoto: UIImage?
     var renderToken = 0
     private var hasRenderedOnce = false
 
@@ -503,6 +507,87 @@ class BaseShareSheetController: TrackSheetController {
         }
     }
 
+    func makePhotoRow() -> UIView {
+        let photoBtns = UIStackView()
+        photoBtns.axis = .horizontal
+        photoBtns.spacing = Tokens.Space.s2
+        photoBtns.setContentHuggingPriority(.required, for: .horizontal)
+        photoBtns.setContentCompressionResistancePriority(.required, for: .horizontal)
+        if UIImagePickerController.isSourceTypeAvailable(.camera) {
+            let cameraBtn = PillButton(style: .secondary, title: "Camera", icon: Tokens.symbol("camera", size: Tokens.IconSize.small, weight: .semibold), compact: true)
+            cameraBtn.addAction(UIAction { [weak self] _ in self?.takePhoto() }, for: .touchUpInside)
+            photoBtns.addArrangedSubview(cameraBtn)
+        }
+        let libraryBtn = PillButton(style: .secondary, title: "Photos", icon: Tokens.symbol("photo", size: Tokens.IconSize.small, weight: .semibold), compact: true)
+        libraryBtn.addAction(UIAction { [weak self] _ in self?.pickPhoto() }, for: .touchUpInside)
+        photoBtns.addArrangedSubview(libraryBtn)
+        return ListRowButton(title: "Photo", trailingView: photoBtns, minHeight: Tokens.Size.row)
+    }
+
+    func photoDidChange() {}
+
+    func takePhoto() {
+        guard UIImagePickerController.isSourceTypeAvailable(.camera) else { return }
+        let picker = UIImagePickerController()
+        picker.sourceType = .camera
+        picker.delegate = self
+        present(picker, animated: true)
+    }
+
+    func pickPhoto() {
+        var cfg = PHPickerConfiguration()
+        cfg.filter = .images
+        cfg.selectionLimit = 1
+        let picker = PHPickerViewController(configuration: cfg)
+        picker.delegate = self
+        present(picker, animated: true)
+    }
+
+    func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+        picker.dismiss(animated: true)
+        guard let img = info[.originalImage] as? UIImage else { return }
+        Self.fitPhotoOffMain(img) { [weak self] fitted in
+            Task { @MainActor in
+                guard let self else { return }
+                self.pickedPhoto = fitted
+                self.photoDidChange()
+            }
+        }
+    }
+
+    func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+        picker.dismiss(animated: true)
+    }
+
+    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+        picker.dismiss(animated: true)
+        guard let item = results.first?.itemProvider, item.canLoadObject(ofClass: UIImage.self) else { return }
+        Self.loadPhoto(from: item) { [weak self] img in
+            Task { @MainActor in
+                guard let self else { return }
+                guard let img else {
+                    ToastManager.shared.error("Couldn’t load that photo. Try another picture.")
+                    return
+                }
+                self.pickedPhoto = img
+                self.photoDidChange()
+            }
+        }
+    }
+
+    nonisolated static func fitPhotoOffMain(_ image: UIImage, completion: @escaping @Sendable (UIImage) -> Void) {
+        Task.detached(priority: .userInitiated) {
+            completion(WorkoutShareRenderer.fitted(image))
+        }
+    }
+
+    /// Runs `NSItemProvider.loadObject` outside `@MainActor` so Swift 6 never traps on its background callback queue.
+    nonisolated static func loadPhoto(from item: NSItemProvider, completion: @escaping @Sendable (UIImage?) -> Void) {
+        item.loadObject(ofClass: UIImage.self) { obj, _ in
+            completion((obj as? UIImage).map(WorkoutShareRenderer.fitted))
+        }
+    }
+
     nonisolated static func writePngOffMain(image: UIImage, fileName: String, completion: @escaping @Sendable (URL?) -> Void) {
         Task.detached(priority: .userInitiated) {
             guard let data = image.pngData() else { completion(nil); return }
@@ -520,16 +605,23 @@ class BaseShareSheetController: TrackSheetController {
 final class ShareSheetController: BaseShareSheetController {
     private let stamp: String
     private let buildSpec: (ShareShape) -> ShareCardSpec
-    private let extraView: UIView?
+    private let extraRow: UIView?
+    private let bgSeg = SegControl(options: ["Dark", "Clear"], selected: 0, compact: true)
+    private var photoRowWrap: UIView!
     private var previewSquareAspect: NSLayoutConstraint!
     private var previewStoryAspect: NSLayoutConstraint!
     private var shape: ShareShape = .story
 
-    override var shareFileName: String { "track-card-\(shape.suffix).png" }
+    private var isTransparent: Bool { bgSeg.selectedIndex == 1 }
+    override var shareFileName: String {
+        let suffix = (isTransparent && pickedPhoto == nil) ? "\(shape.suffix)-clear" : shape.suffix
+        return "track-card-\(suffix).png"
+    }
+    override var copyToastMessage: String { (isTransparent && pickedPhoto == nil) ? "Sticker copied to clipboard" : "Copied to clipboard" }
 
-    init(title: String, subtitle: String, stamp: String? = nil, extraView: UIView? = nil, build: @escaping (ShareShape) -> ShareCardSpec) {
+    init(title: String, subtitle: String, stamp: String? = nil, extraRow: UIView? = nil, build: @escaping (ShareShape) -> ShareCardSpec) {
         self.stamp = stamp ?? Format.shortDayYear(nowMs())
-        self.extraView = extraView
+        self.extraRow = extraRow
         self.buildSpec = build
         super.init(title: title, subtitle: subtitle, topOptions: ["Story", "Square"])
     }
@@ -545,6 +637,11 @@ final class ShareSheetController: BaseShareSheetController {
             self.updateShapeLayout(animated: true)
             self.refreshPreview()
         }
+        bgSeg.onChange = { [weak self] _ in
+            guard let self else { return }
+            if !self.isTransparent { self.pickedPhoto = nil }
+            self.refreshPreview()
+        }
 
         previewStoryAspect = previewImage.widthAnchor.constraint(equalTo: previewImage.heightAnchor, multiplier: 9.0 / 16.0)
         previewStoryAspect.priority = .defaultHigh
@@ -552,8 +649,25 @@ final class ShareSheetController: BaseShareSheetController {
         previewSquareAspect.priority = .defaultHigh
         previewStoryAspect.isActive = true
 
-        setSettingsView(extraView)
+        let card = CardGroupView(inSheet: true)
+        let bgRow = ListRowButton(title: "Background", trailingView: bgSeg, minHeight: Tokens.Size.row)
+        let photoWrap = UIStackView(arrangedSubviews: [HairlineView(), makePhotoRow()])
+        photoWrap.axis = .vertical
+        photoWrap.spacing = 0
+        photoWrap.isHidden = true
+        self.photoRowWrap = photoWrap
+        let bgSlot = UIStackView(arrangedSubviews: [bgRow, photoWrap])
+        bgSlot.axis = .vertical
+        bgSlot.spacing = 0
+        card.addRow(bgSlot)
+        if let extraRow { card.addRow(extraRow) }
+        setSettingsView(card)
+
         updateShapeLayout(animated: false)
+        refreshPreview()
+    }
+
+    override func photoDidChange() {
         refreshPreview()
     }
 
@@ -573,18 +687,22 @@ final class ShareSheetController: BaseShareSheetController {
     func refreshPreview() {
         let currentShape = shape
         let currentStamp = stamp
+        let transparent = isTransparent
+        let photo = transparent ? pickedPhoto : nil
+        photoRowWrap.isHidden = !transparent
+        previewImage.backgroundColor = (transparent && photo == nil) ? Self.checker() : Tokens.Color.bg
         let spec = buildSpec(currentShape)
         let token = beginRender()
-        Self.renderOffMain(shape: currentShape, stamp: currentStamp, spec: spec) { [weak self] img in
+        Self.renderOffMain(shape: currentShape, stamp: currentStamp, spec: spec, transparent: transparent, photo: photo) { [weak self] img in
             Task { @MainActor in
                 self?.finishRender(img, token: token)
             }
         }
     }
 
-    nonisolated private static func renderOffMain(shape: ShareShape, stamp: String, spec: ShareCardSpec, completion: @escaping @Sendable (UIImage) -> Void) {
+    nonisolated private static func renderOffMain(shape: ShareShape, stamp: String, spec: ShareCardSpec, transparent: Bool, photo: UIImage?, completion: @escaping @Sendable (UIImage) -> Void) {
         Task.detached(priority: .userInitiated) {
-            let img = ShareCardRenderer.render(shape: shape, stamp: stamp, spec: spec)
+            let img = ShareCardRenderer.render(shape: shape, stamp: stamp, spec: spec, transparent: transparent, photo: photo)
             completion(img)
         }
     }

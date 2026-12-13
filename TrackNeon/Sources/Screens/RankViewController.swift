@@ -116,7 +116,7 @@ final class RankViewController: UIViewController {
         let accent = ranked.isEmpty ? Tokens.Color.muted : Tokens.Color.rank[overall]
 
         stack.addArrangedSubview(spacer(Tokens.Space.s4))
-        let overallCard = HeroRankCardView(accent: accent)
+        let overallCard = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
         let oStack = UIStackView(); oStack.axis = .vertical; oStack.spacing = 0
         oStack.translatesAutoresizingMaskIntoConstraints = false
         overallCard.addSubview(oStack)
@@ -183,7 +183,7 @@ final class RankViewController: UIViewController {
         }
         stack.addArrangedSubview(overallCard)
 
-        // Single unified Muscles card
+        // Separated Muscle cards
         stack.addArrangedSubview(spacer(Tokens.Space.s4 + Tokens.Space.s1))
         stack.addArrangedSubview(makeLabel("Muscles", font: Tokens.Font.t14Strong, color: Tokens.Color.muted))
         stack.addArrangedSubview(spacer(Tokens.Space.s2))
@@ -196,16 +196,28 @@ final class RankViewController: UIViewController {
             return a.muscle < b.muscle
         }
 
-        let musclesCard = CardGroupView()
-        musclesCard.accessibilityIdentifier = "musclesStack"
+        let musclesStack = UIStackView()
+        musclesStack.axis = .vertical
+        musclesStack.spacing = Tokens.Space.s3
+        musclesStack.accessibilityIdentifier = "musclesStack"
         for rank in sortedRanks {
+            let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
+            card.clipsToBounds = true
             let row = makeMuscleRow(rank, unit: unit)
+            row.translatesAutoresizingMaskIntoConstraints = false
             row.addAction(UIAction { [weak self] _ in
                 self?.openMuscleSheet(rank, counted: counted, unit: unit)
             }, for: .touchUpInside)
-            musclesCard.addRow(row)
+            card.addSubview(row)
+            NSLayoutConstraint.activate([
+                row.topAnchor.constraint(equalTo: card.topAnchor),
+                row.bottomAnchor.constraint(equalTo: card.bottomAnchor),
+                row.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+                row.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+            ])
+            musclesStack.addArrangedSubview(card)
         }
-        stack.addArrangedSubview(musclesCard)
+        stack.addArrangedSubview(musclesStack)
 
         // Compact Not counted disclosure row
         let uncounted = counted.filter { $0.groups.isEmpty && (!$0.known || $0.chosen) }
@@ -490,9 +502,8 @@ final class RankViewController: UIViewController {
         let ranked = ranks.filter { $0.best != nil }
 
         var showWeight = false
-        let bwCard = CardGroupView(inSheet: true)
         let seg = SegControl(options: ["Hide", "Show"], selected: 0, compact: true)
-        bwCard.addRow(ListRowButton(title: "Bodyweight", trailingView: seg, minHeight: Tokens.Size.row))
+        let bwRow = ListRowButton(title: "Bodyweight", trailingView: seg, minHeight: Tokens.Size.row)
 
         weak var shareSheet: ShareSheetController?
         seg.onChange = { idx in
@@ -500,7 +511,7 @@ final class RankViewController: UIViewController {
             shareSheet?.refreshPreview()
         }
 
-        let sheet = ShareSheetController(title: "Share rank", subtitle: muscle ?? "Overall", extraView: bwCard) { [weak self] shape in
+        let sheet = ShareSheetController(title: "Share rank", subtitle: muscle ?? "Overall", extraRow: bwRow) { [weak self] shape in
             guard let self else { return ShareCardSpec(accent: Tokens.Color.green, blocks: []) }
             let story = shape == .story
             let foot: [ShareBlock] = showWeight ? [.foot("At \(Format.weight(bw, unit: unit)) bodyweight")] : []
@@ -533,29 +544,6 @@ final class RankViewController: UIViewController {
         }
         shareSheet = sheet
         present(sheet, animated: true)
-    }
-}
-
-private final class HeroRankCardView: GradientSurfaceView {
-    private let glow = CAGradientLayer()
-
-    init(accent: UIColor) {
-        super.init(kind: .card, radius: Tokens.Radius.card)
-        glow.type = .radial
-        glow.colors = [accent.withAlphaComponent(0.18).cgColor, UIColor.clear.cgColor]
-        glow.startPoint = CGPoint(x: 0.5, y: 0)
-        glow.endPoint = CGPoint(x: 1.0, y: 0.72)
-        layer.addSublayer(glow)
-    }
-
-    required init?(coder: NSCoder) { fatalError() }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        glow.frame = bounds
-        CATransaction.commit()
     }
 }
 

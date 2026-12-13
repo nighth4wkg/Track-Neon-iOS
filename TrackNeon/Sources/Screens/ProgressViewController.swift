@@ -7,13 +7,6 @@ final class ProgressViewController: UIViewController {
             switch self { case .volume: return "Volume"; case .sets: return "Sets"; case .workouts: return "Workouts"; case .time: return "Time" }
         }
     }
-    enum Order: Int, CaseIterable {
-        case recent, best, gained
-        var label: String {
-            switch self { case .recent: return "Recent"; case .best: return "Best"; case .gained: return "Gained" }
-        }
-    }
-
     private let scrollView = UIScrollView()
     private let stack = UIStackView()
     private let chartHost = UIStackView()
@@ -22,7 +15,6 @@ final class ProgressViewController: UIViewController {
     private let exercisesCountLabel = makeLabel("", font: Tokens.Font.t14, color: Tokens.Color.muted)
     private let exerciseSearch = SearchFieldView(accessibilityLabel: "Search exercises")
     private let exerciseSearchGap = spacer(Tokens.Space.s3)
-    private lazy var orderSeg = SegControl(options: Order.allCases.map(\.label), selected: order.rawValue)
     private let exercisesListHost = UIStackView()
     private lazy var periodSeg = SegControl(options: ["D", "W", "M"], selected: ActivityPeriod.allCases.firstIndex(of: period) ?? 1)
     private lazy var measureSeg = SegControl(options: Measure.allCases.map(\.label), selected: measure.rawValue)
@@ -32,7 +24,6 @@ final class ProgressViewController: UIViewController {
 
     private var period: ActivityPeriod = .week
     private var measure: Measure = .volume
-    private var order: Order = .recent
     private var showAllExercises = false
     private var exerciseQuery = ""
 
@@ -87,10 +78,6 @@ final class ProgressViewController: UIViewController {
             self?.exerciseQuery = text
             self?.refreshExercisesList(animated: false)
         }
-        orderSeg.onChange = { [weak self] idx in
-            self?.order = Order(rawValue: idx) ?? .recent
-            self?.refreshExercisesList(animated: true)
-        }
         exercisesListHost.axis = .vertical
         exercisesListHost.spacing = 0
         exercisesSection.addArrangedSubview(spacer(Tokens.Space.s6))
@@ -98,8 +85,6 @@ final class ProgressViewController: UIViewController {
         exercisesSection.addArrangedSubview(spacer(Tokens.Space.s3))
         exercisesSection.addArrangedSubview(exerciseSearch)
         exercisesSection.addArrangedSubview(exerciseSearchGap)
-        exercisesSection.addArrangedSubview(orderSeg)
-        exercisesSection.addArrangedSubview(spacer(Tokens.Space.s2))
         exercisesSection.addArrangedSubview(exercisesListHost)
         stack.addArrangedSubview(exercisesSection)
 
@@ -222,12 +207,7 @@ final class ProgressViewController: UIViewController {
         let filtered = q.isEmpty ? lifts : lifts.filter { $0.name.lowercased().contains(q) }
         exercisesCountLabel.text = q.isEmpty ? "\(lifts.count) trained" : "\(filtered.count) of \(lifts.count)"
 
-        let sorted: [LiftSummary]
-        switch order {
-        case .recent: sorted = filtered.sorted { $0.last > $1.last }
-        case .best:   sorted = filtered.sorted { $0.kg > $1.kg }
-        case .gained: sorted = filtered.sorted { $0.gained > $1.gained }
-        }
+        let sorted = filtered.sorted { $0.last > $1.last }
 
         let build = {
             self.exercisesListHost.arrangedSubviews.forEach { $0.removeFromSuperview() }
@@ -243,21 +223,11 @@ final class ProgressViewController: UIViewController {
                 card.accessibilityIdentifier = "progLift.\(item.name)"
                 let subAttr = NSMutableAttributedString(string: Format.ago(item.last, now: now), attributes: [.font: Tokens.Font.t14, .foregroundColor: Tokens.Color.muted])
                 let bestStr = item.kg > 0 ? Format.weight(item.kg, unit: unit) : "Bodyweight"
-                let valStr: String
-                let valColor: UIColor
-                if self.order == .gained && item.gained >= 1 {
-                    valStr = "+\(Format.total(item.gained, unit: unit)) \(unit.rawValue)"
-                    valColor = Tokens.Color.green
-                    subAttr.append(NSAttributedString(string: "\(Format.dot)\(bestStr)", attributes: [.font: Tokens.Font.t14, .foregroundColor: Tokens.Color.muted]))
-                } else {
-                    valStr = bestStr
-                    valColor = Tokens.Color.text
-                    if item.record && self.order != .gained {
-                        subAttr.append(NSAttributedString(string: Format.dot, attributes: [.font: Tokens.Font.t14, .foregroundColor: Tokens.Color.muted]))
-                        subAttr.append(NSAttributedString(string: "New best", attributes: [.font: Tokens.Font.t14, .foregroundColor: Tokens.Color.green]))
-                    }
+                if item.record {
+                    subAttr.append(NSAttributedString(string: Format.dot, attributes: [.font: Tokens.Font.t14, .foregroundColor: Tokens.Color.muted]))
+                    subAttr.append(NSAttributedString(string: "New best", attributes: [.font: Tokens.Font.t14, .foregroundColor: Tokens.Color.green]))
                 }
-                let row = ListRowButton(title: item.name, subtitle: " ", value: valStr, valueColor: valColor, trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small))
+                let row = ListRowButton(title: item.name, subtitle: " ", value: bestStr, valueColor: Tokens.Color.text, trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small))
                 row.subtitleLabel.attributedText = subAttr
                 row.addAction(UIAction { [weak self] _ in
                     self?.navigationController?.pushViewController(LiftViewController(exerciseName: item.name), animated: true)

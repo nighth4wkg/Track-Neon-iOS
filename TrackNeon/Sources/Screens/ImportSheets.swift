@@ -32,12 +32,36 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
         switch stage {
         case .file:
             titleLabel.text = "Import history"
-            subtitleLabel.text = "Strong or Hevy CSV export"
-            subtitleLabel.isHidden = false
-            let pickBtn = PillButton(style: .secondary, title: "Choose CSV file", icon: Tokens.symbol("doc", size: Tokens.IconSize.small, weight: .semibold), wide: true)
-            pickBtn.addAction(UIAction { [weak self] _ in self?.pickFile() }, for: .touchUpInside)
+            subtitleLabel.isHidden = true
+
+            let card = GradientSurfaceView(kind: .float, radius: Tokens.Radius.card)
+            let icon = UIImageView(image: Tokens.symbol("cylinder.split.1x2", size: Tokens.IconSize.brand))
+            icon.tintColor = Tokens.Color.green
+            icon.contentMode = .scaleAspectFit
+
+            let cardTitle = makeLabel("Import history", font: Tokens.Font.t20)
+            cardTitle.textAlignment = .center
+            let cardSub = makeLabel("Strong or Hevy CSV export", font: Tokens.Font.t14, color: Tokens.Color.muted)
+            cardSub.textAlignment = .center
+
+            let col = UIStackView(arrangedSubviews: [icon, spacer(Tokens.Space.s2), cardTitle, cardSub])
+            col.axis = .vertical
+            col.alignment = .center
+            col.spacing = Tokens.Space.s1
+            col.translatesAutoresizingMaskIntoConstraints = false
+            card.addSubview(col)
+            NSLayoutConstraint.activate([
+                col.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s6),
+                col.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s6),
+                col.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s4),
+                col.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
+            ])
             bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
-            bodyStack.addArrangedSubview(pickBtn)
+            bodyStack.addArrangedSubview(card)
+
+            let pickBtn = PillButton(style: .primary, title: "Choose CSV file", wide: true)
+            pickBtn.addAction(UIAction { [weak self] _ in self?.pickFile() }, for: .touchUpInside)
+            footContainer.addArrangedSubview(pickBtn)
 
         case .preview(let fileName, let found):
             titleLabel.text = "From \(found.app.rawValue)"

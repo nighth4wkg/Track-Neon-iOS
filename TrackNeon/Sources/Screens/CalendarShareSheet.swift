@@ -69,23 +69,25 @@ enum CalendarShareRenderer {
     private static let pad: CGFloat = 26 * scale
     private static let storySafe: CGFloat = 58 * scale
 
-    static func render(_ data: CalendarShareData, shape: ShareShape, transparent: Bool = false) -> UIImage {
+    static func render(_ data: CalendarShareData, shape: ShareShape, transparent: Bool = false, photo: UIImage? = nil) -> UIImage {
         switch shape {
-        case .story: return renderStory(data, transparent: transparent)
-        case .square: return renderSquare(data, transparent: transparent)
+        case .story: return renderStory(data, transparent: transparent, photo: photo)
+        case .square: return renderSquare(data, transparent: transparent, photo: photo)
         }
     }
 
-    private static func renderStory(_ data: CalendarShareData, transparent: Bool) -> UIImage {
+    private static func renderStory(_ data: CalendarShareData, transparent: Bool, photo: UIImage?) -> UIImage {
         let size = storySize
         let fmt = UIGraphicsImageRendererFormat()
         fmt.scale = 1
-        fmt.opaque = !transparent
+        fmt.opaque = !transparent || photo != nil
         return UIGraphicsImageRenderer(size: size, format: fmt).image { ctx in
             let cg = ctx.cgContext
             if !transparent {
                 Tokens.Color.bg.setFill()
                 cg.fill(CGRect(origin: .zero, size: size))
+            } else if let photo {
+                ShareCardRenderer.drawPhotoBackground(photo, in: size, cg: cg)
             }
 
             let innerW = size.width - 2 * pad
@@ -159,16 +161,18 @@ enum CalendarShareRenderer {
         }
     }
 
-    private static func renderSquare(_ data: CalendarShareData, transparent: Bool) -> UIImage {
+    private static func renderSquare(_ data: CalendarShareData, transparent: Bool, photo: UIImage?) -> UIImage {
         let size = squareSize
         let fmt = UIGraphicsImageRendererFormat()
         fmt.scale = 1
-        fmt.opaque = !transparent
+        fmt.opaque = !transparent || photo != nil
         return UIGraphicsImageRenderer(size: size, format: fmt).image { ctx in
             let cg = ctx.cgContext
             if !transparent {
                 Tokens.Color.bg.setFill()
                 cg.fill(CGRect(origin: .zero, size: size))
+            } else if let photo {
+                ShareCardRenderer.drawPhotoBackground(photo, in: size, cg: cg)
             }
 
             let sqPad: CGFloat = 24 * scale
@@ -291,16 +295,17 @@ enum CalendarShareRenderer {
 final class CalendarShareSheetController: BaseShareSheetController {
     private let data: CalendarShareData
     private let bgSeg = SegControl(options: ["Dark", "Clear"], selected: 0, compact: true)
+    private var photoRowWrap: UIView!
     private var aspectConstraint: NSLayoutConstraint?
 
     private var shape: ShareShape { ShareShape(rawValue: topSeg.selectedIndex) ?? .story }
     private var isTransparent: Bool { bgSeg.selectedIndex == 1 }
 
     override var shareFileName: String {
-        let suffix = isTransparent ? "\(shape.suffix)-clear" : shape.suffix
+        let suffix = (isTransparent && pickedPhoto == nil) ? "\(shape.suffix)-clear" : shape.suffix
         return "track-calendar-\(suffix).png"
     }
-    override var copyToastMessage: String { isTransparent ? "Sticker copied to clipboard" : "Copied to clipboard" }
+    override var copyToastMessage: String { (isTransparent && pickedPhoto == nil) ? "Sticker copied to clipboard" : "Copied to clipboard" }
 
     init(data: CalendarShareData) {
         self.data = data
@@ -312,19 +317,38 @@ final class CalendarShareSheetController: BaseShareSheetController {
     override func viewDidLoad() {
         super.viewDidLoad()
         topSeg.onChange = { [weak self] _ in self?.refresh() }
-        bgSeg.onChange = { [weak self] _ in self?.refresh() }
+        bgSeg.onChange = { [weak self] _ in
+            guard let self else { return }
+            if !self.isTransparent { self.pickedPhoto = nil }
+            self.refresh()
+        }
 
         let card = CardGroupView(inSheet: true)
-        card.addRow(ListRowButton(title: "Background", trailingView: bgSeg, minHeight: Tokens.Size.row))
+        let bgRow = ListRowButton(title: "Background", trailingView: bgSeg, minHeight: Tokens.Size.row)
+        let photoWrap = UIStackView(arrangedSubviews: [HairlineView(), makePhotoRow()])
+        photoWrap.axis = .vertical
+        photoWrap.spacing = 0
+        photoWrap.isHidden = true
+        self.photoRowWrap = photoWrap
+        let bgSlot = UIStackView(arrangedSubviews: [bgRow, photoWrap])
+        bgSlot.axis = .vertical
+        bgSlot.spacing = 0
+        card.addRow(bgSlot)
         setSettingsView(card)
 
+        refresh()
+    }
+
+    override func photoDidChange() {
         refresh()
     }
 
     private func refresh() {
         let currentShape = shape
         let transparent = isTransparent
-        previewImage.backgroundColor = transparent ? Self.checker() : Tokens.Color.bg
+        let photo = transparent ? pickedPhoto : nil
+        photoRowWrap.isHidden = !transparent
+        previewImage.backgroundColor = (transparent && photo == nil) ? Self.checker() : Tokens.Color.bg
 
         aspectConstraint?.isActive = false
         let ratio = currentShape.size.width / currentShape.size.height
@@ -335,7 +359,7 @@ final class CalendarShareSheetController: BaseShareSheetController {
 
         let token = beginRender()
         let dataCopy = data
-        Self.renderOffMain(data: dataCopy, shape: currentShape, transparent: transparent) { [weak self] img in
+        Self.renderOffMain(data: dataCopy, shape: currentShape, transparent: transparent, photo: photo) { [weak self] img in
             Task { @MainActor in
                 self?.finishRender(img, token: token)
             }
@@ -346,10 +370,11 @@ final class CalendarShareSheetController: BaseShareSheetController {
         data: CalendarShareData,
         shape: ShareShape,
         transparent: Bool,
+        photo: UIImage?,
         completion: @escaping @Sendable (UIImage) -> Void
     ) {
         Task.detached(priority: .userInitiated) {
-            completion(CalendarShareRenderer.render(data, shape: shape, transparent: transparent))
+            completion(CalendarShareRenderer.render(data, shape: shape, transparent: transparent, photo: photo))
         }
     }
 }
