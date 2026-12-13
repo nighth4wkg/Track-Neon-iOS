@@ -1,10 +1,13 @@
 import UIKit
 
-/// Edit a finished workout from History: native full-screen layout matching SessionViewController & WorkoutViewController
-/// (TitleBarView, collapsible .card exercise cards, swipe-to-delete sets with Undo, BottomFadeView + floating Save button).
+/// Edit a finished workout from History: 1:1 layout and gestures with WorkoutViewController & ExerciseCardView
+/// (< | Title + meta | green Save pill, numbered TileRingView closed cards, open header with top-right ...,
+/// Set | kg | Reps | RIR | Done grid where swipe-left swaps ✓ -> red × without shifting columns, centered + Add set,
+/// smooth Motion.glideList animations, and Undo on set remove, exercise remove, and Save).
 final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
     private let sessionId: String
     private let sessionName: String
+    private let durationMinutes: Int
     private let unit: WeightUnit = TrackStore.shared.state.settings.unit
     private let original: [Exercise]
     private var exercises: [Exercise]
@@ -12,16 +15,19 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
     private var originalTexts: [String: SetInput] = [:]
     private var fields: [String: (weight: SunkField, reps: SunkField, rir: SunkField)] = [:]
 
-    private let titleBar = TitleBarView(title: "Edit workout", backLabel: "Back")
+    private let headerContainer = UIView()
+    private let backBtn = ControlButton(icon: Tokens.symbol("chevron.left", size: Tokens.IconSize.medium, weight: .semibold))
+    private let titleNameLabel = makeLabel("", font: Tokens.Font.t16, lines: 1)
+    private let metaLabel = makeLabel("", font: Tokens.Font.t14Num, color: Tokens.Color.muted, lines: 1)
+    private let saveBtn = PillButton(style: .primaryCompact, title: "Save")
     private let scrollView = UIScrollView()
     private let stack = UIStackView()
-    private let fadeOverlay = BottomFadeView()
-    private let saveBtn = PillButton(style: .primary, title: "Save changes", wide: true)
     private let errorLabel = makeLabel("", font: Tokens.Font.t14, color: Tokens.Color.red)
     private var pinBehavior: PinHeaderBehavior!
 
     private var openedExId: String?
-    private var exTogglers: [String: (Bool) -> Void] = [:]
+    private var armedHeaderExId: String?
+    private var headerArmUpdaters: [String: (Bool) -> Void] = [:]
     private var armedSetId: String?
     private var setArmUpdaters: [String: (Bool) -> Void] = [:]
     private var swipeHandlers: [SwipeArmHandler] = []
@@ -36,6 +42,7 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
     init(session: Session) {
         self.sessionId = session.id
         self.sessionName = session.name
+        self.durationMinutes = Metrics.sessionMinutes(session)
         self.original = session.exercises
         self.exercises = session.exercises
         self.openedExId = session.exercises.first?.id
@@ -69,24 +76,13 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
         stack.translatesAutoresizingMaskIntoConstraints = false
         scrollView.addSubview(stack)
 
-        titleBar.setTitle("Edit workout", subtitle: sessionName)
-        titleBar.backButton.addAction(UIAction { [weak self] _ in self?.handleBack() }, for: .touchUpInside)
-        view.addSubview(titleBar)
-        pinBehavior = PinHeaderBehavior(header: titleBar)
-
-        fadeOverlay.translatesAutoresizingMaskIntoConstraints = false
-        fadeOverlay.isUserInteractionEnabled = false
-        view.addSubview(fadeOverlay)
-
-        saveBtn.addAction(UIAction { [weak self] _ in self?.save() }, for: .touchUpInside)
-        view.addSubview(saveBtn)
-
+        setupHeader()
         errorLabel.isHidden = true
 
         NSLayoutConstraint.activate([
-            titleBar.topAnchor.constraint(equalTo: view.topAnchor),
-            titleBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            titleBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            headerContainer.topAnchor.constraint(equalTo: view.topAnchor),
+            headerContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            headerContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
 
             scrollView.topAnchor.constraint(equalTo: view.topAnchor),
             scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
@@ -94,22 +90,62 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
             scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
 
             stack.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor),
-            stack.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor, constant: -(Tokens.Size.primary + 3 * Tokens.Space.s4 + Tokens.Size.scrollTail)),
+            stack.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor, constant: -(Tokens.Size.dockBottom + 3 * Tokens.Space.s4 + Tokens.Size.scrollTail)),
             stack.leadingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.leadingAnchor, constant: Tokens.Space.s4),
             stack.trailingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.trailingAnchor, constant: -Tokens.Space.s4),
-
-            fadeOverlay.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            fadeOverlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            fadeOverlay.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            fadeOverlay.heightAnchor.constraint(equalToConstant: Tokens.Size.primary + 2 * Tokens.Space.s4 + Tokens.Size.navFadeTail),
-
-            saveBtn.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Tokens.Space.s4),
-            saveBtn.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Tokens.Space.s4),
-            saveBtn.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -Tokens.Size.dockBottom),
         ])
 
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         render(animated: false)
+    }
+
+    private func setupHeader() {
+        headerContainer.translatesAutoresizingMaskIntoConstraints = false
+        headerContainer.backgroundColor = Tokens.Color.bg
+        view.addSubview(headerContainer)
+
+        backBtn.accessibilityLabel = "Back"
+        backBtn.addAction(UIAction { [weak self] _ in self?.handleBack() }, for: .touchUpInside)
+
+        titleNameLabel.text = sessionName
+        titleNameLabel.textAlignment = .center
+        metaLabel.textAlignment = .center
+
+        let titleStack = UIStackView(arrangedSubviews: [titleNameLabel, metaLabel])
+        titleStack.axis = .vertical
+        titleStack.alignment = .center
+        titleStack.spacing = Tokens.Size.hairline
+        titleStack.translatesAutoresizingMaskIntoConstraints = false
+
+        saveBtn.addAction(UIAction { [weak self] _ in self?.save() }, for: .touchUpInside)
+
+        let headBar = UIView()
+        headBar.translatesAutoresizingMaskIntoConstraints = false
+        for sub in [backBtn, titleStack, saveBtn] {
+            sub.translatesAutoresizingMaskIntoConstraints = false
+            headBar.addSubview(sub)
+        }
+        headerContainer.addSubview(headBar)
+
+        NSLayoutConstraint.activate([
+            headBar.topAnchor.constraint(equalTo: headerContainer.safeAreaLayoutGuide.topAnchor, constant: Tokens.Space.s2),
+            headBar.bottomAnchor.constraint(equalTo: headerContainer.bottomAnchor, constant: -Tokens.Space.s3),
+            headBar.leadingAnchor.constraint(equalTo: headerContainer.leadingAnchor, constant: Tokens.Space.s4),
+            headBar.trailingAnchor.constraint(equalTo: headerContainer.trailingAnchor, constant: -Tokens.Space.s4),
+            headBar.heightAnchor.constraint(greaterThanOrEqualToConstant: Tokens.Size.control),
+
+            backBtn.leadingAnchor.constraint(equalTo: headBar.leadingAnchor),
+            backBtn.centerYAnchor.constraint(equalTo: headBar.centerYAnchor),
+
+            saveBtn.trailingAnchor.constraint(equalTo: headBar.trailingAnchor),
+            saveBtn.centerYAnchor.constraint(equalTo: headBar.centerYAnchor),
+
+            titleStack.centerXAnchor.constraint(equalTo: headBar.centerXAnchor),
+            titleStack.centerYAnchor.constraint(equalTo: headBar.centerYAnchor),
+            titleStack.leadingAnchor.constraint(greaterThanOrEqualTo: backBtn.trailingAnchor, constant: Tokens.Space.s2),
+            titleStack.trailingAnchor.constraint(lessThanOrEqualTo: saveBtn.leadingAnchor, constant: -Tokens.Space.s2),
+        ])
+        pinBehavior = PinHeaderBehavior(header: headerContainer)
     }
 
     override func viewDidLayoutSubviews() {
@@ -119,7 +155,7 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        ToastManager.shared.setBottomBarHeight(Tokens.Size.primary)
+        ToastManager.shared.setBottomBarHeight(0)
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) { pinBehavior.scrollViewDidScroll(scrollView) }
@@ -156,17 +192,25 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
         a?.weight == b?.weight && a?.reps == b?.reps && a?.rir == b?.rir
     }
 
+    private func updateMeta() {
+        let totalSets = Sets.plannedCount(exercises)
+        let durText = Format.hoursMinutes(durationMinutes)
+        metaLabel.text = "\(Format.plural(totalSets, "set"))\(Format.dot)\(durText)"
+    }
+
     private func render(animated: Bool) {
+        updateMeta()
         let rebuild = {
             self.stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
             self.fields = [:]
-            self.exTogglers = [:]
+            self.armedHeaderExId = nil
+            self.headerArmUpdaters = [:]
             self.armedSetId = nil
             self.setArmUpdaters = [:]
             self.swipeHandlers = []
 
-            self.stack.addArrangedSubview(self.errorLabel)
             if !self.errorText.isEmpty {
+                self.stack.addArrangedSubview(self.errorLabel)
                 self.stack.addArrangedSubview(spacer(Tokens.Space.s3))
             }
 
@@ -202,40 +246,129 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
         let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
         card.accessibilityIdentifier = "editEx.\(ex.id)"
 
-        let cStack = UIStackView()
-        cStack.axis = .vertical
-        cStack.spacing = 0
-        cStack.translatesAutoresizingMaskIntoConstraints = false
-        card.addSubview(cStack)
-        NSLayoutConstraint.activate([
-            cStack.topAnchor.constraint(equalTo: card.topAnchor),
-            cStack.bottomAnchor.constraint(equalTo: card.bottomAnchor),
-            cStack.leadingAnchor.constraint(equalTo: card.leadingAnchor),
-            cStack.trailingAnchor.constraint(equalTo: card.trailingAnchor),
-        ])
+        if !isOpen {
+            // Closed card — 1:1 with ExerciseCardView (numbered TileRingView, title + muted detail, chevron.down)
+            let btn = UIControl()
+            btn.translatesAutoresizingMaskIntoConstraints = false
+            btn.addAction(UIAction { [weak self] _ in self?.openExercise(ex.id) }, for: .touchUpInside)
 
-        // Collapsible header matching SessionViewController
-        let best = Sets.bestSet(ex.sets)
-        let setCountStr = Format.plural(Sets.setCount(ex.sets), "set")
-        let subText = best.map { "\(setCountStr)\(Format.dot)\(Format.setText(kg: $0.kg, reps: $0.reps, unit: unit))" } ?? setCountStr
-        let chev = UIImageView(image: Tokens.symbol("chevron.down", size: Tokens.IconSize.small, weight: .semibold))
-        chev.tintColor = Tokens.Color.muted
-        chev.transform = isOpen ? CGAffineTransform(rotationAngle: .pi) : .identity
-        let headBtn = ListRowButton(title: ex.name, subtitle: subText, trailingView: chev)
-        headBtn.addAction(UIAction { [weak self] _ in self?.toggleExercise(ex.id) }, for: .touchUpInside)
-        cStack.addArrangedSubview(headBtn)
+            let tile = TileRingView()
+            tile.configure(number: ei + 1, progress: 0, isCurrent: false)
+            tile.isUserInteractionEnabled = false
 
-        // Expandable edit body
-        let bodyWrap = UIStackView()
-        bodyWrap.axis = .vertical
-        bodyWrap.spacing = 0
-        bodyWrap.addArrangedSubview(HairlineView())
+            let best = Sets.bestSet(ex.sets)
+            let setCountStr = Format.plural(Sets.setCount(ex.sets), "set")
+            let detailText = best.map { "\(setCountStr)\(Format.dot)\(Format.displayWeight($0.kg, unit: unit))\(Format.times)\($0.reps ?? 0)" } ?? setCountStr
+            let titles = UIStackView(arrangedSubviews: [
+                makeLabel(ex.name, font: Tokens.Font.t16),
+                makeLabel(detailText, font: Tokens.Font.t14, color: Tokens.Color.muted, lines: 1),
+            ])
+            titles.axis = .vertical
+            titles.spacing = Tokens.Space.tight
+            titles.isUserInteractionEnabled = false
 
+            let chev = UIImageView(image: Tokens.symbol("chevron.down", size: Tokens.IconSize.medium, weight: .semibold))
+            chev.tintColor = Tokens.Color.muted
+            chev.setContentHuggingPriority(.required, for: .horizontal)
+
+            let row = UIStackView(arrangedSubviews: [tile, titles, chev])
+            row.axis = .horizontal
+            row.alignment = .center
+            row.spacing = Tokens.Space.s3
+            row.isUserInteractionEnabled = false
+            row.translatesAutoresizingMaskIntoConstraints = false
+            btn.addSubview(row)
+            card.addSubview(btn)
+
+            NSLayoutConstraint.activate([
+                btn.topAnchor.constraint(equalTo: card.topAnchor),
+                btn.bottomAnchor.constraint(equalTo: card.bottomAnchor),
+                btn.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+                btn.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+                btn.heightAnchor.constraint(greaterThanOrEqualToConstant: Tokens.Size.control + 2 * Tokens.Space.s3),
+                row.topAnchor.constraint(equalTo: btn.topAnchor, constant: Tokens.Space.s3),
+                row.bottomAnchor.constraint(equalTo: btn.bottomAnchor, constant: -Tokens.Space.s3),
+                row.leadingAnchor.constraint(equalTo: btn.leadingAnchor, constant: Tokens.Space.s4),
+                row.trailingAnchor.constraint(equalTo: btn.trailingAnchor, constant: -Tokens.Space.s4),
+            ])
+            return card
+        }
+
+        // Open card — 1:1 with ExerciseCardView (t20 title + muscle subtitle + top-right ..., Set|kg|Reps|RIR|Done, centered + Add set)
         let inner = UIStackView()
         inner.axis = .vertical
         inner.spacing = Tokens.Space.s2
-        inner.isLayoutMarginsRelativeArrangement = true
-        inner.layoutMargins = UIEdgeInsets(top: Tokens.Space.s3, left: Tokens.Space.s4, bottom: Tokens.Space.s3, right: Tokens.Space.s4)
+        inner.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(inner)
+        NSLayoutConstraint.activate([
+            inner.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s4),
+            inner.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s3),
+            inner.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s4),
+            inner.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
+        ])
+
+        let muscle = LiftDetection.shared.musclesFor(ex.name, choices: TrackStore.shared.state.settings.lifts ?? [:]).first
+        let countStr = Format.plural(Sets.setCount(ex.sets), "set")
+        let subText = muscle.map { "\($0)\(Format.dot)\(countStr)" } ?? countStr
+
+        let headTap = UIControl()
+        let headTitles = UIStackView(arrangedSubviews: [
+            makeLabel(ex.name, font: Tokens.Font.t20),
+            makeLabel(subText, font: Tokens.Font.t14, color: Tokens.Color.muted),
+        ])
+        headTitles.axis = .vertical
+        headTitles.spacing = Tokens.Space.tight
+        headTitles.isUserInteractionEnabled = false
+        headTitles.translatesAutoresizingMaskIntoConstraints = false
+        headTap.addSubview(headTitles)
+        headTap.addAction(UIAction { [weak self] _ in self?.openExercise(nil) }, for: .touchUpInside)
+        NSLayoutConstraint.activate([
+            headTitles.topAnchor.constraint(equalTo: headTap.topAnchor),
+            headTitles.bottomAnchor.constraint(equalTo: headTap.bottomAnchor),
+            headTitles.leadingAnchor.constraint(equalTo: headTap.leadingAnchor),
+            headTitles.trailingAnchor.constraint(equalTo: headTap.trailingAnchor),
+        ])
+
+        let moreBtn = ControlButton(icon: Tokens.symbol("ellipsis", size: Tokens.IconSize.regular), flat: true)
+        moreBtn.accessibilityLabel = "Exercise options for \(ex.name)"
+        moreBtn.addAction(UIAction { [weak self] _ in self?.openExerciseOptions(ex, index: ei) }, for: .touchUpInside)
+
+        let remExBtn = ControlButton(icon: Tokens.symbol("xmark", size: Tokens.IconSize.regular, weight: .bold), flat: true, color: Tokens.Color.red)
+        remExBtn.accessibilityLabel = "Remove \(ex.name)"
+        remExBtn.isHidden = true
+        remExBtn.addAction(UIAction { [weak self] _ in
+            self?.setArmedHeader(nil)
+            self?.removeExercise(at: ei)
+        }, for: .touchUpInside)
+
+        let headAction = UIView()
+        headAction.translatesAutoresizingMaskIntoConstraints = false
+        headAction.addSubview(moreBtn)
+        headAction.addSubview(remExBtn)
+        NSLayoutConstraint.activate([
+            headAction.widthAnchor.constraint(equalToConstant: Tokens.Size.control),
+            headAction.heightAnchor.constraint(equalToConstant: Tokens.Size.control),
+            moreBtn.centerXAnchor.constraint(equalTo: headAction.centerXAnchor),
+            moreBtn.centerYAnchor.constraint(equalTo: headAction.centerYAnchor),
+            remExBtn.centerXAnchor.constraint(equalTo: headAction.centerXAnchor),
+            remExBtn.centerYAnchor.constraint(equalTo: headAction.centerYAnchor),
+        ])
+
+        let headRow = UIStackView(arrangedSubviews: [headTap, headAction])
+        headRow.axis = .horizontal
+        headRow.alignment = .top
+        headRow.spacing = Tokens.Space.s2
+        inner.addArrangedSubview(headRow)
+        inner.setCustomSpacing(Tokens.Space.s3, after: headRow)
+
+        headerArmUpdaters[ex.id] = { [weak moreBtn, weak remExBtn] on in
+            moreBtn?.isHidden = on
+            remExBtn?.isHidden = !on
+            if on, let remExBtn { Motion.popIn(remExBtn) }
+        }
+        swipeHandlers.append(SwipeArmHandler(view: headRow, allowHold: false, armed: { [weak self] in self?.armedHeaderExId == ex.id }, setArmed: { [weak self] on in
+            self?.setArmedHeader(on ? ex.id : nil)
+        }))
 
         inner.addArrangedSubview(columnHeader())
 
@@ -245,7 +378,7 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
             inner.addArrangedSubview(makeSetRow(set, label: label, exerciseIndex: ei))
         }
 
-        // Card footer: + Add set (left) & Options ... (right)
+        // Centered + Add set — 1:1 with ExerciseCardView
         let addBtn = UIButton(type: .system)
         addBtn.setImage(Tokens.symbol("plus", size: Tokens.IconSize.small, weight: .semibold), for: .normal)
         addBtn.setTitle(" Add set", for: .normal)
@@ -253,47 +386,18 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
         addBtn.tintColor = Tokens.Color.green
         addBtn.heightAnchor.constraint(equalToConstant: Tokens.Size.control).isActive = true
         addBtn.addAction(UIAction { [weak self] _ in self?.addSet(to: ei) }, for: .touchUpInside)
-
-        let moreBtn = ControlButton(icon: Tokens.symbol("ellipsis", size: Tokens.IconSize.regular), flat: true)
-        moreBtn.accessibilityLabel = "Exercise options for \(ex.name)"
-        moreBtn.addAction(UIAction { [weak self] _ in self?.openExerciseOptions(ex, index: ei) }, for: .touchUpInside)
-
-        let foot = UIStackView(arrangedSubviews: [addBtn, UIView(), moreBtn])
-        foot.axis = .horizontal
-        foot.alignment = .center
         if let lastRow = inner.arrangedSubviews.last { inner.setCustomSpacing(Tokens.Space.s3, after: lastRow) }
-        inner.addArrangedSubview(foot)
+        inner.addArrangedSubview(addBtn)
 
-        bodyWrap.addArrangedSubview(inner)
-        bodyWrap.isHidden = !isOpen
-        bodyWrap.alpha = isOpen ? 1 : 0
-        cStack.addArrangedSubview(bodyWrap)
-
-        exTogglers[ex.id] = { [weak bodyWrap, weak chev] open in
-            bodyWrap?.isHidden = !open
-            bodyWrap?.alpha = open ? 1 : 0
-            chev?.transform = open ? CGAffineTransform(rotationAngle: .pi) : .identity
-        }
         return card
     }
 
-    private func toggleExercise(_ id: String) {
+    private func openExercise(_ id: String?) {
         view.endEditing(true)
+        setArmedHeader(nil)
         setArmedSet(nil)
-        let prev = openedExId
-        let next = (prev == id) ? nil : id
-        openedExId = next
-        if Motion.isReduced {
-            if let prev { exTogglers[prev]?(false) }
-            if let next { exTogglers[next]?(true) }
-            scrollView.layoutIfNeeded()
-        } else {
-            Motion.animate(Motion.standard) {
-                if let prev { self.exTogglers[prev]?(false) }
-                if let next { self.exTogglers[next]?(true) }
-                self.scrollView.layoutIfNeeded()
-            }
-        }
+        openedExId = (openedExId == id) ? nil : id
+        render(animated: true)
     }
 
     private func makeSetRow(_ set: TrainingSet, label: String, exerciseIndex ei: Int) -> UIView {
@@ -325,16 +429,36 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
         idxLbl.textAlignment = .center
         idxLbl.widthAnchor.constraint(equalToConstant: Tokens.Size.colSet).isActive = true
 
-        let trashBtn = ControlButton(icon: Tokens.symbol("trash", size: Tokens.IconSize.medium), flat: true, color: Tokens.Color.red)
-        trashBtn.accessibilityLabel = "Delete set \(label)"
-        trashBtn.isHidden = true
-        trashBtn.alpha = 0
-        trashBtn.addAction(UIAction { [weak self] _ in
+        // Fixed colDone slot: shows green ✓ normally, swaps in-place to red × on swipe-left (zero column shift!)
+        let checkBtn = ControlButton(icon: Tokens.symbol("checkmark", size: Tokens.IconSize.regular, weight: .bold), surface: .green, color: Tokens.Color.onGreen, roundedSquare: true)
+        checkBtn.isUserInteractionEnabled = false
+
+        let removeBtn = ControlButton(icon: Tokens.symbol("xmark", size: Tokens.IconSize.regular, weight: .bold), surface: .control, color: Tokens.Color.red, roundedSquare: true)
+        removeBtn.accessibilityLabel = "Delete set \(label)"
+        removeBtn.isHidden = true
+        removeBtn.addAction(UIAction { [weak self] _ in
             self?.setArmedSet(nil)
             self?.removeSet(setId, from: ei)
         }, for: .touchUpInside)
 
-        let row = UIStackView(arrangedSubviews: [idxLbl, wField, rField, rirField, trashBtn])
+        let actionBox = UIView()
+        actionBox.translatesAutoresizingMaskIntoConstraints = false
+        for btn in [checkBtn, removeBtn] {
+            btn.translatesAutoresizingMaskIntoConstraints = false
+            actionBox.addSubview(btn)
+            NSLayoutConstraint.activate([
+                btn.topAnchor.constraint(equalTo: actionBox.topAnchor),
+                btn.bottomAnchor.constraint(equalTo: actionBox.bottomAnchor),
+                btn.leadingAnchor.constraint(equalTo: actionBox.leadingAnchor),
+                btn.trailingAnchor.constraint(equalTo: actionBox.trailingAnchor),
+            ])
+        }
+        NSLayoutConstraint.activate([
+            actionBox.widthAnchor.constraint(equalToConstant: Tokens.Size.colDone),
+            actionBox.heightAnchor.constraint(equalToConstant: Tokens.Size.control),
+        ])
+
+        let row = UIStackView(arrangedSubviews: [idxLbl, wField, rField, rirField, actionBox])
         row.axis = .horizontal
         row.alignment = .center
         row.spacing = Tokens.Space.s1
@@ -343,22 +467,24 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
         rirField.widthAnchor.constraint(equalTo: wField.widthAnchor).isActive = true
         fields[setId] = (wField, rField, rirField)
 
-        setArmUpdaters[setId] = { [weak trashBtn, weak self] on in
-            guard let trashBtn else { return }
-            if on { trashBtn.isHidden = false }
-            Motion.animate(Motion.fast) {
-                trashBtn.alpha = on ? 1 : 0
-                trashBtn.isHidden = !on
-                self?.scrollView.layoutIfNeeded()
-            }
-            if on { Motion.popIn(trashBtn) }
+        setArmUpdaters[setId] = { [weak checkBtn, weak removeBtn] on in
+            checkBtn?.isHidden = on
+            removeBtn?.isHidden = !on
+            if on, let removeBtn { Motion.popIn(removeBtn) }
         }
 
-        let handler = SwipeArmHandler(view: row, armed: { [weak self] in self?.armedSetId == setId }, setArmed: { [weak self] on in
+        swipeHandlers.append(SwipeArmHandler(view: row, armed: { [weak self] in self?.armedSetId == setId }, setArmed: { [weak self] on in
             self?.setArmedSet(on ? setId : nil)
-        })
-        swipeHandlers.append(handler)
+        }))
         return row
+    }
+
+    private func setArmedHeader(_ id: String?) {
+        let prev = armedHeaderExId
+        guard prev != id else { return }
+        armedHeaderExId = id
+        if let prev { headerArmUpdaters[prev]?(false) }
+        if let id { headerArmUpdaters[id]?(true) }
     }
 
     private func setArmedSet(_ id: String?) {
@@ -374,12 +500,14 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
         let unitLbl = makeLabel(unit.rawValue, font: Tokens.Font.t12, color: Tokens.Color.muted, lines: 1)
         let repsLbl = makeLabel("Reps", font: Tokens.Font.t12, color: Tokens.Color.muted, lines: 1)
         let rirLbl = makeLabel("RIR", font: Tokens.Font.t12, color: Tokens.Color.muted, lines: 1)
-        let stack = UIStackView(arrangedSubviews: [setLbl, unitLbl, repsLbl, rirLbl])
+        let doneLbl = makeLabel("Done", font: Tokens.Font.t12, color: Tokens.Color.muted, lines: 1)
+        let stack = UIStackView(arrangedSubviews: [setLbl, unitLbl, repsLbl, rirLbl, doneLbl])
         stack.axis = .horizontal
         stack.spacing = Tokens.Space.s1
-        for l in [setLbl, unitLbl, repsLbl, rirLbl] { l.textAlignment = .center }
+        for l in [setLbl, unitLbl, repsLbl, rirLbl, doneLbl] { l.textAlignment = .center }
         NSLayoutConstraint.activate([
             setLbl.widthAnchor.constraint(equalToConstant: Tokens.Size.colSet),
+            doneLbl.widthAnchor.constraint(equalToConstant: Tokens.Size.colDone),
             repsLbl.widthAnchor.constraint(equalTo: unitLbl.widthAnchor),
             rirLbl.widthAnchor.constraint(equalTo: unitLbl.widthAnchor),
         ])
@@ -523,7 +651,8 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
             Haptics.alert()
             errorText = problem
             if let invalidExId, openedExId != invalidExId {
-                toggleExercise(invalidExId)
+                openedExId = invalidExId
+                render(animated: true)
             }
             return
         }
@@ -553,9 +682,7 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
         TrackStore.shared.commit { s in
             var n = s; n.sessions = Metrics.editHistorySession(s.sessions, id: id, exercises: edited).sessions; return n
         }
-        let nav = navigationController
-        nav?.popViewController(animated: true)
-        // Fire Undo toast after TrackNavigationController's onScreenChanged() runs so it is never dismissed immediately.
+        navigationController?.popViewController(animated: true)
         DispatchQueue.main.async {
             ToastManager.shared.offerUndo("Workout updated.") {
                 TrackStore.shared.commit { s in
