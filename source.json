@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.117",
+          "buildVersion": "117",
+          "date": "2026-12-13T09:01:31Z",
+          "localizedDescription": "Redesign Progress chart: boxless D/W/M tabs, clear Mon-Sun & month names, grounded flat-bottom bars",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.117/TrackNeon.ipa",
+          "size": 1819985,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.116",
           "buildVersion": "116",
           "date": "2026-12-13T08:43:23Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Fix Edit workout card collision on expand/collapse by keeping persistent closed+open views inside each card",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.107/TrackNeon.ipa",
           "size": 1810815,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.106",
-          "buildVersion": "106",
-          "date": "2026-12-13T04:50:11Z",
-          "localizedDescription": "Match Edit workout 1:1 with WorkoutViewController: top-right Save pill, TileRingView closed cards, top-right ... open header, fixed Done column swipe-to-delete (zero field squish), centered + Add set",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.106/TrackNeon.ipa",
-          "size": 1811625,
           "minOSVersion": "26.0"
         }
       ],
