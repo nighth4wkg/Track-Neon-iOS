@@ -16,7 +16,6 @@ final class ProgressViewController: UIViewController {
     private let exerciseSearch = SearchFieldView(accessibilityLabel: "Search exercises")
     private let exerciseSearchGap = spacer(Tokens.Space.s3)
     private let exercisesListHost = UIStackView()
-    private lazy var periodSeg = SegControl(options: ["D", "W", "M"], selected: ActivityPeriod.allCases.firstIndex(of: period) ?? 1)
     private lazy var measureSeg = SegControl(options: Measure.allCases.map(\.label), selected: measure.rawValue)
     nonisolated(unsafe) private var observerId: UUID?
     private var isDirty = false
@@ -24,6 +23,7 @@ final class ProgressViewController: UIViewController {
 
     private var period: ActivityPeriod = .week
     private var measure: Measure = .volume
+    private var selectedBarIndex: Int?
     private var showAllExercises = false
     private var exerciseQuery = ""
 
@@ -44,22 +44,17 @@ final class ProgressViewController: UIViewController {
 
         stack.addArrangedSubview(makeLabel("Progress", font: Tokens.Font.t32))
         stack.addArrangedSubview(spacer(Tokens.Space.s4))
-        periodSeg.onChange = { [weak self] idx in
-            self?.period = ActivityPeriod.allCases[idx]
-            self?.refreshChart(animated: true)
-        }
         measureSeg.onChange = { [weak self] idx in
             self?.measure = Measure(rawValue: idx) ?? .volume
+            self?.selectedBarIndex = nil
             self?.refreshChart(animated: true)
         }
-        stack.addArrangedSubview(periodSeg)
-        stack.addArrangedSubview(spacer(Tokens.Space.s3))
-        stack.addArrangedSubview(measureSeg)
 
         chartHost.axis = .vertical
         chartHost.spacing = 0
-        stack.addArrangedSubview(spacer(Tokens.Space.s3))
         stack.addArrangedSubview(chartHost)
+        stack.addArrangedSubview(spacer(Tokens.Space.s3))
+        stack.addArrangedSubview(measureSeg)
 
         highlightsHost.axis = .vertical
         highlightsHost.spacing = 0
@@ -296,6 +291,28 @@ final class ProgressViewController: UIViewController {
         refreshExercisesList(animated: false)
     }
 
+    private func shortBarValue(_ value: Double, unit: WeightUnit) -> String {
+        switch measure {
+        case .volume:
+            let shown = unit == .lb ? value * 2.20462262185 : value
+            if shown >= 1000 {
+                let k = shown / 1000
+                let str = k >= 10 ? String(format: "%.0f", k) : String(format: "%.1f", k).replacingOccurrences(of: ".0", with: "")
+                return "\(str)k"
+            }
+            return Format.number(Int(shown.rounded()))
+        case .time:
+            let mins = Int(value.rounded())
+            if mins >= 60 {
+                let h = mins / 60, r = mins % 60
+                return r > 0 ? "\(h)h\(r)m" : "\(h)h"
+            }
+            return "\(mins)m"
+        case .sets, .workouts:
+            return Format.number(Int(value.rounded()))
+        }
+    }
+
     private func makeChartCard(sessions: [Session], unit: WeightUnit, now: Int64) -> UIView {
         let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
         let cStack = UIStackView(); cStack.axis = .vertical; cStack.spacing = 0
@@ -308,147 +325,197 @@ final class ProgressViewController: UIViewController {
             cStack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
         ])
 
-        let periodWord: String = period == .day ? "today" : (period == .week ? "this week" : "this month")
-        let lastWord: String = period == .day ? "yesterday" : (period == .week ? "last week" : "last month")
-        let unitLabel: String = measure == .volume ? unit.rawValue : (measure == .sets ? "sets" : (measure == .workouts ? "workouts" : "min"))
-
-        let curSessions = sessions.filter { inPeriod($0, at: now) }
-        let curVal = amount(curSessions)
-        let then = Metrics.previousPeriodTime(now, period: period)
-        let prevVal = amount(sessions.filter { ($0.finishedAt ?? Int64.max) <= then && inPeriod($0, at: then) })
-        let pct: Int? = prevVal > 0 ? Int(((curVal - prevVal) / prevVal * 100).rounded()) : nil
-
-        let formattedCur = measure == .volume ? Format.total(curVal, unit: unit) : Format.number(Int(curVal.rounded()))
-        let valAttr = NSMutableAttributedString(string: formattedCur, attributes: [.font: Tokens.Font.t28, .foregroundColor: Tokens.Color.text])
-        valAttr.append(NSAttributedString(string: " \(unitLabel)", attributes: [.font: Tokens.Font.t14, .foregroundColor: Tokens.Color.muted]))
-        let valLbl = UILabel(); valLbl.attributedText = valAttr
-
-        let deltaText: String
-        let deltaColor: UIColor
-        if curSessions.isEmpty {
-            deltaText = "Nothing logged \(periodWord) yet"
-            deltaColor = Tokens.Color.muted
-        } else if curVal == 0 {
-            deltaText = "Bodyweight only \(periodWord)"
-            deltaColor = Tokens.Color.muted
-        } else if let pct {
-            deltaText = "\(pct < 0 ? "−" : "+")\(abs(pct))% vs \(lastWord)"
-            deltaColor = pct >= 0 ? Tokens.Color.green : Tokens.Color.red
-        } else {
-            deltaText = "Nothing \(lastWord) to compare"
-            deltaColor = Tokens.Color.muted
-        }
-
-        cStack.addArrangedSubview(makeLabel("\(measure.label) \(periodWord)", font: Tokens.Font.t14, color: Tokens.Color.muted))
-        cStack.addArrangedSubview(spacer(Tokens.Space.s2))
-        cStack.addArrangedSubview(valLbl)
-        cStack.addArrangedSubview(makeLabel(deltaText, font: Tokens.Font.t14Strong, color: deltaColor))
-
-        // Bars
         let cal = Calendar.current
-        struct BarItem { let label: String; let now: Double; let last: Double; let today: Bool }
-        var bars: [BarItem] = []
         let nowDate = Date(timeIntervalSince1970: Double(now) / 1000)
+        struct BarItem { let label: String; let full: String; let value: Double }
+        var bars: [BarItem] = []
 
         func sumRange(_ a: Int64, _ b: Int64) -> Double {
             amount(sessions.filter { guard let f = $0.finishedAt else { return false }; return f >= a && f < b })
         }
 
-        if period == .month {
-            let comps = cal.dateComponents([.year, .month], from: nowDate)
-            let first = cal.date(from: DateComponents(year: comps.year, month: comps.month, day: 1))!
-            let lastMonth = cal.date(byAdding: .month, value: -1, to: first)!
-            let nextMonth = cal.date(byAdding: .month, value: 1, to: first)!
-            let firstMs = Int64(first.timeIntervalSince1970 * 1000)
-            let nextMs = Int64(nextMonth.timeIntervalSince1970 * 1000)
-            for w in 0..<5 {
-                let from = Int64(cal.date(byAdding: .day, value: w * 7, to: first)!.timeIntervalSince1970 * 1000)
-                let to = min(Int64(cal.date(byAdding: .day, value: w * 7 + 7, to: first)!.timeIntervalSince1970 * 1000), nextMs)
-                let pFrom = Int64(cal.date(byAdding: .day, value: w * 7, to: lastMonth)!.timeIntervalSince1970 * 1000)
-                let pTo = min(Int64(cal.date(byAdding: .day, value: w * 7 + 7, to: lastMonth)!.timeIntervalSince1970 * 1000), firstMs)
-                bars.append(BarItem(label: "\(w * 7 + 1)", now: from > now ? 0 : sumRange(from, to), last: sumRange(pFrom, pTo), today: now >= from && now < to))
-            }
-        } else {
-            let startDate: Date = period == .week
-                ? Date(timeIntervalSince1970: Double(Metrics.weekStart(now)) / 1000)
-                : cal.date(byAdding: .day, value: -6, to: cal.startOfDay(for: nowDate))!
-            let letters = ["M", "T", "W", "T", "F", "S", "S"]
+        switch period {
+        case .day:
+            let start = cal.date(byAdding: .day, value: -6, to: cal.startOfDay(for: nowDate))!
+            let shortDays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+            let fullDays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
             for d in 0..<7 {
-                let dayDate = cal.date(byAdding: .day, value: d, to: startDate)!
+                let dayDate = cal.date(byAdding: .day, value: d, to: start)!
                 let from = Int64(dayDate.timeIntervalSince1970 * 1000)
                 let to = Int64(cal.date(byAdding: .day, value: 1, to: dayDate)!.timeIntervalSince1970 * 1000)
-                let pFrom = Int64(cal.date(byAdding: .day, value: -7, to: dayDate)!.timeIntervalSince1970 * 1000)
-                let pTo = Int64(cal.date(byAdding: .day, value: -6, to: dayDate)!.timeIntervalSince1970 * 1000)
                 let wd = (cal.component(.weekday, from: dayDate) + 5) % 7
-                bars.append(BarItem(label: letters[wd], now: from > now ? 0 : sumRange(from, to), last: sumRange(pFrom, pTo), today: now >= from && now < to))
+                let isToday = (d == 6)
+                bars.append(BarItem(label: shortDays[wd], full: isToday ? "Today" : fullDays[wd], value: sumRange(from, to)))
+            }
+        case .week:
+            let thisWeekStart = Date(timeIntervalSince1970: Double(Metrics.weekStart(now)) / 1000)
+            let shortWks = ["5w", "4w", "3w", "2w", "Last", "This"]
+            let fullWks = ["5 wks ago", "4 wks ago", "3 wks ago", "2 wks ago", "Last week", "This week"]
+            for idx in 0..<6 {
+                let offset = idx - 5
+                let wkDate = cal.date(byAdding: .day, value: offset * 7, to: thisWeekStart)!
+                let from = Int64(wkDate.timeIntervalSince1970 * 1000)
+                let to = Int64(cal.date(byAdding: .day, value: 7, to: wkDate)!.timeIntervalSince1970 * 1000)
+                bars.append(BarItem(label: shortWks[idx], full: fullWks[idx], value: sumRange(from, to)))
+            }
+        case .month:
+            let comps = cal.dateComponents([.year, .month], from: nowDate)
+            let thisMonth = cal.date(from: DateComponents(year: comps.year, month: comps.month, day: 1))!
+            let shortMonths = cal.shortMonthSymbols
+            let fullMonths = cal.monthSymbols
+            for idx in 0..<6 {
+                let offset = idx - 5
+                let mDate = cal.date(byAdding: .month, value: offset, to: thisMonth)!
+                let nextM = cal.date(byAdding: .month, value: 1, to: mDate)!
+                let from = Int64(mDate.timeIntervalSince1970 * 1000)
+                let to = Int64(nextM.timeIntervalSince1970 * 1000)
+                let mIdx = max(0, min(11, cal.component(.month, from: mDate) - 1))
+                bars.append(BarItem(label: shortMonths[mIdx], full: fullMonths[mIdx], value: sumRange(from, to)))
             }
         }
 
-        let topVal = max(1.0, bars.flatMap { [$0.now, $0.last] }.max() ?? 1.0)
+        let lastIdx = max(0, bars.count - 1)
+        let activeIdx = (selectedBarIndex != nil && selectedBarIndex! < bars.count) ? selectedBarIndex! : lastIdx
+        let activeBar = bars[activeIdx]
+        let prevBarVal = activeIdx > 0 ? bars[activeIdx - 1].value : 0
+        let pct: Int? = prevBarVal > 0 ? Int(((activeBar.value - prevBarVal) / prevBarVal * 100).rounded()) : nil
+
+        let unitLabel: String = measure == .volume ? unit.rawValue : (measure == .sets ? "sets" : (measure == .workouts ? "workouts" : "min"))
+        let formattedVal: String = {
+            if measure == .volume { return Format.total(activeBar.value, unit: unit) }
+            if measure == .time && activeBar.value >= 60 { return Format.hoursMinutes(Int(activeBar.value.rounded())) }
+            return Format.number(Int(activeBar.value.rounded()))
+        }()
+        let valAttr = NSMutableAttributedString(string: formattedVal, attributes: [.font: Tokens.Font.t28, .foregroundColor: Tokens.Color.text])
+        if !(measure == .time && activeBar.value >= 60) {
+            valAttr.append(NSAttributedString(string: " \(unitLabel)", attributes: [.font: Tokens.Font.t14, .foregroundColor: Tokens.Color.muted]))
+        }
+        let valLbl = UILabel(); valLbl.attributedText = valAttr
+
+        let deltaText: String
+        let deltaColor: UIColor
+        if activeBar.value == 0 {
+            deltaText = "Nothing logged"
+            deltaColor = Tokens.Color.muted
+        } else if let pct {
+            let prevName = activeIdx > 0 ? bars[activeIdx - 1].label : "prev"
+            deltaText = "\(pct < 0 ? "−" : "+")\(abs(pct))% vs \(prevName)"
+            deltaColor = pct >= 0 ? Tokens.Color.green : Tokens.Color.red
+        } else {
+            deltaText = ""
+            deltaColor = Tokens.Color.muted
+        }
+
+        // Top row: Subtitle on left, quiet boxless D W M tabs on right
+        let subLbl = makeLabel("\(measure.label)\(Format.dot)\(activeBar.full)", font: Tokens.Font.t14, color: Tokens.Color.muted, lines: 1)
+        let periodTabs = UIStackView()
+        periodTabs.axis = .horizontal
+        periodTabs.spacing = Tokens.Space.s3
+        periodTabs.setContentHuggingPriority(.required, for: .horizontal)
+        for (idx, title) in ["D", "W", "M"].enumerated() {
+            let p = ActivityPeriod.allCases[idx]
+            let btn = UIButton(type: .system)
+            btn.setTitle(title, for: .normal)
+            btn.titleLabel?.font = Tokens.Font.t14Strong
+            btn.setTitleColor(p == period ? Tokens.Color.text : Tokens.Color.placeholder, for: .normal)
+            btn.addAction(UIAction { [weak self] _ in
+                guard let self, self.period != p else { return }
+                Haptics.tap()
+                self.period = p
+                self.selectedBarIndex = nil
+                self.refreshChart(animated: true)
+            }, for: .touchUpInside)
+            periodTabs.addArrangedSubview(btn)
+        }
+        let topRow = UIStackView(arrangedSubviews: [subLbl, UIView(), periodTabs])
+        topRow.axis = .horizontal
+        topRow.alignment = .center
+
+        let deltaLbl = makeLabel(deltaText, font: Tokens.Font.t12, color: deltaColor, lines: 1)
+        deltaLbl.setContentHuggingPriority(.required, for: .horizontal)
+        let valRow = UIStackView(arrangedSubviews: [valLbl, UIView(), deltaLbl])
+        valRow.axis = .horizontal
+        valRow.alignment = .lastBaseline
+
+        cStack.addArrangedSubview(topRow)
+        cStack.addArrangedSubview(spacer(Tokens.Space.s1))
+        cStack.addArrangedSubview(valRow)
+
+        // Grounded flat-bottom single bars with direct value labels above each bar
+        let topVal = max(1.0, bars.map(\.value).max() ?? 1.0)
+        let maxBarH: CGFloat = Tokens.Size.chart - Tokens.Space.s4
+        let barW: CGFloat = period == .day ? Tokens.Size.chartBar * 2 : Tokens.Size.chartBar * 2.4
         let chartRow = UIStackView(); chartRow.axis = .horizontal; chartRow.distribution = .fillEqually
-        chartRow.heightAnchor.constraint(equalToConstant: Tokens.Size.chart).isActive = true
+        chartRow.heightAnchor.constraint(equalToConstant: Tokens.Size.chart + Tokens.Space.s2).isActive = true
         let labelRow = UIStackView(); labelRow.axis = .horizontal; labelRow.distribution = .fillEqually
 
-        for b in bars {
-            let col = UIView()
-            let pair = UIStackView(); pair.axis = .horizontal; pair.alignment = .bottom; pair.spacing = Tokens.Space.s1
-            pair.translatesAutoresizingMaskIntoConstraints = false
-            col.addSubview(pair)
+        for (i, b) in bars.enumerated() {
+            let isHi = (i == activeIdx)
+            let col = UIControl()
+            if b.value > 0 {
+                col.addAction(UIAction { [weak self] _ in
+                    guard let self else { return }
+                    Haptics.tap()
+                    self.selectedBarIndex = (self.selectedBarIndex == i) ? nil : i
+                    self.refreshChart(animated: false)
+                }, for: .touchUpInside)
+            }
+
+            let colStack = UIStackView()
+            colStack.axis = .vertical
+            colStack.alignment = .center
+            colStack.spacing = Tokens.Space.s1
+            colStack.isUserInteractionEnabled = false
+            colStack.translatesAutoresizingMaskIntoConstraints = false
+            col.addSubview(colStack)
             NSLayoutConstraint.activate([
-                pair.centerXAnchor.constraint(equalTo: col.centerXAnchor),
-                pair.bottomAnchor.constraint(equalTo: col.bottomAnchor),
+                colStack.leadingAnchor.constraint(equalTo: col.leadingAnchor),
+                colStack.trailingAnchor.constraint(equalTo: col.trailingAnchor),
+                colStack.bottomAnchor.constraint(equalTo: col.bottomAnchor),
             ])
 
-            let prevBar = UIView()
-            prevBar.backgroundColor = Tokens.Color.previous
-            prevBar.layer.cornerRadius = Tokens.Radius.small
-            prevBar.layer.cornerCurve = .continuous
-            let prevH = max(Tokens.Space.s1, CGFloat(b.last / topVal) * Tokens.Size.chart)
-            NSLayoutConstraint.activate([prevBar.widthAnchor.constraint(equalToConstant: Tokens.Size.chartBar), prevBar.heightAnchor.constraint(equalToConstant: prevH)])
+            if b.value > 0 {
+                let tip = makeLabel(shortBarValue(b.value, unit: unit), font: Tokens.Font.t12, color: isHi ? Tokens.Color.text : Tokens.Color.placeholder, lines: 1)
+                tip.textAlignment = .center
+                colStack.addArrangedSubview(tip)
 
-            let nowBar = GradientSurfaceView(kind: .green, radius: Tokens.Radius.small)
-            let nowH: CGFloat = b.now > 0 ? max(Tokens.Space.s1, CGFloat(b.now / topVal) * Tokens.Size.chart) : 0
-            NSLayoutConstraint.activate([nowBar.widthAnchor.constraint(equalToConstant: Tokens.Size.chartBar), nowBar.heightAnchor.constraint(equalToConstant: nowH)])
-            nowBar.isHidden = nowH == 0
-
-            pair.addArrangedSubview(prevBar)
-            pair.addArrangedSubview(nowBar)
+                let bar = UIView()
+                bar.backgroundColor = isHi ? Tokens.Color.green : Tokens.Color.previous
+                bar.layer.cornerRadius = Tokens.Radius.small
+                bar.layer.cornerCurve = .continuous
+                bar.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+                bar.translatesAutoresizingMaskIntoConstraints = false
+                let h = max(Tokens.Space.s2, CGFloat(b.value / topVal) * maxBarH)
+                NSLayoutConstraint.activate([
+                    bar.widthAnchor.constraint(equalToConstant: barW),
+                    bar.heightAnchor.constraint(equalToConstant: h),
+                ])
+                colStack.addArrangedSubview(bar)
+            } else {
+                let dash = UIView()
+                dash.backgroundColor = Tokens.Color.line
+                dash.layer.cornerRadius = Tokens.Size.hairline
+                dash.translatesAutoresizingMaskIntoConstraints = false
+                NSLayoutConstraint.activate([
+                    dash.widthAnchor.constraint(equalToConstant: Tokens.Space.s2),
+                    dash.heightAnchor.constraint(equalToConstant: Tokens.Space.tight),
+                ])
+                colStack.addArrangedSubview(dash)
+            }
             chartRow.addArrangedSubview(col)
 
-            let lbl = makeLabel(b.label, font: Tokens.Font.t12, color: b.today ? Tokens.Color.text : Tokens.Color.muted)
+            let lbl = makeLabel(b.label, font: Tokens.Font.t12, color: isHi ? Tokens.Color.text : Tokens.Color.muted, lines: 1)
             lbl.textAlignment = .center
             labelRow.addArrangedSubview(lbl)
         }
 
         cStack.addArrangedSubview(spacer(Tokens.Space.s4))
         cStack.addArrangedSubview(chartRow)
+        cStack.addArrangedSubview(HairlineView())
         cStack.addArrangedSubview(spacer(Tokens.Space.s2))
         cStack.addArrangedSubview(labelRow)
 
-        // Legend
-        let currentLegend = period == .day ? "Last 7 days" : (periodWord.prefix(1).uppercased() + periodWord.dropFirst())
-        let previousLegend = period == .day ? "Week before" : (lastWord.prefix(1).uppercased() + lastWord.dropFirst())
-        let keyRow = UIStackView(arrangedSubviews: [
-            makeKeyItem(color: Tokens.Color.green, text: currentLegend),
-            makeKeyItem(color: Tokens.Color.previous, text: previousLegend),
-            UIView(),
-        ])
-        keyRow.axis = .horizontal; keyRow.spacing = Tokens.Space.s4
-        cStack.addArrangedSubview(spacer(Tokens.Space.s3))
-        cStack.addArrangedSubview(keyRow)
-
         return card
-    }
-
-    private func makeKeyItem(color: UIColor, text: String) -> UIView {
-        let dot = UIView()
-        dot.backgroundColor = color
-        dot.layer.cornerRadius = Tokens.Radius.key
-        dot.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([dot.widthAnchor.constraint(equalToConstant: Tokens.Size.keyDot), dot.heightAnchor.constraint(equalToConstant: Tokens.Size.keyDot)])
-        let s = UIStackView(arrangedSubviews: [dot, makeLabel(text, font: Tokens.Font.t12, color: Tokens.Color.muted)])
-        s.axis = .horizontal; s.alignment = .center; s.spacing = Tokens.Size.gapKey
-        return s
     }
 
     private func makeTappableTile(title: String, value: String, suffix: String?, onTap: @escaping () -> Void) -> UIView {
