@@ -406,6 +406,24 @@ class BaseShareSheetController: TrackSheetController, PHPickerViewControllerDele
         }
     }
 
+    func setSettingsRowsVisible(_ changes: [(view: UIView, visible: Bool)], animated: Bool) {
+        let changed = changes.contains { $0.view.isHidden == $0.visible }
+        guard changed else { return }
+        let apply = {
+            for item in changes {
+                item.view.isHidden = !item.visible
+                item.view.alpha = item.visible ? 1 : 0
+            }
+            self.syncPreviewHeight()
+            self.view.layoutIfNeeded()
+        }
+        if animated && !Motion.isReduced && view.window != nil {
+            Motion.animate(Motion.standard, animations: apply)
+        } else {
+            apply()
+        }
+    }
+
     func setSettingsView(_ view: UIView?) {
         settingsHost.arrangedSubviews.forEach { $0.removeFromSuperview() }
         if let view {
@@ -672,6 +690,7 @@ final class ShareSheetController: BaseShareSheetController {
         photoWrap.axis = .vertical
         photoWrap.spacing = 0
         photoWrap.isHidden = true
+        photoWrap.alpha = 0
         self.photoRowWrap = photoWrap
         let bgSlot = UIStackView(arrangedSubviews: [bgRow, photoWrap])
         bgSlot.axis = .vertical
@@ -709,8 +728,7 @@ final class ShareSheetController: BaseShareSheetController {
         let currentStamp = stamp
         let transparent = isTransparent
         let photo = transparent ? pickedPhoto : nil
-        photoRowWrap.isHidden = !transparent
-        syncPreviewHeight()
+        setSettingsRowsVisible([(photoRowWrap, transparent)], animated: true)
         previewImage.backgroundColor = (transparent && photo == nil) ? Self.checker() : Tokens.Color.bg
         let spec = buildSpec(currentShape)
         let token = beginRender()

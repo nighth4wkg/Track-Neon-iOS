@@ -329,6 +329,7 @@ final class CalendarShareSheetController: BaseShareSheetController {
         photoWrap.axis = .vertical
         photoWrap.spacing = 0
         photoWrap.isHidden = true
+        photoWrap.alpha = 0
         self.photoRowWrap = photoWrap
         let bgSlot = UIStackView(arrangedSubviews: [bgRow, photoWrap])
         bgSlot.axis = .vertical
@@ -347,8 +348,7 @@ final class CalendarShareSheetController: BaseShareSheetController {
         let currentShape = shape
         let transparent = isTransparent
         let photo = transparent ? pickedPhoto : nil
-        photoRowWrap.isHidden = !transparent
-        syncPreviewHeight()
+        setSettingsRowsVisible([(photoRowWrap, transparent)], animated: true)
         previewImage.backgroundColor = (transparent && photo == nil) ? Self.checker() : Tokens.Color.bg
 
         aspectConstraint?.isActive = false

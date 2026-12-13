@@ -295,12 +295,14 @@ final class WorkoutShareSheetController: BaseShareSheetController {
         photoWrap.axis = .vertical
         photoWrap.spacing = 0
         photoWrap.isHidden = true
+        photoWrap.alpha = 0
         self.photoRowWrap = photoWrap
 
         let inkWrap = UIStackView(arrangedSubviews: [HairlineView(), ListRowButton(title: "Ink", trailingView: inkSeg, minHeight: Tokens.Size.row)])
         inkWrap.axis = .vertical
         inkWrap.spacing = 0
         inkWrap.isHidden = true
+        inkWrap.alpha = 0
         self.inkRowWrap = inkWrap
 
         let bgSlot = UIStackView(arrangedSubviews: [bgRow, photoWrap, inkWrap])
@@ -337,9 +339,7 @@ final class WorkoutShareSheetController: BaseShareSheetController {
         let layout = lines.topLifts.isEmpty ? .summary : selectedLayout
         let dark = inkSeg.selectedIndex == 1
 
-        photoRowWrap.isHidden = !transparent
-        inkRowWrap.isHidden = !stickerMode
-        syncPreviewHeight()
+        setSettingsRowsVisible([(photoRowWrap, transparent), (inkRowWrap, stickerMode)], animated: true)
         storyAspect.isActive = !stickerMode
         widthFill.isActive = stickerMode
         previewImage.contentMode = stickerMode ? .scaleAspectFit : .scaleAspectFill
