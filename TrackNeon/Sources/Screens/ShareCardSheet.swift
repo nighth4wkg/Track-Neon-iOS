@@ -382,12 +382,27 @@ class BaseShareSheetController: TrackSheetController, PHPickerViewControllerDele
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        if view.bounds.height > 0 {
-            let maxSide = max(Tokens.Size.shareMin, min(Tokens.Size.sharePreviewMax, view.bounds.height * Tokens.Size.sharePreviewShare))
-            let targetH = previewBox.bounds.width > 0 ? min(maxSide, previewBox.bounds.width) : maxSide
-            if abs(previewHeightConstraint.constant - targetH) > 1 {
-                previewHeightConstraint.constant = targetH
-            }
+        syncPreviewHeight()
+    }
+
+    func syncPreviewHeight() {
+        guard view.bounds.height > 0 else { return }
+        let maxSide = max(Tokens.Size.shareMin, min(Tokens.Size.sharePreviewMax, view.bounds.height * Tokens.Size.sharePreviewShare))
+        let w = previewBox.bounds.width > 0 ? previewBox.bounds.width : max(200, view.bounds.width - 2 * Tokens.Space.s4)
+        let settingsH: CGFloat = settingsHost.isHidden ? 0 : settingsHost.systemLayoutSizeFitting(
+            CGSize(width: w, height: UIView.layoutFittingCompressedSize.height),
+            withHorizontalFittingPriority: .required,
+            verticalFittingPriority: .fittingSizeLevel
+        ).height
+        let grabH = grabZone.bounds.height > 0 ? grabZone.bounds.height : 64
+        let pinnedH = pinnedContainer.bounds.height > 0 ? pinnedContainer.bounds.height : 64
+        let footH = footContainer.bounds.height > 0 ? footContainer.bounds.height : (Tokens.Size.primary + Tokens.Space.s4)
+        let maxSheetH = view.bounds.height * 0.90
+        let chromeH = grabH + pinnedH + footH + view.safeAreaInsets.bottom + settingsH + Tokens.Space.s3 * 2 + Tokens.Space.s4 * 2
+        let avail = max(Tokens.Size.shareMin, maxSheetH - chromeH)
+        let targetH = min(maxSide, min(avail, w))
+        if abs(previewHeightConstraint.constant - targetH) > 1 {
+            previewHeightConstraint.constant = targetH
         }
     }
 
@@ -606,6 +621,7 @@ final class ShareSheetController: BaseShareSheetController {
     private let stamp: String
     private let buildSpec: (ShareShape) -> ShareCardSpec
     private let extraRow: UIView?
+    private let extraSeg: UIView?
     private let bgSeg = SegControl(options: ["Dark", "Clear"], selected: 0, compact: true)
     private var photoRowWrap: UIView!
     private var previewSquareAspect: NSLayoutConstraint!
@@ -619,9 +635,10 @@ final class ShareSheetController: BaseShareSheetController {
     }
     override var copyToastMessage: String { (isTransparent && pickedPhoto == nil) ? "Sticker copied to clipboard" : "Copied to clipboard" }
 
-    init(title: String, subtitle: String, stamp: String? = nil, extraRow: UIView? = nil, build: @escaping (ShareShape) -> ShareCardSpec) {
+    init(title: String, subtitle: String, stamp: String? = nil, extraRow: UIView? = nil, extraSeg: UIView? = nil, build: @escaping (ShareShape) -> ShareCardSpec) {
         self.stamp = stamp ?? Format.shortDayYear(nowMs())
         self.extraRow = extraRow
+        self.extraSeg = extraSeg
         self.buildSpec = build
         super.init(title: title, subtitle: subtitle, topOptions: ["Story", "Square"])
     }
@@ -661,6 +678,9 @@ final class ShareSheetController: BaseShareSheetController {
         bgSlot.spacing = 0
         card.addRow(bgSlot)
         if let extraRow { card.addRow(extraRow) }
+        if let extraSeg {
+            bgSeg.widthAnchor.constraint(equalTo: extraSeg.widthAnchor).isActive = true
+        }
         setSettingsView(card)
 
         updateShapeLayout(animated: false)
@@ -690,6 +710,7 @@ final class ShareSheetController: BaseShareSheetController {
         let transparent = isTransparent
         let photo = transparent ? pickedPhoto : nil
         photoRowWrap.isHidden = !transparent
+        syncPreviewHeight()
         previewImage.backgroundColor = (transparent && photo == nil) ? Self.checker() : Tokens.Color.bg
         let spec = buildSpec(currentShape)
         let token = beginRender()

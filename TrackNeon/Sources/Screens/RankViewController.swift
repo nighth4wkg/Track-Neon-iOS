@@ -511,7 +511,7 @@ final class RankViewController: UIViewController {
             shareSheet?.refreshPreview()
         }
 
-        let sheet = ShareSheetController(title: "Share rank", subtitle: muscle ?? "Overall", extraRow: bwRow) { [weak self] shape in
+        let sheet = ShareSheetController(title: "Share rank", subtitle: muscle ?? "Overall", extraRow: bwRow, extraSeg: seg) { [weak self] shape in
             guard let self else { return ShareCardSpec(accent: Tokens.Color.green, blocks: []) }
             let story = shape == .story
             let foot: [ShareBlock] = showWeight ? [.foot("At \(Format.weight(bw, unit: unit)) bodyweight")] : []

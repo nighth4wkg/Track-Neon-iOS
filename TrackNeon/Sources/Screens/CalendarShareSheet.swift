@@ -348,6 +348,7 @@ final class CalendarShareSheetController: BaseShareSheetController {
         let transparent = isTransparent
         let photo = transparent ? pickedPhoto : nil
         photoRowWrap.isHidden = !transparent
+        syncPreviewHeight()
         previewImage.backgroundColor = (transparent && photo == nil) ? Self.checker() : Tokens.Color.bg
 
         aspectConstraint?.isActive = false

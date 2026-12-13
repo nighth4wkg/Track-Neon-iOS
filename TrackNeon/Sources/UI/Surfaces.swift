@@ -159,7 +159,7 @@ final class PillButton: UIControl {
         stack.addArrangedSubview(titleLabel)
 
         let isPrimaryHeight = (style == .primary || style == .discard || (style == .secondary && wide && !slim))
-        let h: CGFloat = compact ? Tokens.Size.compact + Tokens.Space.s1 : (isPrimaryHeight ? Tokens.Size.primary : Tokens.Size.control)
+        let h: CGFloat = compact ? Tokens.Size.compact + 2 * Tokens.Space.s1 : (isPrimaryHeight ? Tokens.Size.primary : Tokens.Size.control)
         let pad: CGFloat = compact ? Tokens.Space.s3 : ((style == .primary || style == .primaryCompact || style == .discard) ? Tokens.Size.padPrimary : Tokens.Size.padSecondary)
         let isCompact = (compact || style == .primaryCompact || (style == .secondary && !wide))
         if isCompact {

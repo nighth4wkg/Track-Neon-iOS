@@ -307,6 +307,7 @@ final class WorkoutShareSheetController: BaseShareSheetController {
         bgSlot.axis = .vertical
         bgSlot.spacing = 0
         card.addRow(bgSlot)
+        bgSeg.widthAnchor.constraint(equalTo: inkSeg.widthAnchor).isActive = true
         setSettingsView(card)
 
         refresh()
@@ -338,6 +339,7 @@ final class WorkoutShareSheetController: BaseShareSheetController {
 
         photoRowWrap.isHidden = !transparent
         inkRowWrap.isHidden = !stickerMode
+        syncPreviewHeight()
         storyAspect.isActive = !stickerMode
         widthFill.isActive = stickerMode
         previewImage.contentMode = stickerMode ? .scaleAspectFit : .scaleAspectFill
