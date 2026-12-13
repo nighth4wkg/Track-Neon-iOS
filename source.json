@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.108",
+          "buildVersion": "108",
+          "date": "2026-12-13T05:22:44Z",
+          "localizedDescription": "Match Edit workout card expand/collapse pacing and cross-fade with Workout",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.108/TrackNeon.ipa",
+          "size": 1815808,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.107",
           "buildVersion": "107",
           "date": "2026-12-13T05:09:09Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Unify Add Split sheet (New | Paste | AI), eliminate Paste deadspace, and sync Tutorial spotlight",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.94/TrackNeon.ipa",
           "size": 1751886,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.93",
-          "buildVersion": "93",
-          "date": "2026-12-07T08:05:02Z",
-          "localizedDescription": "Fix Photo pill hugging & surface contrast, and tokenize all remaining hardcoded UI values",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.93/TrackNeon.ipa",
-          "size": 1749311,
           "minOSVersion": "26.0"
         }
       ],
