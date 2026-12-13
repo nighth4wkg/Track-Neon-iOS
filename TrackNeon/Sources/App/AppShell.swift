@@ -95,6 +95,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func sceneWillResignActive(_ scene: UIScene) {
         TrackStore.shared.flushSync()
     }
+
+    func sceneDidEnterBackground(_ scene: UIScene) {
+        RestLive.onEnterBackground()
+    }
 }
 
 /// Hosts the 4 root tabs (Home, History, Progress, Rank) and the floating NavPillView.

@@ -101,6 +101,18 @@ enum RestLive {
         }
     }
 
+    /// Called when the app enters background: if a rest timer has <= 28s remaining and no background task
+    /// was acquired yet (e.g. a 2-minute rest that counted down while foregrounded), acquire one now so
+    /// the Live Activity flips `0:00 → Go` immediately instead of waiting on iOS `staleDate`.
+    static func onEnterBackground() {
+        if TrackStore.shared.isDemoMode { return }
+        guard bgTaskId == .invalid, let until = TrackStore.shared.state.restUntil else { return }
+        let waitSec = Double(until - nowMs()) / 1000.0
+        if waitSec > 0 && waitSec <= 28 {
+            scheduleExpiry(for: until)
+        }
+    }
+
     private static func cancelExpiry() {
         expiryTask?.cancel()
         expiryTask = nil
