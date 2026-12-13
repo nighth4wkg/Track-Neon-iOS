@@ -41,7 +41,7 @@ enum WorkoutShare {
             guard let best = Sets.bestSet(doneSets) else { return nil }
             let kg = best.kg ?? 0
             let reps = best.reps ?? 0
-            let score = kg > 0 ? Sets.estimate(kg: kg, reps: reps) : Double(reps)
+            let score = kg > 0 ? Sets.estimate(best) : Double(reps)
             let lift = TopLift(
                 name: ex.name,
                 detail: Format.setText(kg: best.kg, reps: best.reps, unit: unit),
