@@ -140,7 +140,7 @@ final class RecapViewController: UIViewController, UIScrollViewDelegate {
         info.axis = .vertical; info.alignment = .leading; info.spacing = Tokens.Space.s1
         if recap.before > 0 {
             let pct = Int(((recap.volume - recap.before) / recap.before * 100).rounded())
-            info.addArrangedSubview(makeLabel("\(pct < 0 ? "−" : "+")\(abs(pct))%", font: Tokens.Font.t28, color: pct < 0 ? Tokens.Color.text : Tokens.Color.green))
+            info.addArrangedSubview(makeLabel("\(pct < 0 ? "−" : "+")\(abs(pct))%", font: Tokens.Font.t28, color: pct < 0 ? Tokens.Color.red : Tokens.Color.green))
             info.addArrangedSubview(makeLabel("volume vs \(Format.fullMonth(prevMonth))", font: Tokens.Font.t14, color: Tokens.Color.muted))
         } else {
             let attr = NSMutableAttributedString(string: Format.total(recap.volume, unit: unit), attributes: [.font: Tokens.Font.t28, .foregroundColor: Tokens.Color.text])

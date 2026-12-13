@@ -133,10 +133,14 @@ final class TodayViewController: UIViewController {
 
         // Up next / In progress card
         stack.addArrangedSubview(spacer(Tokens.Space.s4))
+        var lastFinishedBySplit: [String: Int64] = [:]
+        for session in data.sessions {
+            guard let fin = session.finishedAt else { continue }
+            if let prev = lastFinishedBySplit[session.splitId], prev >= fin { continue }
+            lastFinishedBySplit[session.splitId] = fin
+        }
         let defaultNext = data.splits.sorted { a, b in
-            let la = TrainingEngine.latestSplitSession(data.sessions, splitId: a.id)?.finishedAt ?? -1
-            let lb = TrainingEngine.latestSplitSession(data.sessions, splitId: b.id)?.finishedAt ?? -1
-            return la < lb
+            (lastFinishedBySplit[a.id] ?? -1) < (lastFinishedBySplit[b.id] ?? -1)
         }.first
         let nextSplit: Split?
         if let picked = selectedSplitId, let match = data.splits.first(where: { $0.id == picked }) {

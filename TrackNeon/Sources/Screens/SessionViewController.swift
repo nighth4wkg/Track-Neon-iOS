@@ -9,8 +9,21 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
     private let fadeOverlay = BottomFadeView()
     private var pinBehavior: PinHeaderBehavior!
     nonisolated(unsafe) private var observerId: UUID?
+    private struct ExSlot {
+        let detailWrap: UIView
+        let chev: UIView
+        func detailHeight(width: CGFloat) -> CGFloat {
+            ceil(detailWrap.systemLayoutSizeFitting(
+                CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),
+                withHorizontalFittingPriority: .required,
+                verticalFittingPriority: .fittingSizeLevel
+            ).height)
+        }
+    }
+
     private var openedExId: String?
-    private var exTogglers: [String: (Bool) -> Void] = [:]
+    private var exSlots: [String: ExSlot] = [:]
+    private var cardAnimator: UIViewPropertyAnimator?
     private weak var noteCardView: UIView?
     private weak var noteDoneBtn: UIButton?
     private weak var noteView: UITextView?
@@ -122,17 +135,42 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { pinBehavior.scrollViewDidEndDecelerating(scrollView) }
 
     private func toggleExercise(_ exId: String) {
+        cardAnimator?.stopAnimation(true)
+        cardAnimator = nil
         let prev = openedExId
         let next = (prev == exId) ? nil : exId
         openedExId = next
-        Motion.animate(Motion.standard) {
-            if let prev { self.exTogglers[prev]?(false) }
-            if let next { self.exTogglers[next]?(true) }
+
+        let w = max(200, scrollView.bounds.width - 2 * Tokens.Space.s4)
+        let prevSlot = prev.flatMap { exSlots[$0] }
+        let nextSlot = next.flatMap { exSlots[$0] }
+        let maxDist = max(prevSlot?.detailHeight(width: w) ?? 0, nextSlot?.detailHeight(width: w) ?? 0)
+
+        let apply = {
+            if let prevSlot {
+                prevSlot.detailWrap.isHidden = true
+                prevSlot.detailWrap.alpha = 0
+                prevSlot.chev.transform = .identity
+            }
+            if let nextSlot {
+                nextSlot.detailWrap.isHidden = false
+                nextSlot.detailWrap.alpha = 1
+                nextSlot.chev.transform = CGAffineTransform(rotationAngle: .pi)
+            }
             self.scrollView.layoutIfNeeded()
+        }
+        if Motion.isReduced || maxDist < 1 {
+            apply()
+        } else {
+            cardAnimator = Motion.animate(Motion.paced(maxDist), animations: apply) { [weak self] in
+                self?.cardAnimator = nil
+            }
         }
     }
 
     private func render() {
+        cardAnimator?.stopAnimation(true)
+        cardAnimator = nil
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let data = TrackStore.shared.state
         guard let session = data.sessions.first(where: { $0.id == sessionId }), let fin = session.finishedAt else {
@@ -165,11 +203,12 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
         stack.addArrangedSubview(makeLabel("Exercises", font: Tokens.Font.t20))
         stack.addArrangedSubview(spacer(Tokens.Space.s3))
 
-        exTogglers = [:]
+        exSlots = [:]
         let exList = UIStackView(); exList.axis = .vertical; exList.spacing = Tokens.Space.s3
         for ex in session.exercises {
             let isOpen = openedExId == ex.id
             let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
+            card.clipsToBounds = true
             let cStack = UIStackView(); cStack.axis = .vertical; cStack.spacing = 0
             cStack.translatesAutoresizingMaskIntoConstraints = false
             card.addSubview(cStack)
@@ -210,11 +249,7 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
             detailWrap.alpha = isOpen ? 1 : 0
             cStack.addArrangedSubview(detailWrap)
 
-            exTogglers[ex.id] = { [weak detailWrap, weak chev] open in
-                detailWrap?.isHidden = !open
-                detailWrap?.alpha = open ? 1 : 0
-                chev?.transform = open ? CGAffineTransform(rotationAngle: .pi) : .identity
-            }
+            exSlots[ex.id] = ExSlot(detailWrap: detailWrap, chev: chev)
 
             header.addAction(UIAction { [weak self] _ in
                 self?.toggleExercise(ex.id)

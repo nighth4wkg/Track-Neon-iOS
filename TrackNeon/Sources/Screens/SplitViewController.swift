@@ -202,7 +202,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                 for ex in split.exercises {
                     let top = topSetText(ex, last: lastSession, unit: unit)
                     let detail = "\(Format.plural(Sets.setCount(ex.sets), "set"))\(Format.dot)\(top)"
-                    let trash = ControlButton(icon: Tokens.symbol("trash", size: Tokens.IconSize.medium), flat: true)
+                    let trash = ControlButton(icon: Tokens.symbol("trash", size: Tokens.IconSize.medium), flat: true, color: Tokens.Color.red)
                     trash.accessibilityLabel = "Remove \(ex.name)"
                     trash.addAction(UIAction { [weak self] _ in self?.confirmRemoveExercise(ex) }, for: .touchUpInside)
                     let row = ArrangeRowView(id: ex.id, name: ex.name, detail: detail, extraTrailing: trash) { [weak rc] r, gr in
@@ -241,7 +241,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                     titles.spacing = Tokens.Space.tight
 
                     let isArmed = armedExId == ex.id
-                    let trashBtn = ControlButton(icon: Tokens.symbol("trash", size: Tokens.IconSize.medium), flat: true)
+                    let trashBtn = ControlButton(icon: Tokens.symbol("trash", size: Tokens.IconSize.medium), flat: true, color: Tokens.Color.red)
                     trashBtn.accessibilityLabel = "Remove \(ex.name)"
                     trashBtn.isHidden = !isArmed
                     trashBtn.addAction(UIAction { [weak self] _ in

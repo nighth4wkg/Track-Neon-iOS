@@ -366,7 +366,7 @@ final class ProgressViewController: UIViewController {
             deltaText = "Bodyweight only \(periodWord)"
             deltaColor = Tokens.Color.muted
         } else if let pct {
-            deltaText = "\(pct >= 0 ? "+" : "")\(pct)% vs \(lastWord)"
+            deltaText = "\(pct < 0 ? "−" : "+")\(abs(pct))% vs \(lastWord)"
             deltaColor = pct >= 0 ? Tokens.Color.green : Tokens.Color.red
         } else {
             deltaText = "Nothing \(lastWord) to compare"

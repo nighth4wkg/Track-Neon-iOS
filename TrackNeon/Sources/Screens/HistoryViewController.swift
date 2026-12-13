@@ -278,12 +278,34 @@ final class HistoryViewController: UIViewController {
                 }
                 self.listHost.addArrangedSubview(list)
                 if results.count > self.shownCount {
-                    self.listHost.addArrangedSubview(spacer(Tokens.Space.s3))
+                    let moreGap = spacer(Tokens.Space.s3)
                     let more = PillButton(style: .secondary, title: "Show more", wide: true)
-                    more.addAction(UIAction { [weak self] _ in
-                        self?.shownCount += Self.pageSize
-                        self?.rebuildList(animated: true, rise: false)
+                    more.addAction(UIAction { [weak self, weak list, weak moreGap, weak more] _ in
+                        guard let self, let list else { return }
+                        let prev = self.shownCount
+                        let latest = Metrics.filterHistorySessions(TrackStore.shared.state.sessions, query: self.query, from: self.fromDate, to: self.toDate)
+                        let curUnit = TrackStore.shared.state.settings.unit
+                        self.shownCount += Self.pageSize
+                        let nextSlice = latest.dropFirst(prev).prefix(Self.pageSize)
+                        var added: [UIView] = []
+                        for session in nextSlice {
+                            let card = self.makeSessionCard(session, unit: curUnit)
+                            card.accessibilityIdentifier = "session.\(session.id)"
+                            if !Motion.isReduced { card.alpha = 0 }
+                            list.addArrangedSubview(card)
+                            added.append(card)
+                        }
+                        if latest.count <= self.shownCount {
+                            moreGap?.removeFromSuperview()
+                            more?.removeFromSuperview()
+                        }
+                        if !Motion.isReduced && !added.isEmpty {
+                            Motion.fade(Motion.fast) {
+                                for c in added { c.alpha = 1 }
+                            }
+                        }
                     }, for: .touchUpInside)
+                    self.listHost.addArrangedSubview(moreGap)
                     self.listHost.addArrangedSubview(more)
                 }
             }
