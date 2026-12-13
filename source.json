@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.105",
+          "buildVersion": "105",
+          "date": "2026-12-13T04:36:43Z",
+          "localizedDescription": "Fix Motion.glideList call in EditSessionSheet",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.105/TrackNeon.ipa",
+          "size": 1802421,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.103",
           "buildVersion": "103",
           "date": "2026-12-13T02:56:10Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Fix compact SegControl width/height, stop Share footer button blink, elevate Photo pills, and align 48pt Copy/Save buttons",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.91/TrackNeon.ipa",
           "size": 1748826,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.90",
-          "buildVersion": "90",
-          "date": "2026-12-07T07:18:27Z",
-          "localizedDescription": "Unify Calendar, Workout & Rank share sheets, icon-only Rank mark, and 'Sticker copied to clipboard' toast",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.90/TrackNeon.ipa",
-          "size": 1711267,
           "minOSVersion": "26.0"
         }
       ],
