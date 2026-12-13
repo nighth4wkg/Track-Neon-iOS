@@ -294,18 +294,14 @@ enum CalendarShareRenderer {
 /// Share a monthly gym calendar as a crisp flat Story or Square card (dark background or transparent PNG).
 final class CalendarShareSheetController: BaseShareSheetController {
     private let data: CalendarShareData
-    private let bgSeg = SegControl(options: ["Dark", "Clear"], selected: 0, compact: true)
-    private var photoRowWrap: UIView!
     private var aspectConstraint: NSLayoutConstraint?
 
     private var shape: ShareShape { ShareShape(rawValue: topSeg.selectedIndex) ?? .story }
-    private var isTransparent: Bool { bgSeg.selectedIndex == 1 }
 
     override var shareFileName: String {
-        let suffix = (isTransparent && pickedPhoto == nil) ? "\(shape.suffix)-clear" : shape.suffix
+        let suffix = isClearNoPhoto ? "\(shape.suffix)-clear" : shape.suffix
         return "track-calendar-\(suffix).png"
     }
-    override var copyToastMessage: String { (isTransparent && pickedPhoto == nil) ? "Sticker copied to clipboard" : "Copied to clipboard" }
 
     init(data: CalendarShareData) {
         self.data = data
@@ -317,32 +313,12 @@ final class CalendarShareSheetController: BaseShareSheetController {
     override func viewDidLoad() {
         super.viewDidLoad()
         topSeg.onChange = { [weak self] _ in self?.refresh() }
-        bgSeg.onChange = { [weak self] _ in
-            guard let self else { return }
-            if !self.isTransparent { self.pickedPhoto = nil }
-            self.refresh()
-        }
-
-        let card = CardGroupView(inSheet: true)
-        let bgRow = ListRowButton(title: "Background", trailingView: bgSeg, minHeight: Tokens.Size.row)
-        let photoWrap = UIStackView(arrangedSubviews: [HairlineView(), makePhotoRow()])
-        photoWrap.axis = .vertical
-        photoWrap.spacing = 0
-        photoWrap.isHidden = true
-        photoWrap.alpha = 0
-        self.photoRowWrap = photoWrap
-        let bgSlot = UIStackView(arrangedSubviews: [bgRow, photoWrap])
-        bgSlot.axis = .vertical
-        bgSlot.spacing = 0
-        card.addRow(bgSlot)
-        setSettingsView(card)
-
+        configureBackgroundCard()
         refresh()
     }
 
-    override func photoDidChange() {
-        refresh()
-    }
+    override func backgroundDidChange() { refresh() }
+    override func photoDidChange() { refresh() }
 
     private func refresh() {
         let currentShape = shape

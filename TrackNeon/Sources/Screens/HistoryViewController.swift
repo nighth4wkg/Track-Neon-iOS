@@ -118,11 +118,7 @@ final class HistoryViewController: UIViewController {
     }
 
     @objc private func keyboardChanged(_ note: Notification) {
-        guard let endFrame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
-        let frameInView = view.convert(endFrame, from: nil)
-        let overlap = max(0, view.bounds.maxY - frameInView.minY)
-        scrollView.contentInset.bottom = overlap
-        scrollView.verticalScrollIndicatorInsets.bottom = overlap
+        applyKeyboardInset(from: note, to: scrollView)
     }
 
     @objc private func keyboardShown(_ note: Notification) {

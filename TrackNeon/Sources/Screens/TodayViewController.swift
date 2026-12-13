@@ -1171,9 +1171,7 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
         cfg.selectionLimit = 1
         let picker = PHPickerViewController(configuration: cfg)
         picker.delegate = self
-        var top: UIViewController = self
-        while let next = top.presentedViewController { top = next }
-        top.present(picker, animated: true)
+        topMostPresenter.present(picker, animated: true)
     }
 
     func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {

@@ -589,3 +589,19 @@ func makeLabel(_ text: String, font: UIFont, color: UIColor = Tokens.Color.text,
     l.translatesAutoresizingMaskIntoConstraints = false
     return l
 }
+
+extension UIViewController {
+    var topMostPresenter: UIViewController {
+        var top: UIViewController = self
+        while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+        return top
+    }
+
+    func applyKeyboardInset(from note: Notification, to scrollView: UIScrollView, extra: CGFloat = 0) {
+        guard let endFrame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+        let overlap = max(0, view.bounds.maxY - view.convert(endFrame, from: nil).minY)
+        let inset = overlap > 0 ? overlap + extra : 0
+        scrollView.contentInset.bottom = inset
+        scrollView.verticalScrollIndicatorInsets.bottom = inset
+    }
+}

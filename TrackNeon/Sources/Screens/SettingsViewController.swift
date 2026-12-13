@@ -541,9 +541,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
                 else if completed { ToastManager.shared.toast("Backup exported") }
             }
         }
-        var presenter: UIViewController = self
-        while let next = presenter.presentedViewController { presenter = next }
-        presenter.present(act, animated: true)
+        topMostPresenter.present(act, animated: true)
     }
 
     private func exportUnreadable() {
@@ -566,9 +564,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
                 else if completed { ToastManager.shared.toast("Kept copy exported") }
             }
         }
-        var presenter: UIViewController = self
-        while let next = presenter.presentedViewController { presenter = next }
-        presenter.present(act, animated: true)
+        topMostPresenter.present(act, animated: true)
     }
 
     private func confirmRemoveUnreadable() {

@@ -858,4 +858,36 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertEqual(mergedCsv[0].exercises.count, 1)
         XCTAssertEqual(mergedCsv[0].exercises[0].sets.count, 2)
     }
+
+    @MainActor
+    func testShareSheetLayoutInvariants() {
+        let bwSeg = SegControl(options: ["Hide", "Show"], selected: 0, compact: true)
+        let bwRow = ListRowButton(title: "Bodyweight", trailingView: bwSeg, minHeight: Tokens.Size.row)
+        let sheet = ShareSheetController(title: "Share rank", subtitle: "Overall", extraRow: bwRow, extraSeg: bwSeg) { _ in
+            ShareCardSpec(accent: Tokens.Color.green, blocks: [])
+        }
+        sheet.view.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
+        sheet.view.setNeedsLayout()
+        sheet.view.layoutIfNeeded()
+
+        let expectedCompactH = Tokens.Size.compact + 2 * Tokens.Space.s1
+        XCTAssertEqual(sheet.bgSeg.bounds.height, expectedCompactH, accuracy: 0.5)
+        XCTAssertEqual(bwSeg.bounds.height, expectedCompactH, accuracy: 0.5)
+        XCTAssertEqual(bwSeg.bounds.width, sheet.bgSeg.bounds.width, accuracy: 0.5)
+
+        // Switching to Clear reveals Photo row without overlapping the footer
+        sheet.bgSeg.selectedIndex = 1
+        sheet.bgSeg.onChange?(1)
+        sheet.view.setNeedsLayout()
+        sheet.view.layoutIfNeeded()
+        XCTAssertFalse(sheet.photoRowWrap.isHidden)
+        let settingsMaxY = sheet.settingsHost.convert(sheet.settingsHost.bounds, to: sheet.surface).maxY
+        let footMinY = sheet.footContainer.convert(sheet.footContainer.bounds, to: sheet.surface).minY
+        XCTAssertLessThanOrEqual(settingsMaxY, footMinY + 0.5, "Share settings card must not overlap footer")
+
+        // Compact PillButton height matches compact SegControl height (40pt)
+        let compactPill = PillButton(style: .secondary, title: "Photos", compact: true)
+        let pillH = compactPill.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height
+        XCTAssertEqual(pillH, expectedCompactH, accuracy: 0.5)
+    }
 }

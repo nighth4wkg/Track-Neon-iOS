@@ -240,19 +240,14 @@ enum WorkoutShareRenderer {
 /// Share a finished workout: Dark card, or Clear PNG sticker (optionally over a Camera / Photos background).
 final class WorkoutShareSheetController: BaseShareSheetController {
     private let sessionId: String
-    private let bgSeg = SegControl(options: ["Dark", "Clear"], selected: 0, compact: true)
     private let inkSeg = SegControl(options: ["White", "Black"], selected: 0, compact: true)
-    private var photoRowWrap: UIView!
     private var inkRowWrap: UIView!
     private var storyAspect: NSLayoutConstraint!
     private var widthFill: NSLayoutConstraint!
     private var cachedLines: WorkoutShare.Lines?
-    private var isTransparent: Bool { bgSeg.selectedIndex == 1 }
-    private var isPureSticker: Bool { isTransparent && pickedPhoto == nil }
     private var selectedLayout: WorkoutShareRenderer.Layout { topSeg.selectedIndex == 1 ? .topLifts : .summary }
 
-    override var shareFileName: String { isPureSticker ? "track-sticker.png" : "track-workout.png" }
-    override var copyToastMessage: String { isPureSticker ? "Sticker copied to clipboard" : "Copied to clipboard" }
+    override var shareFileName: String { isClearNoPhoto ? "track-sticker.png" : "track-workout.png" }
 
     init(sessionId: String) {
         self.sessionId = sessionId
@@ -269,11 +264,6 @@ final class WorkoutShareSheetController: BaseShareSheetController {
     override func viewDidLoad() {
         super.viewDidLoad()
         topSeg.onChange = { [weak self] _ in self?.refresh() }
-        bgSeg.onChange = { [weak self] _ in
-            guard let self else { return }
-            if !self.isTransparent { self.pickedPhoto = nil }
-            self.refresh()
-        }
         inkSeg.onChange = { [weak self] _ in self?.refresh() }
 
         storyAspect = previewImage.widthAnchor.constraint(equalTo: previewImage.heightAnchor, multiplier: WorkoutShareRenderer.size.width / WorkoutShareRenderer.size.height)
@@ -289,15 +279,6 @@ final class WorkoutShareSheetController: BaseShareSheetController {
             topSeg.isHidden = true
         }
 
-        let card = CardGroupView(inSheet: true)
-        let bgRow = ListRowButton(title: "Background", trailingView: bgSeg, minHeight: Tokens.Size.row)
-        let photoWrap = UIStackView(arrangedSubviews: [HairlineView(), makePhotoRow()])
-        photoWrap.axis = .vertical
-        photoWrap.spacing = 0
-        photoWrap.isHidden = true
-        photoWrap.alpha = 0
-        self.photoRowWrap = photoWrap
-
         let inkWrap = UIStackView(arrangedSubviews: [HairlineView(), ListRowButton(title: "Ink", trailingView: inkSeg, minHeight: Tokens.Size.row)])
         inkWrap.axis = .vertical
         inkWrap.spacing = 0
@@ -305,19 +286,12 @@ final class WorkoutShareSheetController: BaseShareSheetController {
         inkWrap.alpha = 0
         self.inkRowWrap = inkWrap
 
-        let bgSlot = UIStackView(arrangedSubviews: [bgRow, photoWrap, inkWrap])
-        bgSlot.axis = .vertical
-        bgSlot.spacing = 0
-        card.addRow(bgSlot)
-        bgSeg.widthAnchor.constraint(equalTo: inkSeg.widthAnchor).isActive = true
-        setSettingsView(card)
-
+        configureBackgroundCard(extraInlineRows: [inkWrap], alignedSegs: [inkSeg])
         refresh()
     }
 
-    override func photoDidChange() {
-        refresh()
-    }
+    override func backgroundDidChange() { refresh() }
+    override func photoDidChange() { refresh() }
 
     private func refresh() {
         let lines: WorkoutShare.Lines

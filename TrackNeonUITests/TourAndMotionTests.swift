@@ -76,59 +76,55 @@ final class TourAndMotionTests: XCTestCase {
         }
 
         // 23 History
-        if tapIfExists(app.buttons["History"]) {
-            snap("23-history")
-            if tapIfExists(app.buttons["Filter by date"]) {
-                snap("24-history-filter")
-                _ = tapIfExists(app.buttons["Hide date range"])
-            }
+        XCTAssertTrue(tapIfExists(app.buttons["History"]), "History tab must exist")
+        snap("23-history")
+        if tapIfExists(app.buttons["Filter by date"]) {
+            snap("24-history-filter")
+            _ = tapIfExists(app.buttons["Hide date range"])
         }
 
         // 32 Progress + XP + Achievements
-        if tapIfExists(app.buttons["Progress"]) {
-            snap("32-progress")
-            if tapIfExists(app.buttons["Level"]) {
-                snap("34-xp-sheet")
-                _ = tapIfExists(app.buttons["Close"].firstMatch)
-            }
-            if tapIfExists(app.buttons["Badges"]) {
-                snap("35-achievements")
-                _ = tapIfExists(app.buttons["Close"].firstMatch)
-            }
+        XCTAssertTrue(tapIfExists(app.buttons["Progress"]), "Progress tab must exist")
+        snap("32-progress")
+        if tapIfExists(app.buttons["Level"]) {
+            snap("34-xp-sheet")
+            _ = tapIfExists(app.buttons["Close"].firstMatch)
+        }
+        if tapIfExists(app.buttons["Badges"]) {
+            snap("35-achievements")
+            _ = tapIfExists(app.buttons["Close"].firstMatch)
         }
 
         // 37 Rank + expanded + Share
-        if tapIfExists(app.buttons["Rank"]) {
-            snap("37-rank")
-            if tapIfExists(app.buttons["Chest"]) {
-                snap("38-rank-open")
-            }
-            if tapIfExists(app.buttons["Share your rank"]) {
-                snap("41-share")
-                _ = tapIfExists(app.buttons["Close"].firstMatch)
-            }
+        XCTAssertTrue(tapIfExists(app.buttons["Rank"]), "Rank tab must exist")
+        snap("37-rank")
+        if tapIfExists(app.buttons["Chest"]) {
+            snap("38-rank-open")
+        }
+        if tapIfExists(app.buttons["Share your rank"]) {
+            snap("41-share")
+            _ = tapIfExists(app.buttons["Close"].firstMatch)
         }
 
         // 42 Settings (Training / Data / About / Rest / Motion / Privacy)
-        _ = tapIfExists(app.buttons["Home"])
-        if tapIfExists(app.buttons["Settings"]) {
-            snap("42-settings")
-            if tapIfExists(app.buttons["Rest timer"]) {
-                snap("43-rest-timer")
+        XCTAssertTrue(tapIfExists(app.buttons["Home"]), "Home tab must exist")
+        XCTAssertTrue(tapIfExists(app.buttons["Settings"]), "Settings button must exist")
+        snap("42-settings")
+        if tapIfExists(app.buttons["Rest timer"]) {
+            snap("43-rest-timer")
+            _ = tapIfExists(app.buttons["Close"].firstMatch)
+        }
+        if tapIfExists(app.buttons["Data"]) {
+            snap("45-settings-data")
+        }
+        if tapIfExists(app.buttons["About"]) {
+            snap("50-settings-about")
+            if tapIfExists(app.buttons["Motion"]) {
+                snap("52-motion")
                 _ = tapIfExists(app.buttons["Close"].firstMatch)
             }
-            if tapIfExists(app.buttons["Data"]) {
-                snap("45-settings-data")
-            }
-            if tapIfExists(app.buttons["About"]) {
-                snap("50-settings-about")
-                if tapIfExists(app.buttons["Motion"]) {
-                    snap("52-motion")
-                    _ = tapIfExists(app.buttons["Close"].firstMatch)
-                }
-                if tapIfExists(app.buttons["Privacy"]) {
-                    snap("51-privacy")
-                }
+            if tapIfExists(app.buttons["Privacy"]) {
+                snap("51-privacy")
             }
         }
     }
@@ -139,8 +135,11 @@ final class TourAndMotionTests: XCTestCase {
         app.launch()
         sleep(1)
         snap("62-empty-home")
-        if tapIfExists(app.buttons["History"]) { snap("63-empty-history") }
-        if tapIfExists(app.buttons["Progress"]) { snap("64-empty-progress") }
-        if tapIfExists(app.buttons["Rank"]) { snap("65-empty-rank") }
+        XCTAssertTrue(tapIfExists(app.buttons["History"]), "Empty History tab must exist")
+        snap("63-empty-history")
+        XCTAssertTrue(tapIfExists(app.buttons["Progress"]), "Empty Progress tab must exist")
+        snap("64-empty-progress")
+        XCTAssertTrue(tapIfExists(app.buttons["Rank"]), "Empty Rank tab must exist")
+        snap("65-empty-rank")
     }
 }

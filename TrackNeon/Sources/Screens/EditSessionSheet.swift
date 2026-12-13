@@ -191,10 +191,7 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { pinBehavior.scrollViewDidEndDecelerating(scrollView) }
 
     @objc private func keyboardChanged(_ note: Notification) {
-        guard let endFrame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
-        let overlap = max(0, view.bounds.maxY - view.convert(endFrame, from: nil).minY)
-        scrollView.contentInset.bottom = overlap
-        scrollView.verticalScrollIndicatorInsets.bottom = overlap
+        applyKeyboardInset(from: note, to: scrollView)
     }
 
     private func handleBack() {

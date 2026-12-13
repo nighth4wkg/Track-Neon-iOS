@@ -228,18 +228,14 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
                 onChanged?()
             }
         }, for: .touchUpInside)
-        var top: UIViewController = self
-        while let next = top.presentedViewController { top = next }
-        top.present(picker, animated: true)
+        topMostPresenter.present(picker, animated: true)
     }
 
     private func pickFile() {
         let types: [UTType] = [.commaSeparatedText, .plainText]
         let picker = UIDocumentPickerViewController(forOpeningContentTypes: types)
         picker.delegate = self
-        var top: UIViewController = self
-        while let next = top.presentedViewController { top = next }
-        top.present(picker, animated: true)
+        topMostPresenter.present(picker, animated: true)
     }
 
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {

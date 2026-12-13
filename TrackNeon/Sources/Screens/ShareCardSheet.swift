@@ -300,6 +300,7 @@ enum ShareCardRenderer {
 /// 1 top toggle → live preview → optional settings card → unified [Copy] [Save] [Share] footer.
 class BaseShareSheetController: TrackSheetController, PHPickerViewControllerDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
     let topSeg: SegControl
+    let bgSeg = SegControl(options: ["Dark", "Clear"], selected: 0, compact: true)
     let previewBox = UIView()
     let previewImage = UIImageView()
     let settingsHost = UIStackView()
@@ -307,13 +308,17 @@ class BaseShareSheetController: TrackSheetController, PHPickerViewControllerDele
     let saveBtn = ControlButton(icon: Tokens.symbol("arrow.down.to.line", size: Tokens.IconSize.regular, weight: .semibold), size: Tokens.Size.primary)
     let shareBtn = PillButton(style: .primary, title: "Share", icon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small, weight: .bold), wide: true)
     var previewHeightConstraint: NSLayoutConstraint!
+    var photoRowWrap: UIView!
+    private var clearPhotoBtn: ControlButton?
     var rendered: UIImage?
     var pickedPhoto: UIImage?
     var renderToken = 0
     private var hasRenderedOnce = false
 
+    var isTransparent: Bool { bgSeg.selectedIndex == 1 }
+    var isClearNoPhoto: Bool { isTransparent && pickedPhoto == nil }
     var shareFileName: String { "track-share.png" }
-    var copyToastMessage: String { "Copied to clipboard" }
+    var copyToastMessage: String { isClearNoPhoto ? "Sticker copied to clipboard" : "Copied to clipboard" }
 
     init(title: String, subtitle: String? = nil, topOptions: [String]) {
         self.topSeg = SegControl(options: topOptions, selected: 0)
@@ -540,9 +545,47 @@ class BaseShareSheetController: TrackSheetController, PHPickerViewControllerDele
         }
     }
 
+    /// Builds the unified Background (Dark | Clear) + Photo (Camera | Photos | ×) settings card once for every share sheet.
+    func configureBackgroundCard(
+        extraInlineRows: [UIView] = [],
+        extraCardRows: [UIView] = [],
+        alignedSegs: [UIView] = []
+    ) {
+        bgSeg.onChange = { [weak self] _ in
+            guard let self else { return }
+            if !self.isTransparent {
+                self.pickedPhoto = nil
+                self.clearPhotoBtn?.isHidden = true
+            }
+            self.backgroundDidChange()
+        }
+
+        let card = CardGroupView(inSheet: true)
+        let bgRow = ListRowButton(title: "Background", trailingView: bgSeg, minHeight: Tokens.Size.row)
+        let photoWrap = UIStackView(arrangedSubviews: [HairlineView(), makePhotoRow()])
+        photoWrap.axis = .vertical
+        photoWrap.spacing = 0
+        photoWrap.isHidden = true
+        photoWrap.alpha = 0
+        self.photoRowWrap = photoWrap
+
+        let bgSlot = UIStackView(arrangedSubviews: [bgRow, photoWrap] + extraInlineRows)
+        bgSlot.axis = .vertical
+        bgSlot.spacing = 0
+        card.addRow(bgSlot)
+        for row in extraCardRows { card.addRow(row) }
+        for seg in alignedSegs {
+            bgSeg.widthAnchor.constraint(equalTo: seg.widthAnchor).isActive = true
+        }
+        setSettingsView(card)
+    }
+
+    func backgroundDidChange() {}
+
     func makePhotoRow() -> UIView {
         let photoBtns = UIStackView()
         photoBtns.axis = .horizontal
+        photoBtns.alignment = .center
         photoBtns.spacing = Tokens.Space.s2
         photoBtns.setContentHuggingPriority(.required, for: .horizontal)
         photoBtns.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -554,10 +597,29 @@ class BaseShareSheetController: TrackSheetController, PHPickerViewControllerDele
         let libraryBtn = PillButton(style: .secondary, title: "Photos", icon: Tokens.symbol("photo", size: Tokens.IconSize.small, weight: .semibold), compact: true)
         libraryBtn.addAction(UIAction { [weak self] _ in self?.pickPhoto() }, for: .touchUpInside)
         photoBtns.addArrangedSubview(libraryBtn)
+
+        let clearBtn = ControlButton(icon: Tokens.symbol("xmark", size: Tokens.IconSize.close, weight: .bold), size: Tokens.Size.compact + 2 * Tokens.Space.s1)
+        clearBtn.accessibilityLabel = "Remove photo"
+        clearBtn.isHidden = pickedPhoto == nil
+        clearBtn.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            self.pickedPhoto = nil
+            self.clearPhotoBtn?.isHidden = true
+            self.photoDidChange()
+        }, for: .touchUpInside)
+        self.clearPhotoBtn = clearBtn
+        photoBtns.addArrangedSubview(clearBtn)
+
         return ListRowButton(title: "Photo", trailingView: photoBtns, minHeight: Tokens.Size.row)
     }
 
     func photoDidChange() {}
+
+    func setPickedPhoto(_ img: UIImage?) {
+        pickedPhoto = img
+        clearPhotoBtn?.isHidden = (img == nil)
+        photoDidChange()
+    }
 
     func takePhoto() {
         guard UIImagePickerController.isSourceTypeAvailable(.camera) else { return }
@@ -581,9 +643,7 @@ class BaseShareSheetController: TrackSheetController, PHPickerViewControllerDele
         guard let img = info[.originalImage] as? UIImage else { return }
         Self.fitPhotoOffMain(img) { [weak self] fitted in
             Task { @MainActor in
-                guard let self else { return }
-                self.pickedPhoto = fitted
-                self.photoDidChange()
+                self?.setPickedPhoto(fitted)
             }
         }
     }
@@ -602,8 +662,7 @@ class BaseShareSheetController: TrackSheetController, PHPickerViewControllerDele
                     ToastManager.shared.error("Couldn’t load that photo. Try another picture.")
                     return
                 }
-                self.pickedPhoto = img
-                self.photoDidChange()
+                self.setPickedPhoto(img)
             }
         }
     }
@@ -640,18 +699,14 @@ final class ShareSheetController: BaseShareSheetController {
     private let buildSpec: (ShareShape) -> ShareCardSpec
     private let extraRow: UIView?
     private let extraSeg: UIView?
-    private let bgSeg = SegControl(options: ["Dark", "Clear"], selected: 0, compact: true)
-    private var photoRowWrap: UIView!
     private var previewSquareAspect: NSLayoutConstraint!
     private var previewStoryAspect: NSLayoutConstraint!
     private var shape: ShareShape = .story
 
-    private var isTransparent: Bool { bgSeg.selectedIndex == 1 }
     override var shareFileName: String {
-        let suffix = (isTransparent && pickedPhoto == nil) ? "\(shape.suffix)-clear" : shape.suffix
+        let suffix = isClearNoPhoto ? "\(shape.suffix)-clear" : shape.suffix
         return "track-card-\(suffix).png"
     }
-    override var copyToastMessage: String { (isTransparent && pickedPhoto == nil) ? "Sticker copied to clipboard" : "Copied to clipboard" }
 
     init(title: String, subtitle: String, stamp: String? = nil, extraRow: UIView? = nil, extraSeg: UIView? = nil, build: @escaping (ShareShape) -> ShareCardSpec) {
         self.stamp = stamp ?? Format.shortDayYear(nowMs())
@@ -672,11 +727,6 @@ final class ShareSheetController: BaseShareSheetController {
             self.updateShapeLayout(animated: true)
             self.refreshPreview()
         }
-        bgSeg.onChange = { [weak self] _ in
-            guard let self else { return }
-            if !self.isTransparent { self.pickedPhoto = nil }
-            self.refreshPreview()
-        }
 
         previewStoryAspect = previewImage.widthAnchor.constraint(equalTo: previewImage.heightAnchor, multiplier: 9.0 / 16.0)
         previewStoryAspect.priority = .defaultHigh
@@ -684,31 +734,17 @@ final class ShareSheetController: BaseShareSheetController {
         previewSquareAspect.priority = .defaultHigh
         previewStoryAspect.isActive = true
 
-        let card = CardGroupView(inSheet: true)
-        let bgRow = ListRowButton(title: "Background", trailingView: bgSeg, minHeight: Tokens.Size.row)
-        let photoWrap = UIStackView(arrangedSubviews: [HairlineView(), makePhotoRow()])
-        photoWrap.axis = .vertical
-        photoWrap.spacing = 0
-        photoWrap.isHidden = true
-        photoWrap.alpha = 0
-        self.photoRowWrap = photoWrap
-        let bgSlot = UIStackView(arrangedSubviews: [bgRow, photoWrap])
-        bgSlot.axis = .vertical
-        bgSlot.spacing = 0
-        card.addRow(bgSlot)
-        if let extraRow { card.addRow(extraRow) }
-        if let extraSeg {
-            bgSeg.widthAnchor.constraint(equalTo: extraSeg.widthAnchor).isActive = true
-        }
-        setSettingsView(card)
+        configureBackgroundCard(
+            extraCardRows: extraRow.map { [$0] } ?? [],
+            alignedSegs: extraSeg.map { [$0] } ?? []
+        )
 
         updateShapeLayout(animated: false)
         refreshPreview()
     }
 
-    override func photoDidChange() {
-        refreshPreview()
-    }
+    override func backgroundDidChange() { refreshPreview() }
+    override func photoDidChange() { refreshPreview() }
 
     private func updateShapeLayout(animated: Bool) {
         let isSquare = shape == .square
