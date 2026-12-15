@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.127",
+          "buildVersion": "127",
+          "date": "2026-12-15T04:41:03Z",
+          "localizedDescription": "Fix ExerciseCardView.Config test labels in PropertyAndInvariantTests",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.127/TrackNeon.ipa",
+          "size": 1833238,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.123",
           "buildVersion": "123",
           "date": "2026-12-13T13:25:58Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Align Share pill sizes and fit preview height so Ink row never clips footer",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.112/TrackNeon.ipa",
           "size": 1820242,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.111",
-          "buildVersion": "111",
-          "date": "2026-12-13T05:55:28Z",
-          "localizedDescription": "Fix Tokens.IconSize.mark in ImportSheets",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.111/TrackNeon.ipa",
-          "size": 1820186,
           "minOSVersion": "26.0"
         }
       ],
