@@ -591,8 +591,8 @@ final class TrackSwitch: UIControl {
     }
 }
 
-/// Sunk input field with focus green ring, invalid red ring + shake, and auto-select on numeric focus.
-final class SunkField: UITextField {
+/// Sunk input field with focus green ring, invalid red ring + shake, and replace-on-first-keystroke for numeric fields (no highlight).
+final class SunkField: UITextField, UITextFieldDelegate {
     static weak var activeField: SunkField?
     var horizontalPadding: CGFloat = Tokens.Size.padField
     var isInvalid: Bool = false {
@@ -601,9 +601,13 @@ final class SunkField: UITextField {
     /// Optional action for the floating "Next" button in WorkoutViewController.
     var onNextField: (() -> Void)?
     private let topShade = CAGradientLayer()
+    private let replaceOnFirstType: Bool
+    private var armedReplace = false
 
     init(placeholder: String = "", keyboard: UIKeyboardType = .default, centered: Bool = false) {
+        self.replaceOnFirstType = (keyboard == .numberPad || keyboard == .decimalPad)
         super.init(frame: .zero)
+        delegate = self
         translatesAutoresizingMaskIntoConstraints = false
         backgroundColor = Tokens.Color.well
         textColor = Tokens.Color.text
@@ -645,14 +649,27 @@ final class SunkField: UITextField {
 
     @objc private func onBegin() {
         Self.activeField = self
+        armedReplace = replaceOnFirstType && !(text ?? "").isEmpty
         updateBorder()
         NotificationCenter.default.post(name: .trackTypingChanged, object: self, userInfo: ["typing": true])
     }
 
     @objc private func onEnd() {
         if Self.activeField === self { Self.activeField = nil }
+        armedReplace = false
         updateBorder()
         NotificationCenter.default.post(name: .trackTypingChanged, object: self, userInfo: ["typing": false])
+    }
+
+    func textField(_ textField: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
+        guard armedReplace else { return true }
+        armedReplace = false
+        if !string.isEmpty {
+            text = string
+            sendActions(for: .editingChanged)
+            return false
+        }
+        return true
     }
 
     @objc private func onChanged() {

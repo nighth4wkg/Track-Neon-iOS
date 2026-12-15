@@ -368,5 +368,15 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertFalse(LiftDetection.shared.isBodyweight("45-degree back extension"))
         XCTAssertTrue(LiftDetection.shared.isBodyweight("Pull-up"))
         XCTAssertThrowsError(try TrainingEngine.toggleDone(TrainingSet(kg: nil, reps: 10, rir: 0, done: false), bodyweight: false, unit: .kg))
+
+        // Numeric SunkField replaces existing value on first keystroke without highlight, then appends normally
+        let numField = SunkField(placeholder: "", keyboard: .numberPad, centered: true)
+        numField.text = "7"
+        numField.sendActions(for: .editingDidBegin)
+        let firstAllow = numField.textField(numField, shouldChangeCharactersIn: NSRange(location: 1, length: 0), replacementString: "1")
+        XCTAssertFalse(firstAllow)
+        XCTAssertEqual(numField.text, "1")
+        let secondAllow = numField.textField(numField, shouldChangeCharactersIn: NSRange(location: 1, length: 0), replacementString: "0")
+        XCTAssertTrue(secondAllow)
     }
 }
