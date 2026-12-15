@@ -660,7 +660,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             return computed
         }
         func isBodyOnly(_ name: String) -> Bool {
-            LiftDetection.shared.isBodyweight(name) || loggedBody.contains(LiftDetection.shared.nameKey(name))
+            LiftDetection.shared.isBodyweight(name)
         }
         func isRepsOnly(_ name: String) -> Bool {
             LiftDetection.shared.isBodyOnly(name) || (loggedBody.contains(LiftDetection.shared.nameKey(name)) && !LiftDetection.shared.isBodyweight(name))

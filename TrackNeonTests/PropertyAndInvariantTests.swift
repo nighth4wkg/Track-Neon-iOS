@@ -363,5 +363,10 @@ final class PropertyAndInvariantTests: XCTestCase {
         for v in visibleSubs {
             XCTAssertEqual(v.alpha, 1, accuracy: 0.01, "Visible card subview got stuck at alpha=\(v.alpha)")
         }
+
+        // Non-bodyweight lifts like 45-degree back extension must require weight when checking
+        XCTAssertFalse(LiftDetection.shared.isBodyweight("45-degree back extension"))
+        XCTAssertTrue(LiftDetection.shared.isBodyweight("Pull-up"))
+        XCTAssertThrowsError(try TrainingEngine.toggleDone(TrainingSet(kg: nil, reps: 10, rir: 0, done: false), bodyweight: false, unit: .kg))
     }
 }
