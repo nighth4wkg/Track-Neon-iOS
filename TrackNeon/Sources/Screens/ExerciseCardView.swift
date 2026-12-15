@@ -365,11 +365,14 @@ final class ExerciseCardView: UIView {
         bodyContainer.alpha = isExpanded ? 1 : 0
     }
 
-    /// Call in the completion handler of the parent's `Motion.animate` block.
+    /// Call in the completion handler of the parent's `Motion.animate` block (and on non-animated layout passes).
     func finishToggleVisibility() {
         closedBtn.isHidden = isExpanded
+        closedBtn.alpha = isExpanded ? 0 : 1
         openHeader.isHidden = !isExpanded
+        openHeader.alpha = isExpanded ? 1 : 0
         bodyContainer.isHidden = !isExpanded
+        bodyContainer.alpha = isExpanded ? 1 : 0
     }
 
     /// Exact target height at `width` for either closed or open state.

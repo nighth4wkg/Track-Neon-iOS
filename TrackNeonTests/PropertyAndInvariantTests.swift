@@ -330,4 +330,38 @@ final class PropertyAndInvariantTests: XCTestCase {
             }
         }
     }
+
+    // MARK: - Regression: ExerciseCardView must never get stuck with alpha == 0 after offscreen or interrupted toggle
+    @MainActor
+    func testRegression_ExerciseCardNeverStuckInvisibleAfterToggle() {
+        let ex = makeExercise("Bench press", sets: 2)
+        let card = ExerciseCardView(exerciseId: ex.id)
+        let cbs = ExerciseCardView.Callbacks(
+            onOpen: {}, onClose: {}, onOpenOptions: {}, onOpenSetupNote: {}, onRemoveExercise: {},
+            onArmHeader: { _ in }, onArmSet: { _, _ in }, onRemoveSet: { _ in }, onAddSet: {},
+            onWhySet: { _, _, _ in }, onEditSet: { _, _, _, _ in }, onToggleSet: { _, _, _, _, _ in }
+        )
+        func makeCfg(expanded: Bool) -> ExerciseCardView.Config {
+            ExerciseCardView.Config(
+                exercise: ex, index: 0, isExpanded: expanded, isCurrent: true,
+                unit: .kg, autoLog: true, restSeconds: 180, muscle: "Chest", setupNote: nil,
+                lastFirst: nil, lastText: { _ in nil }, lastObj: { _ in nil },
+                suggested: { _ in nil }, step: 2.5, prKg: nil,
+                armedHeader: false, armedSetId: nil, justCompletedSetId: nil
+            )
+        }
+        // Start closed, then toggle open with animateToggle=true, then finishToggleVisibility without applyToggleAlphas
+        // (simulates view.window == nil, maxDist < 1, or interrupted UIViewPropertyAnimator)
+        card.configure(makeCfg(expanded: false), callbacks: cbs, animateToggle: false)
+        card.configure(makeCfg(expanded: true), callbacks: cbs, animateToggle: true)
+        card.finishToggleVisibility()
+
+        // Every visible subview in clip must have alpha == 1 (never stuck invisible)
+        let clip = card.subviews.last!
+        let visibleSubs = clip.subviews.filter { !$0.isHidden }
+        XCTAssertFalse(visibleSubs.isEmpty)
+        for v in visibleSubs {
+            XCTAssertEqual(v.alpha, 1, accuracy: 0.01, "Visible card subview got stuck at alpha=\(v.alpha)")
+        }
+    }
 }

@@ -809,8 +809,9 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                 }
             )
 
-            let didToggle = card.configure(cfg, callbacks: cbs, animateToggle: animated && !isNew)
-            if !isNew && animated && didToggle {
+            let canAnimate = animated && !isNew && view.window != nil
+            let didToggle = card.configure(cfg, callbacks: cbs, animateToggle: canAnimate)
+            if canAnimate && didToggle {
                 toggledIds.append(ex.id)
             }
             if ex.id == currentExId { currentCardView = card }
@@ -856,13 +857,13 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
 
         if animated && maxDist >= 1 && !Motion.isReduced {
             let dur = Motion.paced(maxDist)
-            let toggledViews = toggledIds.compactMap { cardsById[$0] }
+            let allCards = cardOrder.compactMap { cardsById[$0] }
             cardAnimator = Motion.animate(dur) {
                 for item in targets { item.view.frame = item.frame }
-                for tv in toggledViews { tv.applyToggleAlphas() }
+                for c in allCards { c.applyToggleAlphas() }
                 self.scrollView.layoutIfNeeded()
             } completion: { [weak self] in
-                for tv in toggledViews { tv.finishToggleVisibility() }
+                for c in allCards { c.finishToggleVisibility() }
                 self?.cardAnimator = nil
                 self?.updateJumpVisibility()
             }

@@ -440,6 +440,15 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
         openedExId = next
 
         let w = cardWidth
+        // Heal any previously interrupted card that isn't part of this toggle
+        for (slotId, slot) in cardSlots where slotId != prev && slotId != next {
+            let isOpen = (slotId == next)
+            slot.height.constant = slot.targetHeight(open: isOpen, width: w)
+            slot.closedBtn.isHidden = isOpen
+            slot.closedBtn.alpha = isOpen ? 0 : 1
+            slot.inner.isHidden = !isOpen
+            slot.inner.alpha = isOpen ? 1 : 0
+        }
         let prevSlot = prev.flatMap { cardSlots[$0] }
         let nextSlot = next.flatMap { cardSlots[$0] }
         let prevTarget = prevSlot?.targetHeight(open: false, width: w)
