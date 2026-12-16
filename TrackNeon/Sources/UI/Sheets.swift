@@ -3,6 +3,10 @@ import UIKit
 /// Custom opaque bottom sheet: 28pt continuous top corners, grab handle, X close circle,
 /// drag down to dismiss, tap dim to dismiss, 500ms slide on cubic-bezier(.32,.72,0,1).
 class TrackSheetController: UIViewController, UIViewControllerTransitioningDelegate, UIGestureRecognizerDelegate {
+    /// Strictly weaker than UILabel vertical compression resistance (.defaultHigh = 750)
+    /// so sheets scroll instead of squashing labels when capped by the keyboard.
+    private static let contentFitPriority = UILayoutPriority(UILayoutPriority.defaultHigh.rawValue - 1)
+
     let sheetTitle: String
     let sheetSubtitle: String?
     let isBare: Bool
@@ -26,6 +30,7 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
     private var tallTopConstraint: NSLayoutConstraint!
     private var scrollHeightConstraint: NSLayoutConstraint!
     private var dismissDurationOverride: TimeInterval?
+    private weak var activeField: UIView?
     var onDismissed: (() -> Void)?
 
     init(title: String, subtitle: String? = nil, bare: Bool = false, tall: Bool = false) {
@@ -111,7 +116,7 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
         maxHeightConstraint = surface.topAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.topAnchor, constant: Tokens.Space.s2)
 
         scrollHeightConstraint = scrollView.heightAnchor.constraint(equalTo: bodyStack.heightAnchor)
-        scrollHeightConstraint.priority = isTall ? .defaultLow : .defaultHigh
+        scrollHeightConstraint.priority = isTall ? .defaultLow : Self.contentFitPriority
         tallTopConstraint = surface.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: Tokens.Space.s2)
         tallTopConstraint.priority = .required
         tallTopConstraint.isActive = isTall
@@ -169,11 +174,13 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
         grabZone.addGestureRecognizer(pan)
 
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(fieldDidBeginEditing(_:)), name: UITextField.textDidBeginEditingNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(fieldDidBeginEditing(_:)), name: UITextView.textDidBeginEditingNotification, object: nil)
     }
 
     func setTall(_ tall: Bool, animated: Bool) {
         tallTopConstraint.isActive = tall
-        scrollHeightConstraint.priority = tall ? .defaultLow : .defaultHigh
+        scrollHeightConstraint.priority = tall ? .defaultLow : Self.contentFitPriority
         if animated {
             Motion.animate(Motion.standard) {
                 self.view.layoutIfNeeded()
@@ -279,10 +286,51 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
         let curveRaw = (note.userInfo?[UIResponder.keyboardAnimationCurveUserInfoKey] as? UInt) ?? 7
         let opts = UIView.AnimationOptions(rawValue: (curveRaw << 16) | UIView.AnimationOptions.beginFromCurrentState.rawValue)
         if duration > 0 && !Motion.isReduced {
-            UIView.animate(withDuration: duration, delay: 0, options: opts) { self.view.layoutIfNeeded() }
+            UIView.animate(withDuration: duration, delay: 0, options: opts) {
+                self.view.layoutIfNeeded()
+                if floating { self.scrollFocusedIntoView(animated: false) }
+            }
         } else {
             view.layoutIfNeeded()
+            if floating { scrollFocusedIntoView(animated: false) }
         }
+    }
+
+    @objc private func fieldDidBeginEditing(_ note: Notification) {
+        if let field = note.object as? UIView, field.isDescendant(of: scrollView) {
+            activeField = field
+        }
+        guard surfaceBottomConstraint.constant < 0 else { return }
+        scrollFocusedIntoView(animated: !Motion.isReduced)
+    }
+
+    private func scrollFocusedIntoView(animated: Bool) {
+        guard let focused = (activeField?.isDescendant(of: scrollView) == true ? activeField : nil) ?? Self.findFirstResponder(in: scrollView) else { return }
+        scrollView.layoutIfNeeded()
+        let visibleH = scrollView.bounds.height
+        let maxOffset = max(0, scrollView.contentSize.height - visibleH)
+        guard maxOffset > 0 else { return }
+        var target = focused.convert(focused.bounds, to: scrollView)
+        if let form = focused.superview as? UIStackView,
+           let action = form.arrangedSubviews.first(where: { $0 is PillButton && !$0.isHidden }) {
+            target = target.union(action.convert(action.bounds, to: scrollView))
+        }
+        let paddedMaxY = target.maxY + Tokens.Space.s3
+        let paddedMinY = max(0, target.minY - Tokens.Space.s3)
+        if paddedMaxY > scrollView.contentOffset.y + visibleH {
+            let y = min(maxOffset, paddedMaxY - visibleH)
+            scrollView.setContentOffset(CGPoint(x: 0, y: y), animated: animated)
+        } else if paddedMinY < scrollView.contentOffset.y {
+            scrollView.setContentOffset(CGPoint(x: 0, y: paddedMinY), animated: animated)
+        }
+    }
+
+    private static func findFirstResponder(in root: UIView) -> UIView? {
+        if root.isFirstResponder { return root }
+        for sub in root.subviews {
+            if let hit = findFirstResponder(in: sub) { return hit }
+        }
+        return nil
     }
 
     // MARK: - Transitioning Delegate

@@ -161,11 +161,20 @@ final class TourAndMotionTests: XCTestCase {
 
         let bwField = app.textFields["Bodyweight in kg"]
         tap(bwField)
-        bwField.typeText("76")
+        bwField.typeText("7")
         usleep(400_000)
         let saveBtn = app.buttons["Save"]
+        XCTAssertFalse(app.staticTexts["Enter 20 to 400 kg."].exists, "Typing '7' must not flash low-weight error")
+        XCTAssertTrue(bwField.isHittable, "Bodyweight field must remain visible after typing '7'")
+        XCTAssertTrue(saveBtn.waitForExistence(timeout: 2.0) && saveBtn.isHittable, "Save button must remain visible after typing '7'")
+        XCTAssertLessThanOrEqual(saveBtn.frame.maxY, app.keyboards.firstMatch.frame.minY, "Save button must sit completely above the keyboard")
+        snap("import-done-after-7")
+
+        bwField.typeText("6")
+        usleep(400_000)
         XCTAssertTrue(bwField.isHittable, "Bodyweight field must remain visible with keyboard open")
         XCTAssertTrue(saveBtn.waitForExistence(timeout: 2.0) && saveBtn.isHittable, "Save button must remain visible with keyboard open")
+        XCTAssertLessThanOrEqual(saveBtn.frame.maxY, app.keyboards.firstMatch.frame.minY, "Save button must sit completely above the keyboard")
         snap("import-done-typing-bw")
 
         tap(saveBtn)
@@ -174,6 +183,46 @@ final class TourAndMotionTests: XCTestCase {
         XCTAssertTrue(app.buttons["See your Rank"].waitForExistence(timeout: 2.0), "See your Rank button must appear after saving bodyweight")
         XCTAssertEqual(app.keyboards.count, 0, "Keyboard must be dismissed after saving bodyweight")
         snap("import-done-with-rank")
+    }
+
+    func testKeyboardSheetsShots() throws {
+        continueAfterFailure = false
+        let app = launchDemo()
+
+        // 1. Settings > Bodyweight with keyboard open
+        tap(app.buttons["Settings"])
+        tap(app.buttons["Bodyweight"])
+        let bwField = app.textFields["Bodyweight in kg"]
+        tap(bwField)
+        usleep(400_000)
+        XCTAssertTrue(bwField.isHittable, "Settings Bodyweight field must be visible above keyboard")
+        XCTAssertTrue(app.buttons["Save"].isHittable, "Settings Bodyweight Save must be visible above keyboard")
+        snap("kb-settings-bodyweight")
+        tap(app.buttons["Close"].firstMatch)
+        tap(app.buttons["Back"].firstMatch)
+
+        // 2. Rename workout with keyboard open
+        tap(app.buttons["Start workout"].firstMatch)
+        tap(app.staticTexts["Push"].firstMatch)
+        tap(app.buttons["Rename workout"])
+        let renField = app.textFields["Workout name"]
+        tap(renField)
+        usleep(400_000)
+        XCTAssertTrue(renField.isHittable, "Rename workout field must be visible above keyboard")
+        XCTAssertTrue(app.buttons["Save"].isHittable, "Rename workout Save must be visible above keyboard")
+        snap("kb-rename-workout")
+        tap(app.buttons["Close"].firstMatch)
+
+        // 3. Setup note with keyboard open
+        tap(app.buttons["Bench Press options"])
+        tap(app.buttons["Setup note"])
+        let noteField = app.textFields["Seat 4 · Wrist cuff · 1s pause"]
+        XCTAssertTrue(noteField.waitForExistence(timeout: 2.0))
+        if app.keyboards.count == 0 { tap(noteField) }
+        usleep(400_000)
+        XCTAssertTrue(noteField.isHittable, "Setup note field must be visible above keyboard")
+        XCTAssertTrue(app.buttons["Save"].isHittable, "Setup note Save must be visible above keyboard")
+        snap("kb-setup-note")
     }
 
     func testCompleteShareDarkAndPhotoShots() throws {

@@ -585,6 +585,111 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertEqual(defaultSave.currentStyle, .primary, "Rank/Settings bodyweight form must keep primary Save style")
     }
 
+    // MARK: - Sheet height cap must scroll instead of squashing labels
+    @MainActor
+    func testSheetNeverSquashesLabelsWhenHeightCapped() throws {
+        let savedState = TrackStore.shared.state
+        defer { TrackStore.shared.commit { _ in savedState } }
+
+        let now = nowMs()
+        let sess = Session(
+            id: "s_sheet_cap",
+            splitId: "sp_cap",
+            name: "Push",
+            exercises: [Exercise(name: "Bench press", sets: [TrainingSet(kg: 90, reps: 8, rir: 1, done: true)])],
+            startedAt: now - 3_600_000,
+            finishedAt: now
+        )
+        var st = Training.initial
+        st.sessions = [sess]
+        st.settings.bodyweight = nil
+        TrackStore.shared.commit { _ in st }
+
+        let found = CsvImportResult(app: .strong, sessions: [sess], skipped: 0, capped: 0, bad: 0, sets: 1, unit: .kg, range: (now, now), names: [])
+        let vc = CsvImportSheetController()
+        // Simulate a sheet capped to 420pt height (e.g. keyboard open above the keypad)
+        let host = UIView(frame: CGRect(x: 0, y: 0, width: 393, height: 420))
+        vc.view.frame = host.bounds
+        vc.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        host.addSubview(vc.view)
+        vc.showDone(fileName: "strong.csv", found: found, added: 1)
+        host.setNeedsLayout()
+        host.layoutIfNeeded()
+
+        func visibleLabels(in root: UIView) -> [UILabel] {
+            if root.isHidden || root.alpha <= 0.01 { return [] }
+            var out: [UILabel] = []
+            if let l = root as? UILabel, let t = l.text, !t.isEmpty { out.append(l) }
+            for sub in root.subviews { out.append(contentsOf: visibleLabels(in: sub)) }
+            return out
+        }
+
+        let labels = visibleLabels(in: vc.bodyStack)
+        XCTAssertGreaterThanOrEqual(labels.count, 5, "Imported sheet must contain visible summary and bodyweight labels")
+        for lbl in labels {
+            let needed = lbl.sizeThatFits(CGSize(width: max(1, lbl.bounds.width), height: .greatestFiniteMagnitude)).height
+            XCTAssertGreaterThanOrEqual(
+                lbl.bounds.height,
+                floor(needed) - 1,
+                "Label '\(lbl.text ?? "")' was squashed to \(lbl.bounds.height)pt (needed \(needed)pt)"
+            )
+        }
+        XCTAssertGreaterThan(vc.scrollView.contentSize.height, vc.scrollView.bounds.height, "Capped sheet body must scroll instead of squashing labels")
+    }
+
+    // MARK: - Bodyweight form: too-low error shows only on blur, too-high / non-numeric shows at once
+    @MainActor
+    func testBodyweightFormLowNumberErrorOnBlurOnly() throws {
+        let savedState = TrackStore.shared.state
+        defer { TrackStore.shared.commit { _ in savedState } }
+
+        var st = Training.initial
+        st.settings.bodyweight = nil
+        st.settings.unit = .kg
+        TrackStore.shared.commit { _ in st }
+
+        func findAll<T: UIView>(_ type: T.Type, in root: UIView) -> [T] {
+            var out: [T] = []
+            if let hit = root as? T { out.append(hit) }
+            for sub in root.subviews { out.append(contentsOf: findAll(type, in: sub)) }
+            return out
+        }
+
+        let form = RankViewController.makeBodyweightForm(onDone: nil)
+        let field = try XCTUnwrap(findAll(SunkField.self, in: form).first)
+        let errLbl = try XCTUnwrap(findAll(UILabel.self, in: form).first { ($0.text ?? "").contains("Enter ") })
+        let saveBtn = try XCTUnwrap(findAll(PillButton.self, in: form).first { $0.title == "Save" })
+
+        // Typing "7" (on the way to "76"): no error while typing, Save stays disabled
+        field.text = "7"
+        field.sendActions(for: .editingChanged)
+        XCTAssertTrue(errLbl.isHidden, "Too-low weight '7' must not flash an error while typing")
+        XCTAssertFalse(saveBtn.isEnabled, "Save must stay disabled for '7'")
+
+        // Losing focus with "7": error now appears
+        field.sendActions(for: .editingDidEnd)
+        XCTAssertFalse(errLbl.isHidden, "Too-low weight '7' must show error after losing focus")
+        XCTAssertFalse(saveBtn.isEnabled)
+
+        // Too high shows at once while typing
+        field.text = "999"
+        field.sendActions(for: .editingChanged)
+        XCTAssertFalse(errLbl.isHidden, "Too-high weight must show error immediately while typing")
+        XCTAssertFalse(saveBtn.isEnabled)
+
+        // Non-number shows at once while typing
+        field.text = "abc"
+        field.sendActions(for: .editingChanged)
+        XCTAssertFalse(errLbl.isHidden, "Non-numeric input must show error immediately while typing")
+        XCTAssertFalse(saveBtn.isEnabled)
+
+        // Valid weight clears error and enables Save
+        field.text = "76"
+        field.sendActions(for: .editingChanged)
+        XCTAssertTrue(errLbl.isHidden, "Valid weight '76' must hide error")
+        XCTAssertTrue(saveBtn.isEnabled, "Valid weight '76' must enable Save")
+    }
+
     // MARK: - Feature #5: Share from Complete keeps Dark default, shows Photo row, switches to Clear on photo & back on remove
     @MainActor
     func testCompleteSharePhotoFlow() {

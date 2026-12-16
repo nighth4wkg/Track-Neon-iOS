@@ -428,31 +428,37 @@ final class RankViewController: UIViewController {
         errLbl.isHidden = true
         let saveBtn = PillButton(style: (neutralWhenInvalid && current == nil) ? .secondary : .primary, title: "Save", wide: true)
 
-        func validate() -> Double? {
-            guard let kg = Format.weightInKg(field.text ?? "", unit: unit),
-                  kg >= Limits.bodyweightMin && kg <= Limits.bodyweightMax else { return nil }
-            return kg
+        func parse() -> (kg: Double?, valid: Bool, empty: Bool) {
+            let trimmed = (field.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty { return (nil, false, true) }
+            guard let kg = Format.weightInKg(trimmed, unit: unit) else { return (nil, false, false) }
+            return (kg, kg >= Limits.bodyweightMin && kg <= Limits.bodyweightMax, false)
         }
-        let initialValid = validate() != nil
-        saveBtn.isEnabled = initialValid
+        let initial = parse()
+        saveBtn.isEnabled = initial.valid
         if neutralWhenInvalid {
-            saveBtn.setStyle(initialValid ? .primary : .secondary)
+            saveBtn.setStyle(initial.valid ? .primary : .secondary)
         }
 
-        field.addAction(UIAction { [weak field, weak errLbl, weak saveBtn] _ in
-            let kg = validate()
-            let valid = kg != nil
-            let empty = (field?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            errLbl?.isHidden = empty || valid
-            saveBtn?.isEnabled = valid
+        field.addAction(UIAction { [weak errLbl, weak saveBtn] _ in
+            let p = parse()
+            let onlyTooLow = p.kg != nil && p.kg! < Limits.bodyweightMin
+            errLbl?.isHidden = p.empty || p.valid || onlyTooLow
+            saveBtn?.isEnabled = p.valid
             if neutralWhenInvalid {
-                saveBtn?.setStyle(valid ? .primary : .secondary)
+                saveBtn?.setStyle(p.valid ? .primary : .secondary)
             }
-            onValidChange?(valid)
+            onValidChange?(p.valid)
         }, for: .editingChanged)
 
+        field.addAction(UIAction { [weak errLbl] _ in
+            let p = parse()
+            errLbl?.isHidden = p.empty || p.valid
+        }, for: .editingDidEnd)
+
         saveBtn.addAction(UIAction { _ in
-            guard let kg = validate() else { return }
+            let p = parse()
+            guard p.valid, let kg = p.kg else { return }
             TrackStore.shared.commit { s in var n = s; n.settings.bodyweight = kg; return n }
             onDone?()
         }, for: .touchUpInside)
