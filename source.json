@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.134",
+          "buildVersion": "134",
+          "date": "2026-12-16T06:15:14Z",
+          "localizedDescription": "Export unreadable backup copies as separate restorable files",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.134/TrackNeon.ipa",
+          "size": 1851569,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.132",
           "buildVersion": "132",
           "date": "2026-12-16T05:57:59Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Keep Share Photo label single-line when remove-photo X appears",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.115/TrackNeon.ipa",
           "size": 1820819,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.114",
-          "buildVersion": "114",
-          "date": "2026-12-13T07:58:01Z",
-          "localizedDescription": "Unify Share settings card + clear-photo button, deduplicate UI helpers, add layout invariant tests",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.114/TrackNeon.ipa",
-          "size": 1820620,
           "minOSVersion": "26.0"
         }
       ],
