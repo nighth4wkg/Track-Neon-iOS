@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.150",
+          "buildVersion": "150",
+          "date": "2026-12-16T11:04:23Z",
+          "localizedDescription": "Reveal your Rank after CSV import and add Photo row to Complete share",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.150/TrackNeon.ipa",
+          "size": 1855121,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.143",
           "buildVersion": "143",
           "date": "2026-12-16T08:26:18Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Redesign Progress chart: boxless D/W/M tabs, clear Mon-Sun & month names, grounded flat-bottom bars",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.117/TrackNeon.ipa",
           "size": 1819985,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.116",
-          "buildVersion": "116",
-          "date": "2026-12-13T08:43:23Z",
-          "localizedDescription": "Keep hold-to-arrange row glued under finger on short exercise lists",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.116/TrackNeon.ipa",
-          "size": 1820521,
           "minOSVersion": "26.0"
         }
       ],
