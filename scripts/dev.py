@@ -225,6 +225,10 @@ def cmd_precheck() -> int:
     for f in (ROOT / "TrackNeon/Sources").rglob("*.swift"):
         for lit in re.findall(r'"((?:[^"\\\n]|\\.)*)"', f.read_text(encoding="utf-8", errors="ignore")):
             parts = re.split(r"\\\((?:[^()]|\([^()]*\))*\)", lit)
+            if len(parts) > 1:
+                fixed = re.sub(r"\\.", "", "".join(parts))
+                if len(re.findall(r"[A-Za-z]", fixed)) < 3:
+                    continue
             if any(parts):
                 patterns.append(re.compile(".+".join(re.escape(p) for p in parts)))
     data_chunks = []
