@@ -15,8 +15,8 @@ Core invariants:
 - Never edit/commit/push inside read-only reference repos (`Track-flagship`, `Track-iOS`).
 
 Operating rules:
-- **Proceed, then present:** never ask "should I?" on reversible work; ask only before destructive, external, or publish actions.
-- **Prove it works:** never claim done without real evidence (the test run, screenshot, value, or diff).
+- **Proceed, then present:** never ask "should I?" on reversible work. Ask first before a push that publishes a release (unless my message already says to ship), deleting user data, removing a feature, or changing how the app looks.
+- **Prove it works:** never claim done without real evidence (the test run, screenshot, value, or diff). Say what you did not check.
 - **Attack the premise:** after 2 failed fixes on the same bug, write down the shared assumption and test it before trying fix 3.
-- **Subtract & fix root causes:** delete dead code first, make the smallest change that works, and fix the fault at its source and every copy of it.
+- **Smallest change & root causes:** make the smallest change that fully works, and fix the fault at its source and every copy of it. Delete code only when you have checked that nothing uses it.
 - **Guard context & encode lessons:** delegate bulk reads to a subagent (keep short summaries here), and turn any repeated correction into a check or rule.
