@@ -22,7 +22,7 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
     private let saveBtn = PillButton(style: .primaryCompact, title: "Save")
     private let scrollView = UIScrollView()
     private let stack = UIStackView()
-    private let errorLabel = makeLabel("", font: Tokens.Font.t14, color: Tokens.Color.red)
+    let errorLabel = makeLabel("", font: Tokens.Font.t14, color: Tokens.Color.red)
     private lazy var errorBox: UIStackView = {
         let s = UIStackView(arrangedSubviews: [errorLabel, spacer(Tokens.Space.s3)])
         s.axis = .vertical
@@ -103,7 +103,6 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
         scrollView.addSubview(stack)
 
         setupHeader()
-        errorLabel.isHidden = true
 
         NSLayoutConstraint.activate([
             headerContainer.topAnchor.constraint(equalTo: view.topAnchor),
@@ -730,7 +729,11 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
             copy.sets = ex.sets.enumerated().map { si, set in
                 let typed = texts[set.id] ?? Self.text(for: set, unit: unit)
                 if originalIds.contains(set.id) && Self.same(typed, originalTexts[set.id]) { return set }
-                let parsed = TrainingEngine.typedSet(set, input: typed, unit: unit)
+                let isBw = LiftDetection.shared.isBodyweight(ex.name)
+                var parsed = TrainingEngine.typedSet(set, input: typed, unit: unit, bodyweight: isBw)
+                if isBw && parsed.kg == nil && typed.weight.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    parsed.kg = 0
+                }
                 if let issue = TrainingEngine.setProblem(parsed, unit: unit) {
                     if let f = fields[set.id] {
                         if parsed.kg == nil || !TrainingEngine.fitsKg(parsed.kg!) { f.weight.cueInvalid() }

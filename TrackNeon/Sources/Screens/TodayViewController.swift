@@ -53,6 +53,7 @@ final class TodayViewController: UIViewController {
 
         observerId = TrackStore.shared.observe([.splits, .sessions, .active, .settings]) { [weak self] _ in
             guard let self else { return }
+            if TrackStore.shared.state.active != nil { self.userPickedSplitId = nil }
             if self.view.window == nil { self.isDirty = true; return }
             self.render()
         }

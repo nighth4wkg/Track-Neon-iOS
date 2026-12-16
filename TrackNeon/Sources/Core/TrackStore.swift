@@ -468,23 +468,40 @@ final class TrackStore {
     }
 
     func unreadableData() -> Data? {
-        try? Data(contentsOf: unreadableURL)
+        let main = try? Data(contentsOf: unreadableURL)
+        let dir = unreadableURL.deletingLastPathComponent()
+        let extras: [(String, Data)] = ((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [])
+            .filter { $0.lastPathComponent.hasPrefix("track-neon-unreadable-") }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+            .compactMap { url in (try? Data(contentsOf: url)).map { (url.lastPathComponent, $0) } }
+        if extras.isEmpty { return main }
+        func decodeAny(_ data: Data) -> Any {
+            (try? JSONSerialization.jsonObject(with: data)) ?? String(data: data, encoding: .utf8) ?? data.base64EncodedString()
+        }
+        var bundle: [String: Any] = [:]
+        if let main { bundle[unreadableURL.lastPathComponent] = decodeAny(main) }
+        for (name, data) in extras { bundle[name] = decodeAny(data) }
+        return try? JSONSerialization.data(withJSONObject: bundle, options: [.prettyPrinted, .sortedKeys])
     }
 
     func removeUnreadable() -> [(URL, Data)]? {
         var kept: [(URL, Data)] = []
-        if let data = unreadableData() {
+        if let data = try? Data(contentsOf: unreadableURL) {
             kept.append((unreadableURL, data))
             try? FileManager.default.removeItem(at: unreadableURL)
         }
         let dir = unreadableURL.deletingLastPathComponent()
         if let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) {
             for f in files where f.lastPathComponent.hasPrefix("track-neon-unreadable-") {
-                if let data = try? Data(contentsOf: f) { kept.append((f, data)) }
-                try? FileManager.default.removeItem(at: f)
+                if let data = try? Data(contentsOf: f) {
+                    kept.append((f, data))
+                    try? FileManager.default.removeItem(at: f)
+                }
             }
         }
-        hasUnreadableCopy = false
+        hasUnreadableCopy = FileManager.default.fileExists(atPath: unreadableURL.path) ||
+            (((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [])
+                .contains { $0.lastPathComponent.hasPrefix("track-neon-unreadable-") })
         notify(.settings)
         return kept.isEmpty ? nil : kept
     }

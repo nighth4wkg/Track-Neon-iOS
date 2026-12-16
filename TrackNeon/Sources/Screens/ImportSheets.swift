@@ -12,6 +12,9 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
     private var stage: Stage = .file
     private var rawText = ""
     private var nameMap: [String: String?] = [:]
+    private var rereadToken = 0
+    weak var previewImportBtn: PillButton?
+    weak var previewUnitSeg: SegControl?
     private let onExportBackup: (() -> Void)?
 
     init(onExportBackup: (() -> Void)? = nil) {
@@ -26,6 +29,8 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
     }
 
     private func render() {
+        previewImportBtn = nil
+        previewUnitSeg = nil
         bodyStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         footContainer.arrangedSubviews.forEach { $0.removeFromSuperview() }
 
@@ -88,20 +93,26 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
                 bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
                 let card = CardGroupView(inSheet: true)
                 let seg = SegControl(options: ["kg", "lb"], selected: u == .kg ? 0 : 1, compact: true)
+                self.previewUnitSeg = seg
                 seg.onChange = { [weak self] idx in
                     guard let self else { return }
                     let nextUnit: WeightUnit = idx == 0 ? .kg : .lb
                     let snapshot = TrackStore.shared.state
                     let lib = LiftDetection.shared.withOwnNames(snapshot)
                     let text = self.rawText
+                    self.rereadToken += 1
+                    let token = self.rereadToken
+                    self.previewImportBtn?.isEnabled = false
                     Self.parseCsvOffMain(text: text, existing: snapshot, unit: nextUnit, library: lib) { [weak self] result in
                         Task { @MainActor in
-                            guard let self else { return }
+                            guard let self, self.rereadToken == token, case .preview = self.stage else { return }
                             switch result {
                             case .success(let reread):
                                 self.stage = .preview(fileName: fileName, found: reread)
                                 self.render()
                             case .failure(let err):
+                                self.previewImportBtn?.isEnabled = true
+                                self.previewUnitSeg?.setSelected(u == .kg ? 0 : 1, animated: true)
                                 ToastManager.shared.error(err.localizedDescription)
                             }
                         }
@@ -141,6 +152,7 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
 
             let importBtn = PillButton(style: .primary, title: "Import \(Format.plural(found.sessions.count, "workout"))")
             importBtn.addAction(UIAction { [weak self] _ in self?.commitImport(fileName: fileName, found: found) }, for: .touchUpInside)
+            self.previewImportBtn = importBtn
             footContainer.addArrangedSubview(importBtn)
 
         case .done(let fileName, let found, let added):
@@ -263,15 +275,19 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
                         ToastManager.shared.error("Everything in this file is already in Track.")
                         return
                     }
-                    self.rawText = pair.text
-                    self.nameMap = Dictionary(uniqueKeysWithValues: pair.found.names.map { ($0.name, $0.to) })
-                    self.stage = .preview(fileName: fileName, found: pair.found)
-                    self.render()
+                    self.showPreview(fileName: fileName, rawText: pair.text, found: pair.found)
                 case .failure(let error):
                     ToastManager.shared.error(error.localizedDescription)
                 }
             }
         }
+    }
+
+    func showPreview(fileName: String, rawText: String, found: CsvImportResult) {
+        self.rawText = rawText
+        self.nameMap = Dictionary(uniqueKeysWithValues: found.names.map { ($0.name, $0.to) })
+        self.stage = .preview(fileName: fileName, found: found)
+        self.render()
     }
 
     nonisolated private static func parseCsvOffMain(

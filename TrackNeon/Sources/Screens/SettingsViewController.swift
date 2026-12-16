@@ -272,6 +272,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         wkCard.addRow(lRow)
 
         let sSwitch = TrackSwitch(isOn: settings.resolvedSuggest)
+        sSwitch.accessibilityLabel = "Auto-increase weight"
         sSwitch.addAction(UIAction { [weak sSwitch] _ in
             let on = sSwitch?.isOn ?? false
             TrackStore.shared.commit { s in var n = s; n.settings.suggest = on; return n }
@@ -322,6 +323,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
 
         let aDiv = HairlineView()
         let aSwitch = TrackSwitch(isOn: settings.adapt == true)
+        aSwitch.accessibilityLabel = "Auto back-off"
         aSwitch.addAction(UIAction { [weak aSwitch] _ in
             let on = aSwitch?.isOn ?? false
             TrackStore.shared.commit { s in var n = s; n.settings.adapt = on; return n }

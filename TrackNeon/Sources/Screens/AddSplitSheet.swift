@@ -45,6 +45,7 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
     private let aiSaveBtn = PillButton(style: .primary, title: "Save split", wide: true)
 
     private var activeTab: Tab { Tab(rawValue: tabSeg.selectedIndex) ?? .new }
+    override var hasUnsavedChanges: Bool { draft != nil }
 
     init(initialTab: Tab = .new, onCreated: @escaping (Split) -> Void) {
         self.initialTab = initialTab

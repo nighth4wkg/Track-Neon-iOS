@@ -26,9 +26,6 @@ final class TrackNavigationController: UINavigationController, UINavigationContr
         guard viewControllers.count > 1, presentedViewController == nil else { return false }
         let vel = fullPan.velocity(in: view)
         guard vel.x > 0 && abs(vel.x) > abs(vel.y) else { return false }
-        if let guarded = topViewController as? SwipeBackGuard, !guarded.shouldAllowSwipeBack() {
-            return false
-        }
         // Don't hijack drags inside controls, text inputs, reorder grips, or armed swipe-to-delete rows
         let pt = fullPan.location(in: view)
         if let hit = view.hitTest(pt, with: nil) {
@@ -40,6 +37,9 @@ final class TrackNavigationController: UINavigationController, UINavigationContr
                 }
                 cur = v.superview
             }
+        }
+        if let guarded = topViewController as? SwipeBackGuard, !guarded.shouldAllowSwipeBack() {
+            return false
         }
         return true
     }

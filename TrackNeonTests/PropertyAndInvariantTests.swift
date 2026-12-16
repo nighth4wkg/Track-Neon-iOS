@@ -386,14 +386,16 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertTrue(secondAllow)
     }
 
-    // MARK: - Regressions for Claude Shortcut Audit (A3, A4, A5, TrackSwitch)
+    // MARK: - Regressions for Claude Shortcut Audit (A3, A4 Buddhist, A5 lb, B1, C3 unit-switch race, TrackSwitch)
+    @MainActor
     func testRegressions_ClaudeAuditFixes() throws {
-        // A4: CsvImport.parseTime always parses Gregorian years (even on Buddhist calendar regions)
-        let ms = try XCTUnwrap(CsvImport.parseTime("2024-03-01 18:30:00"))
+        // A4: CsvImport.parseTime forces Gregorian even when given a Buddhist calendar (Thailand region default)
+        let buddhist = Calendar(identifier: .buddhist)
+        let ms = try XCTUnwrap(CsvImport.parseTime("2024-03-01 18:30:00", calendar: buddhist))
         var greg = Calendar(identifier: .gregorian)
-        greg.timeZone = TimeZone.current
+        greg.timeZone = buddhist.timeZone
         let yr = greg.component(.year, from: Date(timeIntervalSince1970: Double(ms) / 1000))
-        XCTAssertEqual(yr, 2024, "ISO 2024 must parse as Gregorian 2024, never 1481")
+        XCTAssertEqual(yr, 2024, "ISO 2024 must parse as Gregorian 2024 even on a Buddhist calendar, never 1481")
 
         // A5: Learned lb weight step preserves exact 5 lb / 2.5 lb / 10 lb increments
         let now = nowMs()
@@ -404,5 +406,35 @@ final class PropertyAndInvariantTests: XCTestCase {
         }
         let stepKg = SuggestedSets.weightStep(sessions: lbSessions, name: "Bench press", unit: .lb, currentKg: 110.0 / Limits.lbPerKg)
         XCTAssertEqual(stepKg * Limits.lbPerKg, 5.0, accuracy: 0.02, "Learned 5 lb step must stay 5.0 lb, not 4.96 lb")
+
+        // A3: Exercise name > 100 chars is clamped to Limits.name and passes validateTraining
+        let longName = String(repeating: "A", count: 140)
+        let clampedEx = Sets.newExercise(longName)
+        XCTAssertEqual(clampedEx.name.count, Limits.name)
+
+        // TrackSwitch: toggling updates isOn and VoiceOver accessibilityValue
+        let sw = TrackSwitch(isOn: false)
+        XCTAssertEqual(sw.accessibilityValue, "Off")
+        sw.setOn(true, animated: false)
+        XCTAssertTrue(sw.isOn)
+        XCTAssertEqual(sw.accessibilityValue, "On")
+
+        // B1: EditSessionSheetController keeps errorLabel unhidden inside errorBox so Save errors are visible
+        let sampleSess = Session(id: "s_b1", splitId: "sp", name: "Push", exercises: [
+            Exercise(name: "Bench press", sets: [TrainingSet(kg: 80, reps: 8, rir: 1, done: true)]),
+        ], startedAt: now - 3_600_000, finishedAt: now)
+        let editVC = EditSessionSheetController(session: sampleSess)
+        _ = editVC.view
+        XCTAssertFalse(editVC.errorLabel.isHidden, "errorLabel itself must not stay permanently hidden when errorBox unhides")
+
+        // C3 (#2): Toggling kg/lb disables Import button immediately while off-main re-read runs
+        let csv = "Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,RPE\n2024-03-01 18:00:00,Push,45m,Bench Press (Barbell),1,100,8,9"
+        let found = try CsvImport.importCsv(text: csv, existing: .initial, unit: .kg, library: [])
+        let importVC = CsvImportSheetController()
+        _ = importVC.view
+        importVC.showPreview(fileName: "strong.csv", rawText: csv, found: found)
+        XCTAssertTrue(importVC.previewImportBtn?.isEnabled == true)
+        importVC.previewUnitSeg?.onChange?(1)
+        XCTAssertFalse(importVC.previewImportBtn?.isEnabled ?? true, "Import button must disable while kg/lb re-read is in flight")
     }
 }
