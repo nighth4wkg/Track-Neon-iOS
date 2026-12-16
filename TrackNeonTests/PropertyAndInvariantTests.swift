@@ -418,7 +418,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         stateA3.active = activeA3
         TrackStore.shared.commit { _ in stateA3 }
         let workoutVC = WorkoutViewController()
-        workoutVC.swapFor = .always
+        workoutVC.swapFor = .split
         workoutVC.performSwap(target: targetEx, newName: String(repeating: "A", count: 140), inSplit: true, confirm: false)
         XCTAssertEqual(TrackStore.shared.state.splits.first?.exercises.first?.name.count, Limits.name)
         XCTAssertEqual(TrackStore.shared.state.active?.exercises.first?.name.count, Limits.name)
