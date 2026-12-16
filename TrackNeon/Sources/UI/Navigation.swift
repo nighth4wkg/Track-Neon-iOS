@@ -1,5 +1,6 @@
 import UIKit
 
+@MainActor
 protocol SwipeBackGuard: AnyObject {
     func shouldAllowSwipeBack() -> Bool
 }
