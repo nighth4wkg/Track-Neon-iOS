@@ -1,4 +1,4 @@
-# Track Neon iOS — Workspace Workflow Rules
+# Track iOS — Workspace Workflow Rules
 
 Use `python scripts/dev.py` to keep token usage low and avoid verbose CI/shell logs:
 - **Ship & wait for CI:** `python scripts/dev.py ship "Title" ["Body"]` (runs `precheck` + `lint` first; put `[shot:testName]` or `[tour]` in the body, not the title, because the title is the SideStore release note).
@@ -13,3 +13,10 @@ Use `python scripts/dev.py` to keep token usage low and avoid verbose CI/shell l
 Core invariants:
 - Keep background I/O helpers (`TrackStore`, `NSItemProvider.loadObject`, off-main renders) `nonisolated static` for Swift 6 `@MainActor` safety.
 - Never edit/commit/push inside read-only reference repos (`Track-flagship`, `Track-iOS`).
+
+Operating rules:
+- **Proceed, then present:** never ask "should I?" on reversible work; ask only before destructive, external, or publish actions.
+- **Prove it works:** never claim done without real evidence (the test run, screenshot, value, or diff).
+- **Attack the premise:** after 2 failed fixes on the same bug, write down the shared assumption and test it before trying fix 3.
+- **Subtract & fix root causes:** delete dead code first, make the smallest change that works, and fix the fault at its source and every copy of it.
+- **Guard context & encode lessons:** delegate bulk reads to a subagent (keep short summaries here), and turn any repeated correction into a check or rule.

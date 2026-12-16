@@ -1,4 +1,4 @@
-name: Build & Test Track Neon iOS
+name: Build & Test Track iOS
 
 on:
   push:
@@ -120,7 +120,7 @@ jobs:
           MSG=$(git log -1 --pretty=%s)
 
           gh release create "$TAG" build/TrackNeon.ipa \
-            --title "Track Neon 1.0.${BUILD}" \
+            --title "Track 1.0.${BUILD}" \
             --notes "$MSG" || gh release upload "$TAG" build/TrackNeon.ipa --clobber
 
           python3 - "$BUILD" "$TAG" "$SIZE" "$DATE" "$MSG" << 'PY'

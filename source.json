@@ -1,5 +1,5 @@
 {
-  "name": "Track Neon",
+  "name": "Track",
   "identifier": "com.neon.trackios.source",
   "subtitle": "Native UIKit build of Track for iPhone.",
   "description": "Local-only native iOS 26 build of Track with UIKit animations, swipe gestures, and full PWA feature parity.",
@@ -7,9 +7,9 @@
   "tintColor": "#4ADE80",
   "apps": [
     {
-      "name": "Track Neon",
+      "name": "Track",
       "bundleIdentifier": "com.neon.trackios",
-      "developerName": "Neon",
+      "developerName": "Track",
       "subtitle": "Minimal workout tracker for iPhone",
       "localizedDescription": "Native UIKit iOS 26 build of Track. Local-only storage, smooth Core Animation transitions, continuous hold-to-arrange, swipe gestures, rest timer, muscle ranks, XP, and CSV/AI import.",
       "iconURL": "https://raw.githubusercontent.com/nighth4wkg/Track-Neon-iOS/main/TrackNeon/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
