@@ -71,14 +71,6 @@ final class RankViewController: UIViewController {
         return "\(max(1, Int(ceil((1 - progress) * 100))))% left to \(MuscleRanks.ranks[rank + 1])"
     }
 
-    static func overallRank(_ ranked: [MuscleRank]) -> (rank: Int, progress: Double) {
-        let topIdx = MuscleRanks.ranks.count - 1
-        let score: Double = ranked.isEmpty ? 0 : ranked.reduce(0.0) { $0 + min(Double(topIdx), Double($1.rank) + $1.progress) } / Double(ranked.count)
-        let overall = min(topIdx, Int(floor(score)))
-        let part = overall == topIdx ? 1.0 : (score - Double(overall))
-        return (overall, part)
-    }
-
     private func render() {
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let data = TrackStore.shared.state
@@ -124,8 +116,8 @@ final class RankViewController: UIViewController {
         }
 
         // Hero Overall Rank card
-        let (overall, part) = Self.overallRank(ranked)
-        let closest = ranked.filter { $0.next != nil }.sorted { $0.progress > $1.progress }.first
+        let (overall, part) = MuscleRanks.overallRank(ranked)
+        let closest = MuscleRanks.closestWin(ranked)
         let accent = ranked.isEmpty ? Tokens.Color.muted : Tokens.Color.rank[overall]
 
         stack.addArrangedSubview(spacer(Tokens.Space.s4))
@@ -423,27 +415,40 @@ final class RankViewController: UIViewController {
         present(sheet, animated: true)
     }
 
-    static func makeBodyweightForm(onDone: (() -> Void)?) -> UIView {
+    static func makeBodyweightForm(
+        neutralWhenInvalid: Bool = false,
+        onValidChange: ((Bool) -> Void)? = nil,
+        onDone: (() -> Void)?
+    ) -> UIView {
         let unit = TrackStore.shared.state.settings.unit
         let current = TrackStore.shared.state.settings.bodyweight
         let field = SunkField(placeholder: "Bodyweight in \(unit.rawValue)", keyboard: .decimalPad)
         field.text = Format.displayWeight(current, unit: unit)
         let errLbl = makeLabel("Enter \(Format.wholeRange(min: Limits.bodyweightMin, max: Limits.bodyweightMax, unit: unit)).", font: Tokens.Font.t14, color: Tokens.Color.red)
         errLbl.isHidden = true
-        let saveBtn = PillButton(style: .primary, title: "Save")
+        let saveBtn = PillButton(style: (neutralWhenInvalid && current == nil) ? .secondary : .primary, title: "Save", wide: true)
 
         func validate() -> Double? {
             guard let kg = Format.weightInKg(field.text ?? "", unit: unit),
                   kg >= Limits.bodyweightMin && kg <= Limits.bodyweightMax else { return nil }
             return kg
         }
-        saveBtn.isEnabled = validate() != nil
+        let initialValid = validate() != nil
+        saveBtn.isEnabled = initialValid
+        if neutralWhenInvalid {
+            saveBtn.setStyle(initialValid ? .primary : .secondary)
+        }
 
         field.addAction(UIAction { [weak field, weak errLbl, weak saveBtn] _ in
             let kg = validate()
+            let valid = kg != nil
             let empty = (field?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            errLbl?.isHidden = empty || kg != nil
-            saveBtn?.isEnabled = kg != nil
+            errLbl?.isHidden = empty || valid
+            saveBtn?.isEnabled = valid
+            if neutralWhenInvalid {
+                saveBtn?.setStyle(valid ? .primary : .secondary)
+            }
+            onValidChange?(valid)
         }, for: .editingChanged)
 
         saveBtn.addAction(UIAction { _ in
@@ -540,7 +545,7 @@ final class RankViewController: UIViewController {
                     .stats(stats),
                 ] + foot)
             } else {
-                let (overall, part) = Self.overallRank(ranked)
+                let (overall, part) = MuscleRanks.overallRank(ranked)
                 let color = Tokens.Color.rank[overall]
                 var rows: [ShareCardRow] = ranked.sorted { Double($0.rank) + $0.progress > Double($1.rank) + $1.progress }.map { r in
                     ShareCardRow(name: r.muscle, detail: "\(r.best!.exercise) \(Format.liftWeight(r.best!.kg, kind: r.best!.kind, unit: unit))\(Format.times)\(r.best!.reps)", value: MuscleRanks.ranks[r.rank], color: Tokens.Color.rank[r.rank], from: nil)

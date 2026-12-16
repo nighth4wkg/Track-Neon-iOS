@@ -25,7 +25,7 @@ final class TourAndMotionTests: XCTestCase {
         }
     }
 
-    private func launchDemo() -> XCUIApplication {
+    private func launchDemo(extraArgs: [String] = []) -> XCUIApplication {
         let bundle = Bundle(for: TourAndMotionTests.self)
         let repoFixture = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -35,7 +35,7 @@ final class TourAndMotionTests: XCTestCase {
             ?? (FileManager.default.fileExists(atPath: repoFixture) ? repoFixture : "")
         XCTAssertFalse(demoPath.isEmpty, "demo.json fixture must exist for UI tests")
         let app = XCUIApplication()
-        app.launchArguments = ["-ui-testing", "-demoData", demoPath]
+        app.launchArguments = ["-ui-testing", "-demoData", demoPath] + extraArgs
         app.launch()
         sleep(1)
         return app
@@ -150,6 +150,44 @@ final class TourAndMotionTests: XCTestCase {
         XCTAssertTrue(errText.waitForExistence(timeout: 2.0), "Red Save error text must be visible after clearing Reps")
         XCTAssertGreaterThan(errText.frame.height, 0, "Red Save error text must have non-zero visible height")
         snap("edit-workout-error")
+    }
+
+    func testImportRankRevealShot() throws {
+        continueAfterFailure = false
+        let app = launchDemo(extraArgs: ["-shotImportDone"])
+
+        XCTAssertTrue(app.staticTexts["Unlock your ranks"].waitForExistence(timeout: 3.0), "Imported sheet without bodyweight must show Unlock your ranks")
+        snap("import-done-no-bw")
+
+        let bwField = app.textFields["Bodyweight in kg"]
+        tap(bwField)
+        bwField.typeText("76")
+        usleep(400_000)
+        let saveBtn = app.buttons["Save"]
+        XCTAssertTrue(bwField.isHittable, "Bodyweight field must remain visible with keyboard open")
+        XCTAssertTrue(saveBtn.waitForExistence(timeout: 2.0) && saveBtn.isHittable, "Save button must remain visible with keyboard open")
+        snap("import-done-typing-bw")
+
+        tap(saveBtn)
+
+        XCTAssertTrue(app.staticTexts["Your rank"].waitForExistence(timeout: 3.0), "Imported sheet must reveal Your rank after saving bodyweight")
+        XCTAssertTrue(app.buttons["See your Rank"].waitForExistence(timeout: 2.0), "See your Rank button must appear after saving bodyweight")
+        XCTAssertEqual(app.keyboards.count, 0, "Keyboard must be dismissed after saving bodyweight")
+        snap("import-done-with-rank")
+    }
+
+    func testCompleteShareDarkAndPhotoShots() throws {
+        continueAfterFailure = false
+        let appDark = launchDemo(extraArgs: ["-shotCompleteShare"])
+        XCTAssertTrue(appDark.buttons["Photos"].waitForExistence(timeout: 3.0), "Photo row must be visible on Dark when opened from Complete")
+        XCTAssertFalse(appDark.staticTexts["Ink"].exists, "Ink row must stay hidden on Dark")
+        snap("complete-share-dark")
+        appDark.terminate()
+
+        let appPhoto = launchDemo(extraArgs: ["-shotCompleteSharePhoto"])
+        XCTAssertTrue(appPhoto.buttons["Remove photo"].waitForExistence(timeout: 3.0), "Remove photo button must appear once a photo is picked")
+        XCTAssertFalse(appPhoto.staticTexts["Ink"].exists, "Ink row must stay hidden when a photo is picked")
+        snap("complete-share-photo")
     }
 
     func testEmptyStatesTour() throws {

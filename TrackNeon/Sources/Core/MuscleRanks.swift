@@ -186,4 +186,16 @@ enum MuscleRanks {
             )
         }
     }
+
+    static func overallRank(_ ranked: [MuscleRank]) -> (rank: Int, progress: Double) {
+        let topIdx = ranks.count - 1
+        let score: Double = ranked.isEmpty ? 0 : ranked.reduce(0.0) { $0 + min(Double(topIdx), Double($1.rank) + $1.progress) } / Double(ranked.count)
+        let overall = min(topIdx, Int(floor(score)))
+        let part = overall == topIdx ? 1.0 : (score - Double(overall))
+        return (overall, part)
+    }
+
+    static func closestWin(_ ranked: [MuscleRank]) -> MuscleRank? {
+        ranked.filter { $0.next != nil }.sorted { $0.progress > $1.progress }.first
+    }
 }

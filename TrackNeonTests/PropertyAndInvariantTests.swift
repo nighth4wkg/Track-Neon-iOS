@@ -250,7 +250,7 @@ final class PropertyAndInvariantTests: XCTestCase {
                 let p = r == topIdx ? 1.0 : rng.double(in: 0.0...0.99)
                 return MuscleRank(muscle: "M\(i)", rank: r, progress: p, best: dummyBest, next: nil, overCap: nil)
             }
-            let (ov1, pt1) = RankViewController.overallRank(list)
+            let (ov1, pt1) = MuscleRanks.overallRank(list)
             XCTAssertGreaterThanOrEqual(ov1, 0)
             XCTAssertLessThanOrEqual(ov1, topIdx)
             XCTAssertGreaterThanOrEqual(pt1, 0)
@@ -261,7 +261,7 @@ final class PropertyAndInvariantTests: XCTestCase {
             if list[bumpIdx].rank < topIdx {
                 let cur = list[bumpIdx]
                 list[bumpIdx] = MuscleRank(muscle: cur.muscle, rank: cur.rank + 1, progress: cur.progress, best: cur.best, next: nil, overCap: nil)
-                let (ov2, pt2) = RankViewController.overallRank(list)
+                let (ov2, pt2) = MuscleRanks.overallRank(list)
                 XCTAssertGreaterThanOrEqual(Double(ov2) + pt2 + 1e-9, Double(ov1) + pt1, "Overall rank must be monotone")
             }
         }
@@ -465,5 +465,167 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertTrue(importVC.previewImportBtn?.isEnabled == true)
         importVC.previewUnitSeg?.onChange?(1)
         XCTAssertFalse(importVC.previewImportBtn?.isEnabled ?? true, "Import button must disable while kg/lb re-read is in flight")
+    }
+
+    // MARK: - Feature #1: Import -> See Your Rank + shared MuscleRanks.overallRank & closestWin
+    @MainActor
+    func testImportRankRevealAndClosestWin() {
+        let savedState = TrackStore.shared.state
+        defer { TrackStore.shared.commit { _ in savedState } }
+
+        let now = nowMs()
+        let sess = Session(
+            id: "s_imp_rank",
+            splitId: "sp_imp",
+            name: "Push",
+            exercises: [
+                Exercise(name: "Bench press", sets: [TrainingSet(kg: 90, reps: 8, rir: 1, done: true)]),
+                Exercise(name: "Back squat", sets: [TrainingSet(kg: 110, reps: 8, rir: 1, done: true)]),
+            ],
+            startedAt: now - 3_600_000,
+            finishedAt: now
+        )
+        var st = Training.initial
+        st.sessions = [sess]
+        st.settings.bodyweight = nil
+        TrackStore.shared.commit { _ in st }
+
+        let ranked = MuscleRanks.compute([sess], bodyweightKg: 76, choices: [:]).filter { $0.best != nil }
+        XCTAssertFalse(ranked.isEmpty)
+        let closest = MuscleRanks.closestWin(ranked)
+        XCTAssertNotNil(closest)
+        XCTAssertEqual(closest?.progress, ranked.filter { $0.next != nil }.map(\.progress).max())
+
+        let found = CsvImportResult(app: .strong, sessions: [sess], skipped: 0, capped: 0, bad: 0, sets: 2, unit: .kg, range: (now, now), names: [])
+        let vc = CsvImportSheetController()
+        _ = vc.view
+
+        func allLabels(in v: UIView) -> [String] {
+            var out: [String] = []
+            if let l = v as? UILabel, let t = l.text { out.append(t) }
+            if let b = v as? UIControl, let a = b.accessibilityLabel { out.append(a) }
+            for sub in v.subviews { out.append(contentsOf: allLabels(in: sub)) }
+            return out
+        }
+
+        // Without bodyweight: shows bodyweight form ("Unlock your ranks"), not rank card yet
+        vc.showDone(fileName: "strong.csv", found: found, added: 1)
+        let noBwLabels = allLabels(in: vc.bodyStack)
+        XCTAssertTrue(noBwLabels.contains("Unlock your ranks"), "Imported sheet without bodyweight must show bodyweight form")
+        XCTAssertFalse(noBwLabels.contains("See your Rank"), "See your Rank must not appear before bodyweight is saved")
+
+        // After bodyweight saved: reveals rank card and both See your Rank + See History buttons
+        TrackStore.shared.commit { s in var n = s; n.settings.bodyweight = 76; return n }
+        vc.showDone(fileName: "strong.csv", found: found, added: 1)
+        let withBwLabels = allLabels(in: vc.bodyStack)
+        XCTAssertTrue(withBwLabels.contains("Your rank"), "Imported sheet with bodyweight must reveal rank card")
+        XCTAssertTrue(withBwLabels.contains("See your Rank"), "Imported sheet with rank must offer See your Rank")
+        XCTAssertTrue(withBwLabels.contains("See History"), "Imported sheet must keep See History")
+    }
+
+    // MARK: - Feature #1 Polish: Only one green button at a time on Imported bodyweight form
+    @MainActor
+    func testImportBodyweightPrimarySwap() throws {
+        let savedState = TrackStore.shared.state
+        defer { TrackStore.shared.commit { _ in savedState } }
+
+        let now = nowMs()
+        let sess = Session(
+            id: "s_imp_swap",
+            splitId: "sp_swap",
+            name: "Push",
+            exercises: [Exercise(name: "Bench press", sets: [TrainingSet(kg: 90, reps: 8, rir: 1, done: true)])],
+            startedAt: now - 3_600_000,
+            finishedAt: now
+        )
+        var st = Training.initial
+        st.sessions = [sess]
+        st.settings.bodyweight = nil
+        TrackStore.shared.commit { _ in st }
+
+        let found = CsvImportResult(app: .strong, sessions: [sess], skipped: 0, capped: 0, bad: 0, sets: 1, unit: .kg, range: (now, now), names: [])
+        let vc = CsvImportSheetController()
+        _ = vc.view
+        vc.showDone(fileName: "strong.csv", found: found, added: 1)
+
+        func findAll<T: UIView>(_ type: T.Type, in root: UIView) -> [T] {
+            var out: [T] = []
+            if let hit = root as? T { out.append(hit) }
+            for sub in root.subviews { out.append(contentsOf: findAll(type, in: sub)) }
+            return out
+        }
+
+        let field = try XCTUnwrap(findAll(SunkField.self, in: vc.bodyStack).first)
+        let pills = findAll(PillButton.self, in: vc.bodyStack)
+        let saveBtn = try XCTUnwrap(pills.first { $0.title == "Save" })
+        let seeHistoryBtn = try XCTUnwrap(pills.first { $0.title == "See History" })
+
+        // Empty: Save is neutral dark grey (secondary, disabled), See History is green (primary)
+        XCTAssertEqual(saveBtn.currentStyle, .secondary, "Empty bodyweight Save must be secondary grey")
+        XCTAssertFalse(saveBtn.isEnabled, "Empty bodyweight Save must be disabled")
+        XCTAssertEqual(seeHistoryBtn.currentStyle, .primary, "See History must be primary green while Save is empty")
+
+        // Valid weight: Save turns green (primary, enabled), See History turns grey (secondary)
+        field.text = "76"
+        field.sendActions(for: .editingChanged)
+        XCTAssertEqual(saveBtn.currentStyle, .primary, "Valid bodyweight Save must turn primary green")
+        XCTAssertTrue(saveBtn.isEnabled, "Valid bodyweight Save must be enabled")
+        XCTAssertEqual(seeHistoryBtn.currentStyle, .secondary, "See History must turn secondary grey when Save is valid")
+
+        // Cleared: both swap back cleanly
+        field.text = ""
+        field.sendActions(for: .editingChanged)
+        XCTAssertEqual(saveBtn.currentStyle, .secondary, "Cleared bodyweight Save must return to secondary grey")
+        XCTAssertFalse(saveBtn.isEnabled, "Cleared bodyweight Save must disable again")
+        XCTAssertEqual(seeHistoryBtn.currentStyle, .primary, "See History must return to primary green when cleared")
+
+        // Default makeBodyweightForm (Rank & Settings) keeps Save as primary
+        let defaultForm = RankViewController.makeBodyweightForm(onDone: nil)
+        let defaultSave = try XCTUnwrap(findAll(PillButton.self, in: defaultForm).first { $0.title == "Save" })
+        XCTAssertEqual(defaultSave.currentStyle, .primary, "Rank/Settings bodyweight form must keep primary Save style")
+    }
+
+    // MARK: - Feature #5: Share from Complete keeps Dark default, shows Photo row, switches to Clear on photo & back on remove
+    @MainActor
+    func testCompleteSharePhotoFlow() {
+        let savedState = TrackStore.shared.state
+        defer { TrackStore.shared.commit { _ in savedState } }
+
+        let now = nowMs()
+        let sess = Session(
+            id: "s_share_complete",
+            splitId: "sp_sh",
+            name: "Push",
+            exercises: [Exercise(name: "Bench press", sets: [TrainingSet(kg: 80, reps: 8, rir: 1, done: true)])],
+            startedAt: now - 3_600_000,
+            finishedAt: now
+        )
+        var st = Training.initial
+        st.sessions = [sess]
+        TrackStore.shared.commit { _ in st }
+
+        let vc = WorkoutShareSheetController(sessionId: sess.id, showPhotoRowOnDark: true)
+        _ = vc.view
+
+        // Starts on Dark with Photo row visible and Ink hidden
+        XCTAssertFalse(vc.isTransparent, "Share from Complete must default to Dark")
+        XCTAssertFalse(vc.photoRowWrap.isHidden, "Photo row must be visible on Dark when opened from Complete")
+        XCTAssertTrue(vc.inkRowWrap.isHidden, "Ink must stay hidden on Dark")
+
+        // Picking a photo from Dark switches to Clear BEFORE refresh and keeps Ink hidden
+        let sample = UIGraphicsImageRenderer(size: CGSize(width: 20, height: 20)).image { ctx in
+            UIColor.darkGray.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 20, height: 20))
+        }
+        vc.setPickedPhoto(sample)
+        XCTAssertTrue(vc.isTransparent, "Picking a photo from Dark must switch background to Clear")
+        XCTAssertFalse(vc.photoRowWrap.isHidden, "Photo row must remain visible with a photo")
+        XCTAssertTrue(vc.inkRowWrap.isHidden, "Ink must stay hidden when a photo is picked")
+
+        // Removing a photo that was picked from Dark returns to Dark with Photo row still showing
+        vc.setPickedPhoto(nil)
+        XCTAssertFalse(vc.isTransparent, "Removing a photo picked from Dark must return to Dark")
+        XCTAssertFalse(vc.photoRowWrap.isHidden, "Photo row must stay visible after returning to Dark")
+        XCTAssertTrue(vc.inkRowWrap.isHidden, "Ink must stay hidden on Dark")
     }
 }

@@ -92,6 +92,13 @@ final class PillButton: UIControl {
     private let iconView = UIImageView()
     private let titleLabel = UILabel()
     private var style: Style
+    var currentStyle: Style { style }
+
+    func setStyle(_ next: Style) {
+        guard style != next else { return }
+        style = next
+        applyStyle()
+    }
 
     var title: String? {
         didSet {

@@ -177,7 +177,48 @@ final class RootTabController: UIViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         ToastManager.shared.setBottomBarHeight(Tokens.Size.nav)
+        #if DEBUG
+        presentDebugShotIfRequested()
+        #endif
     }
+
+    #if DEBUG
+    private var didPresentDebugShot = false
+    private func presentDebugShotIfRequested() {
+        guard !didPresentDebugShot, presentedViewController == nil else { return }
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("-shotImportDone") {
+            didPresentDebugShot = true
+            TrackStore.shared.commit { s in var n = s; n.settings.bodyweight = nil; return n }
+            let sessions = TrackStore.shared.state.sessions
+            let lo = sessions.map(\.startedAt).min() ?? nowMs()
+            let hi = sessions.map(\.startedAt).max() ?? nowMs()
+            let totalSets = sessions.reduce(0) { $0 + Sets.loggedCount($1.exercises) }
+            let found = CsvImportResult(app: .strong, sessions: sessions, skipped: 0, capped: 0, bad: 0, sets: totalSets, unit: .kg, range: (lo, hi), names: [])
+            let sheet = CsvImportSheetController()
+            present(sheet, animated: false) {
+                sheet.showDone(fileName: "strong-export.csv", found: found, added: sessions.count)
+            }
+        } else if args.contains("-shotCompleteShare") || args.contains("-shotCompleteSharePhoto") {
+            didPresentDebugShot = true
+            guard let first = TrackStore.shared.state.sessions.first else { return }
+            let withPhoto = args.contains("-shotCompleteSharePhoto")
+            let sheet = WorkoutShareSheetController(sessionId: first.id, showPhotoRowOnDark: true)
+            present(sheet, animated: false) {
+                if withPhoto {
+                    let renderer = UIGraphicsImageRenderer(size: CGSize(width: 900, height: 1600))
+                    let img = renderer.image { ctx in
+                        let colors = [UIColor(red: 0.14, green: 0.18, blue: 0.24, alpha: 1).cgColor, UIColor(red: 0.06, green: 0.08, blue: 0.11, alpha: 1).cgColor] as CFArray
+                        if let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) {
+                            ctx.cgContext.drawLinearGradient(grad, start: .zero, end: CGPoint(x: 900, y: 1600), options: [])
+                        }
+                    }
+                    sheet.setPickedPhoto(img)
+                }
+            }
+        }
+    }
+    #endif
 
     func presentTutorialIfNeeded() {
         guard !checkedTutorial else { return }

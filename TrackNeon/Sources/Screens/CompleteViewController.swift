@@ -148,7 +148,7 @@ final class CompleteViewController: UIViewController {
         shareBtn.accessibilityLabel = "Share workout"
         shareBtn.addAction(UIAction { [weak self] _ in
             guard let self else { return }
-            self.present(WorkoutShareSheetController(sessionId: self.sessionId), animated: true)
+            self.present(WorkoutShareSheetController(sessionId: self.sessionId, showPhotoRowOnDark: true), animated: true)
         }, for: .touchUpInside)
         let headRow = UIStackView(arrangedSubviews: [head, shareBtn])
         headRow.axis = .horizontal

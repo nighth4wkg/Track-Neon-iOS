@@ -178,8 +178,17 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
             facts.addRow(ListRowButton(title: "Already in Track", value: "\(Format.number(found.skipped + found.sessions.count - added)) skipped"))
             facts.addRow(ListRowButton(title: "Replaced or deleted", value: "Nothing", valueColor: Tokens.Color.green))
 
-            let seeBtn = PillButton(style: .primary, title: "See History")
-            seeBtn.addAction(UIAction { [weak self] _ in
+            bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+            bodyStack.addArrangedSubview(sumCard)
+            bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+            bodyStack.addArrangedSubview(facts)
+
+            let state = TrackStore.shared.state
+            let choices = state.settings.lifts ?? [:]
+            var hasRankReveal = false
+
+            let seeHistoryBtn = PillButton(style: .primary, title: "See History", wide: true)
+            seeHistoryBtn.addAction(UIAction { [weak self] _ in
                 self?.dismiss(animated: true) {
                     SceneDelegate.navController?.popToRootViewController(animated: true)
                     SceneDelegate.rootTabs?.selectTab(1, animated: true)
@@ -187,12 +196,78 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
                 }
             }, for: .touchUpInside)
 
-            bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
-            bodyStack.addArrangedSubview(sumCard)
-            bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
-            bodyStack.addArrangedSubview(facts)
+            if let bw = state.settings.bodyweight {
+                let ranked = MuscleRanks.compute(state.sessions, bodyweightKg: bw, choices: choices).filter { $0.best != nil }
+                if !ranked.isEmpty {
+                    hasRankReveal = true
+                    seeHistoryBtn.setStyle(.secondary)
+                    let (overall, _) = MuscleRanks.overallRank(ranked)
+                    let closest = MuscleRanks.closestWin(ranked)
+                    let tierName = MuscleRanks.ranks[overall]
+                    let accent = Tokens.Color.rank[overall]
+
+                    let rankCard = GradientSurfaceView(kind: .float, radius: Tokens.Radius.card)
+                    var rankRows: [UIView] = [
+                        makeLabel("Your rank", font: Tokens.Font.t12, color: Tokens.Color.muted),
+                        makeLabel(tierName, font: Tokens.Font.t28, color: accent),
+                    ]
+                    if let win = closest, let next = win.next, let best = win.best {
+                        let target = "\(Format.liftWeight(next.kg, kind: best.kind, unit: state.settings.unit, target: true))\(Format.times)\(next.reps)"
+                        rankRows.append(makeLabel("Closest win\(Format.dot)\(win.muscle) → \(MuscleRanks.ranks[win.rank + 1]) (\(target))", font: Tokens.Font.t14, color: Tokens.Color.muted))
+                    }
+                    let rStack = UIStackView(arrangedSubviews: rankRows)
+                    rStack.axis = .vertical; rStack.spacing = Tokens.Space.tight; rStack.translatesAutoresizingMaskIntoConstraints = false
+                    rankCard.addSubview(rStack)
+                    NSLayoutConstraint.activate([
+                        rStack.topAnchor.constraint(equalTo: rankCard.topAnchor, constant: Tokens.Space.s4),
+                        rStack.bottomAnchor.constraint(equalTo: rankCard.bottomAnchor, constant: -Tokens.Space.s4),
+                        rStack.leadingAnchor.constraint(equalTo: rankCard.leadingAnchor, constant: Tokens.Space.s4),
+                        rStack.trailingAnchor.constraint(equalTo: rankCard.trailingAnchor, constant: -Tokens.Space.s4),
+                    ])
+                    bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+                    bodyStack.addArrangedSubview(rankCard)
+                }
+            } else if !MuscleRanks.compute(state.sessions, bodyweightKg: Limits.bodyweightMin, choices: choices).filter({ $0.best != nil }).isEmpty {
+                let bwCard = GradientSurfaceView(kind: .float, radius: Tokens.Radius.card)
+                let bwStack = UIStackView(arrangedSubviews: [
+                    makeLabel("Unlock your ranks", font: Tokens.Font.t16),
+                    makeLabel("Add your bodyweight to see where your imported lifts rank.", font: Tokens.Font.t14, color: Tokens.Color.muted),
+                    RankViewController.makeBodyweightForm(
+                        neutralWhenInvalid: true,
+                        onValidChange: { [weak seeHistoryBtn] valid in
+                            seeHistoryBtn?.setStyle(valid ? .secondary : .primary)
+                        },
+                        onDone: { [weak self] in
+                            self?.view.endEditing(true)
+                            self?.render()
+                        }
+                    ),
+                ])
+                bwStack.axis = .vertical; bwStack.spacing = Tokens.Space.s2; bwStack.translatesAutoresizingMaskIntoConstraints = false
+                bwCard.addSubview(bwStack)
+                NSLayoutConstraint.activate([
+                    bwStack.topAnchor.constraint(equalTo: bwCard.topAnchor, constant: Tokens.Space.s4),
+                    bwStack.bottomAnchor.constraint(equalTo: bwCard.bottomAnchor, constant: -Tokens.Space.s4),
+                    bwStack.leadingAnchor.constraint(equalTo: bwCard.leadingAnchor, constant: Tokens.Space.s4),
+                    bwStack.trailingAnchor.constraint(equalTo: bwCard.trailingAnchor, constant: -Tokens.Space.s4),
+                ])
+                bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+                bodyStack.addArrangedSubview(bwCard)
+            }
+
             bodyStack.addArrangedSubview(spacer(Tokens.Space.s4))
-            bodyStack.addArrangedSubview(seeBtn)
+            if hasRankReveal {
+                let seeRankBtn = PillButton(style: .primary, title: "See your Rank", wide: true)
+                seeRankBtn.addAction(UIAction { [weak self] _ in
+                    self?.dismiss(animated: true) {
+                        SceneDelegate.navController?.popToRootViewController(animated: true)
+                        SceneDelegate.rootTabs?.selectTab(3, animated: true)
+                    }
+                }, for: .touchUpInside)
+                bodyStack.addArrangedSubview(seeRankBtn)
+                bodyStack.addArrangedSubview(spacer(Tokens.Space.s2))
+            }
+            bodyStack.addArrangedSubview(seeHistoryBtn)
         }
     }
 
@@ -287,6 +362,11 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
         self.rawText = rawText
         self.nameMap = Dictionary(uniqueKeysWithValues: found.names.map { ($0.name, $0.to) })
         self.stage = .preview(fileName: fileName, found: found)
+        self.render()
+    }
+
+    func showDone(fileName: String, found: CsvImportResult, added: Int) {
+        self.stage = .done(fileName: fileName, found: found, added: added)
         self.render()
     }
 

@@ -241,7 +241,7 @@ enum WorkoutShareRenderer {
 final class WorkoutShareSheetController: BaseShareSheetController {
     private let sessionId: String
     private let inkSeg = SegControl(options: ["White", "Black"], selected: 0, compact: true)
-    private var inkRowWrap: UIView!
+    var inkRowWrap: UIView!
     private var storyAspect: NSLayoutConstraint!
     private var widthFill: NSLayoutConstraint!
     private var cachedLines: WorkoutShare.Lines?
@@ -249,14 +249,14 @@ final class WorkoutShareSheetController: BaseShareSheetController {
 
     override var shareFileName: String { isClearNoPhoto ? "track-sticker.png" : "track-workout.png" }
 
-    init(sessionId: String) {
+    init(sessionId: String, showPhotoRowOnDark: Bool = false) {
         self.sessionId = sessionId
         let state = TrackStore.shared.state
         let sub: String? = state.sessions.first(where: { $0.id == sessionId }).map { s in
             let fin = s.finishedAt ?? s.startedAt
             return "\(s.name)\(Format.dot)\(Format.shortDay(fin))"
         }
-        super.init(title: "Share workout", subtitle: sub, topOptions: ["Summary", "Top lifts"])
+        super.init(title: "Share workout", subtitle: sub, topOptions: ["Summary", "Top lifts"], showPhotoRowOnDark: showPhotoRowOnDark)
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -313,7 +313,8 @@ final class WorkoutShareSheetController: BaseShareSheetController {
         let layout = lines.topLifts.isEmpty ? .summary : selectedLayout
         let dark = inkSeg.selectedIndex == 1
 
-        setSettingsRowsVisible([(photoRowWrap, transparent), (inkRowWrap, stickerMode)], animated: true)
+        let showPhoto = showPhotoRowOnDark || transparent
+        setSettingsRowsVisible([(photoRowWrap, showPhoto), (inkRowWrap, stickerMode)], animated: true)
         storyAspect.isActive = !stickerMode
         widthFill.isActive = stickerMode
         previewImage.contentMode = stickerMode ? .scaleAspectFit : .scaleAspectFill

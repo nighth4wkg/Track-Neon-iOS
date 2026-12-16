@@ -314,14 +314,17 @@ class BaseShareSheetController: TrackSheetController, PHPickerViewControllerDele
     var pickedPhoto: UIImage?
     var renderToken = 0
     private var hasRenderedOnce = false
+    let showPhotoRowOnDark: Bool
+    private var photoPickedFromDark = false
 
     var isTransparent: Bool { bgSeg.selectedIndex == 1 }
     var isClearNoPhoto: Bool { isTransparent && pickedPhoto == nil }
     var shareFileName: String { "track-share.png" }
     var copyToastMessage: String { isClearNoPhoto ? "Sticker copied to clipboard" : "Copied to clipboard" }
 
-    init(title: String, subtitle: String? = nil, topOptions: [String]) {
+    init(title: String, subtitle: String? = nil, topOptions: [String], showPhotoRowOnDark: Bool = false) {
         self.topSeg = SegControl(options: topOptions, selected: 0)
+        self.showPhotoRowOnDark = showPhotoRowOnDark
         super.init(title: title, subtitle: subtitle, tall: false)
     }
 
@@ -557,6 +560,7 @@ class BaseShareSheetController: TrackSheetController, PHPickerViewControllerDele
     ) {
         bgSeg.onChange = { [weak self] _ in
             guard let self else { return }
+            self.photoPickedFromDark = false
             if !self.isTransparent {
                 self.pickedPhoto = nil
                 self.clearPhotoBtn?.isHidden = true
@@ -569,8 +573,8 @@ class BaseShareSheetController: TrackSheetController, PHPickerViewControllerDele
         let photoWrap = UIStackView(arrangedSubviews: [HairlineView(), makePhotoRow()])
         photoWrap.axis = .vertical
         photoWrap.spacing = 0
-        photoWrap.isHidden = true
-        photoWrap.alpha = 0
+        photoWrap.isHidden = !showPhotoRowOnDark
+        photoWrap.alpha = showPhotoRowOnDark ? 1 : 0
         self.photoRowWrap = photoWrap
 
         let bgSlot = UIStackView(arrangedSubviews: [bgRow, photoWrap] + extraInlineRows)
@@ -606,10 +610,7 @@ class BaseShareSheetController: TrackSheetController, PHPickerViewControllerDele
         clearBtn.accessibilityLabel = "Remove photo"
         clearBtn.isHidden = pickedPhoto == nil
         clearBtn.addAction(UIAction { [weak self] _ in
-            guard let self else { return }
-            self.pickedPhoto = nil
-            self.clearPhotoBtn?.isHidden = true
-            self.photoDidChange()
+            self?.setPickedPhoto(nil)
         }, for: .touchUpInside)
         self.clearPhotoBtn = clearBtn
         photoBtns.addArrangedSubview(clearBtn)
@@ -623,8 +624,21 @@ class BaseShareSheetController: TrackSheetController, PHPickerViewControllerDele
     func photoDidChange() {}
 
     func setPickedPhoto(_ img: UIImage?) {
-        pickedPhoto = img
-        clearPhotoBtn?.isHidden = (img == nil)
+        if let img {
+            if !isTransparent {
+                photoPickedFromDark = true
+                bgSeg.setSelected(1, animated: true)
+            }
+            pickedPhoto = img
+            clearPhotoBtn?.isHidden = false
+        } else {
+            pickedPhoto = nil
+            clearPhotoBtn?.isHidden = true
+            if photoPickedFromDark {
+                photoPickedFromDark = false
+                bgSeg.setSelected(0, animated: true)
+            }
+        }
         photoDidChange()
     }
 
