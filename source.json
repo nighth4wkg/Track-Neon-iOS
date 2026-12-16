@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.143",
+          "buildVersion": "143",
+          "date": "2026-12-16T08:26:18Z",
+          "localizedDescription": "Rename app to Track",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.143/TrackNeon.ipa",
+          "size": 1851623,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.134",
           "buildVersion": "134",
           "date": "2026-12-16T06:15:14Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Keep hold-to-arrange row glued under finger on short exercise lists",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.116/TrackNeon.ipa",
           "size": 1820521,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.115",
-          "buildVersion": "115",
-          "date": "2026-12-13T08:14:42Z",
-          "localizedDescription": "Keep Share Photo label single-line when remove-photo X appears",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.115/TrackNeon.ipa",
-          "size": 1820819,
           "minOSVersion": "26.0"
         }
       ],
