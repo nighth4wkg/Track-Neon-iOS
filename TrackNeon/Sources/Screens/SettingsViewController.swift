@@ -693,8 +693,8 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
                 if !add, let until = before.restUntil, until > nowMs(), let act = before.active {
                     let doneSets = act.exercises.reduce(0) { $0 + Sets.doneCount($1.sets) }
                     let plannedSets = Sets.plannedCount(act.exercises)
-                    RestAlert.schedule(until: until)
-                    RestLive.start(workout: act.name, until: until, duration: before.settings.restSeconds, setsDone: doneSets, setsPlanned: plannedSets)
+                    RestAlert.schedule(untilMs: until)
+                    RestLive.show(fromMs: RestTimer.fromMs(untilMs: until, restSeconds: before.settings.restSeconds), untilMs: until, workout: act.name, sets: (doneSets, plannedSets))
                 }
                 return true
             }

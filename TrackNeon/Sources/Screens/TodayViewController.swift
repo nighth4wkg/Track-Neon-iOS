@@ -153,7 +153,7 @@ final class TodayViewController: UIViewController {
             nextSplit = defaultNext
         }
         displayedSplitId = nextSplit?.id
-        if data.active != nil && clockTimer == nil { startClock() }
+        if data.active != nil && clockTimer == nil { startClockIfNeeded() }
 
         stack.addArrangedSubview(makeUpNextCard(data: data, nextSplit: nextSplit, weekDone: weekDone, goal: goal))
 
