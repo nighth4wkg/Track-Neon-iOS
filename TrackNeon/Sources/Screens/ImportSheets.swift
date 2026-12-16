@@ -274,6 +274,22 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
         }
     }
 
+    nonisolated private static func parseCsvOffMain(
+        text: String,
+        existing: Training,
+        unit: WeightUnit,
+        library: [String],
+        completion: @escaping @Sendable (Result<CsvImportResult, Error>) -> Void
+    ) {
+        Task.detached(priority: .userInitiated) {
+            do {
+                completion(.success(try CsvImport.importCsv(text: text, existing: existing, unit: unit, library: library)))
+            } catch {
+                completion(.failure(error))
+            }
+        }
+    }
+
     nonisolated private static func loadCsvOffMain(
         url: URL,
         existing: Training,
