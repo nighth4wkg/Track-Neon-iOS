@@ -30,6 +30,9 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
+      - name: Lint
+        run: python3 scripts/dev.py lint
+
       - name: Run Unit Tests
         run: |
           SIM=$(xcrun simctl list devices available | grep "iPhone 16 (" | tail -1 | sed -E 's/.*\(([0-9A-F-]+)\).*/\1/')
@@ -40,6 +43,32 @@ jobs:
             -destination "platform=iOS Simulator,id=$SIM" \
             -only-testing:TrackNeonTests \
             CODE_SIGNING_ALLOWED=NO
+
+      # Targeted screenshot proof for a single visible fix: "[shot:testName]" in commit body.
+      - name: Run Targeted UI Screenshot Test (iPhone 16)
+        if: contains(github.event.head_commit.message, '[shot:') && !contains(github.event.head_commit.message, '[tour]') && github.event_name != 'workflow_dispatch'
+        env:
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+        run: |
+          SHOT_TEST=$(python3 - << 'PY'
+          import os, re
+          m = re.search(r'\[shot:([A-Za-z0-9_]+)\]', os.environ.get('COMMIT_MSG', ''))
+          print(m.group(1) if m else '')
+          PY
+          )
+          if [ -z "$SHOT_TEST" ]; then
+            echo "ERROR: [shot:...] tag found but test name could not be parsed."
+            exit 1
+          fi
+          SIM=$(xcrun simctl list devices available | grep "iPhone 16 (" | tail -1 | sed -E 's/.*\(([0-9A-F-]+)\).*/\1/')
+          mkdir -p /tmp/track-neon-shots
+          xcodebuild test \
+            -project TrackNeon.xcodeproj \
+            -scheme TrackNeon \
+            -destination "platform=iOS Simulator,id=$SIM" \
+            "-only-testing:TrackNeonUITests/TourAndMotionTests/$SHOT_TEST" \
+            CODE_SIGNING_ALLOWED=NO
+          ls -la /tmp/track-neon-shots || true
 
       # The full tour (~5 min) runs only when asked: "[tour]" in the commit message, or a manual run.
       # Every push still builds and runs the unit tests, which cover what each change adds or fixes.

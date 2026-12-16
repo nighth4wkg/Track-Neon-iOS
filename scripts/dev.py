@@ -5,13 +5,14 @@ Replaces verbose `gh run watch` spinner logs (~100 KB/build), multi-turn
 push/watch/pull/log-failed loops, and large full-file reads with 1-line output.
 
 Usage:
-  python scripts/dev.py ship "Commit message"   # add, commit, push, wait silently, pull source.json or print concise errors
+  python scripts/dev.py ship "Title" ["Body"]   # precheck + lint, then commit, push, wait for CI
+  python scripts/dev.py precheck                # duplicate types, UI test labels, and new undeclared names
   python scripts/dev.py wait [run_id]           # silently wait for latest (or given) CI run and sync source.json
   python scripts/dev.py status                  # 1-line check of latest CI run, HEAD, dirty count, and live version
   python scripts/dev.py sym <regex>             # compact file:line symbol search across Swift sources
   python scripts/dev.py ctx <file> <regex> [r]  # show merged +/-r line windows around matches (default r=12)
   python scripts/dev.py diff [range]            # triage summary of changed files + touched Swift signatures (default HEAD~1..HEAD)
-  python scripts/dev.py lint                    # fast invariant check (templates, privacy, UI/Swift 6 smells)
+  python scripts/dev.py lint                    # fast invariant check (templates, privacy, CsvImport calendar, UI smells)
   python scripts/dev.py audit                   # alias for lint
 """
 
@@ -82,16 +83,29 @@ def read_live_version() -> str:
     return f"v{m.group(1)}" if m else "?"
 
 
-def cmd_ship(msg: str) -> int:
+def cmd_ship(title: str, body: str | None = None) -> int:
+    if cmd_precheck() != 0:
+        print("SHIP STOPPED: precheck failed.")
+        return 1
+    if cmd_audit() != 0:
+        print("SHIP STOPPED: lint failed.")
+        return 1
     run(["git", "add", "-A"])
-    c = run(["git", "commit", "-m", msg], check=False)
+    commit_cmd = ["git", "commit", "-m", title]
+    if body:
+        commit_cmd += ["-m", body]
+    c = run(commit_cmd, check=False)
     if c.returncode != 0:
         print("COMMIT FAILED:", (c.stderr or c.stdout).strip())
         return c.returncode
-    p = run(["git", "push", "origin", "main"], check=False)
+    branch = run(["git", "branch", "--show-current"]).stdout.strip() or "main"
+    p = run(["git", "push", "origin", branch], check=False)
     if p.returncode != 0:
         print("PUSH FAILED:", (p.stderr or p.stdout).strip())
         return p.returncode
+    if branch != "main":
+        print(f"Pushed branch '{branch}' (no automatic release on non-main).")
+        return 0
     sha = run(["git", "rev-parse", "--short", "HEAD"]).stdout.strip()
     time.sleep(4)
     # Wait for the run matching our pushed SHA
@@ -101,6 +115,144 @@ def cmd_ship(msg: str) -> int:
             return wait_run(int(info["databaseId"]))
         time.sleep(2)
     return wait_run(None)
+
+
+def _last_green_sha() -> str:
+    p = run(["gh", "run", "list", "--branch", "main", "--status", "completed", "--json", "conclusion,headSha", "--limit", "20"], check=False)
+    if p.returncode == 0 and p.stdout.strip():
+        for r in json.loads(p.stdout):
+            if r.get("conclusion") == "success" and r.get("headSha"):
+                return r["headSha"]
+    return run(["git", "rev-parse", "HEAD"]).stdout.strip()
+
+
+def _strip_swift(s: str) -> str:
+    s = re.sub(r'"""[\s\S]*?"""', '""', s)
+    s = re.sub(r'"(?:[^"\\\n]|\\.)*"', '""', s)
+    return re.sub(r"//.*", "", s)
+
+
+def _namecheck_warnings(base_sha: str) -> list[str]:
+    W = r"[A-Za-z_]\w*"
+    work: dict[str, str] = {}
+    for mod in ("TrackNeon/Sources", "TrackNeonWidgets", "TrackNeonTests", "TrackNeonUITests"):
+        base_dir = ROOT / mod
+        if not base_dir.exists():
+            continue
+        for f in sorted(base_dir.rglob("*.swift")):
+            rel = f.relative_to(ROOT).as_posix()
+            work[rel] = _strip_swift(f.read_text(encoding="utf-8", errors="ignore"))
+
+    base: dict[str, str] = {}
+    tree = run(["git", "ls-tree", "-r", "--name-only", base_sha], check=False).stdout
+    for rel in tree.splitlines():
+        if rel.endswith(".swift"):
+            show = run(["git", "show", f"{base_sha}:{rel}"], check=False)
+            if show.returncode == 0:
+                base[rel] = _strip_swift(show.stdout)
+
+    def decls(src: dict[str, str]) -> set[str]:
+        d: set[str] = set()
+        for s in src.values():
+            d |= set(re.findall(r"\b(?:func|var|let|class|struct|enum|protocol|actor|typealias|associatedtype)\s+(" + W + ")", s))
+            for l in re.findall(r"\bcase\s+([^\n:{]+)", s):
+                d |= set(re.findall(W, l))
+            for p in re.findall(r"\b(?:func\s+\w+(?:<[^>]*>)?|init\??)\s*\(([\s\S]*?)\)\s*(?:async|throws|->|\{|where|\n)", s):
+                d |= set(re.findall(r"(" + W + r")\s*(?:" + W + r"\s*)?:", p))
+        return d
+
+    def uses(src: dict[str, str]) -> set[tuple[str, str]]:
+        u: set[tuple[str, str]] = set()
+        for s in src.values():
+            u |= {(".", m) for m in re.findall(r"\.(" + W + ")", s)}
+            u |= {("(", m) for m in re.findall(r"(?<![.\w])([a-z]\w*)\(", s)}
+            u |= {(":", m) for m in re.findall(r"[(,]\s*(" + W + r")\s*:", s)}
+        return u
+
+    def labels(src: dict[str, str]) -> dict[str, set[str]]:
+        L: dict[str, set[str]] = {}
+        for s in src.values():
+            for m in re.finditer(r"\bfunc\s+(" + W + r")(?:<[^>]*>)?\s*\(", s):
+                i = m.end()
+                dep = 1
+                j = i
+                while j < len(s) and dep:
+                    dep += (s[j] in "([{") - (s[j] in ")]}")
+                    j += 1
+                L.setdefault(m[1], set()).update(re.findall(r"(?:^|,)\s*(" + W + r")(?:\s+" + W + r")?\s*:", s[i : j - 1]))
+        return L
+
+    D = decls(work)
+    new_uses = uses(work) - uses(base)
+    out: list[str] = []
+    for k, n in sorted(new_uses):
+        if n not in D and n not in ("self", "init"):
+            out.append(f"{k}{n}")
+    types = set().union(*[set(re.findall(r"\b(?:class|struct|enum)\s+(" + W + ")", s)) for s in work.values()]) if work else set()
+    L = labels(work)
+    for f, s in work.items():
+        if base.get(f) == s:
+            continue
+        for t, fn, lbl in re.findall(r"\b([A-Z]\w*)\.(" + W + r")\(\s*(" + W + r")\s*:", s):
+            if t in types and fn in L and lbl not in L[fn]:
+                out.append(f"{t}.{fn}({lbl}:)")
+    return out
+
+
+def cmd_precheck() -> int:
+    errors: list[str] = []
+
+    # 1. Duplicate top-level type in one module (nested types are indented so re.match skips them)
+    type_rx = re.compile(r"(?:(?:public|private|fileprivate|internal|final)\s+)*(?:struct|class|enum|protocol|actor|typealias)\s+(\w+)")
+    for mod in ("TrackNeon/Sources", "TrackNeonWidgets", "TrackNeonTests", "TrackNeonUITests"):
+        seen: dict[str, str] = {}
+        mod_dir = ROOT / mod
+        if not mod_dir.exists():
+            continue
+        for f in sorted(mod_dir.rglob("*.swift")):
+            rel = f.relative_to(ROOT).as_posix()
+            for n, line in enumerate(f.read_text(encoding="utf-8", errors="ignore").splitlines(), 1):
+                m = type_rx.match(line)
+                if not m:
+                    continue
+                if m[1] in seen:
+                    errors.append(f"{mod}: {m[1]} declared twice: {seen[m[1]]} and {rel}:{n}")
+                else:
+                    seen[m[1]] = f"{rel}:{n}"
+
+    # 2. Every exact label a UI test asks for must exist in app source strings or fixture/resource JSON
+    patterns: list[re.Pattern[str]] = []
+    for f in (ROOT / "TrackNeon/Sources").rglob("*.swift"):
+        for lit in re.findall(r'"((?:[^"\\\n]|\\.)*)"', f.read_text(encoding="utf-8", errors="ignore")):
+            parts = re.split(r"\\\((?:[^()]|\([^()]*\))*\)", lit)
+            if any(parts):
+                patterns.append(re.compile(".+".join(re.escape(p) for p in parts)))
+    data_chunks = []
+    for rel_json in ("TrackNeonUITests/Fixtures/demo.json", "TrackNeon/Resources/exercises.json", "TrackNeon/Resources/lifts.json"):
+        jp = ROOT / rel_json
+        if jp.exists():
+            data_chunks.append(jp.read_text(encoding="utf-8", errors="ignore"))
+    data = "\n".join(data_chunks)
+    for f in sorted((ROOT / "TrackNeonUITests").rglob("*.swift")):
+        rel = f.relative_to(ROOT).as_posix()
+        for n, line in enumerate(f.read_text(encoding="utf-8", errors="ignore").splitlines(), 1):
+            code = line.split("//", 1)[0]
+            for label in re.findall(r'\.(?:buttons|staticTexts|textFields)\["([^"\\]+)"\]', code):
+                if f'"{label}"' not in data and not any(p.fullmatch(label) for p in patterns):
+                    errors.append(f'{rel}:{n}: "{label}" is not a label the app has')
+
+    # 3. Warnings only: new undeclared names since last green commit
+    base_sha = _last_green_sha()
+    warnings = _namecheck_warnings(base_sha)
+
+    print(f"Precheck (vs {base_sha[:7]}): Errors: {len(errors)} | Warnings: {len(warnings)}")
+    for e in errors:
+        print("  ERROR: " + e)
+    for w in warnings[:40]:
+        print("  WARN:  " + w)
+    if len(warnings) > 40:
+        print(f"  ... ({len(warnings) - 40} more warnings)")
+    return 1 if errors else 0
 
 
 def cmd_sym(pattern: str) -> int:
@@ -153,7 +305,16 @@ def cmd_audit() -> int:
             if rx.search(txt):
                 issues.append(f"Privacy ({tag}) hit in {f}")
 
-    # 3. Swift / UI hygiene warnings (comment-stripped, app sources only; non-blocking so legit code is never blocked)
+    # 3. CsvImport.swift must never use Calendar.current or a default .current calendar (Thai Buddhist calendar bug)
+    csv_swift = ROOT / "TrackNeon/Sources/Core/CsvImport.swift"
+    if csv_swift.exists():
+        cal_rx = re.compile(r"\bCalendar\.current\b|\bCalendar\s*=\s*\.current\b")
+        for i, raw_line in enumerate(csv_swift.read_text(encoding="utf-8", errors="ignore").splitlines(), 1):
+            code = raw_line.split("//", 1)[0]
+            if cal_rx.search(code):
+                issues.append(f"CsvImport.swift:{i}: CSV years are Gregorian. Use Calendar(identifier: .gregorian).")
+
+    # 4. Swift / UI hygiene warnings (comment-stripped, app sources only; non-blocking so legit code is never blocked)
     warnings: list[str] = []
     smell_pats = [
         ("raw .suggest == true (use resolvedSuggest)", re.compile(r"\.suggest\s*==\s*true")),
@@ -259,7 +420,18 @@ def main() -> int:
         return 1
     cmd = sys.argv[1]
     if cmd == "ship" and len(sys.argv) >= 3:
-        return cmd_ship(" ".join(sys.argv[2:]))
+        args = sys.argv[2:]
+        body = None
+        if len(args) >= 3 and args[-2] in ("--body", "-b"):
+            body = args[-1]
+            title = " ".join(args[:-2])
+        elif len(args) == 2:
+            title, body = args[0], args[1]
+        else:
+            title = " ".join(args)
+        return cmd_ship(title, body)
+    if cmd == "precheck":
+        return cmd_precheck()
     if cmd == "wait":
         return wait_run(int(sys.argv[2]) if len(sys.argv) >= 3 else None)
     if cmd == "status":

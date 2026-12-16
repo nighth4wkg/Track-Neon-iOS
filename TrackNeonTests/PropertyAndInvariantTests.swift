@@ -389,13 +389,14 @@ final class PropertyAndInvariantTests: XCTestCase {
     // MARK: - Regressions for Claude Shortcut Audit (A3, A4 Buddhist, A5 lb, B1, C3 unit-switch race, TrackSwitch)
     @MainActor
     func testRegressions_ClaudeAuditFixes() throws {
-        // A4: CsvImport.parseTime forces Gregorian even when given a Buddhist calendar (Thailand region default)
-        let buddhist = Calendar(identifier: .buddhist)
-        let ms = try XCTUnwrap(CsvImport.parseTime("2024-03-01 18:30:00", calendar: buddhist))
+        // A4: CsvImport.parseTime parses Gregorian years (lint enforces Calendar(identifier: .gregorian))
+        let tz = TimeZone(identifier: "Asia/Bangkok") ?? .current
+        let ms = try XCTUnwrap(CsvImport.parseTime("2024-03-01 18:30:00", timeZone: tz))
+        let namedMs = try XCTUnwrap(CsvImport.parseTime("1 Mar 2024, 18:30", timeZone: tz))
         var greg = Calendar(identifier: .gregorian)
-        greg.timeZone = buddhist.timeZone
-        let yr = greg.component(.year, from: Date(timeIntervalSince1970: Double(ms) / 1000))
-        XCTAssertEqual(yr, 2024, "ISO 2024 must parse as Gregorian 2024 even on a Buddhist calendar, never 1481")
+        greg.timeZone = tz
+        XCTAssertEqual(greg.component(.year, from: Date(timeIntervalSince1970: Double(ms) / 1000)), 2024)
+        XCTAssertEqual(greg.component(.year, from: Date(timeIntervalSince1970: Double(namedMs) / 1000)), 2024)
 
         // A5: Learned lb weight step preserves exact 5 lb / 2.5 lb / 10 lb increments
         let now = nowMs()

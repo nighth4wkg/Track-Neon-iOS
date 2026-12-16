@@ -17,129 +17,152 @@ final class TourAndMotionTests: XCTestCase {
         try? shot.pngRepresentation.write(to: shotDir.appendingPathComponent("\(name).png"))
     }
 
-    private func tapIfExists(_ el: XCUIElement, wait: TimeInterval = 1.5) -> Bool {
-        guard el.waitForExistence(timeout: wait) else { return false }
-        el.tap()
-        usleep(700_000)
-        return true
+    private func tap(_ el: XCUIElement, wait: TimeInterval = 2.5, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(el.waitForExistence(timeout: wait), "Expected element to exist: \(el)", file: file, line: line)
+        if el.exists {
+            el.tap()
+            usleep(700_000)
+        }
+    }
+
+    private func launchDemo() -> XCUIApplication {
+        let bundle = Bundle(for: TourAndMotionTests.self)
+        let repoFixture = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/demo.json").path
+        let demoPath = bundle.path(forResource: "demo", ofType: "json")
+            ?? bundle.path(forResource: "demo", ofType: "json", inDirectory: "Fixtures")
+            ?? (FileManager.default.fileExists(atPath: repoFixture) ? repoFixture : "")
+        XCTAssertFalse(demoPath.isEmpty, "demo.json fixture must exist for UI tests")
+        let app = XCUIApplication()
+        app.launchArguments = ["-ui-testing", "-demoData", demoPath]
+        app.launch()
+        sleep(1)
+        return app
     }
 
     func testDemoTourScreenshots() throws {
-        let bundle = Bundle(for: TourAndMotionTests.self)
-        let demoPath = bundle.path(forResource: "demo", ofType: "json") ?? ""
-
-        let app = XCUIApplication()
-        app.launchArguments = demoPath.isEmpty ? [] : ["-demoData", demoPath]
-        app.launch()
-        sleep(1)
+        let app = launchDemo()
 
         // 01 Home
         snap("01-home")
 
         // 02 New split sheet
-        if tapIfExists(app.buttons["New split"]) {
-            snap("02-new-split")
-            _ = tapIfExists(app.buttons["Close"].firstMatch)
-        }
+        tap(app.buttons["New split"])
+        snap("02-new-split")
+        tap(app.buttons["Close"].firstMatch)
 
-        // 07 Split page (Push) + swipe-back gesture test
-        if tapIfExists(app.buttons["Push"].firstMatch) {
-            snap("07-split")
-            if tapIfExists(app.buttons["Edit"]) {
-                snap("08-split-edit")
-                _ = tapIfExists(app.buttons["Done"])
-            }
-            // Full-screen swipe-back gesture
-            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5))
-            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
-            start.press(forDuration: 0.05, thenDragTo: end)
-            sleep(1)
-        }
+        // 07 Split page (Push) + edit + swipe-back gesture test
+        tap(app.buttons["Push"].firstMatch)
+        snap("07-split")
+        tap(app.buttons["Split options"])
+        tap(app.buttons["Edit split"])
+        snap("08-split-edit")
+        tap(app.buttons["Done"])
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: end)
+        sleep(1)
 
         // 09 Workout
-        if tapIfExists(app.buttons["Start workout"].firstMatch) {
-            snap("09-workout")
+        tap(app.buttons["Start workout"].firstMatch)
+        snap("09-workout")
 
-            // 17 Picker
-            if tapIfExists(app.buttons["Add exercise"].firstMatch) {
-                snap("17-picker")
-                _ = tapIfExists(app.buttons["Close"].firstMatch)
-            }
+        // 17 Picker
+        tap(app.buttons["Add exercise"].firstMatch)
+        snap("17-picker")
+        tap(app.buttons["Close"].firstMatch)
 
-            // 19 Finish guard problem toast
-            if tapIfExists(app.buttons["Finish"].firstMatch) {
-                snap("19-problem-toast")
-            }
+        // 19 Finish guard problem toast
+        tap(app.buttons["Finish"].firstMatch)
+        snap("19-problem-toast")
 
-            // Back to Home
-            _ = tapIfExists(app.buttons["Keep for later"].firstMatch)
-        }
+        // Back to Home
+        tap(app.buttons["Keep for later"].firstMatch)
 
         // 23 History
-        XCTAssertTrue(tapIfExists(app.buttons["History"]), "History tab must exist")
+        tap(app.buttons["History"])
         snap("23-history")
-        if tapIfExists(app.buttons["Filter by date"]) {
-            snap("24-history-filter")
-            _ = tapIfExists(app.buttons["Hide date range"])
-        }
+        tap(app.buttons["Filter by date"])
+        snap("24-history-filter")
+        tap(app.buttons["Hide date range"])
 
         // 32 Progress + XP + Achievements
-        XCTAssertTrue(tapIfExists(app.buttons["Progress"]), "Progress tab must exist")
+        tap(app.buttons["Progress"])
         snap("32-progress")
-        if tapIfExists(app.buttons["Level"]) {
-            snap("34-xp-sheet")
-            _ = tapIfExists(app.buttons["Close"].firstMatch)
-        }
-        if tapIfExists(app.buttons["Badges"]) {
-            snap("35-achievements")
-            _ = tapIfExists(app.buttons["Close"].firstMatch)
-        }
+        tap(app.buttons["Level"])
+        snap("34-xp-sheet")
+        tap(app.buttons["Close"].firstMatch)
+        tap(app.buttons["Badges"])
+        snap("35-achievements")
+        tap(app.buttons["Close"].firstMatch)
 
         // 37 Rank + expanded + Share
-        XCTAssertTrue(tapIfExists(app.buttons["Rank"]), "Rank tab must exist")
+        tap(app.buttons["Rank"])
         snap("37-rank")
-        if tapIfExists(app.buttons["Chest"]) {
-            snap("38-rank-open")
-        }
-        if tapIfExists(app.buttons["Share your rank"]) {
-            snap("41-share")
-            _ = tapIfExists(app.buttons["Close"].firstMatch)
-        }
+        tap(app.buttons["Chest"])
+        snap("38-rank-open")
+        tap(app.buttons["Close"].firstMatch)
+        tap(app.buttons["Share your rank"])
+        snap("41-share")
+        tap(app.buttons["Close"].firstMatch)
 
         // 42 Settings (Training / Data / About / Rest / Motion / Privacy)
-        XCTAssertTrue(tapIfExists(app.buttons["Home"]), "Home tab must exist")
-        XCTAssertTrue(tapIfExists(app.buttons["Settings"]), "Settings button must exist")
+        tap(app.buttons["Home"])
+        tap(app.buttons["Settings"])
         snap("42-settings")
-        if tapIfExists(app.buttons["Rest timer"]) {
-            snap("43-rest-timer")
-            _ = tapIfExists(app.buttons["Close"].firstMatch)
+        tap(app.buttons["Rest timer"])
+        snap("43-rest-timer")
+        tap(app.buttons["Close"].firstMatch)
+        tap(app.buttons["Data"])
+        snap("45-settings-data")
+        tap(app.buttons["About"])
+        snap("50-settings-about")
+        tap(app.buttons["Motion"])
+        snap("52-motion")
+        tap(app.buttons["Close"].firstMatch)
+        tap(app.buttons["Privacy"])
+        snap("51-privacy")
+    }
+
+    func testEditWorkoutErrorShot() throws {
+        continueAfterFailure = false
+        let app = launchDemo()
+
+        tap(app.buttons["History"])
+        let firstSession = app.staticTexts["Legs"].firstMatch
+        if !firstSession.waitForExistence(timeout: 2.0) || !firstSession.isHittable {
+            app.swipeUp()
+            usleep(500_000)
         }
-        if tapIfExists(app.buttons["Data"]) {
-            snap("45-settings-data")
-        }
-        if tapIfExists(app.buttons["About"]) {
-            snap("50-settings-about")
-            if tapIfExists(app.buttons["Motion"]) {
-                snap("52-motion")
-                _ = tapIfExists(app.buttons["Close"].firstMatch)
-            }
-            if tapIfExists(app.buttons["Privacy"]) {
-                snap("51-privacy")
-            }
-        }
+        tap(firstSession)
+        tap(app.buttons["Workout options"])
+        tap(app.buttons["Edit workout"])
+
+        let repsField = app.textFields["Reps, set 1"]
+        tap(repsField)
+        repsField.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4))
+        tap(app.buttons["Save"])
+
+        let errText = app.staticTexts
+            .matching(NSPredicate(format: "label CONTAINS 'Enter reps first.'"))
+            .firstMatch
+        XCTAssertTrue(errText.waitForExistence(timeout: 2.0), "Red Save error text must be visible after clearing Reps")
+        XCTAssertGreaterThan(errText.frame.height, 0, "Red Save error text must have non-zero visible height")
+        snap("edit-workout-error")
     }
 
     func testEmptyStatesTour() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-emptyData"]
+        app.launchArguments = ["-ui-testing", "-emptyData"]
         app.launch()
         sleep(1)
         snap("62-empty-home")
-        XCTAssertTrue(tapIfExists(app.buttons["History"]), "Empty History tab must exist")
+        tap(app.buttons["History"])
         snap("63-empty-history")
-        XCTAssertTrue(tapIfExists(app.buttons["Progress"]), "Empty Progress tab must exist")
+        tap(app.buttons["Progress"])
         snap("64-empty-progress")
-        XCTAssertTrue(tapIfExists(app.buttons["Rank"]), "Empty Rank tab must exist")
+        tap(app.buttons["Rank"])
         snap("65-empty-rank")
     }
 }

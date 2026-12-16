@@ -114,11 +114,11 @@ enum CsvImport {
         return Double(text)
     }
 
-    static func parseTime(_ value: String, calendar sourceCalendar: Calendar = .current) -> Int64? {
+    static func parseTime(_ value: String, timeZone: TimeZone = .current) -> Int64? {
         let t = value.trimmingCharacters(in: .whitespacesAndNewlines)
         if t.isEmpty { return nil }
         var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = sourceCalendar.timeZone
+        cal.timeZone = timeZone
 
         func buildDate(y: Int, m: Int, d: Int, h: Int, min: Int, s: Int) -> Int64? {
             let comps = DateComponents(year: y, month: m, day: d, hour: h, minute: min, second: s)
