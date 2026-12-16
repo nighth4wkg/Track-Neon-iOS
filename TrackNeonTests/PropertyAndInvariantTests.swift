@@ -407,10 +407,38 @@ final class PropertyAndInvariantTests: XCTestCase {
         let stepKg = SuggestedSets.weightStep(sessions: lbSessions, name: "Bench press", unit: .lb, currentKg: 110.0 / Limits.lbPerKg)
         XCTAssertEqual(stepKg * Limits.lbPerKg, 5.0, accuracy: 0.02, "Learned 5 lb step must stay 5.0 lb, not 4.96 lb")
 
-        // A3: Exercise name > 100 chars is clamped to Limits.name and passes validateTraining
-        let longName = String(repeating: "A", count: 140)
-        let clampedEx = Sets.newExercise(longName)
-        XCTAssertEqual(clampedEx.name.count, Limits.name)
+        // A3: Swap > Always with a 140-char name clamps the split & active exercise so validateTraining still passes
+        let savedState = TrackStore.shared.state
+        defer { TrackStore.shared.commit { _ in savedState } }
+        let targetEx = Exercise(id: "ex_a3", name: "Bench press", sets: [TrainingSet(kg: 80, reps: 8, rir: 1, done: false)])
+        let splitA3 = Split(id: "sp_a3", name: "Push", exercises: [targetEx])
+        let activeA3 = Session(id: "sess_a3", splitId: splitA3.id, name: splitA3.name, exercises: [targetEx], startedAt: now)
+        var stateA3 = Training.initial
+        stateA3.splits = [splitA3]
+        stateA3.active = activeA3
+        TrackStore.shared.commit { _ in stateA3 }
+        let workoutVC = WorkoutViewController()
+        workoutVC.swapFor = .always
+        workoutVC.performSwap(target: targetEx, newName: String(repeating: "A", count: 140), inSplit: true, confirm: false)
+        XCTAssertEqual(TrackStore.shared.state.splits.first?.exercises.first?.name.count, Limits.name)
+        XCTAssertEqual(TrackStore.shared.state.active?.exercises.first?.name.count, Limits.name)
+        XCTAssertNoThrow(try validateTraining(TrackStore.shared.state), "Swap > Always with >100-char name must still pass validateTraining")
+
+        // C7: unreadableFiles() exports main + extra copies with unchanged bytes so Backup.parse still accepts a {"live","sessions"} main copy
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("track-c7-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+        let liveObj = try JSONSerialization.jsonObject(with: JSONEncoder().encode(Training.initial))
+        let mainBytes = try JSONSerialization.data(withJSONObject: ["live": liveObj, "sessions": []], options: [.sortedKeys])
+        let extraBytes = Data("{\"corrupt\":true}".utf8)
+        try mainBytes.write(to: tmpDir.appendingPathComponent("track-neon-unreadable.json"))
+        try extraBytes.write(to: tmpDir.appendingPathComponent("track-neon-unreadable-1700000000000.json"))
+        let c7Store = TrackStore(directory: tmpDir)
+        let exported = c7Store.unreadableFiles()
+        XCTAssertEqual(exported.count, 2, "Main copy and extra copy must be exported as separate files")
+        XCTAssertEqual(exported[0].data, mainBytes, "Main copy bytes must be unchanged")
+        XCTAssertEqual(exported[1].data, extraBytes, "Extra copy bytes must be unchanged")
+        XCTAssertNoThrow(try Backup.parse(exported[0].data), "Valid {live,sessions} main copy must still pass Backup.parse")
 
         // TrackSwitch: toggling updates isOn and VoiceOver accessibilityValue
         let sw = TrackSwitch(isOn: false)

@@ -468,20 +468,24 @@ final class TrackStore {
     }
 
     func unreadableData() -> Data? {
-        let main = try? Data(contentsOf: unreadableURL)
+        try? Data(contentsOf: unreadableURL)
+    }
+
+    func unreadableFiles() -> [(name: String, data: Data)] {
+        var out: [(name: String, data: Data)] = []
+        if let main = try? Data(contentsOf: unreadableURL) {
+            out.append((unreadableURL.lastPathComponent, main))
+        }
         let dir = unreadableURL.deletingLastPathComponent()
-        let extras: [(String, Data)] = ((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [])
+        let extras = ((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [])
             .filter { $0.lastPathComponent.hasPrefix("track-neon-unreadable-") }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
-            .compactMap { url in (try? Data(contentsOf: url)).map { (url.lastPathComponent, $0) } }
-        if extras.isEmpty { return main }
-        func decodeAny(_ data: Data) -> Any {
-            (try? JSONSerialization.jsonObject(with: data)) ?? String(data: data, encoding: .utf8) ?? data.base64EncodedString()
+        for url in extras {
+            if let data = try? Data(contentsOf: url) {
+                out.append((url.lastPathComponent, data))
+            }
         }
-        var bundle: [String: Any] = [:]
-        if let main { bundle[unreadableURL.lastPathComponent] = decodeAny(main) }
-        for (name, data) in extras { bundle[name] = decodeAny(data) }
-        return try? JSONSerialization.data(withJSONObject: bundle, options: [.prettyPrinted, .sortedKeys])
+        return out
     }
 
     func removeUnreadable() -> [(URL, Data)]? {

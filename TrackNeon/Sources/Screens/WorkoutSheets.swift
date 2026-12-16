@@ -332,7 +332,7 @@ extension WorkoutViewController {
         present(picker, animated: true)
     }
 
-    private func performSwap(target: Exercise, newName: String, inSplit: Bool) {
+    func performSwap(target: Exercise, newName: String, inSplit: Bool, confirm: Bool = true) {
         let cleanName = String(newName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Limits.name))
         let todayOnly = inSplit && swapFor == .today
         func apply() {
@@ -365,8 +365,8 @@ extension WorkoutViewController {
                 ToastManager.shared.error(error.localizedDescription)
             }
         }
-        if !todayOnly && inSplit {
-            presentAsk(from: self, title: "Use \(newName) instead?", message: "Your split changes too.", action: "Swap") { yes in
+        if confirm && !todayOnly && inSplit {
+            presentAsk(from: self, title: "Use \(cleanName) instead?", message: "Your split changes too.", action: "Swap") { yes in
                 if yes { apply() }
             }
         } else {

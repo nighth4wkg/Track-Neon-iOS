@@ -551,20 +551,29 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
     }
 
     private func exportUnreadable() {
-        guard let data = TrackStore.shared.unreadableData() else {
+        let copies = TrackStore.shared.unreadableFiles()
+        guard !copies.isEmpty else {
             ToastManager.shared.error("Can’t read the kept copy.")
             return
         }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("track-unreadable-\(Metrics.dayKey(nowMs())).json")
+        let day = Metrics.dayKey(nowMs())
+        var urls: [URL] = []
         do {
-            try data.write(to: url, options: .atomic)
+            for copy in copies {
+                let name = copy.name == "track-neon-unreadable.json" ? "track-unreadable-\(day).json" : copy.name
+                let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+                try copy.data.write(to: url, options: .atomic)
+                urls.append(url)
+            }
         } catch {
+            for u in urls { try? FileManager.default.removeItem(at: u) }
             ToastManager.shared.error("Could not export kept copy.")
             return
         }
-        let act = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        let exportedURLs = urls
+        let act = UIActivityViewController(activityItems: exportedURLs, applicationActivities: nil)
         act.completionWithItemsHandler = { _, completed, _, err in
-            try? FileManager.default.removeItem(at: url)
+            for u in exportedURLs { try? FileManager.default.removeItem(at: u) }
             DispatchQueue.main.async {
                 if err != nil { ToastManager.shared.error("Could not export kept copy.") }
                 else if completed { ToastManager.shared.toast("Kept copy exported") }
