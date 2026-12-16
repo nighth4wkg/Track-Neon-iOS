@@ -650,10 +650,11 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             return TrainingEngine.validSet(s) ? "\(Format.displayWeight(s.kg, unit: unit))×\(s.reps!)" : nil
         }
         func stepFor(_ ex: Exercise) -> Double {
-            let k = LiftDetection.shared.nameKey(ex.name)
-            if let custom = data.settings.steps?[k] { return custom }
+            let exKey = LiftDetection.shared.exerciseKey(ex.name)
+            let legacyKey = LiftDetection.shared.nameKey(ex.name)
+            if let custom = data.settings.steps?[exKey] ?? data.settings.steps?[legacyKey] { return custom }
             let currentKg = ex.sets.compactMap(\.kg).last ?? lastExercise(for: ex)?.sets.compactMap(\.kg).last
-            let cacheKey = "\(k)|\(unit.rawValue)|\(Int((currentKg ?? -1) * 10))"
+            let cacheKey = "\(exKey)|\(unit.rawValue)|\(Int((currentKg ?? -1) * 10))"
             if let hit = cachedWeightSteps[cacheKey] { return hit }
             let computed = SuggestedSets.weightStep(sessions: data.sessions, active: workout, name: ex.name, unit: unit, currentKg: currentKg)
             cachedWeightSteps[cacheKey] = computed
@@ -738,7 +739,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             let repsOnlyFlag = isRepsOnly(ex.name)
             let muscleName = LiftDetection.shared.musclesFor(ex.name, choices: data.settings.lifts ?? [:]).first ?? "Exercise"
             let prKg = records[LiftDetection.shared.exerciseKey(ex.name)]
-            let setupNote = data.settings.notes?[LiftDetection.shared.nameKey(ex.name)]
+            let setupNote = data.settings.notes?[LiftDetection.shared.exerciseKey(ex.name)] ?? data.settings.notes?[LiftDetection.shared.nameKey(ex.name)]
 
             let cfg = ExerciseCardView.Config(
                 exercise: ex,

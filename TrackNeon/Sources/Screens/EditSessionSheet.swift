@@ -4,7 +4,7 @@ import UIKit
 /// (< | Title + meta | green Save pill, numbered TileRingView closed cards, open header with top-right ...,
 /// Set | kg | Reps | RIR | Done grid where swipe-left swaps ✓ -> red × without shifting columns, centered + Add set,
 /// smooth Motion.glideList animations, and Undo on set remove, exercise remove, and Save).
-final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
+final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, SwipeBackGuard {
     private let sessionId: String
     private let sessionName: String
     private let durationMinutes: Int
@@ -23,6 +23,13 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
     private let scrollView = UIScrollView()
     private let stack = UIStackView()
     private let errorLabel = makeLabel("", font: Tokens.Font.t14, color: Tokens.Color.red)
+    private lazy var errorBox: UIStackView = {
+        let s = UIStackView(arrangedSubviews: [errorLabel, spacer(Tokens.Space.s3)])
+        s.axis = .vertical
+        s.spacing = 0
+        s.isHidden = true
+        return s
+    }()
     private var pinBehavior: PinHeaderBehavior!
 
     private struct CardSlot {
@@ -54,7 +61,7 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
     private var errorText = "" {
         didSet {
             errorLabel.text = errorText
-            errorLabel.isHidden = errorText.isEmpty
+            errorBox.isHidden = errorText.isEmpty
         }
     }
 
@@ -194,6 +201,12 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
         applyKeyboardInset(from: note, to: scrollView)
     }
 
+    func shouldAllowSwipeBack() -> Bool {
+        guard hasUnsavedChanges else { return true }
+        handleBack()
+        return false
+    }
+
     private func handleBack() {
         view.endEditing(true)
         guard hasUnsavedChanges else {
@@ -237,10 +250,8 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate {
             self.setArmUpdaters = [:]
             self.swipeHandlers = []
 
-            if !self.errorText.isEmpty {
-                self.stack.addArrangedSubview(self.errorLabel)
-                self.stack.addArrangedSubview(spacer(Tokens.Space.s3))
-            }
+            self.stack.addArrangedSubview(self.errorBox)
+            self.errorBox.isHidden = self.errorText.isEmpty
 
             let list = UIStackView()
             list.axis = .vertical

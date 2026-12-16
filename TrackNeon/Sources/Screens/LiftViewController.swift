@@ -190,9 +190,9 @@ final class LiftViewController: UIViewController, UIScrollViewDelegate {
 
             let factor: Double = unit == .lb ? Limits.lbPerKg : 1.0
             let dispLatest = Int((latest * factor).rounded())
-            cStack.addArrangedSubview(makeLabel("Estimated 1RM", font: Tokens.Font.t14, color: Tokens.Color.muted))
+            cStack.addArrangedSubview(makeLabel(dispLatest > 0 ? "Estimated 1RM" : "Bodyweight lift", font: Tokens.Font.t14, color: Tokens.Color.muted))
             cStack.addArrangedSubview(spacer(Tokens.Space.s2))
-            cStack.addArrangedSubview(makeLabel("\(Format.number(dispLatest)) \(unit.rawValue)", font: Tokens.Font.t28))
+            cStack.addArrangedSubview(makeLabel(dispLatest > 0 ? "\(Format.number(dispLatest)) \(unit.rawValue)" : "Bodyweight", font: Tokens.Font.t28))
 
             let gainText: String
             let gainColor: UIColor

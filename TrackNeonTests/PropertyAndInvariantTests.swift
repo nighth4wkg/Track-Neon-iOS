@@ -203,6 +203,7 @@ final class PropertyAndInvariantTests: XCTestCase {
                 do {
                     let res = try CsvImport.importCsv(text: csv, existing: .initial, unit: .kg, library: LiftDetection.shared.withOwnNames(.initial))
                     XCTAssertEqual(res.sessions.count, 1)
+                    XCTAssertEqual(res.sets, expectedWorkingRows, "Warm-up sets must be excluded from imported set count")
                     var candidate = Training.initial
                     candidate.sessions = res.sessions
                     try validateTraining(candidate)
@@ -210,6 +211,11 @@ final class PropertyAndInvariantTests: XCTestCase {
                     XCTFail("Valid randomized CSV failed on trial \(trial): \(error)")
                 }
             }
+        }
+
+        // Malformed / garbage inputs must throw cleanly, never crash
+        for garbage in ["", ",,,", "Date,Workout Name\nbad", "\"unterminated,quote\n1,2,3", "title,start_time,exercise_title,reps,weight_kg\nA,not-a-date,Bench,8,60"] {
+            XCTAssertThrowsError(try CsvImport.importCsv(text: garbage, existing: .initial, unit: .kg, library: []))
         }
     }
 
@@ -378,5 +384,25 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertEqual(numField.text, "1")
         let secondAllow = numField.textField(numField, shouldChangeCharactersIn: NSRange(location: 1, length: 0), replacementString: "0")
         XCTAssertTrue(secondAllow)
+    }
+
+    // MARK: - Regressions for Claude Shortcut Audit (A3, A4, A5, TrackSwitch)
+    func testRegressions_ClaudeAuditFixes() throws {
+        // A4: CsvImport.parseTime always parses Gregorian years (even on Buddhist calendar regions)
+        let ms = try XCTUnwrap(CsvImport.parseTime("2024-03-01 18:30:00"))
+        var greg = Calendar(identifier: .gregorian)
+        greg.timeZone = TimeZone.current
+        let yr = greg.component(.year, from: Date(timeIntervalSince1970: Double(ms) / 1000))
+        XCTAssertEqual(yr, 2024, "ISO 2024 must parse as Gregorian 2024, never 1481")
+
+        // A5: Learned lb weight step preserves exact 5 lb / 2.5 lb / 10 lb increments
+        let now = nowMs()
+        let lbSessions = [100.0, 105.0, 110.0, 115.0].enumerated().map { idx, lb in
+            Session(id: "lb\(idx)", splitId: "sp", name: "Push", exercises: [
+                Exercise(name: "Bench press", sets: [TrainingSet(kg: lb / Limits.lbPerKg, reps: 8, rir: 1, done: true)]),
+            ], startedAt: now - Int64(idx + 1) * 86_400_000, finishedAt: now - Int64(idx + 1) * 86_400_000 + 3_600_000)
+        }
+        let stepKg = SuggestedSets.weightStep(sessions: lbSessions, name: "Bench press", unit: .lb, currentKg: 110.0 / Limits.lbPerKg)
+        XCTAssertEqual(stepKg * Limits.lbPerKg, 5.0, accuracy: 0.02, "Learned 5 lb step must stay 5.0 lb, not 4.96 lb")
     }
 }

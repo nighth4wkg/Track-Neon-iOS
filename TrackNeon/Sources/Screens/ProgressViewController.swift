@@ -148,19 +148,6 @@ final class ProgressViewController: UIViewController {
         }
     }
 
-    private func inPeriod(_ session: Session, at time: Int64) -> Bool {
-        guard let fin = session.finishedAt else { return false }
-        switch period {
-        case .day:   return Metrics.dayKey(fin) == Metrics.dayKey(time)
-        case .week:  return Metrics.weekStart(fin) == Metrics.weekStart(time)
-        case .month:
-            let cal = Calendar.current
-            let a = cal.dateComponents([.year, .month], from: Date(timeIntervalSince1970: Double(fin) / 1000))
-            let b = cal.dateComponents([.year, .month], from: Date(timeIntervalSince1970: Double(time) / 1000))
-            return a.year == b.year && a.month == b.month
-        }
-    }
-
     private func refreshChart(animated: Bool) {
         let data = TrackStore.shared.state
         let card = makeChartCard(sessions: data.sessions, unit: data.settings.unit, now: nowMs())
@@ -299,7 +286,7 @@ final class ProgressViewController: UIViewController {
     private func shortBarValue(_ value: Double, unit: WeightUnit) -> String {
         switch measure {
         case .volume:
-            let shown = unit == .lb ? value * 2.20462262185 : value
+            let shown = unit == .lb ? value * Limits.lbPerKg : value
             if shown >= 1000 {
                 let k = shown / 1000
                 let str = k >= 10 ? String(format: "%.0f", k) : String(format: "%.1f", k).replacingOccurrences(of: ".0", with: "")
@@ -333,7 +320,7 @@ final class ProgressViewController: UIViewController {
         let cal = Calendar.current
         let nowDate = Date(timeIntervalSince1970: Double(now) / 1000)
         struct BarBucket { let label: String; let full: String; let from: Int64; let to: Int64 }
-        struct BarItem { let label: String; let full: String; let value: Double }
+        struct BarItem { let label: String; let full: String; let value: Double; let hasSessions: Bool }
         var buckets: [BarBucket] = []
 
         switch period {
@@ -378,16 +365,18 @@ final class ProgressViewController: UIViewController {
 
         // Single-pass bucketing over sessions (O(sessions) instead of O(bars * sessions))
         var totals = Array(repeating: 0.0, count: buckets.count)
+        var hasSession = Array(repeating: false, count: buckets.count)
         if let minFrom = buckets.first?.from, let maxTo = buckets.last?.to {
             for s in sessions {
                 guard let f = s.finishedAt, f >= minFrom && f < maxTo else { continue }
                 for (i, b) in buckets.enumerated() where f >= b.from && f < b.to {
                     totals[i] += amount([s])
+                    hasSession[i] = true
                     break
                 }
             }
         }
-        let bars: [BarItem] = zip(buckets, totals).map { BarItem(label: $0.label, full: $0.full, value: $1) }
+        let bars: [BarItem] = buckets.enumerated().map { BarItem(label: $1.label, full: $1.full, value: totals[$0], hasSessions: hasSession[$0]) }
 
         let lastIdx = max(0, bars.count - 1)
         let activeIdx = (selectedBarIndex != nil && selectedBarIndex! < bars.count) ? selectedBarIndex! : lastIdx
@@ -410,7 +399,7 @@ final class ProgressViewController: UIViewController {
         let deltaText: String
         let deltaColor: UIColor
         if activeBar.value == 0 {
-            deltaText = "Nothing logged"
+            deltaText = activeBar.hasSessions ? "Bodyweight only" : "Nothing logged"
             deltaColor = Tokens.Color.muted
         } else if let pct {
             let prevName = activeIdx > 0 ? bars[activeIdx - 1].label : "prev"

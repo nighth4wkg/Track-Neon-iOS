@@ -157,8 +157,9 @@ extension WorkoutViewController {
         }, for: .touchUpInside)
         card1.addRow(swapRow)
 
-        let noteKey = LiftDetection.shared.nameKey(ex.name)
-        let currentNote = data.settings.notes?[noteKey] ?? ""
+        let noteKey = LiftDetection.shared.exerciseKey(ex.name)
+        let legacyNoteKey = LiftDetection.shared.nameKey(ex.name)
+        let currentNote = data.settings.notes?[noteKey] ?? data.settings.notes?[legacyNoteKey] ?? ""
         let noteRow = ListRowButton(
             title: "Setup note",
             value: currentNote.isEmpty ? "Add" : currentNote,
@@ -191,24 +192,31 @@ extension WorkoutViewController {
         card1.addRow(sidesRow)
 
         if data.settings.resolvedSuggest {
-            let key = LiftDetection.shared.nameKey(ex.name)
-            let isAuto = data.settings.steps?[key] == nil
+            let exKey = LiftDetection.shared.exerciseKey(ex.name)
+            let legacyKey = LiftDetection.shared.nameKey(ex.name)
+            let isAuto = (data.settings.steps?[exKey] ?? data.settings.steps?[legacyKey]) == nil
             let stepRow = ListRowButton(title: "Weight step", value: "\(isAuto ? "Auto\(Format.dot)" : "")\(Format.displayWeight(step, unit: unit)) \(unit.rawValue)")
             stepRow.addAction(UIAction { [weak stepRow] _ in
                 let choices: [Double] = unit == .lb ? SuggestedSets.stepsLb.map { $0 / Limits.lbPerKg } : SuggestedSets.stepsKg
                 TrackStore.shared.commit { s in
                     var n = s
                     var steps = n.settings.steps ?? [:]
-                    let own = steps[key]
+                    let own = steps[exKey] ?? steps[legacyKey]
                     let nextIdx = own == nil ? 0 : ((choices.firstIndex(where: { abs($0 - own!) < SuggestedSets.near }) ?? -1) + 1)
-                    if nextIdx < choices.count { steps[key] = choices[nextIdx] } else { steps.removeValue(forKey: key) }
+                    steps.removeValue(forKey: legacyKey)
+                    if nextIdx < choices.count { steps[exKey] = choices[nextIdx] } else { steps.removeValue(forKey: exKey) }
                     n.settings.steps = steps.isEmpty ? nil : steps
                     return n
                 }
                 let curState = TrackStore.shared.state
-                let curKg = liveExercise()?.sets.compactMap(\.kg).last
-                let updatedStep = curState.settings.steps?[key] ?? SuggestedSets.weightStep(sessions: curState.sessions, active: curState.active, name: ex.name, unit: unit, currentKg: curKg)
-                let autoNow = TrackStore.shared.state.settings.steps?[key] == nil
+                let prevKg = curState.active.flatMap { act in
+                    TrainingEngine.latestSplitSession(curState.sessions, splitId: act.splitId)?
+                        .exercises.first(where: { $0.id == ex.id || LiftDetection.shared.exerciseKey($0.name) == exKey })?
+                        .sets.compactMap(\.kg).last
+                }
+                let curKg = liveExercise()?.sets.compactMap(\.kg).last ?? prevKg
+                let updatedStep = curState.settings.steps?[exKey] ?? curState.settings.steps?[legacyKey] ?? SuggestedSets.weightStep(sessions: curState.sessions, active: curState.active, name: ex.name, unit: unit, currentKg: curKg)
+                let autoNow = (curState.settings.steps?[exKey] ?? curState.settings.steps?[legacyKey]) == nil
                 stepRow?.valueLabel.text = "\(autoNow ? "Auto\(Format.dot)" : "")\(Format.displayWeight(updatedStep, unit: unit)) \(unit.rawValue)"
             }, for: .touchUpInside)
             card1.addRow(stepRow)
@@ -238,8 +246,9 @@ extension WorkoutViewController {
     }
 
     func openSetupNoteSheet(_ ex: Exercise) {
-        let key = LiftDetection.shared.nameKey(ex.name)
-        let existing = TrackStore.shared.state.settings.notes?[key] ?? ""
+        let key = LiftDetection.shared.exerciseKey(ex.name)
+        let legacyKey = LiftDetection.shared.nameKey(ex.name)
+        let existing = TrackStore.shared.state.settings.notes?[key] ?? TrackStore.shared.state.settings.notes?[legacyKey] ?? ""
         let sheet = TrackSheetController(title: "Setup note", subtitle: ex.name)
         let field = SunkField(placeholder: "Seat 4 · Wrist cuff · 1s pause")
         field.text = existing
@@ -254,6 +263,7 @@ extension WorkoutViewController {
             TrackStore.shared.commit { s in
                 var n = s
                 var map = n.settings.notes ?? [:]
+                map.removeValue(forKey: legacyKey)
                 if text.isEmpty {
                     map.removeValue(forKey: key)
                 } else {
@@ -277,6 +287,7 @@ extension WorkoutViewController {
                     var n = s
                     var map = n.settings.notes ?? [:]
                     map.removeValue(forKey: key)
+                    map.removeValue(forKey: legacyKey)
                     n.settings.notes = map.isEmpty ? nil : map
                     return n
                 }
@@ -322,6 +333,7 @@ extension WorkoutViewController {
     }
 
     private func performSwap(target: Exercise, newName: String, inSplit: Bool) {
+        let cleanName = String(newName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Limits.name))
         let todayOnly = inSplit && swapFor == .today
         func apply() {
             guard let active = TrackStore.shared.state.active else { return }
@@ -330,14 +342,14 @@ extension WorkoutViewController {
             let keptId = newId()
             let splitName = todayOnly ? nil : TrackStore.shared.state.splits.first(where: { $0.id == splitId })?.exercises.first(where: { $0.id == target.id })?.name
             do {
-                var swapped = try TrainingEngine.swapActiveExercise(TrackStore.shared.state, id: target.id, name: newName, was: todayOnly ? (before.was ?? before.name) : nil, keptId: keptId)
+                var swapped = try TrainingEngine.swapActiveExercise(TrackStore.shared.state, id: target.id, name: cleanName, was: todayOnly ? (before.was ?? before.name) : nil, keptId: keptId)
                 if !todayOnly {
                     swapped.splits = swapped.splits.map { sp in
                         guard sp.id == splitId else { return sp }
                         var c = sp
                         c.exercises = sp.exercises.map { ex in
                             guard ex.id == target.id else { return ex }
-                            var e = ex; e.name = newName; return e
+                            var e = ex; e.name = cleanName; return e
                         }
                         return c
                     }

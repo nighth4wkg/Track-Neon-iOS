@@ -212,11 +212,13 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         genCard.addRow(ListRowButton(title: "Weight unit", trailingView: uSeg, minHeight: Tokens.Size.rowControl))
 
         let minus = ControlButton(icon: Tokens.symbol("minus", size: Tokens.IconSize.medium), flat: true)
+        minus.accessibilityLabel = "Decrease weekly goal"
         minus.isEnabled = settings.weeklyGoal > Limits.weeklyGoalMin
         minus.addAction(UIAction { _ in
             TrackStore.shared.commit { s in var n = s; n.settings.weeklyGoal = max(Limits.weeklyGoalMin, n.settings.weeklyGoal - 1); return n }
         }, for: .touchUpInside)
         let plus = ControlButton(icon: Tokens.symbol("plus", size: Tokens.IconSize.medium), flat: true)
+        plus.accessibilityLabel = "Increase weekly goal"
         plus.isEnabled = settings.weeklyGoal < Limits.weeklyGoalMax
         plus.addAction(UIAction { _ in
             TrackStore.shared.commit { s in var n = s; n.settings.weeklyGoal = min(Limits.weeklyGoalMax, n.settings.weeklyGoal + 1); return n }
@@ -282,6 +284,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         let rgDiv = HairlineView()
         let repGoal = settings.resolvedRepGoal
         let minusRep = ControlButton(icon: Tokens.symbol("minus", size: Tokens.IconSize.medium), flat: true)
+        minusRep.accessibilityLabel = "Decrease rep goal"
         minusRep.isEnabled = repGoal > Limits.repGoalMin
         minusRep.addAction(UIAction { _ in
             TrackStore.shared.commit { s in
@@ -291,6 +294,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
             }
         }, for: .touchUpInside)
         let plusRep = ControlButton(icon: Tokens.symbol("plus", size: Tokens.IconSize.medium), flat: true)
+        plusRep.accessibilityLabel = "Increase rep goal"
         plusRep.isEnabled = repGoal < Limits.repGoalMax
         plusRep.addAction(UIAction { _ in
             TrackStore.shared.commit { s in
@@ -605,7 +609,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
             let parsed = try Backup.parse(data)
             openRestoreSheet(name: url.lastPathComponent, backup: parsed)
         } catch {
-            ToastManager.shared.error("Not a Track backup file.")
+            ToastManager.shared.error(error.localizedDescription)
         }
     }
 
@@ -686,6 +690,12 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
             TrackStore.shared.commit { _ in next }
             ToastManager.shared.offerUndo(add ? "Backup added." : "Backup restored.") {
                 TrackStore.shared.commit { _ in before }
+                if !add, let until = before.restUntil, until > nowMs(), let act = before.active {
+                    let doneSets = act.exercises.reduce(0) { $0 + Sets.doneCount($1.sets) }
+                    let plannedSets = Sets.plannedCount(act.exercises)
+                    RestAlert.schedule(until: until)
+                    RestLive.start(workout: act.name, until: until, duration: before.settings.restSeconds, setsDone: doneSets, setsPlanned: plannedSets)
+                }
                 return true
             }
         } catch {

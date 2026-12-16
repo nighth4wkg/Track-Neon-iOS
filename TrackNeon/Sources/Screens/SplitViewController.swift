@@ -17,6 +17,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
     private var editingMode = false
     private var expandedExId: String?
     private var armedExId: String?
+    private var exArmUpdaters: [String: (Bool) -> Void] = [:]
     private var swipeHandlers: [SwipeArmHandler] = []
     private var nameProblem: String?
 
@@ -131,6 +132,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
 
     private func render() {
         swipeHandlers.removeAll()
+        exArmUpdaters.removeAll()
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let data = TrackStore.shared.state
         guard let split = data.splits.first(where: { $0.id == splitId }) else {
@@ -153,11 +155,12 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
 
         dockBtn.isHidden = editing
         fadeOverlay.isHidden = editing
-        dockBtn.isEnabled = !split.exercises.isEmpty
+        dockBtn.isEnabled = data.active != nil || !split.exercises.isEmpty
         dockBtn.title = data.active != nil ? "Workout in progress" : "Start workout"
         ToastManager.shared.setBottomBarHeight(editing ? 0 : Tokens.Size.primary)
 
         if editing {
+            nameProblem = nil
             stack.addArrangedSubview(makeLabel("Split name", font: Tokens.Font.t14, color: Tokens.Color.muted))
             stack.addArrangedSubview(spacer(Tokens.Space.s2))
             let field = SunkField(placeholder: "Split name")
@@ -292,13 +295,19 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                                 self.render()
                             }
                         }, for: .touchUpInside)
+                        exArmUpdaters[ex.id] = { [weak trashBtn] on in
+                            trashBtn?.isHidden = !on
+                        }
                         let handler = SwipeArmHandler(
                             view: card,
                             armed: { [weak self] in self?.armedExId == ex.id },
-                            setArmed: { [weak self, weak trashBtn] on in
+                            setArmed: { [weak self] on in
                                 guard let self else { return }
-                                self.armedExId = on ? ex.id : nil
-                                trashBtn?.isHidden = !on
+                                let prev = self.armedExId
+                                let next = on ? ex.id : nil
+                                self.armedExId = next
+                                if let prev, prev != next { self.exArmUpdaters[prev]?(false) }
+                                if let next { self.exArmUpdaters[next]?(true) } else { self.exArmUpdaters[ex.id]?(false) }
                             }
                         )
                         swipeHandlers.append(handler)
@@ -313,6 +322,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                         cardStack.addArrangedSubview(HairlineView())
                         let count = Sets.setCount(ex.sets)
                         let minus = ControlButton(icon: Tokens.symbol("minus", size: Tokens.IconSize.medium), flat: true)
+                        minus.accessibilityLabel = "Decrease sets for \(ex.name)"
                         minus.isEnabled = count > 1
                         minus.addAction(UIAction { [weak self] _ in
                             self?.updateSplit { s in
@@ -329,6 +339,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                         let countLbl = makeLabel("\(count) \(count == 1 ? "set" : "sets")", font: Tokens.Font.t14Num)
                         countLbl.textAlignment = .center
                         let plus = ControlButton(icon: Tokens.symbol("plus", size: Tokens.IconSize.medium), flat: true)
+                        plus.accessibilityLabel = "Increase sets for \(ex.name)"
                         plus.isEnabled = count < Limits.sets
                         plus.addAction(UIAction { [weak self] _ in
                             self?.updateSplit { s in
@@ -362,7 +373,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
 
                         let swapBtn = PillButton(style: .secondary, title: "Swap")
                         swapBtn.addAction(UIAction { [weak self] _ in
-                            let picker = PickerSheetController { newName in
+                            let picker = PickerSheetController(title: "Swap exercise") { newName in
                                 self?.updateSplit { s in
                                     var c = s
                                     if let idx = c.exercises.firstIndex(where: { $0.id == ex.id }) {

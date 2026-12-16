@@ -63,7 +63,13 @@ enum SuggestedSets {
             for i in 1..<sorted.count {
                 let diff = round2(sorted[i] - sorted[i - 1])
                 if diff >= minGap && diff <= maxGap {
-                    let bucket = (diff * 20).rounded() / 20
+                    let bucket: Double
+                    if unit == .lb {
+                        let diffLb = (diff * Limits.lbPerKg * 2).rounded() / 2
+                        bucket = round2(diffLb / Limits.lbPerKg)
+                    } else {
+                        bucket = (diff * 20).rounded() / 20
+                    }
                     counts[bucket, default: 0] += 1
                 }
             }

@@ -32,6 +32,7 @@ enum CsvImport {
         "MMM d, yyyy, h:mm a", "MMM d, yyyy, HH:mm", "dd.MM.yyyy, HH:mm", "yyyy/MM/dd HH:mm", "d MMM yyyy, HH:mm"
     ].map { fmt in
         let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian)
         f.locale = Locale(identifier: "en_US")
         f.dateFormat = fmt
         return f
@@ -116,7 +117,8 @@ enum CsvImport {
     static func parseTime(_ value: String) -> Int64? {
         let t = value.trimmingCharacters(in: .whitespacesAndNewlines)
         if t.isEmpty { return nil }
-        let cal = Calendar.current
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone.current
 
         func buildDate(y: Int, m: Int, d: Int, h: Int, min: Int, s: Int) -> Int64? {
             let comps = DateComponents(year: y, month: m, day: d, hour: h, minute: min, second: s)

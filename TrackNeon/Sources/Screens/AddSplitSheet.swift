@@ -538,7 +538,12 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
 
     func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
         picker.dismiss(animated: true)
-        guard let item = results.first?.itemProvider, item.canLoadObject(ofClass: UIImage.self) else { return }
+        guard let item = results.first?.itemProvider else { return }
+        guard item.canLoadObject(ofClass: UIImage.self) else {
+            aiError = "That photo format isn\u{2019}t supported. Try another picture."
+            renderAiTab()
+            return
+        }
         Self.loadPickedImage(from: item) { [weak self] result in
             Task { @MainActor in
                 guard let self else { return }

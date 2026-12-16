@@ -10,7 +10,8 @@ final class TodayViewController: UIViewController {
     private var arranging = false
     private var discarding = false
     private var armedSplitId: String?
-    private var selectedSplitId: String?
+    private var userPickedSplitId: String?
+    private var displayedSplitId: String?
     private var splitArmUpdaters: [String: (Bool) -> Void] = [:]
     private var splitDotUpdaters: [String: (Bool, Bool) -> Void] = [:]
     private var discardUpdater: ((Bool) -> Void)?
@@ -142,12 +143,17 @@ final class TodayViewController: UIViewController {
             (lastFinishedBySplit[a.id] ?? -1) < (lastFinishedBySplit[b.id] ?? -1)
         }.first
         let nextSplit: Split?
-        if let picked = selectedSplitId, let match = data.splits.first(where: { $0.id == picked }) {
+        if data.active != nil {
+            userPickedSplitId = nil
+            nextSplit = defaultNext
+        } else if let picked = userPickedSplitId, let match = data.splits.first(where: { $0.id == picked }) {
             nextSplit = match
         } else {
+            userPickedSplitId = nil
             nextSplit = defaultNext
-            selectedSplitId = defaultNext?.id
         }
+        displayedSplitId = nextSplit?.id
+        if data.active != nil && clockTimer == nil { startClock() }
 
         stack.addArrangedSubview(makeUpNextCard(data: data, nextSplit: nextSplit, weekDone: weekDone, goal: goal))
 
@@ -340,7 +346,7 @@ final class TodayViewController: UIViewController {
             let btn = PillButton(style: .primary, title: "Start workout", icon: Tokens.symbol("play.fill", size: Tokens.IconSize.small))
             btn.addAction(UIAction { [weak self] _ in
                 guard let self else { return }
-                let picked = self.selectedSplitId.flatMap { id in TrackStore.shared.state.splits.first(where: { $0.id == id }) } ?? split
+                let picked = self.userPickedSplitId.flatMap { id in TrackStore.shared.state.splits.first(where: { $0.id == id }) } ?? split
                 self.startWorkout(picked)
             }, for: .touchUpInside)
             cardStack.addArrangedSubview(btn)
@@ -424,13 +430,14 @@ final class TodayViewController: UIViewController {
     private func stepUpNext(by delta: Int) {
         let data = TrackStore.shared.state
         guard data.active == nil, data.splits.count > 1 else { return }
-        let oldId = selectedSplitId
+        let oldId = userPickedSplitId ?? displayedSplitId
         let curIdx = oldId.flatMap { id in data.splits.firstIndex(where: { $0.id == id }) } ?? 0
         let nextIdx = (curIdx + delta + data.splits.count) % data.splits.count
         let nextSplit = data.splits[nextIdx]
         guard nextSplit.id != oldId else { return }
 
-        selectedSplitId = nextSplit.id
+        userPickedSplitId = nextSplit.id
+        displayedSplitId = nextSplit.id
         Haptics.tap()
         if let oldId { splitDotUpdaters[oldId]?(false, true) }
         splitDotUpdaters[nextSplit.id]?(true, true)

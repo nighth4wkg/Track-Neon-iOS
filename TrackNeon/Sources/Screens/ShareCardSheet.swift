@@ -441,8 +441,8 @@ class BaseShareSheetController: TrackSheetController, PHPickerViewControllerDele
     }
 
     func beginRender() -> Int {
-        rendered = nil
         if !hasRenderedOnce {
+            rendered = nil
             copyBtn.isEnabled = false
             saveBtn.isEnabled = false
             shareBtn.isEnabled = false
@@ -494,8 +494,12 @@ class BaseShareSheetController: TrackSheetController, PHPickerViewControllerDele
     }
 
     @objc private func handleImageSaved(_ image: UIImage, didFinishSavingWithError error: Error?, contextInfo: UnsafeRawPointer?) {
-        if error != nil {
-            ToastManager.shared.error("Allow Photos access in Settings to save pictures.")
+        if let nsErr = error as NSError? {
+            if nsErr.code == 3311 {
+                ToastManager.shared.error("Allow Photos access in Settings to save pictures.")
+            } else {
+                ToastManager.shared.error("Could not save picture. Try again.")
+            }
         } else {
             Haptics.tap()
             ToastManager.shared.toast("Picture saved")

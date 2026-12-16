@@ -91,10 +91,20 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
                 seg.onChange = { [weak self] idx in
                     guard let self else { return }
                     let nextUnit: WeightUnit = idx == 0 ? .kg : .lb
-                    let lib = LiftDetection.shared.withOwnNames(TrackStore.shared.state)
-                    if let reread = try? CsvImport.importCsv(text: self.rawText, existing: TrackStore.shared.state, unit: nextUnit, library: lib) {
-                        self.stage = .preview(fileName: fileName, found: reread)
-                        self.render()
+                    let snapshot = TrackStore.shared.state
+                    let lib = LiftDetection.shared.withOwnNames(snapshot)
+                    let text = self.rawText
+                    Self.parseCsvOffMain(text: text, existing: snapshot, unit: nextUnit, library: lib) { [weak self] result in
+                        Task { @MainActor in
+                            guard let self else { return }
+                            switch result {
+                            case .success(let reread):
+                                self.stage = .preview(fileName: fileName, found: reread)
+                                self.render()
+                            case .failure(let err):
+                                ToastManager.shared.error(err.localizedDescription)
+                            }
+                        }
                     }
                 }
                 card.addRow(ListRowButton(title: "Weight unit", trailingView: seg, minHeight: Tokens.Size.rowControl))

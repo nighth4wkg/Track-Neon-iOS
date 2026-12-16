@@ -525,14 +525,19 @@ final class TrackSwitch: UIControl {
     private let knob = UIView()
     private var knobLeading: NSLayoutConstraint!
 
-    var isOn: Bool = false {
-        didSet { updateState(animated: false) }
+    private var _isOn: Bool = false
+    var isOn: Bool {
+        get { _isOn }
+        set { setOn(newValue, animated: false) }
     }
 
     init(isOn: Bool = false) {
-        self.isOn = isOn
+        self._isOn = isOn
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
+        isAccessibilityElement = true
+        accessibilityTraits = .button
+        accessibilityValue = isOn ? "On" : "Off"
 
         track.isUserInteractionEnabled = false
         track.translatesAutoresizingMaskIntoConstraints = false
@@ -565,14 +570,14 @@ final class TrackSwitch: UIControl {
     required init?(coder: NSCoder) { fatalError() }
 
     @objc private func tapped() {
-        isOn.toggle()
+        setOn(!_isOn, animated: true)
         Haptics.tap()
-        updateState(animated: true)
         sendActions(for: .valueChanged)
     }
 
     func setOn(_ on: Bool, animated: Bool) {
-        isOn = on
+        _isOn = on
+        accessibilityValue = on ? "On" : "Off"
         updateState(animated: animated)
     }
 

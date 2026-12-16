@@ -1,5 +1,9 @@
 import UIKit
 
+protocol SwipeBackGuard: AnyObject {
+    func shouldAllowSwipeBack() -> Bool
+}
+
 /// Custom UINavigationController with 500ms full-width slide (cubic-bezier .32,.72,0,1)
 /// and full-screen interactive pan-right swipe-back gesture.
 final class TrackNavigationController: UINavigationController, UINavigationControllerDelegate, UIGestureRecognizerDelegate {
@@ -21,6 +25,9 @@ final class TrackNavigationController: UINavigationController, UINavigationContr
         guard viewControllers.count > 1, presentedViewController == nil else { return false }
         let vel = fullPan.velocity(in: view)
         guard vel.x > 0 && abs(vel.x) > abs(vel.y) else { return false }
+        if let guarded = topViewController as? SwipeBackGuard, !guarded.shouldAllowSwipeBack() {
+            return false
+        }
         // Don't hijack drags inside controls, text inputs, reorder grips, or armed swipe-to-delete rows
         let pt = fullPan.location(in: view)
         if let hit = view.hitTest(pt, with: nil) {
