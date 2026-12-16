@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.131",
+          "buildVersion": "131",
+          "date": "2026-12-16T05:39:29Z",
+          "localizedDescription": "Add parseCsvOffMain helper in ImportSheets",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.131/TrackNeon.ipa",
+          "size": 1840899,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.127",
           "buildVersion": "127",
           "date": "2026-12-15T04:41:03Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Animate Dark-to-Clear settings rows smoothly in Share sheets",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.113/TrackNeon.ipa",
           "size": 1821951,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.112",
-          "buildVersion": "112",
-          "date": "2026-12-13T06:08:56Z",
-          "localizedDescription": "Align Share pill sizes and fit preview height so Ink row never clips footer",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.112/TrackNeon.ipa",
-          "size": 1820242,
           "minOSVersion": "26.0"
         }
       ],
