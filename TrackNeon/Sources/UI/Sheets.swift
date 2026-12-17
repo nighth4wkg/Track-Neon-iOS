@@ -30,8 +30,12 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
     private var tallTopConstraint: NSLayoutConstraint!
     private var scrollHeightConstraint: NSLayoutConstraint!
     private var dismissDurationOverride: TimeInterval?
-    private weak var activeField: UIView?
+    weak var activeField: UIView?
     var onDismissed: (() -> Void)?
+
+    private var bodyFitsWithoutScrolling: Bool {
+        bodyStack.bounds.height <= scrollView.bounds.height + 0.5
+    }
 
     init(title: String, subtitle: String? = nil, bare: Bool = false, tall: Bool = false) {
         self.sheetTitle = title
@@ -202,6 +206,11 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        surface.layoutIfNeeded()
+        if !scrollView.isTracking && !scrollView.isDragging && !scrollView.isDecelerating
+            && bodyFitsWithoutScrolling && scrollView.contentOffset.y != 0 {
+            scrollView.setContentOffset(.zero, animated: false)
+        }
         if !isBeingDismissed && presentingViewController != nil && surface.bounds.height > 0 {
             ToastManager.shared.updateSheetTop(surface.frame.minY, animated: true)
         }
@@ -288,11 +297,19 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
         if duration > 0 && !Motion.isReduced {
             UIView.animate(withDuration: duration, delay: 0, options: opts) {
                 self.view.layoutIfNeeded()
-                if floating { self.scrollFocusedIntoView(animated: false) }
+                if floating {
+                    self.scrollFocusedIntoView(animated: false)
+                } else if self.bodyFitsWithoutScrolling && self.scrollView.contentOffset.y != 0 {
+                    self.scrollView.setContentOffset(.zero, animated: false)
+                }
             }
         } else {
             view.layoutIfNeeded()
-            if floating { scrollFocusedIntoView(animated: false) }
+            if floating {
+                scrollFocusedIntoView(animated: false)
+            } else if bodyFitsWithoutScrolling && scrollView.contentOffset.y != 0 {
+                scrollView.setContentOffset(.zero, animated: false)
+            }
         }
     }
 
@@ -304,9 +321,15 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
         scrollFocusedIntoView(animated: !Motion.isReduced)
     }
 
-    private func scrollFocusedIntoView(animated: Bool) {
+    func scrollFocusedIntoView(animated: Bool) {
         guard let focused = (activeField?.isDescendant(of: scrollView) == true ? activeField : nil) ?? Self.findFirstResponder(in: scrollView) else { return }
         scrollView.layoutIfNeeded()
+        if bodyFitsWithoutScrolling {
+            if scrollView.contentOffset.y != 0 {
+                scrollView.setContentOffset(.zero, animated: animated)
+            }
+            return
+        }
         let visibleH = scrollView.bounds.height
         let maxOffset = max(0, scrollView.contentSize.height - visibleH)
         guard maxOffset > 0 else { return }

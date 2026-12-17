@@ -690,6 +690,73 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertTrue(saveBtn.isEnabled, "Valid weight '76' must enable Save")
     }
 
+    // MARK: - Sheet scroll offset stays 0 when body fits and resets to 0 after height cap clears
+    @MainActor
+    func testSheetOffsetStaysZeroWhenBodyFitsAndResetsAfterCap() throws {
+        let savedState = TrackStore.shared.state
+        defer { TrackStore.shared.commit { _ in savedState } }
+
+        // 1. Sheet that fits (e.g. Rename workout): offset must stay 0 when a field is focused
+        let fitSheet = TrackSheetController(title: "Rename workout")
+        let fitField = SunkField(placeholder: "Workout name")
+        let fitSave = PillButton(style: .primary, title: "Save")
+        let fitForm = UIStackView(arrangedSubviews: [fitField, fitSave])
+        fitForm.axis = .vertical; fitForm.spacing = Tokens.Space.s3
+        let fitHost = UIView(frame: CGRect(x: 0, y: 0, width: 393, height: 500))
+        fitSheet.view.frame = fitHost.bounds
+        fitSheet.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        fitHost.addSubview(fitSheet.view)
+        fitSheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+        fitSheet.bodyStack.addArrangedSubview(fitForm)
+        fitHost.setNeedsLayout()
+        fitHost.layoutIfNeeded()
+
+        fitSheet.activeField = fitField
+        fitSheet.scrollFocusedIntoView(animated: false)
+        XCTAssertEqual(fitSheet.scrollView.contentOffset.y, 0, accuracy: 0.5, "Offset must stay 0 when the sheet body fits")
+
+        // 2. Capped sheet scrolls when needed, then resets to 0 when its full height returns
+        let now = nowMs()
+        let sess = Session(
+            id: "s_sheet_reset",
+            splitId: "sp_reset",
+            name: "Push",
+            exercises: [Exercise(name: "Bench press", sets: [TrainingSet(kg: 90, reps: 8, rir: 1, done: true)])],
+            startedAt: now - 3_600_000,
+            finishedAt: now
+        )
+        var st = Training.initial
+        st.sessions = [sess]
+        st.settings.bodyweight = nil
+        TrackStore.shared.commit { _ in st }
+
+        let found = CsvImportResult(app: .strong, sessions: [sess], skipped: 0, capped: 0, bad: 0, sets: 1, unit: .kg, range: (now, now), names: [])
+        let impSheet = CsvImportSheetController()
+        let impHost = UIView(frame: CGRect(x: 0, y: 0, width: 393, height: 420))
+        impSheet.view.frame = impHost.bounds
+        impSheet.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        impHost.addSubview(impSheet.view)
+        impSheet.showDone(fileName: "strong.csv", found: found, added: 1)
+        impHost.setNeedsLayout()
+        impHost.layoutIfNeeded()
+
+        func findField(in root: UIView) -> SunkField? {
+            if let f = root as? SunkField { return f }
+            for sub in root.subviews { if let hit = findField(in: sub) { return hit } }
+            return nil
+        }
+        let bwField = try XCTUnwrap(findField(in: impSheet.bodyStack))
+        impSheet.activeField = bwField
+        impSheet.scrollFocusedIntoView(animated: false)
+        XCTAssertGreaterThan(impSheet.scrollView.contentOffset.y, 0, "Capped sheet must scroll focused field and Save into view")
+
+        // Give the sheet its full height back (keyboard closed)
+        impHost.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
+        impHost.setNeedsLayout()
+        impHost.layoutIfNeeded()
+        XCTAssertEqual(impSheet.scrollView.contentOffset.y, 0, accuracy: 0.5, "Offset must reset to 0 once the sheet fits again")
+    }
+
     // MARK: - Feature #5: Share from Complete keeps Dark default, shows Photo row, switches to Clear on photo & back on remove
     @MainActor
     func testCompleteSharePhotoFlow() {
