@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.160",
+          "buildVersion": "160",
+          "date": "2026-12-17T11:00:32Z",
+          "localizedDescription": "Keep bottom sheets at top when content fits and reset scroll after keyboard closes",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.160/TrackNeon.ipa",
+          "size": 1858627,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.156",
           "buildVersion": "156",
           "date": "2026-12-16T14:21:31Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Add Dynamic Type, tokenize Launch Intro + Widget, split 3 large screens, unify SlidingKnobDriver + SetColumnHeaderView",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.119/TrackNeon.ipa",
           "size": 1822565,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.118",
-          "buildVersion": "118",
-          "date": "2026-12-13T09:11:09Z",
-          "localizedDescription": "Move Progress metric pill above chart card",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.118/TrackNeon.ipa",
-          "size": 1819975,
           "minOSVersion": "26.0"
         }
       ],
