@@ -37,7 +37,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
     private let kbNextBtn = PillButton(style: .secondary, title: "Next")
     private let kbDoneBtn = PillButton(style: .primaryCompact, title: "Done")
     private let restSpacer = UIView()
-    private var restBottomConstraint: NSLayoutConstraint!
+    var restBottomConstraint: NSLayoutConstraint!
     private var restExpandLeading: NSLayoutConstraint!
     private var restFromMs: Int64 = 0
     private var isShiftingRest = false
@@ -70,7 +70,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
     var swapFor: SwapScope = .today
     private var reorderController: StackReorderController?
     private weak var currentCardView: UIView?
-    private var keyboardHeight: CGFloat = 0
+    var keyboardHeight: CGFloat = 0
 
     // Continuous hold-to-arrange state
     private var holdExerciseId: String?
@@ -116,7 +116,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             hasSetInitialInset = true
             scrollView.contentOffset.y = wasAtTop ? -topInset : max(-topInset, scrollView.contentOffset.y - delta)
         }
-        let bottomPad = keyboardHeight > 0 ? keyboardHeight + Tokens.Space.s4 : Tokens.Size.dockBottom
+        let bottomPad = restPillBottomPad
         if abs(restBottomConstraint.constant + bottomPad) > 0.5 {
             restBottomConstraint.constant = -bottomPad
         }
@@ -510,11 +510,15 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         }
     }
 
+    var restPillBottomPad: CGFloat {
+        keyboardHeight > 0 ? keyboardHeight + Tokens.Space.s2 : Tokens.Size.dockBottom
+    }
+
     @objc private func keyboardChanged(_ note: Notification) {
         guard let endFrame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
         let frameInView = view.convert(endFrame, from: nil)
         keyboardHeight = max(0, view.bounds.maxY - frameInView.minY)
-        restBottomConstraint.constant = -(keyboardHeight > 0 ? keyboardHeight + Tokens.Space.s2 : Tokens.Size.dockBottom)
+        restBottomConstraint.constant = -restPillBottomPad
         scrollView.contentInset.bottom = keyboardHeight > 0 ? (keyboardHeight + Tokens.Size.nav + Tokens.Space.s4) : 0
         scrollView.verticalScrollIndicatorInsets.bottom = scrollView.contentInset.bottom
         let duration = (note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? Motion.fast
