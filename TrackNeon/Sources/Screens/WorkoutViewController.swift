@@ -181,12 +181,8 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         addExBtn.accessibilityIdentifier = "addExercise"
         addExBtn.translatesAutoresizingMaskIntoConstraints = true
         addExBtn.addAction(UIAction { [weak self] _ in
-            let picker = PickerSheetController { name in
-                TrackStore.shared.commit { s in
-                    guard var a = s.active else { return s }
-                    a.exercises.append(Sets.withSets(Sets.newExercise(name)))
-                    var n = s; n.active = a; return n
-                }
+            let picker = PickerSheetController { [weak self] name in
+                self?.addExercise(named: name)
             }
             self?.present(picker, animated: true)
         }, for: .touchUpInside)
@@ -1144,6 +1140,29 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             guard let finalState = restored else { return false }
             TrackStore.shared.commit { _ in finalState }
             return true
+        }
+    }
+
+    func addExercise(named name: String) {
+        let added = Sets.withSets(Sets.newExercise(name))
+        openedId = added.id
+        TrackStore.shared.commit { s in
+            guard var a = s.active else { return s }
+            a.exercises.append(added)
+            var n = s; n.active = a; return n
+        }
+        scrollCardIntoView(id: added.id, animated: !Motion.isReduced)
+    }
+
+    private func scrollCardIntoView(id: String, animated: Bool) {
+        guard let card = cardViews[id] else { return }
+        scrollView.layoutIfNeeded()
+        let minY = -scrollView.contentInset.top
+        let maxY = max(minY, scrollView.contentSize.height - scrollView.bounds.height + scrollView.contentInset.bottom)
+        let cardTop = card.convert(CGPoint.zero, to: scrollView).y
+        let targetY = min(maxY, max(minY, cardTop - scrollView.contentInset.top - Tokens.Space.s3))
+        if abs(targetY - scrollView.contentOffset.y) > 1 {
+            scrollView.setContentOffset(CGPoint(x: 0, y: targetY), animated: animated)
         }
     }
 
