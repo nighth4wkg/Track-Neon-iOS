@@ -504,7 +504,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
         }
     }
 
-    private func openSplitOptions() {
+    func openSplitOptions() {
         let data = TrackStore.shared.state
         guard let split = data.splits.first(where: { $0.id == splitId }) else { return }
         let live = data.active?.splitId == splitId
@@ -525,14 +525,25 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
             card.addRow(editRow)
         }
 
-        let shareRow = ListRowButton(title: "Share split", subtitle: "Copy text to paste in New split", trailingIcon: Tokens.symbol("doc.on.doc", size: Tokens.IconSize.small))
-        shareRow.addAction(UIAction { [weak sheet] _ in
+        let shareRow = ListRowButton(title: "Share split", subtitle: "Send text to paste in New split", trailingIcon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small))
+        shareRow.addAction(UIAction { [weak self, weak sheet] _ in
+            let text = Backup.encodeSplit(split)
+            sheet?.dismissQuickly {
+                guard let self else { return }
+                let act = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+                self.topMostPresenter.present(act, animated: true)
+            }
+        }, for: .touchUpInside)
+        card.addRow(shareRow)
+
+        let copyRow = ListRowButton(title: "Copy split", subtitle: "Copy text to paste in New split", trailingIcon: Tokens.symbol("doc.on.doc", size: Tokens.IconSize.small))
+        copyRow.addAction(UIAction { [weak sheet] _ in
             UIPasteboard.general.string = Backup.encodeSplit(split)
             Haptics.tap()
             sheet?.dismiss(animated: true)
             ToastManager.shared.toast("Split copied")
         }, for: .touchUpInside)
-        card.addRow(shareRow)
+        card.addRow(copyRow)
 
         if !live {
             let delRow = ListRowButton(title: "Delete split", danger: true, trailingIcon: Tokens.symbol("trash", size: Tokens.IconSize.small))
