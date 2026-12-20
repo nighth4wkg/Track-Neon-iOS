@@ -952,7 +952,7 @@ final class PropertyAndInvariantTests: XCTestCase {
             id: "s_prev_call",
             splitId: "sp_c",
             name: "Push",
-            exercises: [Exercise(name: "Bench Press", sets: [TrainingSet(kg: 75, reps: 9, rir: 1, done: true)])],
+            exercises: [Exercise(name: "Bench Press", sets: [TrainingSet(kg: 75, reps: 8, rir: 1, done: true)])],
             startedAt: now - 86_400_000,
             finishedAt: now - 82_800_000
         )
@@ -962,7 +962,7 @@ final class PropertyAndInvariantTests: XCTestCase {
             sessions: [prev],
             exerciseName: "Bench Press",
             candidateKg: 75,
-            candidateReps: 10,
+            candidateReps: 9,
             unit: .kg,
             bodyweightKg: 76
         ))
@@ -984,7 +984,7 @@ final class PropertyAndInvariantTests: XCTestCase {
             sessions: [prev],
             exerciseName: "Bench Press",
             candidateKg: 75,
-            candidateReps: 9,
+            candidateReps: 8,
             unit: .kg,
             bodyweightKg: 76
         )
