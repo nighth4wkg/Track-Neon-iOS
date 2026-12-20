@@ -225,6 +225,42 @@ final class TourAndMotionTests: XCTestCase {
         snap("kb-setup-note")
     }
 
+    func testGymUxBatchShots() throws {
+        continueAfterFailure = false
+        let app = launchDemo()
+
+        // 1. Mid-set callout on open Bench Press set (demo suggests 75 kg × 10 > prior 75 × 9)
+        tap(app.buttons["Start workout"].firstMatch)
+        let callout = app.staticTexts["midSetCallout"]
+        XCTAssertTrue(callout.waitForExistence(timeout: 3.0), "Mid-set callout must appear under active set beating a record")
+        snap("batch-midset-callout")
+
+        // 2. Finish early confirmation sheet after ticking 1 set
+        tap(app.buttons["Mark set 1 done"].firstMatch)
+        tap(app.buttons["Finish"].firstMatch)
+        XCTAssertTrue(app.staticTexts["Finish with 1 of 15 sets?"].waitForExistence(timeout: 2.0), "Finish early prompt must show logged/planned set count")
+        XCTAssertTrue(app.buttons["Keep going"].exists, "Finish early prompt must include Keep going button")
+        snap("batch-finish-early")
+        tap(app.buttons["Keep going"])
+        tap(app.buttons["Keep for later"].firstMatch)
+
+        // 3. Edit Workout floating Next / Done keyboard bar
+        tap(app.buttons["History"])
+        let firstSession = app.staticTexts["Legs"].firstMatch
+        if !firstSession.waitForExistence(timeout: 2.0) || !firstSession.isHittable {
+            app.swipeUp()
+            usleep(500_000)
+        }
+        tap(firstSession)
+        tap(app.buttons["Workout options"])
+        tap(app.buttons["Edit workout"])
+        tap(app.textFields["Reps, set 1"])
+        usleep(400_000)
+        XCTAssertTrue(app.buttons["Next"].waitForExistence(timeout: 2.0), "Next button must appear above keypad in Edit Workout")
+        XCTAssertTrue(app.buttons["Done"].exists, "Done button must appear above keypad in Edit Workout")
+        snap("batch-edit-kb-bar")
+    }
+
     func testCompleteShareDarkAndPhotoShots() throws {
         continueAfterFailure = false
         let appDark = launchDemo(extraArgs: ["-shotCompleteShare"])

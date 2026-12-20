@@ -757,6 +757,240 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertEqual(impSheet.scrollView.contentOffset.y, 0, accuracy: 0.5, "Offset must reset to 0 once the sheet fits again")
     }
 
+    // MARK: - Batch Item 1: Finish early confirmation + split preservation + L+R behavior
+    @MainActor
+    func testBatch1_FinishEarlyDecisionAndSplitPreserved() throws {
+        let now = nowMs()
+        let ex1 = Exercise(id: "ex1", name: "Bench press", sets: [
+            TrainingSet(kg: 80, reps: 8, rir: 1, done: false),
+            TrainingSet(kg: 80, reps: 8, rir: 1, done: false),
+            TrainingSet(kg: 80, reps: 8, rir: 1, done: false),
+        ])
+        let ex2 = Exercise(id: "ex2", name: "Lateral raise", sets: [
+            TrainingSet(kg: 12, reps: 12, rir: 1, done: false),
+        ])
+        let sp = Split(id: "sp_fin", name: "Push", exercises: [ex1, ex2])
+        var active = Session(id: "sess_fin", splitId: sp.id, name: sp.name, exercises: [ex1, ex2], startedAt: now - 600_000)
+
+        // 0 done -> block
+        XCTAssertEqual(WorkoutViewController.finishDecision(for: active), .block)
+
+        // 1 of 4 done -> ask(1, 4)
+        active.exercises[0].sets[0].done = true
+        XCTAssertEqual(WorkoutViewController.finishDecision(for: active), .ask(done: 1, planned: 4))
+
+        // finishSession saves only the 1 done set, drops empty ex2, and keeps all sets on the split
+        var st = Training.initial
+        st.splits = [sp]
+        st.active = active
+        let finished = try TrainingEngine.finishSession(st, now: now)
+        XCTAssertEqual(finished.sessions.first?.exercises.count, 1)
+        XCTAssertEqual(finished.sessions.first?.exercises.first?.sets.count, 1)
+        XCTAssertEqual(finished.splits.first?.exercises.count, 2, "Split must keep all exercises")
+        XCTAssertEqual(finished.splits.first?.exercises.first?.sets.count, 3, "Split must keep all 3 planned sets")
+
+        // All done -> finish directly
+        for ei in active.exercises.indices {
+            for si in active.exercises[ei].sets.indices { active.exercises[ei].sets[si].done = true }
+        }
+        XCTAssertEqual(WorkoutViewController.finishDecision(for: active), .finish)
+    }
+
+    // MARK: - Batch Item 2: Add exercise mid-workout opens the newly added card
+    @MainActor
+    func testBatch2_AddExerciseOpensNewCard() throws {
+        let savedState = TrackStore.shared.state
+        defer { TrackStore.shared.commit { _ in savedState } }
+
+        let now = nowMs()
+        let ex1 = Exercise(id: "ex_init", name: "Bench press", sets: [TrainingSet(kg: 80, reps: 8, rir: 1, done: false)])
+        var st = Training.initial
+        st.active = Session(id: "sess_add", splitId: "sp_add", name: "Push", exercises: [ex1], startedAt: now)
+        TrackStore.shared.commit { _ in st }
+
+        let wvc = WorkoutViewController()
+        let host = UIView(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
+        wvc.view.frame = host.bounds
+        host.addSubview(wvc.view)
+        host.layoutIfNeeded()
+
+        wvc.addExercise(named: "Dumbbell curl")
+        let added = try XCTUnwrap(TrackStore.shared.state.active?.exercises.last)
+        XCTAssertEqual(added.name, "Dumbbell curl")
+        XCTAssertEqual(wvc.openedId, added.id, "Newly added exercise must automatically become openedId")
+    }
+
+    // MARK: - Batch Item 3: Floating Next / Done keyboard bar in Edit Workout
+    @MainActor
+    func testBatch3_EditWorkoutKeyboardBar() throws {
+        let now = nowMs()
+        let sess = Session(
+            id: "s_edit_kb",
+            splitId: "sp_kb",
+            name: "Push",
+            exercises: [Exercise(name: "Bench press", sets: [
+                TrainingSet(kg: 80, reps: 8, rir: 1, done: true),
+                TrainingSet(kg: 80, reps: 8, rir: 1, done: true),
+            ])],
+            startedAt: now - 3_600_000,
+            finishedAt: now
+        )
+        let vc = EditSessionSheetController(session: sess)
+        _ = vc.view
+
+        func findFields(in root: UIView) -> [SunkField] {
+            var out: [SunkField] = []
+            if let f = root as? SunkField { out.append(f) }
+            for sub in root.subviews { out.append(contentsOf: findFields(in: sub)) }
+            return out
+        }
+        let allFields = findFields(in: vc.view)
+        XCTAssertGreaterThanOrEqual(allFields.count, 6)
+        XCTAssertNotNil(allFields[0].onNextField, "Weight field must chain to Reps via onNextField")
+        XCTAssertNil(allFields.last?.onNextField, "Last RIR field must have no next field")
+
+        let prevActive = SunkField.activeField
+        defer { SunkField.activeField = prevActive }
+        SunkField.activeField = allFields[0]
+        vc.keyboardHeight = 300
+        vc.updateKeyboardPill()
+        XCTAssertFalse(vc.kbPill.isHidden, "Floating keyboard pill must appear when typing in Edit Workout")
+        XCTAssertFalse(vc.kbNextBtn.isHidden, "Next button must be visible when another field follows")
+    }
+
+    // MARK: - Batch Item 4: WorkoutViewController rest pill uses one keyboard offset in layout and keyboard updates
+    @MainActor
+    func testBatch4_WorkoutRestPillConsistentKeyboardOffset() {
+        let savedState = TrackStore.shared.state
+        defer { TrackStore.shared.commit { _ in savedState } }
+
+        let now = nowMs()
+        var st = Training.initial
+        st.active = Session(id: "sess_kb_pad", splitId: "sp_pad", name: "Push", exercises: [
+            Exercise(name: "Bench press", sets: [TrainingSet(kg: 80, reps: 8, rir: 1, done: false)])
+        ], startedAt: now)
+        TrackStore.shared.commit { _ in st }
+
+        let wvc = WorkoutViewController()
+        let host = UIView(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
+        wvc.view.frame = host.bounds
+        host.addSubview(wvc.view)
+        wvc.keyboardHeight = 300
+        wvc.view.setNeedsLayout()
+        wvc.view.layoutIfNeeded()
+
+        XCTAssertEqual(wvc.restBottomConstraint.constant, -(300 + Tokens.Space.s2), accuracy: 0.5, "viewDidLayoutSubviews must use Tokens.Space.s2, matching keyboardChanged")
+    }
+
+    // MARK: - Batch Item 5: Lock-Screen Log set resolves shown numbers, logs set, starts rest, and hides when done
+    @MainActor
+    func testBatch5_LockScreenLogNextSet() throws {
+        let savedState = TrackStore.shared.state
+        defer { TrackStore.shared.commit { _ in savedState } }
+
+        let now = nowMs()
+        let active = Session(
+            id: "sess_lock",
+            splitId: "sp_lock",
+            name: "Push",
+            exercises: [Exercise(name: "Bench press", sets: [
+                TrainingSet(kg: 80, reps: 8, rir: 1, done: true),
+                TrainingSet(kg: 80, reps: 8, rir: 1, done: false),
+            ])],
+            startedAt: now - 300_000
+        )
+        var st = Training.initial
+        st.active = active
+        st.settings.restSeconds = 90
+        TrackStore.shared.commit { _ in st }
+
+        let next = try XCTUnwrap(RestTimer.nextLoggableSet(in: TrackStore.shared.state))
+        XCTAssertEqual(next.label, "80 kg × 8")
+        XCTAssertTrue(RestTimer.logNextSet(now: now))
+        XCTAssertEqual(TrackStore.shared.state.active?.exercises.first?.sets[1].done, true)
+        XCTAssertEqual(TrackStore.shared.state.restUntil, now + 90_000)
+        XCTAssertNil(RestTimer.nextLoggableSet(in: TrackStore.shared.state), "No Log button target when all sets are done")
+    }
+
+    // MARK: - Batch Item 6: Split options exposes both Share split and Copy split
+    @MainActor
+    func testBatch6_ShareSplitSheetAndCopyRow() throws {
+        let savedState = TrackStore.shared.state
+        defer { TrackStore.shared.commit { _ in savedState } }
+
+        let sp = Split(id: "sp_share_test", name: "Push", exercises: [
+            Exercise(name: "Bench press", sets: [TrainingSet(), TrainingSet()]),
+        ])
+        var st = Training.initial
+        st.splits = [sp]
+        TrackStore.shared.commit { _ in st }
+
+        let vc = SplitViewController(splitId: sp.id)
+        let win = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
+        win.rootViewController = vc
+        win.makeKeyAndVisible()
+        vc.openSplitOptions()
+
+        let presented = try XCTUnwrap(vc.presentedViewController as? TrackSheetController)
+        _ = presented.view
+        func rowTitles(in root: UIView) -> [String] {
+            var out: [String] = []
+            if let r = root as? ListRowButton, let t = r.accessibilityLabel { out.append(t) }
+            for sub in root.subviews { out.append(contentsOf: rowTitles(in: sub)) }
+            return out
+        }
+        let titles = rowTitles(in: presented.bodyStack)
+        XCTAssertTrue(titles.contains("Share split"), "Split options must include Share split")
+        XCTAssertTrue(titles.contains("Copy split"), "Split options must keep Copy split")
+    }
+
+    // MARK: - Batch Item 7: Mid-set callout fires for record or next rank, nil otherwise
+    @MainActor
+    func testBatch7_MidSetCalloutRecordAndRank() throws {
+        let now = nowMs()
+        let prev = Session(
+            id: "s_prev_call",
+            splitId: "sp_c",
+            name: "Push",
+            exercises: [Exercise(name: "Bench Press", sets: [TrainingSet(kg: 75, reps: 9, rir: 1, done: true)])],
+            startedAt: now - 86_400_000,
+            finishedAt: now - 82_800_000
+        )
+
+        // Beating reps at same weight -> "= new best"
+        let repCallout = try XCTUnwrap(Metrics.midSetCallout(
+            sessions: [prev],
+            exerciseName: "Bench Press",
+            candidateKg: 75,
+            candidateReps: 10,
+            unit: .kg,
+            bodyweightKg: 76
+        ))
+        XCTAssertTrue(repCallout.contains("new best"), "Expected rep PR callout, got: \(repCallout)")
+
+        // Crossing next rank tier -> "→ Chest Strong"
+        let rankCallout = try XCTUnwrap(Metrics.midSetCallout(
+            sessions: [prev],
+            exerciseName: "Bench Press",
+            candidateKg: 95,
+            candidateReps: 8,
+            unit: .kg,
+            bodyweightKg: 76
+        ))
+        XCTAssertTrue(rankCallout.contains("→ Chest "), "Expected rank-up callout, got: \(rankCallout)")
+
+        // Matching prior set -> no callout
+        let none = Metrics.midSetCallout(
+            sessions: [prev],
+            exerciseName: "Bench Press",
+            candidateKg: 75,
+            candidateReps: 9,
+            unit: .kg,
+            bodyweightKg: 76
+        )
+        XCTAssertNil(none, "Matching prior set must not show a callout")
+    }
+
     // MARK: - Feature #5: Share from Complete keeps Dark default, shows Photo row, switches to Clear on photo & back on remove
     @MainActor
     func testCompleteSharePhotoFlow() {
