@@ -741,6 +741,23 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             let prKg = records[LiftDetection.shared.exerciseKey(ex.name)]
             let setupNote = data.settings.notes?[LiftDetection.shared.exerciseKey(ex.name)] ?? data.settings.notes?[LiftDetection.shared.nameKey(ex.name)]
 
+            var callout: String?
+            if isExpanded, let nextIdx = ex.sets.firstIndex(where: { !$0.done }) {
+                let nextSet = ex.sets[nextIdx]
+                let hint = suggested(for: ex, at: nextIdx)
+                let candKg = nextSet.kg ?? hint?.kg
+                let candReps = nextSet.reps ?? hint?.reps
+                callout = Metrics.midSetCallout(
+                    sessions: data.sessions,
+                    exerciseName: ex.name,
+                    candidateKg: candKg,
+                    candidateReps: candReps,
+                    unit: unit,
+                    bodyweightKg: data.settings.bodyweight,
+                    choices: data.settings.lifts ?? [:]
+                )
+            }
+
             let cfg = ExerciseCardView.Config(
                 exercise: ex,
                 index: exIdx,
@@ -761,7 +778,8 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                 justCompletedSetId: justCompletedSetId,
                 lastSetText: { lastSetText(for: ex, at: $0) },
                 lastSetObj: { lastSetObj(for: ex, at: $0) },
-                suggested: { suggested(for: ex, at: $0) }
+                suggested: { suggested(for: ex, at: $0) },
+                setCallout: callout
             )
 
             let cbs = ExerciseCardView.Callbacks(

@@ -296,6 +296,53 @@ enum Metrics {
         }
     }
 
+    /// One-line mid-set callout under the active set when its target or typed values would
+    /// reach the next muscle rank tier (`MuscleRanks`) or beat a weight/rep record (`Metrics.improvements`).
+    static func midSetCallout(
+        sessions: [Session],
+        exerciseName: String,
+        candidateKg: Double?,
+        candidateReps: Int?,
+        unit: WeightUnit,
+        bodyweightKg: Double?,
+        choices: [String: String] = [:]
+    ) -> String? {
+        guard let reps = candidateReps, reps > 0 else { return nil }
+        let kg = candidateKg ?? 0
+        guard TrainingEngine.fitsKg(kg), TrainingEngine.fitsReps(reps) else { return nil }
+
+        let probe = Session(
+            id: "callout_probe",
+            splitId: "",
+            name: "",
+            exercises: [Exercise(name: exerciseName, sets: [TrainingSet(kg: kg, reps: reps, rir: 0, done: true)])],
+            startedAt: 1,
+            finishedAt: (sessions.compactMap(\.finishedAt).max() ?? 0) + 1000
+        )
+
+        if let bw = bodyweightKg, bw >= Limits.bodyweightMin {
+            let before = MuscleRanks.compute(sessions, bodyweightKg: bw, choices: choices)
+            let after = MuscleRanks.compute(sessions + [probe], bodyweightKg: bw, choices: choices)
+            for (b, a) in zip(before, after) where b.best != nil && a.rank > b.rank {
+                let tier = MuscleRanks.ranks[a.rank]
+                if let prevBest = b.best, kg > prevBest.kg + 1e-3 {
+                    let diff = Format.displayWeight(kg - prevBest.kg, unit: unit)
+                    return "+\(diff) \(unit.rawValue) → \(a.muscle) \(tier)"
+                }
+                return "\(reps) reps → \(a.muscle) \(tier)"
+            }
+        }
+
+        let latest = improvements(sessions + [probe]).filter { $0.after.sessionId == probe.id }
+        if let imp = latest.first(where: { $0.kind == .weight }) {
+            return "\(Format.displayWeight(imp.after.kg, unit: unit)) \(unit.rawValue) × \(imp.after.reps) = new best"
+        }
+        if let imp = latest.first(where: { $0.kind == .reps }) {
+            return "\(imp.after.reps) reps = new best"
+        }
+        return nil
+    }
+
     private static func qualificationTimeline(_ sessions: [Session]) -> (history: [Session], timeline: [String: [String]], qualified: Set<String>) {
         let history = sessions
             .filter { $0.finishedAt != nil && Sets.completedSets($0).contains(where: TrainingEngine.validSet) }
