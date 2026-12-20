@@ -58,6 +58,13 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
     private var setArmUpdaters: [String: (Bool) -> Void] = [:]
     private var swipeHandlers: [SwipeArmHandler] = []
 
+    // Floating Keyboard Next / Done pill (matches WorkoutViewController)
+    let kbPill = GradientSurfaceView(kind: .float, circular: true)
+    let kbNextBtn = PillButton(style: .secondary, title: "Next")
+    let kbDoneBtn = PillButton(style: .primaryCompact, title: "Done")
+    private var kbBottomConstraint: NSLayoutConstraint!
+    var keyboardHeight: CGFloat = 0
+
     private var errorText = "" {
         didSet {
             errorLabel.text = errorText
@@ -103,6 +110,7 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
         scrollView.addSubview(stack)
 
         setupHeader()
+        setupKeyboardPill()
 
         NSLayoutConstraint.activate([
             headerContainer.topAnchor.constraint(equalTo: view.topAnchor),
@@ -121,7 +129,49 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
         ])
 
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(activeFieldChanged(_:)), name: .trackTypingChanged, object: nil)
         render(animated: false)
+    }
+
+    private func setupKeyboardPill() {
+        kbPill.translatesAutoresizingMaskIntoConstraints = false
+        kbPill.isHidden = true
+        view.addSubview(kbPill)
+
+        kbNextBtn.addAction(UIAction { [weak self] _ in
+            Haptics.tap()
+            SunkField.activeField?.onNextField?()
+            self?.updateKeyboardPill()
+        }, for: .touchUpInside)
+
+        kbDoneBtn.addAction(UIAction { [weak self] _ in
+            Haptics.tap()
+            self?.view.endEditing(true)
+        }, for: .touchUpInside)
+
+        let row = UIStackView(arrangedSubviews: [kbNextBtn, kbDoneBtn])
+        row.axis = .horizontal
+        row.alignment = .center
+        row.spacing = Tokens.Space.s2
+        row.translatesAutoresizingMaskIntoConstraints = false
+        kbPill.addSubview(row)
+
+        kbBottomConstraint = kbPill.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -Tokens.Size.dockBottom)
+        NSLayoutConstraint.activate([
+            kbPill.heightAnchor.constraint(equalToConstant: Tokens.Size.nav),
+            kbPill.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Tokens.Space.s4),
+            kbPill.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: Tokens.Space.s4),
+            kbBottomConstraint,
+            row.leadingAnchor.constraint(equalTo: kbPill.leadingAnchor, constant: Tokens.Space.s2),
+            row.trailingAnchor.constraint(equalTo: kbPill.trailingAnchor, constant: -Tokens.Space.s2),
+            row.centerYAnchor.constraint(equalTo: kbPill.centerYAnchor),
+        ])
+    }
+
+    func updateKeyboardPill() {
+        let isTyping = keyboardHeight > 0 && SunkField.activeField != nil
+        kbPill.isHidden = !isTyping
+        kbNextBtn.isHidden = SunkField.activeField?.onNextField == nil
     }
 
     private func setupHeader() {
@@ -196,8 +246,34 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) { pinBehavior.scrollViewDidEndDragging(scrollView, willDecelerate: decelerate) }
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { pinBehavior.scrollViewDidEndDecelerating(scrollView) }
 
+    @objc private func activeFieldChanged(_ note: Notification) {
+        updateKeyboardPill()
+        if keyboardHeight > 0, let field = note.object as? SunkField, field.isFirstResponder {
+            let rect = field.convert(field.bounds, to: scrollView).insetBy(dx: 0, dy: -(Tokens.Space.s4 + Tokens.Size.nav))
+            scrollView.scrollRectToVisible(rect, animated: true)
+        }
+    }
+
     @objc private func keyboardChanged(_ note: Notification) {
-        applyKeyboardInset(from: note, to: scrollView)
+        guard let endFrame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+        let frameInView = view.convert(endFrame, from: nil)
+        keyboardHeight = max(0, view.bounds.maxY - frameInView.minY)
+        kbBottomConstraint.constant = -(keyboardHeight > 0 ? keyboardHeight + Tokens.Space.s2 : Tokens.Size.dockBottom)
+        scrollView.contentInset.bottom = keyboardHeight > 0 ? (keyboardHeight + Tokens.Size.nav + Tokens.Space.s4) : 0
+        scrollView.verticalScrollIndicatorInsets.bottom = scrollView.contentInset.bottom
+        let duration = (note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? Motion.fast
+        let curveRaw = (note.userInfo?[UIResponder.keyboardAnimationCurveUserInfoKey] as? UInt) ?? 7
+        let opts = UIView.AnimationOptions(rawValue: (curveRaw << 16) | UIView.AnimationOptions.beginFromCurrentState.rawValue)
+        updateKeyboardPill()
+        if duration > 0 && !Motion.isReduced {
+            UIView.animate(withDuration: duration, delay: 0, options: opts) { self.view.layoutIfNeeded() }
+        } else {
+            view.layoutIfNeeded()
+        }
+        if keyboardHeight > 0, let field = SunkField.activeField, field.isFirstResponder {
+            let rect = field.convert(field.bounds, to: scrollView).insetBy(dx: 0, dy: -(Tokens.Space.s4 + Tokens.Size.nav))
+            scrollView.scrollRectToVisible(rect, animated: true)
+        }
     }
 
     func shouldAllowSwipeBack() -> Bool {
@@ -407,6 +483,14 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
         for (si, set) in ex.sets.enumerated() {
             let label = si < labels.count ? labels[si] : "\(si + 1)"
             inner.addArrangedSubview(makeSetRow(set, label: label, exerciseIndex: ei))
+        }
+        let orderedFields: [SunkField] = ex.sets.flatMap { set -> [SunkField] in
+            guard let f = fields[set.id] else { return [] }
+            return [f.weight, f.reps, f.rir]
+        }
+        for i in orderedFields.indices {
+            let nextField = i + 1 < orderedFields.count ? orderedFields[i + 1] : nil
+            orderedFields[i].onNextField = nextField.map { nf in { [weak nf] in nf?.becomeFirstResponder() } }
         }
 
         // Centered + Add set — 1:1 with ExerciseCardView
