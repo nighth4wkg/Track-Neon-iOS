@@ -457,14 +457,16 @@ private final class SheetTransitionAnimator: NSObject, UIViewControllerAnimatedT
 final class AskSheetController: TrackSheetController {
     private let message: String
     private let actionTitle: String
+    private let cancelTitle: String
     private let danger: Bool
     private let immediateConfirm: Bool
     private let onAnswer: (Bool) -> Void
     private var answered = false
 
-    init(title: String, message: String, action: String, danger: Bool = false, immediateConfirm: Bool = false, onAnswer: @escaping (Bool) -> Void) {
+    init(title: String, message: String, action: String, cancel: String = "Cancel", danger: Bool = false, immediateConfirm: Bool = false, onAnswer: @escaping (Bool) -> Void) {
         self.message = message
         self.actionTitle = action
+        self.cancelTitle = cancel
         self.danger = danger
         self.immediateConfirm = immediateConfirm
         self.onAnswer = onAnswer
@@ -488,7 +490,7 @@ final class AskSheetController: TrackSheetController {
         bodyStack.addArrangedSubview(spacer(Tokens.Space.s4))
         bodyStack.addArrangedSubview(confirmBtn)
 
-        let cancelBtn = PillButton(style: .secondary, title: "Cancel", wide: true)
+        let cancelBtn = PillButton(style: .secondary, title: cancelTitle, wide: true)
         cancelBtn.addTarget(self, action: #selector(cancelTapped), for: .touchUpInside)
         bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
         bodyStack.addArrangedSubview(cancelBtn)

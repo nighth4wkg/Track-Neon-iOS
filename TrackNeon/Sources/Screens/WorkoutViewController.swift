@@ -1163,14 +1163,42 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         }
     }
 
-    private func finishTapped() {
+    enum FinishDecision: Equatable {
+        case block
+        case ask(done: Int, planned: Int)
+        case finish
+    }
+
+    static func finishDecision(for active: Session) -> FinishDecision {
+        let planned = Sets.plannedCount(active.exercises)
+        let done = active.exercises.reduce(0) { $0 + Sets.doneCount($1.sets) }
+        if done >= planned && planned > 0 { return .finish }
+        if done > 0 { return .ask(done: done, planned: planned) }
+        return .block
+    }
+
+    func finishTapped() {
         view.endEditing(true)
         guard let active = TrackStore.shared.state.active else { return }
-        let done = active.exercises.reduce(0) { $0 + Sets.doneCount($1.sets) }
-        if done < Sets.plannedCount(active.exercises) {
+        switch Self.finishDecision(for: active) {
+        case .block:
             ToastManager.shared.error("Mark all exercises done first.")
-            return
+        case .ask(let done, let planned):
+            presentAsk(
+                from: self,
+                title: "Finish with \(done) of \(planned) sets?",
+                message: "Only your logged sets are saved.",
+                action: "Finish",
+                cancel: "Keep going"
+            ) { [weak self] yes in
+                if yes { self?.commitFinish() }
+            }
+        case .finish:
+            commitFinish()
         }
+    }
+
+    private func commitFinish() {
         do {
             let finished = try TrainingEngine.finishSession(TrackStore.shared.state)
             let awarded = Metrics.awardLatestQuests(finished)

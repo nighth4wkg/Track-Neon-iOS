@@ -419,8 +419,8 @@ private final class LaunchIntroView: UIView {
 
 /// Helper for presenting AskSheet above any active screen or sheet.
 @MainActor
-func presentAsk(from vc: UIViewController, title: String, message: String, action: String, danger: Bool = false, immediateConfirm: Bool = false, completion: @escaping (Bool) -> Void) {
-    let ask = AskSheetController(title: title, message: message, action: action, danger: danger, immediateConfirm: immediateConfirm, onAnswer: completion)
+func presentAsk(from vc: UIViewController, title: String, message: String, action: String, cancel: String = "Cancel", danger: Bool = false, immediateConfirm: Bool = false, completion: @escaping (Bool) -> Void) {
+    let ask = AskSheetController(title: title, message: message, action: action, cancel: cancel, danger: danger, immediateConfirm: immediateConfirm, onAnswer: completion)
     var presenter = vc
     while let p = presenter.presentedViewController { presenter = p }
     presenter.present(ask, animated: true)
