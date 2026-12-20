@@ -83,7 +83,9 @@ struct RestLiveWidget: Widget {
                     }
 
                     if resting {
-                        controlsRow()
+                        controlsRow(nextSetLabel: context.state.nextSetLabel)
+                    } else if let nextLabel = context.state.nextSetLabel, !nextLabel.isEmpty {
+                        logSetButton(label: nextLabel, primary: true)
                     }
                 }
                 .padding(.horizontal, WidgetMetrics.padH)
@@ -126,7 +128,11 @@ struct RestLiveWidget: Widget {
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     if resting {
-                        controlsRow()
+                        controlsRow(nextSetLabel: context.state.nextSetLabel)
+                            .padding(.horizontal, 4)
+                            .padding(.top, 8)
+                    } else if let nextLabel = context.state.nextSetLabel, !nextLabel.isEmpty {
+                        logSetButton(label: nextLabel, primary: true)
                             .padding(.horizontal, 4)
                             .padding(.top, 8)
                     }
@@ -249,17 +255,29 @@ struct RestLiveWidget: Widget {
         return now...max(now, state.until)
     }
 
-    private func controlsRow() -> some View {
-        HStack(spacing: 8) {
-            Button(intent: RestIntent(seconds: -RestIntent.step)) {
-                raisedPill("−\(RestIntent.step)s", primary: false)
+    private func controlsRow(nextSetLabel: String?) -> some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                Button(intent: RestIntent(seconds: -RestIntent.step)) {
+                    raisedPill("−\(RestIntent.step)s", primary: false)
+                }
+                Button(intent: RestIntent(seconds: RestIntent.step)) {
+                    raisedPill("+\(RestIntent.step)s", primary: false)
+                }
+                Button(intent: RestIntent(seconds: 0)) {
+                    raisedPill("Skip", primary: nextSetLabel == nil)
+                }
             }
-            Button(intent: RestIntent(seconds: RestIntent.step)) {
-                raisedPill("+\(RestIntent.step)s", primary: false)
+            if let label = nextSetLabel, !label.isEmpty {
+                logSetButton(label: label, primary: true)
             }
-            Button(intent: RestIntent(seconds: 0)) {
-                raisedPill("Skip", primary: true)
-            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func logSetButton(label: String, primary: Bool) -> some View {
+        Button(intent: LogNextSetIntent()) {
+            raisedPill("Log \(label)", primary: primary)
         }
         .buttonStyle(.plain)
     }

@@ -1159,7 +1159,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
     }
 
     private func scrollCardIntoView(id: String, animated: Bool) {
-        guard let card = cardViews[id] else { return }
+        guard let card = cardsById[id] else { return }
         scrollView.layoutIfNeeded()
         let minY = -scrollView.contentInset.top
         let maxY = max(minY, scrollView.contentSize.height - scrollView.bounds.height + scrollView.contentInset.bottom)

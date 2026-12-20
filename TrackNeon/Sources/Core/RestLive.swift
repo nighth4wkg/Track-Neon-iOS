@@ -19,6 +19,7 @@ enum RestLive {
             idle()
             return
         }
+        let nextLabel = RestTimer.nextLoggableSet(in: TrackStore.shared.state)?.label
         scheduleExpiry(for: untilMs)
         enqueue {
             guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
@@ -31,7 +32,8 @@ enum RestLive {
                 until: end,
                 resting: true,
                 setsDone: sets?.done ?? shown?.setsDone,
-                setsPlanned: sets?.planned ?? shown?.setsPlanned
+                setsPlanned: sets?.planned ?? shown?.setsPlanned,
+                nextSetLabel: nextLabel
             )
             let content = ActivityContent(state: state, staleDate: end)
             if active.isEmpty {
@@ -45,6 +47,7 @@ enum RestLive {
     static func idle() {
         if TrackStore.shared.isDemoMode { return }
         cancelExpiry()
+        let nextLabel = RestTimer.nextLoggableSet(in: TrackStore.shared.state)?.label
         enqueue {
             let now = Date()
             for a in liveActivities {
@@ -52,6 +55,7 @@ enum RestLive {
                 state.startedAt = now
                 state.until = now
                 state.resting = false
+                state.nextSetLabel = nextLabel
                 await a.update(ActivityContent(state: state, staleDate: nil))
             }
         }
@@ -231,5 +235,93 @@ enum RestTimer {
         RestLive.show(fromMs: nextFrom, untilMs: nextUntil, workout: workoutName)
         TrackStore.shared.commit { s in var n = s; n.restUntil = nextUntil; return n }
         return (nextFrom, nextUntil)
+    }
+
+    struct NextSetTarget: Equatable {
+        let exerciseIndex: Int
+        let setIndex: Int
+        let kg: Double
+        let reps: Int
+        let rir: Int
+        let label: String
+    }
+
+    /// Resolves the next unticked set with the numbers currently shown in it (typed values, or
+    /// the suggested target when Auto-increase weight is on). Returns nil when nothing is loggable.
+    static func nextLoggableSet(in state: Training) -> NextSetTarget? {
+        guard let active = state.active else { return nil }
+        let unit = state.settings.unit
+        let suggestOn = state.settings.resolvedSuggest
+        for (ei, ex) in active.exercises.enumerated() {
+            guard let si = ex.sets.firstIndex(where: { !$0.done }) else { continue }
+            let set = ex.sets[si]
+            let isBw = LiftDetection.shared.isBodyweight(ex.name)
+            var kg = set.kg
+            var reps = set.reps
+            var rir = set.rir
+
+            if (kg == nil || reps == nil) && suggestOn {
+                let exKey = LiftDetection.shared.exerciseKey(ex.name)
+                let legacyKey = LiftDetection.shared.nameKey(ex.name)
+                let lastEx = state.sessions.lazy.flatMap(\.exercises).first { LiftDetection.shared.exerciseKey($0.name) == exKey }
+                let lastSet = (lastEx != nil && si < lastEx!.sets.count) ? lastEx!.sets[si] : nil
+                let curKg = ex.sets.compactMap(\.kg).last ?? lastEx?.sets.compactMap(\.kg).last
+                let step = state.settings.steps?[exKey]
+                    ?? state.settings.steps?[legacyKey]
+                    ?? SuggestedSets.weightStep(sessions: state.sessions, active: active, name: ex.name, unit: unit, currentKg: curKg)
+                if let t = SuggestedSets.targetForSet(
+                    exercise: ex,
+                    index: si,
+                    lastSessionSet: lastSet,
+                    step: step,
+                    repGoal: state.settings.resolvedRepGoal,
+                    adapt: state.settings.adapt == true,
+                    bodyOnly: LiftDetection.shared.isBodyOnly(ex.name)
+                ) {
+                    if kg == nil { kg = t.kg }
+                    if reps == nil { reps = t.reps }
+                    if rir == nil { rir = t.rir }
+                }
+            }
+            if isBw && kg == nil { kg = 0 }
+            guard let finalKg = kg, let finalReps = reps,
+                  TrainingEngine.fitsKg(finalKg), TrainingEngine.fitsReps(finalReps) else {
+                return nil
+            }
+            let finalRir = (rir != nil && TrainingEngine.fitsRir(rir!)) ? rir! : 0
+            let label = finalKg > 0
+                ? "\(Format.displayWeight(finalKg, unit: unit)) \(unit.rawValue) × \(finalReps)"
+                : "\(finalReps) reps"
+            return NextSetTarget(exerciseIndex: ei, setIndex: si, kg: finalKg, reps: finalReps, rir: finalRir, label: label)
+        }
+        return nil
+    }
+
+    /// Logs the next unticked set from the Lock Screen / Dynamic Island, updates set counts, and starts rest.
+    @discardableResult
+    static func logNextSet(now: Int64 = nowMs()) -> Bool {
+        let state = TrackStore.shared.state
+        guard let target = nextLoggableSet(in: state), var active = state.active else { return false }
+        var ex = active.exercises[target.exerciseIndex]
+        var set = ex.sets[target.setIndex]
+        set.kg = target.kg
+        set.reps = target.reps
+        set.rir = target.rir
+        set.done = true
+        ex.sets[target.setIndex] = set
+        active.exercises[target.exerciseIndex] = ex
+
+        let restMs = Int64(state.settings.restSeconds) * 1000
+        let until = now + restMs
+        TrackStore.shared.commit { s in
+            var n = s
+            n.active = active
+            n.restUntil = until
+            return n
+        }
+        let sets = (done: Sets.loggedCount(active.exercises), planned: Sets.plannedCount(active.exercises))
+        RestAlert.schedule(untilMs: until)
+        RestLive.show(fromMs: now, untilMs: until, workout: active.name, sets: sets)
+        return true
     }
 }
