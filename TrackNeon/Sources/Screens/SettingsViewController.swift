@@ -651,14 +651,8 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
             makeLabel(Format.plural(backup.sessions.count, "workout"), font: Tokens.Font.t20),
             makeLabel(sub, font: Tokens.Font.t14, color: Tokens.Color.muted),
         ])
-        s.axis = .vertical; s.spacing = Tokens.Space.tight; s.translatesAutoresizingMaskIntoConstraints = false
-        sumCard.addSubview(s)
-        NSLayoutConstraint.activate([
-            s.topAnchor.constraint(equalTo: sumCard.topAnchor, constant: Tokens.Space.s4),
-            s.bottomAnchor.constraint(equalTo: sumCard.bottomAnchor, constant: -Tokens.Space.s4),
-            s.leadingAnchor.constraint(equalTo: sumCard.leadingAnchor, constant: Tokens.Space.s4),
-            s.trailingAnchor.constraint(equalTo: sumCard.trailingAnchor, constant: -Tokens.Space.s4),
-        ])
+        s.axis = .vertical; s.spacing = Tokens.Space.tight
+        sumCard.addPadded(s)
 
         let actions = CardGroupView(inSheet: true)
         let parts = [adds.sessions > 0 ? Format.plural(adds.sessions, "workout") : nil, adds.splits > 0 ? Format.plural(adds.splits, "split") : nil].compactMap { $0 }
@@ -671,14 +665,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         } else {
             let lbl = makeLabel("Everything in it is already here.", font: Tokens.Font.t14, color: Tokens.Color.muted)
             let box = UIView()
-            lbl.translatesAutoresizingMaskIntoConstraints = false
-            box.addSubview(lbl)
-            NSLayoutConstraint.activate([
-                lbl.topAnchor.constraint(equalTo: box.topAnchor, constant: Tokens.Space.s4),
-                lbl.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -Tokens.Space.s4),
-                lbl.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: Tokens.Space.s4),
-                lbl.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -Tokens.Space.s4),
-            ])
+            box.addPadded(lbl)
             actions.addRow(box)
         }
 
@@ -798,14 +785,8 @@ final class PrivacyViewController: UIViewController, UIScrollViewDelegate {
         for (title, body) in sections {
             let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
             let s = UIStackView(arrangedSubviews: [makeLabel(title, font: Tokens.Font.t16), makeLabel(body, font: Tokens.Font.t14, color: Tokens.Color.muted)])
-            s.axis = .vertical; s.spacing = Tokens.Space.s2; s.translatesAutoresizingMaskIntoConstraints = false
-            card.addSubview(s)
-            NSLayoutConstraint.activate([
-                s.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s4),
-                s.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s4),
-                s.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s4),
-                s.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
-            ])
+            s.axis = .vertical; s.spacing = Tokens.Space.s2
+            card.addPadded(s)
             stack.addArrangedSubview(card)
         }
     }

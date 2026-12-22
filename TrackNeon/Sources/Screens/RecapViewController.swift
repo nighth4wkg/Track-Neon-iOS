@@ -154,14 +154,7 @@ final class RecapViewController: UIViewController, UIScrollViewDelegate {
 
         let topRow = UIStackView(arrangedSubviews: [ring, info])
         topRow.axis = .horizontal; topRow.alignment = .center; topRow.spacing = Tokens.Space.s4
-        topRow.translatesAutoresizingMaskIntoConstraints = false
-        ringCard.addSubview(topRow)
-        NSLayoutConstraint.activate([
-            topRow.topAnchor.constraint(equalTo: ringCard.topAnchor, constant: Tokens.Space.s4),
-            topRow.bottomAnchor.constraint(equalTo: ringCard.bottomAnchor, constant: -Tokens.Space.s4),
-            topRow.leadingAnchor.constraint(equalTo: ringCard.leadingAnchor, constant: Tokens.Space.s4),
-            topRow.trailingAnchor.constraint(equalTo: ringCard.trailingAnchor, constant: -Tokens.Space.s4),
-        ])
+        ringCard.addPadded(topRow)
         stack.addArrangedSubview(ringCard)
 
         // Totals grid
@@ -194,14 +187,8 @@ final class RecapViewController: UIViewController, UIScrollViewDelegate {
                 line1,
                 makeLabel("\(lift.exercise)\(Format.dot)\(Format.shortDay(lift.time))", font: Tokens.Font.t14, color: Tokens.Color.muted),
             ])
-            col.axis = .vertical; col.spacing = Tokens.Space.s1; col.translatesAutoresizingMaskIntoConstraints = false
-            card.addSubview(col)
-            NSLayoutConstraint.activate([
-                col.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s4),
-                col.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s4),
-                col.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s4),
-                col.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
-            ])
+            col.axis = .vertical; col.spacing = Tokens.Space.s1
+            card.addPadded(col)
             stack.addArrangedSubview(card)
         }
 

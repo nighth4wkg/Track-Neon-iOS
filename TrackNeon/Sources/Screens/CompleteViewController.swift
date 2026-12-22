@@ -210,14 +210,7 @@ final class CompleteViewController: UIViewController {
         xpBody.axis = .horizontal
         xpBody.alignment = .center
         xpBody.spacing = Tokens.Space.s4
-        xpBody.translatesAutoresizingMaskIntoConstraints = false
-        xpCard.addSubview(xpBody)
-        NSLayoutConstraint.activate([
-            xpBody.topAnchor.constraint(equalTo: xpCard.topAnchor, constant: Tokens.Space.s4),
-            xpBody.bottomAnchor.constraint(equalTo: xpCard.bottomAnchor, constant: -Tokens.Space.s4),
-            xpBody.leadingAnchor.constraint(equalTo: xpCard.leadingAnchor, constant: Tokens.Space.s4),
-            xpBody.trailingAnchor.constraint(equalTo: xpCard.trailingAnchor, constant: -Tokens.Space.s4),
-        ])
+        xpCard.addPadded(xpBody)
         stack.addArrangedSubview(xpCard)
         xpCardView = xpCard
 

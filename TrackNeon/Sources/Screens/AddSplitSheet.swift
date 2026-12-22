@@ -460,14 +460,8 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
         aiContainer.addArrangedSubview(spacer(Tokens.Space.s3))
         for (ei, ex) in current.exercises.enumerated() {
             let card = GradientSurfaceView(kind: .float, radius: Tokens.Radius.card)
-            let cs = UIStackView(); cs.axis = .vertical; cs.spacing = Tokens.Space.s2; cs.translatesAutoresizingMaskIntoConstraints = false
-            card.addSubview(cs)
-            NSLayoutConstraint.activate([
-                cs.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s4),
-                cs.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s4),
-                cs.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s4),
-                cs.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
-            ])
+            let cs = UIStackView(); cs.axis = .vertical; cs.spacing = Tokens.Space.s2
+            card.addPadded(cs)
             let exField = SunkField(placeholder: "Exercise name")
             exField.text = ex.name
             exField.addAction(UIAction { [weak self, weak exField] _ in self?.draft?.exercises[ei].name = exField?.text ?? "" }, for: .editingChanged)

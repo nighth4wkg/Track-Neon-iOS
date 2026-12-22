@@ -658,9 +658,13 @@ final class SunkField: UITextField, UITextFieldDelegate {
         )
     }
 
-    func cueInvalid() {
+    /// Red at once; the shake waits until `opening` ends, or it plays on a box still fading in.
+    func cueInvalid(after opening: UIViewPropertyAnimator? = nil) {
         isInvalid = true
-        Motion.shake(self)
+        guard let opening else { Motion.shake(self); return }
+        opening.addCompletion { [weak self] _ in
+            if let self, self.isInvalid { Motion.shake(self) }
+        }
     }
 
     @objc private func onBegin() {

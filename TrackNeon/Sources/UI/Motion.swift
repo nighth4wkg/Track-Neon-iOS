@@ -87,6 +87,17 @@ enum Motion {
         return anim
     }
 
+    /// Fades `host` from what it shows now to what `build` puts there; does it at once when not `animated`.
+    static func crossFade(_ host: UIView, animated: Bool, build: @escaping () -> Void) {
+        guard animated, !isReduced else { build(); return }
+        UIView.transition(with: host, duration: fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
+            UIView.performWithoutAnimation {
+                build()
+                host.layoutIfNeeded()
+            }
+        }
+    }
+
     static func popIn(_ view: UIView?) {
         guard let view, !isReduced else { return }
         let scaleAnim = CAKeyframeAnimation(keyPath: "transform.scale")

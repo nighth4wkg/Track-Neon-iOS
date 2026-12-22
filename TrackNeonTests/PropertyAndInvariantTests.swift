@@ -527,6 +527,8 @@ final class PropertyAndInvariantTests: XCTestCase {
         vc.showDone(fileName: "strong.csv", found: found, added: 1)
         let withBwLabels = allLabels(in: vc.bodyStack)
         XCTAssertTrue(withBwLabels.contains("Your rank"), "Imported sheet with bodyweight must reveal rank card")
+        let winTitle = closest.map(MuscleRanks.closestWinTitle) ?? ""
+        XCTAssertTrue(withBwLabels.contains { $0.hasPrefix(winTitle) }, "Import names the closest win the way the Rank page does")
         XCTAssertTrue(withBwLabels.contains("See your Rank"), "Imported sheet with rank must offer See your Rank")
         XCTAssertTrue(withBwLabels.contains("See History"), "Imported sheet must keep See History")
     }
@@ -1350,6 +1352,12 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertTrue(reps[1].isInvalid, "The empty box must turn red")
         XCTAssertTrue(reps[1].isFirstResponder, "The cursor must land in the empty box")
         XCTAssertFalse(reps[0].isInvalid, "A correct box must stay normal")
+        XCTAssertNil(reps[1].layer.animation(forKey: "track.shake"), "The shake must wait for the card to open")
+        let deadline = Date().addingTimeInterval(3)
+        while reps[1].layer.animation(forKey: "track.shake") == nil, Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        }
+        XCTAssertNotNil(reps[1].layer.animation(forKey: "track.shake"), "The box must shake once its card is open")
 
         reps[1].text = "8"
         reps[1].sendActions(for: .editingChanged)
@@ -1395,6 +1403,61 @@ final class PropertyAndInvariantTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(frame.minX, 0)
             XCTAssertLessThanOrEqual(frame.maxX, 320)
             XCTAssertEqual(frame.width / frame.height, 0.5, accuracy: 0.01)
+        }
+    }
+
+    @MainActor
+    func testRankPageColoursTheBodyAndFitsSmallPhones() throws {
+        let restore = beginIsolatedStore()
+        defer { restore() }
+        let now = nowMs()
+        let session = Session(id: "s_body", splitId: "sp", name: "Push", exercises: [
+            Exercise(name: "Bench press", sets: [TrainingSet(kg: 90, reps: 8, rir: 1, done: true)]),
+            Exercise(name: "Romanian deadlift", sets: [TrainingSet(kg: 105, reps: 8, rir: 1, done: true)]),
+        ], startedAt: now - 3_600_000, finishedAt: now)
+
+        // CI uploads this folder with the tour's pictures
+        let shotDir = URL(fileURLWithPath: "/tmp/track-neon-shots")
+        try? FileManager.default.createDirectory(at: shotDir, withIntermediateDirectories: true)
+
+        for sessions in [[session], []] {
+            var st = Training.initial
+            st.sessions = sessions
+            st.settings.bodyweight = 76
+            TrackStore.shared.commit { _ in st }
+            let ranked = MuscleRanks.compute(sessions, bodyweightKg: 76, choices: [:]).filter { $0.best != nil }
+            XCTAssertEqual(ranked.isEmpty, sessions.isEmpty)
+
+            for width in [CGFloat(320), 375] {
+                let win = realWindow(RankViewController(), width: width)
+                defer { win.isHidden = true }
+                let shot = UIGraphicsImageRenderer(bounds: win.bounds).pngData { _ in _ = win.drawHierarchy(in: win.bounds, afterScreenUpdates: true) }
+                try? shot.write(to: shotDir.appendingPathComponent("unit-rank-\(Int(width))-\(sessions.isEmpty ? "unranked" : "ranked").png"))
+
+                let bodies = subviews(BodyView.self, in: win)
+                XCTAssertEqual(bodies.count, 1, "The Rank page shows one side of the body at a time")
+                let front = try XCTUnwrap(bodies.first)
+                let fills = (front.layer.sublayers ?? []).compactMap { ($0 as? CAShapeLayer)?.fillColor }
+                for (i, color) in Tokens.Color.bodyRank.enumerated() {
+                    XCTAssertEqual(fills.contains(color.cgColor), ranked.contains { $0.rank == i }, "Only a rank someone holds may colour the body")
+                }
+                XCTAssertLessThanOrEqual(front.convert(front.bounds, to: win).maxX, width - Tokens.Space.s4)
+
+                for label in subviews(UILabel.self, in: win) where label.numberOfLines == 0 {
+                    let needs = label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude))
+                    XCTAssertLessThanOrEqual(needs.height, label.bounds.height + 1, "Cut off at \(width): \(label.text ?? "")")
+                }
+                let word = try XCTUnwrap(subviews(UILabel.self, in: win).first {
+                    $0.numberOfLines == 1 && $0.text == (ranked.isEmpty ? "Unranked" : MuscleRanks.ranks[MuscleRanks.overallRank(ranked).rank])
+                })
+                XCTAssertGreaterThanOrEqual(word.bounds.width + 0.5, word.intrinsicContentSize.width, "The rank word must not be cut")
+
+                let backButton = try XCTUnwrap(subviews(UIButton.self, in: win).first { $0.accessibilityLabel == "Back view" })
+                backButton.sendActions(for: .touchUpInside)
+                let after = subviews(BodyView.self, in: win)
+                XCTAssertEqual(after.count, 1)
+                XCTAssertFalse(after.first === front, "Back view must swap the body")
+            }
         }
     }
 

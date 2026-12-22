@@ -160,16 +160,7 @@ final class ProgressViewController: UIViewController {
             self.chartHost.arrangedSubviews.forEach { $0.removeFromSuperview() }
             self.chartHost.addArrangedSubview(content)
         }
-        if animated && !Motion.isReduced && !chartHost.arrangedSubviews.isEmpty {
-            UIView.transition(with: chartHost, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
-                UIView.performWithoutAnimation {
-                    swap()
-                    self.chartHost.layoutIfNeeded()
-                }
-            }
-        } else {
-            swap()
-        }
+        Motion.crossFade(chartHost, animated: animated && !chartHost.arrangedSubviews.isEmpty, build: swap)
     }
 
     private func refreshExercisesList(animated: Bool = false, glide: Bool = false) {
@@ -239,15 +230,8 @@ final class ProgressViewController: UIViewController {
 
         if glide && !Motion.isReduced {
             Motion.glideList(in: scrollView, views: { self.exercisesListHost.arrangedSubviews }, changes: build)
-        } else if animated && !Motion.isReduced && !exercisesListHost.arrangedSubviews.isEmpty {
-            UIView.transition(with: exercisesListHost, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
-                UIView.performWithoutAnimation {
-                    build()
-                    self.exercisesListHost.layoutIfNeeded()
-                }
-            }
         } else {
-            build()
+            Motion.crossFade(exercisesListHost, animated: animated && !exercisesListHost.arrangedSubviews.isEmpty, build: build)
         }
     }
 
@@ -344,14 +328,7 @@ final class ProgressViewController: UIViewController {
     private func makeFirstChartCard() -> UIView {
         let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
         let cStack = UIStackView(); cStack.axis = .vertical; cStack.spacing = 0
-        cStack.translatesAutoresizingMaskIntoConstraints = false
-        card.addSubview(cStack)
-        NSLayoutConstraint.activate([
-            cStack.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s4),
-            cStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s4),
-            cStack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s4),
-            cStack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
-        ])
+        card.addPadded(cStack)
 
         let chartRow = UIStackView(); chartRow.axis = .horizontal; chartRow.distribution = .fillEqually
         chartRow.heightAnchor.constraint(equalToConstant: Tokens.Size.chart).isActive = true
@@ -380,14 +357,7 @@ final class ProgressViewController: UIViewController {
     private func makeChartCard(sessions: [Session], unit: WeightUnit, now: Int64) -> UIView {
         let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
         let cStack = UIStackView(); cStack.axis = .vertical; cStack.spacing = 0
-        cStack.translatesAutoresizingMaskIntoConstraints = false
-        card.addSubview(cStack)
-        NSLayoutConstraint.activate([
-            cStack.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s4),
-            cStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s4),
-            cStack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s4),
-            cStack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
-        ])
+        card.addPadded(cStack)
 
         let cal = Calendar.current
         let nowDate = Date(timeIntervalSince1970: Double(now) / 1000)
@@ -717,14 +687,8 @@ final class XpHelpSheetController: TrackSheetController {
         head.axis = .horizontal; head.alignment = .center
         let bar = BarView(value: CGFloat(lvl.current) / CGFloat(max(1, lvl.required)))
         let s = UIStackView(arrangedSubviews: [head, bar])
-        s.axis = .vertical; s.spacing = Tokens.Space.s2; s.translatesAutoresizingMaskIntoConstraints = false
-        card.addSubview(s)
-        NSLayoutConstraint.activate([
-            s.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s4),
-            s.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s4),
-            s.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s4),
-            s.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
-        ])
+        s.axis = .vertical; s.spacing = Tokens.Space.s2
+        card.addPadded(s)
 
         let rules = CardGroupView(inSheet: true)
         let items: [(String, String)] = [

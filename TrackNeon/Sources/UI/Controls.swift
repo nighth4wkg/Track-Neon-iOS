@@ -48,7 +48,8 @@ final class SegControl: UIView, UIGestureRecognizerDelegate {
     private var nearIndex: Int?
     private let knobDriver = SlidingKnobDriver()
 
-    init(options: [String], selected: Int = 0, columns: Int = 0, compact: Bool = false) {
+    /// `spoken`: VoiceOver names, for options that say too little on their own.
+    init(options: [String], spoken: [String]? = nil, selected: Int = 0, columns: Int = 0, compact: Bool = false) {
         self.columns = columns
         self.compact = compact
         self.selectedIndex = selected
@@ -72,6 +73,7 @@ final class SegControl: UIView, UIGestureRecognizerDelegate {
         for (i, title) in options.enumerated() {
             let btn = UIButton(type: .system)
             btn.setTitle(title, for: .normal)
+            btn.accessibilityLabel = spoken?[i]
             btn.titleLabel?.font = Tokens.Font.t14Strong
             btn.tag = i
             btn.addTarget(self, action: #selector(pressedDown(_:)), for: .touchDown)

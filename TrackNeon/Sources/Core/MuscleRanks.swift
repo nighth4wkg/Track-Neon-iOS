@@ -198,4 +198,9 @@ enum MuscleRanks {
     static func closestWin(_ ranked: [MuscleRank]) -> MuscleRank? {
         ranked.filter { $0.next != nil }.sorted { $0.progress > $1.progress }.first
     }
+
+    /// "Closest win · Strong back"
+    static func closestWinTitle(_ win: MuscleRank) -> String {
+        "Closest win\(Format.dot)\(ranks[win.rank + 1]) \(win.muscle.lowercased())"
+    }
 }

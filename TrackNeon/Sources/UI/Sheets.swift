@@ -645,6 +645,20 @@ final class ListRowButton: UIControl {
     required init?(coder: NSCoder) { fatalError() }
 }
 
+extension UIView {
+    /// Adds `content` with the standard card padding on every side.
+    func addPadded(_ content: UIView) {
+        content.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(content)
+        NSLayoutConstraint.activate([
+            content.topAnchor.constraint(equalTo: topAnchor, constant: Tokens.Space.s4),
+            content.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Tokens.Space.s4),
+            content.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Tokens.Space.s4),
+            content.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Tokens.Space.s4),
+        ])
+    }
+}
+
 func spacer(_ height: CGFloat) -> UIView {
     let v = UIView()
     v.translatesAutoresizingMaskIntoConstraints = false

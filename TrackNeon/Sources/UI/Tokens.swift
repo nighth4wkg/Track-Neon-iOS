@@ -34,6 +34,8 @@ enum Tokens {
             UIColor(hex: PaletteHex.rankStrong),
             UIColor(hex: PaletteHex.rankElite),
         ]
+        /// Rank colours for the large body areas, a touch softer than the words.
+        static let bodyRank = rank.map { $0.withAlphaComponent(0.92) }
 
         // Raised surface gradients (top -> bottom)
         static let cardTop      = UIColor(hex: PaletteHex.cardTop)
@@ -75,6 +77,7 @@ enum Tokens {
         /// New user's sample bars as shares of `chart`; the last one is the bar their first workout fills.
         static let sampleBars: [CGFloat] = [0.23, 0.35, 0.44, 0.58, 0.71, 0.9]
         static let body: CGFloat = 280
+        static let bodyHero: CGFloat = 228
         static let shareMin: CGFloat = 160
         static let navWidth: CGFloat = 360
         static let toastMax: CGFloat = 400

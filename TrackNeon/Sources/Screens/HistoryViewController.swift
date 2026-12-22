@@ -195,16 +195,7 @@ final class HistoryViewController: UIViewController {
             self.calendarHost.addArrangedSubview(spacer(Tokens.Space.s3))
             self.calendarHost.addArrangedSubview(self.makeCalendarCard(sessions: data.sessions, todayKey: todayKey))
         }
-        if animated && !Motion.isReduced {
-            UIView.transition(with: calendarHost, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
-                UIView.performWithoutAnimation {
-                    build()
-                    self.calendarHost.layoutIfNeeded()
-                }
-            }
-        } else {
-            build()
-        }
+        Motion.crossFade(calendarHost, animated: animated, build: build)
     }
 
     private func rebuildRecap() {
@@ -316,15 +307,8 @@ final class HistoryViewController: UIViewController {
             listHost.transform = CGAffineTransform(translationX: 0, y: Tokens.Space.s2)
             Motion.animate(Motion.standard) { self.listHost.transform = .identity }
             Motion.fade(Motion.standard) { self.listHost.alpha = 1 }
-        } else if animated && !Motion.isReduced && !listHost.arrangedSubviews.isEmpty {
-            UIView.transition(with: listHost, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
-                UIView.performWithoutAnimation {
-                    build()
-                    self.listHost.layoutIfNeeded()
-                }
-            }
         } else {
-            build()
+            Motion.crossFade(listHost, animated: animated && !listHost.arrangedSubviews.isEmpty, build: build)
         }
     }
 
@@ -401,14 +385,7 @@ final class HistoryViewController: UIViewController {
     private func makeCalendarCard(sessions: [Session], todayKey: String) -> UIView {
         let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
         let cStack = UIStackView(); cStack.axis = .vertical; cStack.spacing = Tokens.Space.s2
-        cStack.translatesAutoresizingMaskIntoConstraints = false
-        card.addSubview(cStack)
-        NSLayoutConstraint.activate([
-            cStack.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s4),
-            cStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s4),
-            cStack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s4),
-            cStack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
-        ])
+        card.addPadded(cStack)
 
         let cal = Calendar.current
         let nowMonthComps = cal.dateComponents([.year, .month], from: Date())

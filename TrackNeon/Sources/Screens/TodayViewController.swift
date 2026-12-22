@@ -240,14 +240,7 @@ final class TodayViewController: UIViewController {
         let cardStack = UIStackView()
         cardStack.axis = .vertical
         cardStack.spacing = Tokens.Space.s4
-        cardStack.translatesAutoresizingMaskIntoConstraints = false
-        card.addSubview(cardStack)
-        NSLayoutConstraint.activate([
-            cardStack.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s4),
-            cardStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s4),
-            cardStack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s4),
-            cardStack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
-        ])
+        card.addPadded(cardStack)
 
         let topRow = UIStackView()
         topRow.axis = .horizontal
@@ -339,7 +332,7 @@ final class TodayViewController: UIViewController {
             let updateDiscard: (Bool) -> Void = { [weak self, weak btnBox, weak contBtn, weak discBtn] on in
                 guard let self, let btnBox, let contBtn, let discBtn else { return }
                 self.discarding = on
-                UIView.transition(with: btnBox, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
+                Motion.crossFade(btnBox, animated: true) {
                     contBtn.isHidden = on
                     discBtn.isHidden = !on
                 }

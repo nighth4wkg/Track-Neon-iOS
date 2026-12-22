@@ -100,6 +100,9 @@ final class TourAndMotionTests: XCTestCase {
         // 37 Rank + expanded + Share
         tap(app.buttons["Rank"])
         snap("37-rank")
+        tap(app.buttons["Back view"])
+        snap("37b-rank-back")
+        tap(app.buttons["Front view"])
         tap(app.buttons["Chest"])
         snap("38-rank-open")
         tap(app.buttons["Close"].firstMatch)

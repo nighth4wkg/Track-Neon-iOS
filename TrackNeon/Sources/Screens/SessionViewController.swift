@@ -291,14 +291,7 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
 
         let nStack = UIStackView(arrangedSubviews: [noteHead, tv])
         nStack.axis = .vertical; nStack.spacing = Tokens.Space.s2
-        nStack.translatesAutoresizingMaskIntoConstraints = false
-        noteCard.addSubview(nStack)
-        NSLayoutConstraint.activate([
-            nStack.topAnchor.constraint(equalTo: noteCard.topAnchor, constant: Tokens.Space.s4),
-            nStack.bottomAnchor.constraint(equalTo: noteCard.bottomAnchor, constant: -Tokens.Space.s4),
-            nStack.leadingAnchor.constraint(equalTo: noteCard.leadingAnchor, constant: Tokens.Space.s4),
-            nStack.trailingAnchor.constraint(equalTo: noteCard.trailingAnchor, constant: -Tokens.Space.s4),
-        ])
+        noteCard.addPadded(nStack)
         stack.addArrangedSubview(noteCard)
     }
 

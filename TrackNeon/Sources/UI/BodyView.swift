@@ -5,14 +5,17 @@ final class BodyView: UIView {
     enum Side { case front, back }
     private var shapes: [(layer: CAShapeLayer, path: UIBezierPath)] = []
 
-    init(side: Side) {
+    /// `colors`: a colour per muscle name; muscles without one stay grey.
+    init(side: Side, colors: [String: UIColor] = [:]) {
         super.init(frame: .zero)
         isUserInteractionEnabled = false
         translatesAutoresizingMaskIntoConstraints = false
         let parts = side == .front ? BodyShapes.front : BodyShapes.back
         add(BodyShapes.whole(side == .front ? BodyShapes.skinFront : BodyShapes.skinBack), Tokens.Color.bodySkin)
         add(BodyShapes.pair(parts.filter { $0.muscle == nil }), Tokens.Color.bodyPlain)
-        add(BodyShapes.pair(parts.filter { $0.muscle != nil }), Tokens.Color.bodyMuscle)
+        for muscle in MuscleRanks.muscles {
+            add(BodyShapes.pair(parts.filter { $0.muscle == muscle }), colors[muscle] ?? Tokens.Color.bodyMuscle)
+        }
         add(BodyShapes.whole(side == .front ? BodyShapes.headFront : BodyShapes.headBack), Tokens.Color.bodyPlain)
         widthAnchor.constraint(equalTo: heightAnchor, multiplier: BodyShapes.box.width / BodyShapes.box.height).isActive = true
     }
@@ -52,7 +55,7 @@ enum BodyShapes {
     typealias Point = (at: CGPoint, corner: Bool)
 
     static let box = CGSize(width: 200, height: 400)
-    static let gap: CGFloat = 1.4
+    static let gap: CGFloat = 1.7
 
     static func points(_ outline: String) -> [Point] {
         outline.split(separator: " ").map { token in
@@ -123,15 +126,11 @@ enum BodyShapes {
         Part(muscle: "Arms", outline: "67.6,129.4! 72.6,138.6 78.6,148.6 83,161 86,174 87.4,184! 82,172 76.8,158 71.6,148 66.2,139.6!"),
         Part(muscle: "Arms", outline: "66,139.8! 71.6,148 76.8,158 82,172 87.2,186! 83.6,187! 76.4,170 69.4,155.6 62.2,142!"),
         Part(muscle: "Arms", outline: "62,142! 69.4,155.6 76.4,170 83.4,187! 79.8,187! 73.6,175.6 67.6,163 62.2,152 59.6,143.4!"),
-        Part(muscle: "Back", outline: "46.2,105! 46,117 43.2,128 41,134.6! 42.2,126 43.6,116"),
-        Part(muscle: nil, outline: "43.6,106.4! 37,109.4 31.8,117.6! 37,117.4 43,114.6!"),
-        Part(muscle: nil, outline: "43,115! 36.4,118 31,126.6! 36.4,126 41.4,123!"),
-        Part(muscle: nil, outline: "41.2,123.6! 35.4,126.8 30.6,135! 35.6,134.4 38.8,131.6!"),
         Part(muscle: nil, outline: "0.7,118.8 2.6,116.6 10.12,116.04 16,115.2 18,118.2 18.7,122 18.6,125.4 16.4,127.2 10.45,127.4 2.6,127.4 0.7,125.2 0.6,122"),
         Part(muscle: nil, outline: "0.7,130.2 2.6,128 10.45,127.68 16.6,127.2 18.6,129.6 18.8,133.7 18.2,137.4 16,139.2 10.23,139.4 2.6,139.4 0.7,137.2 0.6,133.7"),
         Part(muscle: nil, outline: "0.7,142.2 2.6,140 10.23,139.88 16.2,139.7 18.2,141.6 17.9,146.3 16.8,150.6 14.6,152.4 9.46,152.6 2.6,152.6 0.7,150.4 0.6,146.3"),
         Part(muscle: nil, outline: "0.7,155.6 2.6,153.4 9,153.4 15,153 16.8,155 15.8,168 11.6,184 5,198 1.4,200.4 0.7,196 0.6,176"),
-        Part(muscle: nil, outline: "19.4,116 26,114.6 32,113.4! 30.4,122 30,136! 35.6,135.4 41,134.8! 36.8,147 35.4,158 38,171! 28,178 13,188.6! 17,169 18.4,152 19.8,138 20,126"),
+        Part(muscle: nil, outline: "19.4,116 26,114.6 35,112.6 45,107! 45.6,117 43,127 40.4,136 36.8,147 35.4,158 38,171! 28,178 13,188.6! 17,169 18.4,152 19.8,138 20,126"),
         Part(muscle: "Legs", outline: "36.8,176! 41,187 43.8,203 43.8,220! 39.2,203"),
         Part(muscle: "Legs", outline: "33.4,178! 36.6,176.6! 33.2,197 24.2,221 16.8,246 15,266 16.8,288! 13,282 11.4,266 12.6,246 20,219 28.6,197"),
         Part(muscle: "Legs", outline: "32,180! 28.4,197 20,219 13,241! 9,222 6.4,203.4! 18.6,192"),
@@ -157,7 +156,6 @@ enum BodyShapes {
         Part(muscle: nil, outline: "37.2,145.4! 35.6,156 38.2,169.6! 30.4,168 23,163.4! 31,155"),
         Part(muscle: "Legs", outline: "22.6,164! 30.4,168.6 38.6,170.4! 42.8,188 44,205! 33,189 18,178.4!"),
         Part(muscle: "Legs", outline: "0.8,191.6 8,184.4 18,179.4 32,188 42,202 43.2,213 35,219.6 20,221.6 7,218 0.9,209"),
-        Part(muscle: "Legs", outline: "43.8,214! 44.2,226 43.2,239 40.6,253 36.6,269! 39.4,250 42,232"),
         Part(muscle: "Legs", outline: "22.6,222! 33,220.8 42.6,215! 42,232 39.4,250 34.8,286! 29.6,272 25.2,250"),
         Part(muscle: "Legs", outline: "12,220.6! 22.6,222! 25.2,250 24,270 14.8,288! 13.8,268 12.8,245"),
         Part(muscle: "Legs", outline: "3,217! 12,220.6! 12.8,245 13.4,276! 9.2,260 5.6,240"),

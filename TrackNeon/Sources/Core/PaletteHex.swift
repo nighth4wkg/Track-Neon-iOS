@@ -17,9 +17,9 @@ enum PaletteHex {
     static let handle: UInt32     = 0x6E757C
     static let previous: UInt32   = 0x30343B
 
-    static let bodySkin: UInt32   = 0x282C33
-    static let bodyPlain: UInt32  = 0x343941
-    static let bodyMuscle: UInt32 = 0x4A5059
+    static let bodySkin: UInt32   = 0x2B3037
+    static let bodyPlain: UInt32  = 0x3D444D
+    static let bodyMuscle: UInt32 = 0x515A65
 
     static let rankNovice: UInt32 = 0x5AA7EC
     static let rankSolid: UInt32  = 0x4CC38A

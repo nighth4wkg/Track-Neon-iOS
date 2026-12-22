@@ -825,7 +825,7 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
             Haptics.alert()
             if openedExId != first.exId { toggleExercise(first.exId) }
             first.field?.becomeFirstResponder()
-            for w in wrong { w.field?.cueInvalid() }
+            for w in wrong { w.field?.cueInvalid(after: cardAnimator) }
             if first.field?.hasText ?? true { ToastManager.shared.error(first.issue) }
             return
         }

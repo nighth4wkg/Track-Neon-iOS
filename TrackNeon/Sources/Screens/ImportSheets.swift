@@ -165,14 +165,8 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
                 makeLabel("\(Format.plural(added, "workout")) added", font: Tokens.Font.t20),
                 makeLabel("From \(found.app.rawValue)\(Format.dot)\(Format.months(found.range))", font: Tokens.Font.t14, color: Tokens.Color.muted),
             ])
-            s.axis = .vertical; s.spacing = Tokens.Space.tight; s.translatesAutoresizingMaskIntoConstraints = false
-            sumCard.addSubview(s)
-            NSLayoutConstraint.activate([
-                s.topAnchor.constraint(equalTo: sumCard.topAnchor, constant: Tokens.Space.s4),
-                s.bottomAnchor.constraint(equalTo: sumCard.bottomAnchor, constant: -Tokens.Space.s4),
-                s.leadingAnchor.constraint(equalTo: sumCard.leadingAnchor, constant: Tokens.Space.s4),
-                s.trailingAnchor.constraint(equalTo: sumCard.trailingAnchor, constant: -Tokens.Space.s4),
-            ])
+            s.axis = .vertical; s.spacing = Tokens.Space.tight
+            sumCard.addPadded(s)
 
             bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
             bodyStack.addArrangedSubview(sumCard)
@@ -214,17 +208,11 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
                     ]
                     if let win = closest, let next = win.next, let best = win.best {
                         let target = "\(Format.liftWeight(next.kg, kind: best.kind, unit: state.settings.unit, target: true))\(Format.times)\(next.reps)"
-                        rankRows.append(makeLabel("Closest win\(Format.dot)\(win.muscle) → \(MuscleRanks.ranks[win.rank + 1]) (\(target))", font: Tokens.Font.t14, color: Tokens.Color.muted))
+                        rankRows.append(makeLabel("\(MuscleRanks.closestWinTitle(win)) (\(target))", font: Tokens.Font.t14, color: Tokens.Color.muted))
                     }
                     let rStack = UIStackView(arrangedSubviews: rankRows)
-                    rStack.axis = .vertical; rStack.spacing = Tokens.Space.tight; rStack.translatesAutoresizingMaskIntoConstraints = false
-                    rankCard.addSubview(rStack)
-                    NSLayoutConstraint.activate([
-                        rStack.topAnchor.constraint(equalTo: rankCard.topAnchor, constant: Tokens.Space.s4),
-                        rStack.bottomAnchor.constraint(equalTo: rankCard.bottomAnchor, constant: -Tokens.Space.s4),
-                        rStack.leadingAnchor.constraint(equalTo: rankCard.leadingAnchor, constant: Tokens.Space.s4),
-                        rStack.trailingAnchor.constraint(equalTo: rankCard.trailingAnchor, constant: -Tokens.Space.s4),
-                    ])
+                    rStack.axis = .vertical; rStack.spacing = Tokens.Space.tight
+                    rankCard.addPadded(rStack)
                     bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
                     bodyStack.addArrangedSubview(rankCard)
                 }
@@ -243,14 +231,8 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
                         }
                     ),
                 ])
-                bwStack.axis = .vertical; bwStack.spacing = Tokens.Space.s2; bwStack.translatesAutoresizingMaskIntoConstraints = false
-                bwCard.addSubview(bwStack)
-                NSLayoutConstraint.activate([
-                    bwStack.topAnchor.constraint(equalTo: bwCard.topAnchor, constant: Tokens.Space.s4),
-                    bwStack.bottomAnchor.constraint(equalTo: bwCard.bottomAnchor, constant: -Tokens.Space.s4),
-                    bwStack.leadingAnchor.constraint(equalTo: bwCard.leadingAnchor, constant: Tokens.Space.s4),
-                    bwStack.trailingAnchor.constraint(equalTo: bwCard.trailingAnchor, constant: -Tokens.Space.s4),
-                ])
+                bwStack.axis = .vertical; bwStack.spacing = Tokens.Space.s2
+                bwCard.addPadded(bwStack)
                 bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
                 bodyStack.addArrangedSubview(bwCard)
             }
