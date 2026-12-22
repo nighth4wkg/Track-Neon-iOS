@@ -346,8 +346,11 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
         }
 
         if animated && !Motion.isReduced {
+            UIView.performWithoutAnimation {
+                rebuild()
+                self.stack.layoutIfNeeded()
+            }
             Motion.animate(Motion.standard) {
-                UIView.performWithoutAnimation { rebuild() }
                 self.scrollView.layoutIfNeeded()
             }
         } else {

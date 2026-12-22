@@ -867,6 +867,12 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         cardAnimator = nil
         cardsCanvasHeight.constant = totalH
 
+        UIView.performWithoutAnimation {
+            for id in cardOrder {
+                cardsById[id]?.layoutNewRowsIfNeeded(width: width)
+            }
+        }
+
         if animated && maxDist >= 1 && !Motion.isReduced {
             let dur = Motion.paced(maxDist)
             let allCards = cardOrder.compactMap { cardsById[$0] }

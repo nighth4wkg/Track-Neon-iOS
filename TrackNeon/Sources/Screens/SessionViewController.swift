@@ -158,6 +158,9 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
         if Motion.isReduced || maxDist < 1 {
             apply()
         } else {
+            UIView.performWithoutAnimation {
+                nextSlot?.detailWrap.layoutIfNeeded()
+            }
             cardAnimator = Motion.animate(Motion.paced(maxDist), animations: apply) { [weak self] in
                 self?.cardAnimator = nil
             }

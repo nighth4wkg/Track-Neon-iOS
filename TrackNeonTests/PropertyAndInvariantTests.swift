@@ -1363,7 +1363,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         defer { restoreStore() }
 
         var anyInterrupted = false
-        for delay in [0.04, 0.08, 0.14] {
+        for delay in [0.01, 0.03, 0.06] {
             let now = nowMs()
             let ex0 = Exercise(id: "i7a_0", name: "Bench Press", sets: [
                 TrainingSet(id: "i7a_0_1", kg: 80, reps: 8, rir: 1, done: false),
@@ -1371,10 +1371,13 @@ final class PropertyAndInvariantTests: XCTestCase {
             let exA = Exercise(id: "i7a_A", name: "Overhead Press", sets: [
                 TrainingSet(id: "i7a_A_1", kg: 50, reps: 8, rir: 1, done: false),
                 TrainingSet(id: "i7a_A_2", kg: 50, reps: 8, rir: 1, done: false),
+                TrainingSet(id: "i7a_A_3", kg: 50, reps: 8, rir: 1, done: false),
+                TrainingSet(id: "i7a_A_4", kg: 50, reps: 8, rir: 1, done: false),
             ])
             let exB = Exercise(id: "i7a_B", name: "Back squat", sets: [
                 TrainingSet(id: "i7a_B_1", kg: 100, reps: 6, rir: 1, done: false),
                 TrainingSet(id: "i7a_B_2", kg: 100, reps: 6, rir: 1, done: false),
+                TrainingSet(id: "i7a_B_3", kg: 100, reps: 6, rir: 1, done: false),
             ])
             let (win, wvc) = mountWorkoutInRealWindow(Session(id: "s_i7a", splitId: "sp_7", name: "Push", exercises: [ex0, exA, exB], startedAt: now))
             defer { win.isHidden = true }
@@ -1415,7 +1418,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         defer { restoreStore() }
 
         var anyInterrupted = false
-        for delay in [0.04, 0.08, 0.14] {
+        for delay in [0.01, 0.03, 0.06] {
             let now = nowMs()
             let ex0 = Exercise(id: "i7b_0", name: "Bench Press", sets: [
                 TrainingSet(id: "i7b_0_1", kg: 80, reps: 8, rir: 1, done: false),
@@ -1423,6 +1426,8 @@ final class PropertyAndInvariantTests: XCTestCase {
             let exA = Exercise(id: "i7b_A", name: "Overhead Press", sets: [
                 TrainingSet(id: "i7b_A_1", kg: 50, reps: 8, rir: 1, done: false),
                 TrainingSet(id: "i7b_A_2", kg: 50, reps: 8, rir: 1, done: false),
+                TrainingSet(id: "i7b_A_3", kg: 50, reps: 8, rir: 1, done: false),
+                TrainingSet(id: "i7b_A_4", kg: 50, reps: 8, rir: 1, done: false),
             ])
             let (win, wvc) = mountWorkoutInRealWindow(Session(id: "s_i7b", splitId: "sp_7", name: "Push", exercises: [ex0, exA], startedAt: now))
             defer { win.isHidden = true }
@@ -1453,10 +1458,11 @@ final class PropertyAndInvariantTests: XCTestCase {
         defer { restoreStore() }
 
         var anyInterrupted = false
-        for delay in [0.04, 0.08, 0.14] {
+        for delay in [0.01, 0.03, 0.06] {
             let now = nowMs()
             let ex0 = Exercise(id: "i7c_0", name: "Bench Press", sets: [
                 TrainingSet(id: "i7c_0_1", kg: 80, reps: 8, rir: 1, done: false),
+                TrainingSet(id: "i7c_0_2", kg: 80, reps: 8, rir: 1, done: false),
             ])
             let ex1 = Exercise(id: "i7c_1", name: "Overhead Press", sets: [
                 TrainingSet(id: "i7c_1_1", kg: 50, reps: 8, rir: 1, done: false),

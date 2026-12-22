@@ -124,6 +124,7 @@ final class ExerciseCardView: UIView {
     private var isExpanded = false
     private var isHeaderArmed = false
     var setRowViews: [String: SetRowView] = [:]
+    private var needsPreAnimationRowLayout = false
     private var lastConfig: Config?
     private var renderedSetSignature: String = ""
 
@@ -376,6 +377,17 @@ final class ExerciseCardView: UIView {
         bodyContainer.alpha = isExpanded ? 1 : 0
     }
 
+    /// Gives newly created set rows (and their doneBtn/bgView) their final size before `cardAnimator` starts,
+    /// so interrupting `cardAnimator` mid-flight can never leave a button frozen at 0 or half size.
+    func layoutNewRowsIfNeeded(width: CGFloat) {
+        guard needsPreAnimationRowLayout else { return }
+        needsPreAnimationRowLayout = false
+        if bounds.width < 1 {
+            bounds.size.width = width
+        }
+        bodyContainer.layoutIfNeeded()
+    }
+
     /// Exact target height at `width` for either closed or open state.
     func targetHeight(for width: CGFloat) -> CGFloat {
         let targetSize = CGSize(width: width, height: UIView.layoutFittingCompressedSize.height)
@@ -432,6 +444,7 @@ final class ExerciseCardView: UIView {
                 rowView = SetRowView(setId: set.id)
                 setRowViews[set.id] = rowView
                 isNew = true
+                needsPreAnimationRowLayout = true
             }
 
             rowView.configure(
