@@ -480,7 +480,7 @@ final class BadgeLabel: UIView {
             Tokens.Color.goldBright,
         ]
         // Few dots, and the same "random" ones each time, can all lean one way: each gold gets its own share of the fan.
-        let share = .pi * 0.85 / CGFloat(palette.count)
+        let share = CGFloat.pi * 0.85 / CGFloat(palette.count)
         emitter.emitterCells = palette.enumerated().map { i, color in
             let cell = CAEmitterCell()
             cell.contents = dotImage
