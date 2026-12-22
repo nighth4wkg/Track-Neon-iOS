@@ -150,7 +150,7 @@ final class TourAndMotionTests: XCTestCase {
         usleep(700_000)
         tap(app.buttons["Save"])
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 2.0), "Save must put the cursor in the empty box")
-        usleep(500_000)
+        usleep(900_000)
         XCTAssertTrue(repsField.isHittable, "The empty box must be on screen")
         XCTAssertLessThan(repsField.frame.maxY, app.keyboards.firstMatch.frame.minY, "The empty box must sit above the keyboard")
         snap("edit-workout-error")

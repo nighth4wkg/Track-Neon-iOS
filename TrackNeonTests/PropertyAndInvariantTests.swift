@@ -1355,16 +1355,22 @@ final class PropertyAndInvariantTests: XCTestCase {
         reps[1].sendActions(for: .editingChanged)
         XCTAssertFalse(reps[1].isInvalid, "Typing must clear the red")
 
-        // All three boxes empty: all three turn red at once, the cursor starts at the first
+        // Every wrong box turns red at once, the cursor starts at the first
         let row = subviews(SunkField.self, in: try XCTUnwrap(reps[1].superview))
         XCTAssertEqual(row.count, 3)
-        for box in row {
-            box.text = ""
+        for (box, text) in zip(row, ["", "", "99"]) {
+            box.text = text
             box.sendActions(for: .editingChanged)
         }
         editVC.save()
-        XCTAssertTrue(row.allSatisfy(\.isInvalid), "Every empty box must turn red at once")
-        XCTAssertTrue(row[0].isFirstResponder, "The cursor must start at the first empty box")
+        XCTAssertTrue(row.allSatisfy(\.isInvalid), "Every wrong box must turn red at once")
+        XCTAssertTrue(row[0].isFirstResponder, "The cursor must start at the first wrong box")
+
+        // A finished set reads an empty RIR as 0, so that box stays normal
+        row[2].text = ""
+        row[2].sendActions(for: .editingChanged)
+        editVC.save()
+        XCTAssertEqual(row.map(\.isInvalid), [true, true, false])
     }
 
     @MainActor
