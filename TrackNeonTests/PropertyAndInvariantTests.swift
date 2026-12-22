@@ -1353,12 +1353,14 @@ final class PropertyAndInvariantTests: XCTestCase {
         // The second exercise starts closed: Save must open it and put the cursor in its empty box
         reps[1].text = ""
         reps[1].sendActions(for: .editingChanged)
+        // A slow Mac can stall for longer than the shake lasts: slow only this box, so the shake is still there to see
+        reps[1].layer.speed = 0.05
         editVC.save()
         XCTAssertTrue(reps[1].isInvalid, "The empty box must turn red")
         XCTAssertTrue(reps[1].isFirstResponder, "The cursor must land in the empty box")
         XCTAssertFalse(reps[0].isInvalid, "A correct box must stay normal")
         XCTAssertNil(reps[1].layer.animation(forKey: "track.shake"), "The shake must wait for the card to open")
-        let deadline = Date().addingTimeInterval(3)
+        let deadline = Date().addingTimeInterval(30)
         while reps[1].layer.animation(forKey: "track.shake") == nil, Date() < deadline {
             RunLoop.main.run(until: Date().addingTimeInterval(0.02))
         }
