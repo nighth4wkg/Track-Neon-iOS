@@ -488,7 +488,7 @@ final class BadgeLabel: UIView {
             cell.lifetimeRange = 0.2
             cell.velocity = 115
             cell.velocityRange = 45
-            cell.emissionLongitude = -.pi / 2
+            cell.emissionLongitude = 0 // a line emitter counts from its own upward direction, so 0 is up and -.pi / 2 is left
             cell.emissionRange = .pi * 0.85
             cell.yAcceleration = 260
             cell.scale = 0.65
