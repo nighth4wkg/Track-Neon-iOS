@@ -77,13 +77,22 @@ jobs:
         run: |
           SIM=$(xcrun simctl list devices available | grep "iPhone 16 (" | tail -1 | sed -E 's/.*\(([0-9A-F-]+)\).*/\1/')
           mkdir -p /tmp/track-neon-shots
+          # Film the whole tour, so motion can be checked too. Job control (set -m) lets the recorder get its stop signal.
+          xcrun simctl bootstatus "$SIM" -b
+          set -m
+          xcrun simctl io "$SIM" recordVideo --codec h264 --force /tmp/track-neon-shots/tour.mp4 &
+          REC=$!
+          RESULT=0
           xcodebuild test \
             -project TrackNeon.xcodeproj \
             -scheme TrackNeon \
             -destination "platform=iOS Simulator,id=$SIM" \
             -only-testing:TrackNeonUITests \
-            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_ALLOWED=NO || RESULT=$?
+          kill -INT "$REC" || true
+          wait "$REC" || true
           ls -la /tmp/track-neon-shots || true
+          exit $RESULT
 
       - name: Build Unsigned IPA (for SideStore)
         run: |

@@ -984,16 +984,16 @@ final class PropertyAndInvariantTests: XCTestCase {
             finishedAt: now - 82_800_000
         )
 
-        // One more rep at the same weight, same rank -> no callout
-        let repCallout = Metrics.midSetCallout(
+        // Heavier than ever but still the same rank -> no callout (8 reps: sets above 8 are never ranked)
+        let recordCallout = Metrics.midSetCallout(
             sessions: [prev],
             exerciseName: "Bench Press",
-            candidateKg: 75,
-            candidateReps: 9,
+            candidateKg: 77.5,
+            candidateReps: 8,
             unit: .kg,
             bodyweightKg: 76
         )
-        XCTAssertNil(repCallout, "A plain rep record must not show a callout")
+        XCTAssertNil(recordCallout, "A plain record must not show a callout")
 
         // Crossing next rank tier -> "→ Chest Strong"
         let rankCallout = try XCTUnwrap(Metrics.midSetCallout(
@@ -1220,7 +1220,7 @@ final class PropertyAndInvariantTests: XCTestCase {
             id: "s_prev_today",
             splitId: "sp_t",
             name: "Push",
-            exercises: [Exercise(name: "Bench Press", sets: [TrainingSet(kg: 75, reps: 9, rir: 1, done: true)])],
+            exercises: [Exercise(name: "Bench Press", sets: [TrainingSet(kg: 75, reps: 8, rir: 1, done: true)])],
             startedAt: now - 86_400_000,
             finishedAt: now - 82_800_000
         )
@@ -1354,6 +1354,17 @@ final class PropertyAndInvariantTests: XCTestCase {
         reps[1].text = "8"
         reps[1].sendActions(for: .editingChanged)
         XCTAssertFalse(reps[1].isInvalid, "Typing must clear the red")
+
+        // All three boxes empty: all three turn red at once, the cursor starts at the first
+        let row = subviews(SunkField.self, in: try XCTUnwrap(reps[1].superview))
+        XCTAssertEqual(row.count, 3)
+        for box in row {
+            box.text = ""
+            box.sendActions(for: .editingChanged)
+        }
+        editVC.save()
+        XCTAssertTrue(row.allSatisfy(\.isInvalid), "Every empty box must turn red at once")
+        XCTAssertTrue(row[0].isFirstResponder, "The cursor must start at the first empty box")
     }
 
     @MainActor

@@ -810,9 +810,10 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
                     let f = fields[set.id]
                     let kgFits = parsed.kg.map(TrainingEngine.fitsKg) ?? false
                     let repsFit = parsed.reps.map(TrainingEngine.fitsReps) ?? false
+                    let rirFits = parsed.rir.map(TrainingEngine.fitsRir) ?? false
                     if !kgFits { wrong.append((ex.id, f?.weight, issue)) }
                     if !repsFit { wrong.append((ex.id, f?.reps, issue)) }
-                    if kgFits && repsFit { wrong.append((ex.id, f?.rir, issue)) }
+                    if !rirFits { wrong.append((ex.id, f?.rir, issue)) }
                 }
                 return parsed
             }
