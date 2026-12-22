@@ -270,7 +270,7 @@ final class RankViewController: UIViewController {
     }
 
     private func makeMuscleRow(_ rank: MuscleRank, unit: WeightUnit) -> UIControl {
-        let row = MuscleRankRowButton()
+        let row = CardRowButton()
         row.accessibilityIdentifier = "muscle.\(rank.muscle)"
         row.isAccessibilityElement = true
         row.accessibilityTraits = .button
@@ -299,17 +299,7 @@ final class RankViewController: UIViewController {
         tierLbl.setContentHuggingPriority(.required, for: .horizontal)
         tierLbl.setContentCompressionResistancePriority(.required, for: .horizontal)
 
-        let chev = UIImageView(image: Tokens.symbol("chevron.right", size: Tokens.IconSize.chevron, weight: .semibold))
-        chev.tintColor = Tokens.Color.placeholder
-        chev.contentMode = .scaleAspectFit
-        chev.setContentHuggingPriority(.required, for: .horizontal)
-        chev.setContentCompressionResistancePriority(.required, for: .horizontal)
-        NSLayoutConstraint.activate([
-            chev.widthAnchor.constraint(equalToConstant: Tokens.IconSize.chevron),
-            chev.heightAnchor.constraint(equalToConstant: Tokens.IconSize.chevron),
-        ])
-
-        let rightCluster = UIStackView(arrangedSubviews: [tierLbl, chev])
+        let rightCluster = UIStackView(arrangedSubviews: [tierLbl, makeChevron()])
         rightCluster.axis = .horizontal
         rightCluster.alignment = .center
         rightCluster.spacing = Tokens.Space.s2
@@ -347,9 +337,8 @@ final class RankViewController: UIViewController {
 
         if let best = rank.best {
             sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s4))
-            let bestTile = makeRankTile(
+            let bestTile = makeDetailTile(
                 title: "Best",
-                titleColor: Tokens.Color.muted,
                 value: "\(Format.liftWeight(best.kg, kind: best.kind, unit: unit))\(Format.times)\(best.reps)",
                 detail: best.exercise
             )
@@ -358,7 +347,7 @@ final class RankViewController: UIViewController {
             tilesRow.distribution = .fillEqually
             tilesRow.spacing = Tokens.Space.s3
             if let next = rank.next {
-                let nextTile = makeRankTile(
+                let nextTile = makeDetailTile(
                     title: "For \(MuscleRanks.ranks[rank.rank + 1])",
                     titleColor: Tokens.Color.rank[rank.rank + 1],
                     value: "\(Format.liftWeight(next.kg, kind: best.kind, unit: unit, target: true))\(Format.times)\(next.reps)",
@@ -398,25 +387,6 @@ final class RankViewController: UIViewController {
         }
 
         present(sheet, animated: true)
-    }
-
-    private func makeRankTile(title: String, titleColor: UIColor, value: String, detail: String) -> UIView {
-        let card = GradientSurfaceView(kind: .float, radius: Tokens.Radius.card)
-        let titleLbl = makeLabel(title, font: Tokens.Font.t12, color: titleColor)
-        let valLbl = makeLabel(value, font: Tokens.Font.t20Num)
-        let detailLbl = makeLabel(detail, font: Tokens.Font.t12Regular, color: Tokens.Color.muted, lines: 2)
-        let s = UIStackView(arrangedSubviews: [titleLbl, valLbl, detailLbl])
-        s.axis = .vertical
-        s.spacing = Tokens.Space.s1
-        s.translatesAutoresizingMaskIntoConstraints = false
-        card.addSubview(s)
-        NSLayoutConstraint.activate([
-            s.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s3),
-            s.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s3),
-            s.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s3),
-            s.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s3),
-        ])
-        return card
     }
 
     private func openNotCountedSheet(_ rows: [CountedName]) {
@@ -580,11 +550,5 @@ final class RankViewController: UIViewController {
         }
         shareSheet = sheet
         present(sheet, animated: true)
-    }
-}
-
-private final class MuscleRankRowButton: UIControl {
-    override var isHighlighted: Bool {
-        didSet { backgroundColor = isHighlighted ? Tokens.Color.wash : .clear }
     }
 }

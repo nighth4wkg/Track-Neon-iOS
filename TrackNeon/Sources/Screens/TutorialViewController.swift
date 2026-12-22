@@ -605,7 +605,7 @@ final class TutorialViewController: UIViewController {
         var settings = Settings.default
         settings.bodyweight = 78
         settings.weeklyGoal = 4
-        return Training(version: 1, splits: [push, pull, legs], sessions: sessions, questVersion: 1, active: nil, settings: settings, restUntil: nil)
+        return Training(version: 1, splits: [push, pull, legs], sessions: sessions, questVersion: 0, active: nil, settings: settings, restUntil: nil)
     }
 }
 

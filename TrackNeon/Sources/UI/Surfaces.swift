@@ -121,10 +121,7 @@ final class PillButton: UIControl {
     override var isHighlighted: Bool {
         didSet {
             guard isEnabled else { return }
-            let s: CGFloat = isHighlighted ? Tokens.Size.pressScale : 1
-            Motion.animate(Motion.fast) {
-                self.transform = CGAffineTransform(scaleX: s, y: s)
-            }
+            showPress(isHighlighted)
         }
     }
 
@@ -250,10 +247,7 @@ final class ControlButton: UIControl {
     override var isHighlighted: Bool {
         didSet {
             guard isEnabled else { return }
-            let s: CGFloat = isHighlighted ? Tokens.Size.pressScale : 1
-            Motion.animate(Motion.fast) {
-                self.transform = CGAffineTransform(scaleX: s, y: s)
-            }
+            showPress(isHighlighted)
         }
     }
 
@@ -327,10 +321,7 @@ final class CloseButton: UIControl {
     private let xView = UIImageView(image: Tokens.symbol("xmark", size: Tokens.IconSize.close, weight: .bold))
 
     override var isHighlighted: Bool {
-        didSet {
-            let s: CGFloat = isHighlighted ? Tokens.Size.pressScale : 1
-            Motion.animate(Motion.fast) { self.transform = CGAffineTransform(scaleX: s, y: s) }
-        }
+        didSet { showPress(isHighlighted) }
     }
 
     init(accessibilityLabel: String = "Close") {

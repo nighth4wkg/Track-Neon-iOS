@@ -16,6 +16,8 @@ final class CompleteViewController: UIViewController {
     private weak var levelUpBadge: UIView?
     private weak var trophySource: UIView?
     private weak var xpCardView: UIView?
+    private weak var newBadgesCard: UIView?
+    private var newMedals: [MedalView] = []
     private weak var bestSetsStackView: UIView?
 
     init(sessionId: String) {
@@ -102,12 +104,25 @@ final class CompleteViewController: UIViewController {
                         BadgeLabel.animateLevelUp(badge)
                     }
                 }
+                if let card = newBadgesCard, let idx = sections.firstIndex(of: card) {
+                    newMedals.forEach { $0.alpha = 0 }
+                    for (i, medal) in newMedals.enumerated() {
+                        let delay = Double(idx + i) * stepDelay + Motion.standard
+                        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                            medal.alpha = 1
+                            Motion.popIn(medal)
+                            guard let self, let host = self.view.window, i == (self.newMedals.count - 1) / 2 else { return }
+                            BadgeLabel.burstConfetti(from: medal, in: host)
+                        }
+                    }
+                }
                 if let src = trophySource {
                     let bestIdx = bestSetsStackView.flatMap { sections.firstIndex(of: $0) } ?? max(0, sections.count - 1)
                     let delay = Double(bestIdx) * stepDelay + Motion.standard
                     DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self, weak src] in
                         guard let self, let src, let host = self.view.window else { return }
                         Motion.popIn(src)
+                        guard self.newMedals.isEmpty else { return } // one burst per workout
                         BadgeLabel.burstConfetti(from: src, in: host)
                     }
                 }
@@ -214,6 +229,15 @@ final class CompleteViewController: UIViewController {
         stack.addArrangedSubview(xpCard)
         xpCardView = xpCard
 
+        // New badges, hardest first
+        let fresh = Array(Metrics.questProgress(data.sessions).filter { $0.completed?.sessionId == sessionId }.reversed())
+        if !fresh.isEmpty {
+            let card = fresh.count == 1 ? makeNewBadgeCard(fresh[0]) : makeNewBadgesCard(fresh)
+            stack.addArrangedSubview(spacer(Tokens.Space.s3))
+            stack.addArrangedSubview(card)
+            newBadgesCard = card
+        }
+
         // 2x2 Totals grid
         stack.addArrangedSubview(spacer(Tokens.Space.s3))
         let row1 = UIStackView(arrangedSubviews: [
@@ -273,6 +297,88 @@ final class CompleteViewController: UIViewController {
             bestSetsStackView = bStack
         }
     }
+
+    private func openBadge(_ item: QuestProgressItem) {
+        present(BadgeSheetController(item, count: item.quest.threshold), animated: true)
+    }
+
+    private func makeNewBadgeCard(_ item: QuestProgressItem) -> UIView {
+        let medal = MedalView(quest: item.quest, earned: true, size: Tokens.Size.medalSmall)
+        newMedals = [medal]
+        let what = "\(item.quest.threshold) \(item.quest.unit)"
+        let info = UIStackView(arrangedSubviews: [
+            makeLabel("New badge", font: Tokens.Font.t12Regular, color: Tokens.Color.muted),
+            makeLabel(what, font: Tokens.Font.t16),
+        ])
+        info.axis = .vertical
+        info.spacing = Tokens.Space.tight
+        let row = UIStackView(arrangedSubviews: [medal, info, makeChevron()])
+        row.alignment = .center
+        row.spacing = Tokens.Space.s3
+        row.isUserInteractionEnabled = false
+
+        let button = CardRowButton()
+        button.isAccessibilityElement = true
+        button.accessibilityTraits = .button
+        button.accessibilityLabel = "New badge, \(item.quest.title)"
+        button.accessibilityValue = what
+        button.addAction(UIAction { [weak self] _ in self?.openBadge(item) }, for: .touchUpInside)
+        button.addPadded(row)
+
+        let card = CardGroupView()
+        card.addRow(button)
+        return card
+    }
+
+    /// The hardest few with their medals; when there are more, the top line opens all badges.
+    private func makeNewBadgesCard(_ items: [QuestProgressItem]) -> UIView {
+        let cells = items.prefix(BadgeCell.perRow).map { item in
+            BadgeCell(item, count: item.quest.threshold) { [weak self] in self?.openBadge(item) }
+        }
+        newMedals = cells.map(\.medal)
+
+        let title = "\(items.count) new badges"
+        let head = UIStackView(arrangedSubviews: [makeLabel(title, font: Tokens.Font.t16), UIView()])
+        head.alignment = .center
+        head.spacing = Tokens.Space.s2
+        head.isUserInteractionEnabled = false
+        head.translatesAutoresizingMaskIntoConstraints = false
+        let button = CardRowButton()
+        button.isAccessibilityElement = true
+        button.accessibilityLabel = title
+        if items.count > cells.count {
+            head.addArrangedSubview(makeLabel("Show all", font: Tokens.Font.t14, color: Tokens.Color.muted))
+            head.addArrangedSubview(makeChevron())
+            button.accessibilityTraits = .button
+            button.accessibilityHint = "Show all"
+            button.addAction(UIAction { [weak self] _ in self?.present(AchievementsSheetController(), animated: true) }, for: .touchUpInside)
+        } else {
+            button.isUserInteractionEnabled = false
+            button.accessibilityTraits = .staticText
+        }
+        button.translatesAutoresizingMaskIntoConstraints = false
+        button.addSubview(head)
+
+        let row = BadgeCell.row(cells)
+        row.translatesAutoresizingMaskIntoConstraints = false
+        let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
+        card.addSubview(button)
+        card.addSubview(row)
+        NSLayoutConstraint.activate([
+            head.topAnchor.constraint(equalTo: button.topAnchor, constant: Tokens.Space.s4),
+            head.bottomAnchor.constraint(equalTo: button.bottomAnchor, constant: -Tokens.Space.s3),
+            head.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: Tokens.Space.s4),
+            head.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -Tokens.Space.s4),
+            button.topAnchor.constraint(equalTo: card.topAnchor),
+            button.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+            button.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+            row.topAnchor.constraint(equalTo: button.bottomAnchor),
+            row.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s4),
+            row.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
+            row.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s4),
+        ])
+        return card
+    }
 }
 
 func makeStatTile(title: String, value: String, unit: String?) -> UIView {
@@ -289,6 +395,26 @@ func makeStatTile(title: String, value: String, unit: String?) -> UIView {
     ])
     s.axis = .vertical
     s.spacing = Tokens.Space.s2
+    s.translatesAutoresizingMaskIntoConstraints = false
+    card.addSubview(s)
+    NSLayoutConstraint.activate([
+        s.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s3),
+        s.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s3),
+        s.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s3),
+        s.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s3),
+    ])
+    return card
+}
+
+/// Tile inside a sheet: what it is, its value, and a small line under it.
+func makeDetailTile(title: String, titleColor: UIColor = Tokens.Color.muted, value: String, valueColor: UIColor = Tokens.Color.text, detail: String) -> UIView {
+    let card = GradientSurfaceView(kind: .float, radius: Tokens.Radius.card)
+    let titleLbl = makeLabel(title, font: Tokens.Font.t12, color: titleColor)
+    let valLbl = makeLabel(value, font: Tokens.Font.t20Num, color: valueColor)
+    let detailLbl = makeLabel(detail, font: Tokens.Font.t12Regular, color: Tokens.Color.muted, lines: 2)
+    let s = UIStackView(arrangedSubviews: [titleLbl, valLbl, detailLbl])
+    s.axis = .vertical
+    s.spacing = Tokens.Space.s1
     s.translatesAutoresizingMaskIntoConstraints = false
     card.addSubview(s)
     NSLayoutConstraint.activate([

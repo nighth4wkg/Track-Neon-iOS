@@ -712,33 +712,3 @@ final class XpHelpSheetController: TrackSheetController {
         bodyStack.addArrangedSubview(rules)
     }
 }
-
-final class AchievementsSheetController: TrackSheetController {
-    init() { super.init(title: "Badges", tall: true) }
-    required init?(coder: NSCoder) { fatalError() }
-
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        let items = Metrics.questProgress(TrackStore.shared.state.sessions)
-        let done = items.filter { $0.completed != nil }.count
-        bodyStack.addArrangedSubview(spacer(Tokens.Space.s2))
-        bodyStack.addArrangedSubview(makeLabel("\(done) of \(items.count) completed", font: Tokens.Font.t14, color: Tokens.Color.muted))
-        bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
-
-        let list = UIStackView(); list.axis = .vertical; list.spacing = Tokens.Space.s3
-        for item in items {
-            let card = GradientSurfaceView(kind: .float, radius: Tokens.Radius.card)
-            let xpStr = item.completed.map { "+\($0.xp) XP" } ?? "\(item.quest.xp) XP"
-            let row = ListRowButton(title: item.quest.title, subtitle: item.quest.description, value: xpStr, valueColor: item.completed != nil ? Tokens.Color.green : Tokens.Color.muted)
-            row.suppressHighlight = true
-            row.translatesAutoresizingMaskIntoConstraints = false
-            card.addSubview(row)
-            NSLayoutConstraint.activate([
-                row.topAnchor.constraint(equalTo: card.topAnchor), row.bottomAnchor.constraint(equalTo: card.bottomAnchor),
-                row.leadingAnchor.constraint(equalTo: card.leadingAnchor), row.trailingAnchor.constraint(equalTo: card.trailingAnchor),
-            ])
-            list.addArrangedSubview(card)
-        }
-        bodyStack.addArrangedSubview(list)
-    }
-}

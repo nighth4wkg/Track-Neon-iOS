@@ -57,6 +57,13 @@ enum Format {
         return f
     }()
 
+    private static let yearFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = enDisplayLocale
+        f.dateFormat = "yyyy"
+        return f
+    }()
+
     private static let shortDayYearFormatter: DateFormatter = {
         let f = DateFormatter()
         f.locale = enDisplayLocale
@@ -161,6 +168,10 @@ enum Format {
 
     static func shortDay(_ ms: Int64) -> String {
         shortDayFormatter.string(from: Date(timeIntervalSince1970: Double(ms) / 1000))
+    }
+
+    static func year(_ ms: Int64) -> String {
+        yearFormatter.string(from: Date(timeIntervalSince1970: Double(ms) / 1000))
     }
 
     static func shortDayYear(_ date: Date) -> String {

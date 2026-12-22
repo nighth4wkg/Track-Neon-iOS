@@ -21,6 +21,15 @@ enum PaletteHex {
     static let bodyPlain: UInt32  = 0x3D444D
     static let bodyMuscle: UInt32 = 0x515A65
 
+    /// Medal metals: light, mid, dark, then the face from dark to light, then the outline of an empty slot.
+    static let metalSilver: [UInt32] = [0xF1F4F6, 0xA7AEB5, 0x5E666E, 0x272B30, 0x5A626A, 0x868E96]
+    static let metalGreen: [UInt32]  = [0x8BF7BC, 0x3DB676, 0x1C6B43, 0x0E2B1B, 0x237A4D, 0x459A6D]
+    static let metalGold: [UInt32]   = [0xFFE9A6, 0xDDA233, 0x8A5D12, 0x33240A, 0x94691A, 0xAD8637]
+    static let metalPurple: [UInt32] = [0xE2CFFF, 0x9468E0, 0x52339A, 0x241840, 0x6241A8, 0x8568C6]
+    static let medalSlot: UInt32       = 0x191C20
+    static let medalSlotRim: UInt32    = 0x2C3138
+    static let medalSlotNumber: UInt32 = 0x8D959C
+
     static let rankNovice: UInt32 = 0x5AA7EC
     static let rankSolid: UInt32  = 0x4CC38A
     static let rankStrong: UInt32 = 0xE8A93A

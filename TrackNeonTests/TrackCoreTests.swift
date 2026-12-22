@@ -648,6 +648,59 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertEqual(Sets.removingGroup(added, containing: "r1").map(\.id), added.suffix(2).map(\.id))
     }
 
+    /// One set of the same bench press, `day` days after a fixed Monday, so no workout breaks a record.
+    private func benchDay(_ day: Int64) -> Session {
+        let monday = Metrics.weekStart(1_750_000_000_000)
+        let start = monday + day * 86_400_000 + 12 * 3_600_000
+        return Session(id: "day\(day)", splitId: "", name: "Push", exercises: [
+            Exercise(id: "e\(day)", name: "Bench press", sets: [TrainingSet(kg: 60, reps: 8, rir: 2, done: true)]),
+        ], startedAt: start, finishedAt: start + 3_600_000)
+    }
+
+    func testImportedWorkoutsEarnBadgesOnTheirOwnDays() {
+        func awards(_ sessions: [Session], _ id: String) -> [String] {
+            (sessions.first { $0.id == id }?.questAwards ?? []).map(\.questId)
+        }
+        let imported = Metrics.awardMissedQuests([benchDay(1), benchDay(0)])
+        let first = benchDay(0)
+        XCTAssertEqual(imported.first { $0.id == "day0" }?.questAwards, [QuestAward(questId: "first-session", earnedAt: first.finishedAt!, xp: 20)])
+        XCTAssertEqual(awards(imported, "day1"), ["two-sessions"])
+        XCTAssertEqual(Metrics.awardMissedQuests(imported), imported)
+
+        // Older workouts arriving later never take a badge you already have.
+        let own = Metrics.awardMissedQuests([benchDay(9)])
+        let later = Metrics.awardMissedQuests(CsvImport.addImported(existing: own, imported: [benchDay(0)]))
+        XCTAssertEqual(awards(later, "day0"), [])
+        XCTAssertEqual(awards(later, "day9"), ["first-session", "two-sessions"])
+
+        // Removing the import gives its badges to your own workouts, and undo puts everything back.
+        let all = Metrics.awardMissedQuests(CsvImport.addImported(existing: imported, imported: [benchDay(7), benchDay(8), benchDay(9)]))
+        XCTAssertEqual(awards(all, "day7"), ["three-days"])
+        XCTAssertEqual(awards(all, "day9"), ["three-in-week", "five-sessions"])
+        let gone = all.filter { ["day0", "day1"].contains($0.id) }
+        let left = Metrics.removeSessions(all, ids: ["day0", "day1"])
+        XCTAssertEqual(awards(left, "day7"), ["three-days", "first-session"])
+        XCTAssertEqual(awards(left, "day8"), ["two-sessions"])
+        XCTAssertEqual(Metrics.returnSessions(left, removed: gone), all)
+    }
+
+    func testBadgeCountsAreForNowAndNextIsTheClosest() {
+        let raw = [benchDay(14), benchDay(7), benchDay(0)]
+        let during = Metrics.questCounts(raw, at: benchDay(15).startedAt)
+        XCTAssertEqual(during[.sessions], 3)
+        XCTAssertEqual(during[.streak], 3)
+        XCTAssertEqual(during[.weeklySessions], 1)
+        let after = Metrics.questCounts(raw, at: benchDay(35).startedAt)
+        XCTAssertEqual(after[.sessions], 3)
+        XCTAssertEqual(after[.streak], 0)
+        XCTAssertEqual(after[.weeklySessions], 0)
+
+        // Nothing is awarded in `raw`: the full ones wait for the next workout and are not "next".
+        let items = Metrics.questProgress(raw)
+        XCTAssertEqual(items.first { $0.quest.id == "two-sessions" }?.quest.count(in: during), 2)
+        XCTAssertEqual(Metrics.nextQuest(items, counts: during)?.id, "five-sessions")
+    }
+
     func testFreshBestsCountOnlyEarlierWorkouts() {
         let now = nowMs()
         func session(_ id: String, kg: Double, at: Int64) -> Session {

@@ -393,7 +393,7 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
         let renamed = CsvImport.nameImported(found.sessions, to: nameMap)
         TrackStore.shared.commit { s in
             var n = s
-            n.sessions = CsvImport.addImported(existing: s.sessions, imported: renamed)
+            n.sessions = Metrics.awardMissedQuests(CsvImport.addImported(existing: s.sessions, imported: renamed))
             return n
         }
         let added = TrackStore.shared.state.sessions.count - before

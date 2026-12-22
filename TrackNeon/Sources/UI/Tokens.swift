@@ -27,6 +27,24 @@ enum Tokens {
         static let bodyPlain   = UIColor(hex: PaletteHex.bodyPlain)
         static let bodyMuscle  = UIColor(hex: PaletteHex.bodyMuscle)
 
+        static let medalSlot       = UIColor(hex: PaletteHex.medalSlot)
+        static let medalSlotRim    = UIColor(hex: PaletteHex.medalSlotRim)
+        static let medalSlotNumber = UIColor(hex: PaletteHex.medalSlotNumber)
+        static let medalShadow     = UIColor(white: 0, alpha: 0.4)
+
+        struct Metal { let light, mid, dark, faceDark, faceLight, outline: UIColor }
+        static func metal(_ difficulty: QuestDef.Difficulty) -> Metal {
+            let hex: [UInt32]
+            switch difficulty {
+            case .easy: hex = PaletteHex.metalSilver
+            case .medium: hex = PaletteHex.metalGreen
+            case .hard: hex = PaletteHex.metalGold
+            case .extreme: hex = PaletteHex.metalPurple
+            }
+            let c = hex.map { UIColor(hex: $0) }
+            return Metal(light: c[0], mid: c[1], dark: c[2], faceDark: c[3], faceLight: c[4], outline: c[5])
+        }
+
         static let rank: [UIColor] = [
             UIColor(hex: PaletteHex.muted),
             UIColor(hex: PaletteHex.rankNovice),
@@ -78,6 +96,9 @@ enum Tokens {
         static let sampleBars: [CGFloat] = [0.23, 0.35, 0.44, 0.58, 0.71, 0.9]
         static let body: CGFloat = 280
         static let bodyHero: CGFloat = 228
+        static let medal: CGFloat = 72
+        static let medalSmall: CGFloat = 60
+        static let medalHero: CGFloat = 120
         static let shareMin: CGFloat = 160
         static let navWidth: CGFloat = 360
         static let toastMax: CGFloat = 400

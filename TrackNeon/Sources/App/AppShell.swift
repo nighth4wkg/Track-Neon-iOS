@@ -258,6 +258,22 @@ final class RootTabController: UIViewController {
             TrackStore.shared.commit { s in var n = s; n.sessions = [latest, prev]; return n }
             let sheet = WorkoutShareSheetController(sessionId: latest.id, showPhotoRowOnDark: true)
             present(sheet, animated: false)
+        } else if let flag = args.firstIndex(of: "-shotNewBadges"), flag + 1 < args.count {
+            // History ends at the workout whose id starts with this, so its badges are the new ones; "all" gives the latest one every badge.
+            didPresentDebugShot = true
+            let start = args[flag + 1]
+            TrackStore.shared.commit { s in
+                var n = s
+                if start == "all" {
+                    n.sessions = s.sessions.map { var bare = $0; bare.questAwards = nil; return bare }
+                    return Metrics.awardLatestQuests(n)
+                }
+                let cut = s.sessions.first { $0.id.hasPrefix(start) }?.finishedAt ?? 0
+                n.sessions = s.sessions.filter { ($0.finishedAt ?? 0) <= cut }
+                return n
+            }
+            guard let latest = TrackStore.shared.state.sessions.max(by: { ($0.finishedAt ?? 0) < ($1.finishedAt ?? 0) }) else { return }
+            navigationController?.pushViewController(CompleteViewController(sessionId: latest.id), animated: false)
         } else if args.contains("-shotCompleteScroll") {
             didPresentDebugShot = true
             guard let first = TrackStore.shared.state.sessions.first else { return }

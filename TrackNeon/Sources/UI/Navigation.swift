@@ -201,7 +201,7 @@ final class TitleBarView: UIView {
 
         let titles = UIStackView(arrangedSubviews: [titleLabel, subtitleLabel])
         titles.axis = .vertical
-        titles.spacing = 0
+        titles.spacing = Tokens.Space.tight
         titles.setContentHuggingPriority(.defaultLow, for: .horizontal)
         titles.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 

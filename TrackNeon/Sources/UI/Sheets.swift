@@ -28,14 +28,13 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
     private var surfaceTrailingConstraint: NSLayoutConstraint!
     private var surfaceBottomConstraint: NSLayoutConstraint!
     private var maxHeightConstraint: NSLayoutConstraint!
-    private var tallTopConstraint: NSLayoutConstraint!
-    private var scrollHeightConstraint: NSLayoutConstraint!
+    private var footBottomConstraint: NSLayoutConstraint!
     private var dismissDurationOverride: TimeInterval?
     weak var activeField: UIView?
     var onDismissed: (() -> Void)?
 
     private var bodyFitsWithoutScrolling: Bool {
-        bodyStack.bounds.height <= scrollView.bounds.height + 0.5
+        bodyStack.bounds.height <= scrollView.bounds.height - scrollView.adjustedContentInset.bottom + 0.5
     }
 
     init(title: String, subtitle: String? = nil, bare: Bool = false, tall: Bool = false) {
@@ -82,7 +81,7 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
 
         let titles = UIStackView(arrangedSubviews: [titleLabel, subtitleLabel])
         titles.axis = .vertical
-        titles.spacing = 0
+        titles.spacing = Tokens.Space.tight
 
         closeButton.isHidden = isBare
         closeButton.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
@@ -126,11 +125,20 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
         surfaceBottomConstraint = surface.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         maxHeightConstraint = surface.topAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.topAnchor, constant: Tokens.Space.s2)
 
-        scrollHeightConstraint = scrollView.heightAnchor.constraint(equalTo: bodyStack.heightAnchor)
+        let scrollHeightConstraint = scrollView.heightAnchor.constraint(equalTo: bodyStack.heightAnchor)
         scrollHeightConstraint.priority = isTall ? .defaultLow : Self.contentFitPriority
-        tallTopConstraint = surface.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: Tokens.Space.s2)
-        tallTopConstraint.priority = .required
+        let tallTopConstraint = surface.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: Tokens.Space.s2)
         tallTopConstraint.isActive = isTall
+
+        // A tall sheet's list runs to the screen's bottom edge and scrolls clear of the home bar.
+        footBottomConstraint = footContainer.bottomAnchor.constraint(equalTo: isTall ? surface.bottomAnchor : surface.safeAreaLayoutGuide.bottomAnchor)
+        footBottomConstraint.priority = UILayoutPriority(UILayoutPriority.required.rawValue - 1)
+        if isTall {
+            scrollView.contentInsetAdjustmentBehavior = .always
+        } else {
+            // Keeps a gap where there is no home bar: older phones, and a sheet lifted over the keyboard.
+            footContainer.bottomAnchor.constraint(lessThanOrEqualTo: surface.bottomAnchor, constant: -Tokens.Space.s4).isActive = true
+        }
 
         let constraints: [NSLayoutConstraint] = [
             surfaceLeadingConstraint,
@@ -175,7 +183,7 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
             footContainer.topAnchor.constraint(equalTo: scrollView.bottomAnchor),
             footContainer.leadingAnchor.constraint(equalTo: surface.leadingAnchor, constant: Tokens.Space.s4),
             footContainer.trailingAnchor.constraint(equalTo: surface.trailingAnchor, constant: -Tokens.Space.s4),
-            footContainer.bottomAnchor.constraint(equalTo: surface.safeAreaLayoutGuide.bottomAnchor, constant: -Tokens.Space.s4),
+            footBottomConstraint,
         ]
         NSLayoutConstraint.activate(constraints)
 
@@ -200,26 +208,18 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
         topFade.alpha = min(1, max(0, scrollView.contentOffset.y / Tokens.Space.s4))
     }
 
-    func setTall(_ tall: Bool, animated: Bool) {
-        tallTopConstraint.isActive = tall
-        scrollHeightConstraint.priority = tall ? .defaultLow : Self.contentFitPriority
-        if animated {
-            Motion.animate(Motion.standard) {
-                self.view.layoutIfNeeded()
-                ToastManager.shared.updateSheetTop(self.surface.frame.minY)
-            }
-        } else {
-            view.layoutIfNeeded()
-            ToastManager.shared.updateSheetTop(surface.frame.minY)
-        }
-    }
-
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         if gestureRecognizer is UITapGestureRecognizer {
             // Only dismiss when tapping the dimmed space outside the sheet surface
             return !surface.bounds.contains(touch.location(in: surface))
         }
         return true
+    }
+
+    override func viewWillLayoutSubviews() {
+        super.viewWillLayoutSubviews()
+        // Without buttons the space over the home bar is gap enough.
+        footBottomConstraint.constant = footContainer.arrangedSubviews.contains { !$0.isHidden } ? -Tokens.Space.s4 : 0
     }
 
     override func viewDidLayoutSubviews() {
@@ -663,7 +663,20 @@ final class ListRowButton: UIControl {
     required init?(coder: NSCoder) { fatalError() }
 }
 
+/// Tappable row on a card: instant wash highlight, never scales.
+final class CardRowButton: UIControl {
+    override var isHighlighted: Bool {
+        didSet { backgroundColor = isHighlighted ? Tokens.Color.wash : .clear }
+    }
+}
+
 extension UIView {
+    /// The small shrink of a held button.
+    func showPress(_ pressed: Bool) {
+        let s: CGFloat = pressed ? Tokens.Size.pressScale : 1
+        Motion.animate(Motion.fast) { self.transform = CGAffineTransform(scaleX: s, y: s) }
+    }
+
     /// Adds `content` with the standard card padding on every side.
     func addPadded(_ content: UIView) {
         content.translatesAutoresizingMaskIntoConstraints = false
@@ -675,6 +688,20 @@ extension UIView {
             content.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Tokens.Space.s4),
         ])
     }
+}
+
+/// The small arrow at the end of a tappable card row.
+func makeChevron() -> UIImageView {
+    let chev = UIImageView(image: Tokens.symbol("chevron.right", size: Tokens.IconSize.chevron, weight: .semibold))
+    chev.tintColor = Tokens.Color.placeholder
+    chev.contentMode = .scaleAspectFit
+    chev.setContentHuggingPriority(.required, for: .horizontal)
+    chev.setContentCompressionResistancePriority(.required, for: .horizontal)
+    NSLayoutConstraint.activate([
+        chev.widthAnchor.constraint(equalToConstant: Tokens.IconSize.chevron),
+        chev.heightAnchor.constraint(equalToConstant: Tokens.IconSize.chevron),
+    ])
+    return chev
 }
 
 func spacer(_ height: CGFloat) -> UIView {

@@ -611,9 +611,9 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         presentAsk(from: self, title: "Remove imported workouts?", message: "Your Track workouts stay.", action: "Remove \(Format.plural(gone.count, "workout"))", danger: true) { yes in
             guard yes else { return }
             let ids = Set(gone.map(\.id))
-            TrackStore.shared.commit { s in var n = s; n.sessions.removeAll { ids.contains($0.id) }; return n }
+            TrackStore.shared.commit { s in var n = s; n.sessions = Metrics.removeSessions(s.sessions, ids: ids); return n }
             ToastManager.shared.offerUndo("Imported workouts removed.") {
-                TrackStore.shared.commit { s in var n = s; n.sessions = CsvImport.addImported(existing: s.sessions, imported: gone); return n }
+                TrackStore.shared.commit { s in var n = s; n.sessions = Metrics.returnSessions(s.sessions, removed: gone); return n }
                 return true
             }
         }

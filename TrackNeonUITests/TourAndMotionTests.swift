@@ -25,6 +25,15 @@ final class TourAndMotionTests: XCTestCase {
         }
     }
 
+    /// Closes the top sheet when one sheet sits on another: the covered Close can't be tapped.
+    private func closeTopSheet(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        guard let close = app.buttons.matching(identifier: "Close").allElementsBoundByIndex.last(where: \.isHittable) else {
+            return XCTFail("No sheet to close", file: file, line: line)
+        }
+        close.tap()
+        usleep(700_000)
+    }
+
     private func launchDemo(extraArgs: [String] = []) -> XCUIApplication {
         let bundle = Bundle(for: TourAndMotionTests.self)
         let repoFixture = URL(fileURLWithPath: #filePath)
@@ -96,9 +105,18 @@ final class TourAndMotionTests: XCTestCase {
         snap("34-xp-sheet")
         tap(app.buttons["Close"].firstMatch)
         tap(app.buttons["Badges"])
+        XCTAssertTrue(app.staticTexts["23 of 24 completed"].exists)
         snap("35-achievements")
+        tap(app.buttons["Twelve Weeks Strong"])
+        XCTAssertTrue(app.staticTexts["Earned"].exists, "An earned badge opens with its day")
+        snap("35b-badge-earned")
+        closeTopSheet(app)
         app.swipeUp()
         snap("35-achievements-scrolled")
+        tap(app.buttons["Century of Work"])
+        XCTAssertTrue(app.staticTexts["Finish 100 workouts"].exists, "An open badge opens with its rule")
+        snap("35c-badge-open")
+        closeTopSheet(app)
         tap(app.buttons["Close"].firstMatch)
 
         // 37 Rank + expanded + Share
@@ -373,6 +391,45 @@ final class TourAndMotionTests: XCTestCase {
         snap("complete-share-photo")
     }
 
+    func testNewBadgesOnWorkoutComplete() throws {
+        continueAfterFailure = false
+        let one = launchDemo(extraArgs: ["-shotNewBadges", "efa63def"])
+        let row = one.buttons["New badge, Quality Volume"]
+        XCTAssertTrue(row.waitForExistence(timeout: 3.0))
+        sleep(1)
+        snap("badge-new-1")
+        tap(row)
+        XCTAssertTrue(one.staticTexts["Complete 50 sets"].exists, "The new badge opens")
+        one.terminate()
+
+        let two = launchDemo(extraArgs: ["-shotNewBadges", "5d170c83"])
+        XCTAssertTrue(two.buttons["Building a Habit"].waitForExistence(timeout: 3.0))
+        sleep(1)
+        snap("badge-new-2")
+        tap(two.buttons["Continue"])
+        tap(two.buttons["Progress"])
+        tap(two.buttons["Badges"])
+        XCTAssertTrue(two.staticTexts["8 of 24 completed"].exists)
+        snap("badges-some")
+        two.swipeUp()
+        snap("badges-some-end")
+        two.terminate()
+
+        let three = launchDemo(extraArgs: ["-shotNewBadges", "1849fff5"])
+        XCTAssertTrue(three.buttons["High-Frequency Week"].waitForExistence(timeout: 3.0))
+        sleep(1)
+        snap("badge-new-3")
+        three.terminate()
+
+        let many = launchDemo(extraArgs: ["-shotNewBadges", "all"])
+        let showAll = many.buttons.matching(NSPredicate(format: "label ENDSWITH 'new badges'")).firstMatch
+        XCTAssertTrue(showAll.waitForExistence(timeout: 3.0))
+        sleep(1)
+        snap("badge-new-many")
+        tap(showAll)
+        XCTAssertTrue(many.staticTexts["Badges"].exists, "Show all opens the Badges page")
+    }
+
     func testEmptyStatesTour() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-ui-testing", "-emptyData"]
@@ -388,6 +445,9 @@ final class TourAndMotionTests: XCTestCase {
         snap("64-empty-progress")
         app.swipeUp()
         snap("64b-empty-progress-end")
+        tap(app.buttons["Badges"])
+        snap("64c-empty-badges")
+        closeTopSheet(app)
         tap(app.buttons["Rank"])
         XCTAssertTrue(app.staticTexts["Every muscle gets a rank"].exists, "A new user's Rank shows the body")
         snap("65-empty-rank")
