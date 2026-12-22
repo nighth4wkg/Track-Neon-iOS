@@ -1016,7 +1016,7 @@ final class PropertyAndInvariantTests: XCTestCase {
             exercises: [
                 Exercise(id: "o1", name: "Bench Press", sets: [TrainingSet(kg: 100, reps: 8, rir: 2, done: true)]),
                 Exercise(id: "o2", name: "Incline Dumbbell Press", sets: [TrainingSet(kg: 30, reps: 10, rir: 2, done: true)]),
-                Exercise(id: "o3", name: "Ring rows", sets: [TrainingSet(kg: 0, reps: 12, rir: 2, done: true)]),
+                Exercise(id: "o3", name: "Custom band walk", sets: [TrainingSet(kg: 0, reps: 12, rir: 2, done: true)]),
             ],
             startedAt: now - 86_400_000,
             finishedAt: now - 82_800_000
@@ -1060,7 +1060,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertEqual(lockSwap.reps, appHintSwap.reps)
 
         // 1c. Exercise previously logged as bodyweight (kg == 0) uses reps-only hint (kg == 0, reps + 1)
-        let bwEx = Exercise(id: "bw1", name: "Ring rows", was: "Row", sets: [
+        let bwEx = Exercise(id: "bw1", name: "Custom band walk", was: "Row", sets: [
             TrainingSet(kg: nil, reps: nil, rir: nil, done: false),
         ])
         st.active = Session(id: "act_3", splitId: "sp_A", name: "Push", exercises: [bwEx], startedAt: now)
@@ -1074,8 +1074,13 @@ final class PropertyAndInvariantTests: XCTestCase {
     // MARK: - Review Fix 2: Lock Screen next-set label updates when numbers change in app without rest changing
     @MainActor
     func testFix2_LockScreenUpdatesWhenNextSetChanges() {
+        let wasDemo = TrackStore.shared.isDemoMode
         let savedState = TrackStore.shared.state
-        defer { TrackStore.shared.commit { _ in savedState } }
+        if wasDemo { TrackStore.shared.endDemo() }
+        defer {
+            if wasDemo { TrackStore.shared.beginDemo(savedState) }
+            else { TrackStore.shared.commit { _ in savedState } }
+        }
 
         let now = nowMs()
         let ex = Exercise(id: "ex_sync", name: "Bench Press", sets: [
