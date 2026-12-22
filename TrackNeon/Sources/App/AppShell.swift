@@ -351,10 +351,10 @@ final class RootTabController: UIViewController {
 
 final class TopFadeView: UIView {
     override class var layerClass: AnyClass { CAGradientLayer.self }
-    override init(frame: CGRect) {
-        super.init(frame: frame)
+    init(color: UIColor = Tokens.Color.bg) {
+        super.init(frame: .zero)
         let g = layer as! CAGradientLayer
-        g.colors = [Tokens.Color.bg.cgColor, Tokens.Color.bg.cgColor, Tokens.Color.bg.withAlphaComponent(0).cgColor]
+        g.colors = [color.cgColor, color.cgColor, color.withAlphaComponent(0).cgColor]
         g.locations = [0, 0.7, 1]
         g.startPoint = CGPoint(x: 0.5, y: 0)
         g.endPoint = CGPoint(x: 0.5, y: 1)

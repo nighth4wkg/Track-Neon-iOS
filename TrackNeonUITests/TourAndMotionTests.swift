@@ -71,6 +71,8 @@ final class TourAndMotionTests: XCTestCase {
         // 17 Picker
         tap(app.buttons["Add exercise"].firstMatch)
         snap("17-picker")
+        app.swipeUp()
+        snap("17-picker-scrolled")
         tap(app.buttons["Close"].firstMatch)
 
         // 19 Finish guard problem toast
@@ -95,6 +97,8 @@ final class TourAndMotionTests: XCTestCase {
         tap(app.buttons["Close"].firstMatch)
         tap(app.buttons["Badges"])
         snap("35-achievements")
+        app.swipeUp()
+        snap("35-achievements-scrolled")
         tap(app.buttons["Close"].firstMatch)
 
         // 37 Rank + expanded + Share

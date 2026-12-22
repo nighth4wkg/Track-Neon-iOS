@@ -2,7 +2,7 @@ import UIKit
 
 /// Custom opaque bottom sheet: 28pt continuous top corners, grab handle, X close circle,
 /// drag down to dismiss, tap dim to dismiss, 500ms slide on cubic-bezier(.32,.72,0,1).
-class TrackSheetController: UIViewController, UIViewControllerTransitioningDelegate, UIGestureRecognizerDelegate {
+class TrackSheetController: UIViewController, UIViewControllerTransitioningDelegate, UIGestureRecognizerDelegate, UIScrollViewDelegate {
     /// Strictly weaker than UILabel vertical compression resistance (.defaultHigh = 750)
     /// so sheets scroll instead of squashing labels when capped by the keyboard.
     private static let contentFitPriority = UILayoutPriority(UILayoutPriority.defaultHigh.rawValue - 1)
@@ -20,6 +20,7 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
     let closeButton = CloseButton()
     let pinnedContainer = UIStackView()
     let scrollView = UIScrollView()
+    let topFade = TopFadeView(color: Tokens.Color.sheetTop)
     let bodyStack = UIStackView()
     let footContainer = UIStackView()
 
@@ -102,7 +103,13 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
         scrollView.alwaysBounceVertical = false
         scrollView.showsVerticalScrollIndicator = false
         scrollView.keyboardDismissMode = .interactive
+        scrollView.delegate = self
         surface.addSubview(scrollView)
+
+        topFade.alpha = 0
+        topFade.isUserInteractionEnabled = false
+        topFade.translatesAutoresizingMaskIntoConstraints = false
+        surface.addSubview(topFade)
 
         bodyStack.axis = .vertical
         bodyStack.spacing = 0
@@ -155,6 +162,11 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
             scrollView.trailingAnchor.constraint(equalTo: surface.trailingAnchor),
             scrollHeightConstraint,
 
+            topFade.topAnchor.constraint(equalTo: scrollView.topAnchor),
+            topFade.leadingAnchor.constraint(equalTo: surface.leadingAnchor),
+            topFade.trailingAnchor.constraint(equalTo: surface.trailingAnchor),
+            topFade.heightAnchor.constraint(equalToConstant: Tokens.Space.s4),
+
             bodyStack.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor),
             bodyStack.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor, constant: -Tokens.Space.s4),
             bodyStack.leadingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.leadingAnchor, constant: Tokens.Space.s4),
@@ -180,6 +192,12 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(fieldDidBeginEditing(_:)), name: UITextField.textDidBeginEditingNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(fieldDidBeginEditing(_:)), name: UITextView.textDidBeginEditingNotification, object: nil)
+    }
+
+    /// Fades content out under the header once it scrolls, so nothing at rest is dimmed.
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        guard scrollView === self.scrollView else { return } // a sheet's text view reports here too
+        topFade.alpha = min(1, max(0, scrollView.contentOffset.y / Tokens.Space.s4))
     }
 
     func setTall(_ tall: Bool, animated: Bool) {

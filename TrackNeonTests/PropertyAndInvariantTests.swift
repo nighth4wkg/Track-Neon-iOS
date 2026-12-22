@@ -733,6 +733,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         fitSheet.activeField = fitField
         fitSheet.scrollFocusedIntoView(animated: false)
         XCTAssertEqual(fitSheet.scrollView.contentOffset.y, 0, accuracy: 0.5, "Offset must stay 0 when the sheet body fits")
+        XCTAssertEqual(fitSheet.topFade.alpha, 0, "Header fade must stay hidden at rest")
 
         // 2. Capped sheet scrolls when needed, then resets to 0 when its full height returns
         let now = nowMs()
@@ -768,12 +769,14 @@ final class PropertyAndInvariantTests: XCTestCase {
         impSheet.activeField = bwField
         impSheet.scrollFocusedIntoView(animated: false)
         XCTAssertGreaterThan(impSheet.scrollView.contentOffset.y, 0, "Capped sheet must scroll focused field and Save into view")
+        XCTAssertGreaterThan(impSheet.topFade.alpha, 0, "Scrolled content must fade under the header")
 
         // Give the sheet its full height back (keyboard closed)
         impHost.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
         impHost.setNeedsLayout()
         impHost.layoutIfNeeded()
         XCTAssertEqual(impSheet.scrollView.contentOffset.y, 0, accuracy: 0.5, "Offset must reset to 0 once the sheet fits again")
+        XCTAssertEqual(impSheet.topFade.alpha, 0, accuracy: 0.05, "Header fade must hide again at the top")
     }
 
     // MARK: - Batch Item 1: Finish early confirmation + split preservation + L+R behavior
