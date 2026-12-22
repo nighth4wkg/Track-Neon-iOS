@@ -299,27 +299,9 @@ enum Metrics {
     /// Cached history baseline for `midSetCallout` so rendering a workout with 500+ sessions
     /// evaluates the candidate set in O(1) instead of re-scanning all history on every render.
     struct CalloutBaseline {
-        let bestReps: [String: Int]
-        let bestWeight: [String: Double]
         let ranksByMuscle: [String: MuscleRank]
 
         init(sessions: [Session], bodyweightKg: Double?, choices: [String: String] = [:]) {
-            var reps: [String: Int] = [:]
-            var weight: [String: Double] = [:]
-            for session in sessions where session.finishedAt != nil {
-                for ex in session.exercises {
-                    let key = LiftDetection.shared.exerciseKey(ex.name)
-                    for set in ex.sets where set.done && TrainingEngine.validSet(set) {
-                        guard let kg = set.kg, let r = set.reps else { continue }
-                        let rk = "\(key)\u{0}\(kg)"
-                        if let cur = reps[rk] { if r > cur { reps[rk] = r } } else { reps[rk] = r }
-                        let wk = "\(key)\u{0}\(r)"
-                        if let cur = weight[wk] { if kg > cur { weight[wk] = kg } } else { weight[wk] = kg }
-                    }
-                }
-            }
-            self.bestReps = reps
-            self.bestWeight = weight
             if let bw = bodyweightKg, bw >= Limits.bodyweightMin {
                 let computed = MuscleRanks.compute(sessions, bodyweightKg: bw, choices: choices)
                 self.ranksByMuscle = Dictionary(uniqueKeysWithValues: computed.map { ($0.muscle, $0) })
@@ -330,8 +312,8 @@ enum Metrics {
     }
 
     /// One-line mid-set callout under the active set when its target or typed values would
-    /// reach the next muscle rank tier (`MuscleRanks`) or beat a weight/rep record (`Metrics.improvements`).
-    /// Includes today's already-done sets in `active` so repeating a set you just beat does not fire again.
+    /// reach the next muscle rank tier (`MuscleRanks`).
+    /// Includes today's already-done sets in `active` so repeating the set that reached it does not fire again.
     static func midSetCallout(
         sessions: [Session],
         active: Session? = nil,
@@ -348,7 +330,6 @@ enum Metrics {
         guard TrainingEngine.fitsKg(kg), TrainingEngine.fitsReps(reps) else { return nil }
 
         let base = baseline ?? CalloutBaseline(sessions: sessions, bodyweightKg: bodyweightKg, choices: choices)
-        let key = LiftDetection.shared.exerciseKey(exerciseName)
 
         // Build a tiny session of today's completed sets (if any) so today's logged sets count as prior bests.
         let todayDoneExercises: [Exercise] = (active?.exercises ?? []).compactMap { ex in
@@ -388,29 +369,6 @@ enum Metrics {
             }
         }
 
-        // Overlay today's done sets on the cached bestReps / bestWeight for this exercise only.
-        let rk = "\(key)\u{0}\(kg)"
-        let wk = "\(key)\u{0}\(reps)"
-        var priorBestReps = base.bestReps[rk]
-        var priorBestWeight = base.bestWeight[wk]
-        for ex in todayDoneExercises where LiftDetection.shared.exerciseKey(ex.name) == key {
-            for set in ex.sets {
-                guard let skg = set.kg, let sr = set.reps else { continue }
-                if skg == kg {
-                    priorBestReps = max(priorBestReps ?? sr, sr)
-                }
-                if sr == reps {
-                    priorBestWeight = max(priorBestWeight ?? skg, skg)
-                }
-            }
-        }
-
-        if let prevKg = priorBestWeight, kg > prevKg + 1e-3 {
-            return "Hit \(Format.setText(kg: kg, reps: reps, unit: unit)) for a new best"
-        }
-        if let prevReps = priorBestReps, reps > prevReps {
-            return "Hit \(Format.plural(reps, "rep")) for a new best"
-        }
         return nil
     }
 

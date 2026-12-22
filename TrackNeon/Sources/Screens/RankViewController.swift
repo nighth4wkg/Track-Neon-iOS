@@ -71,6 +71,59 @@ final class RankViewController: UIViewController {
         return "\(max(1, Int(ceil((1 - progress) * 100))))% left to \(MuscleRanks.ranks[rank + 1])"
     }
 
+    /// Thin 5-tier ladder: how full each tier's bar is, and whether its name shows in the tier's colour.
+    private func makeLadder(_ tier: (Int) -> (fill: CGFloat, lit: Bool)) -> UIView {
+        let barRow = UIStackView(); barRow.axis = .horizontal; barRow.distribution = .fillEqually; barRow.spacing = Tokens.Space.s1
+        let nameRow = UIStackView(); nameRow.axis = .horizontal; nameRow.distribution = .fillEqually; nameRow.spacing = Tokens.Space.s1
+        for (i, tierName) in MuscleRanks.ranks.enumerated() {
+            let (fill, lit) = tier(i)
+            barRow.addArrangedSubview(BarView(value: fill, color: Tokens.Color.rank[i], height: Tokens.Size.thinBar))
+            let l = makeLabel(tierName, font: Tokens.Font.t12, color: lit ? Tokens.Color.rank[i] : Tokens.Color.placeholder)
+            l.textAlignment = .center
+            nameRow.addArrangedSubview(l)
+        }
+        let ladder = UIStackView(arrangedSubviews: [barRow, nameRow])
+        ladder.axis = .vertical; ladder.spacing = Tokens.Space.s2
+        return ladder
+    }
+
+    /// What ranks look like, for someone who has not entered a bodyweight yet.
+    private func makeBodyCard() -> UIView {
+        let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
+        let cStack = UIStackView(); cStack.axis = .vertical; cStack.spacing = 0
+        cStack.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(cStack)
+
+        let front = BodyView(side: .front)
+        let bodies = UIStackView(arrangedSubviews: [front, BodyView(side: .back)])
+        bodies.axis = .horizontal; bodies.distribution = .fillEqually; bodies.spacing = Tokens.Space.s2
+        bodies.translatesAutoresizingMaskIntoConstraints = false
+        let bodyHost = UIView()
+        bodyHost.addSubview(bodies)
+        let bodyHeight = front.heightAnchor.constraint(equalToConstant: Tokens.Size.body)
+        bodyHeight.priority = .defaultHigh
+        NSLayoutConstraint.activate([
+            cStack.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s4),
+            cStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s4),
+            cStack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s4),
+            cStack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
+            bodies.topAnchor.constraint(equalTo: bodyHost.topAnchor),
+            bodies.bottomAnchor.constraint(equalTo: bodyHost.bottomAnchor),
+            bodies.centerXAnchor.constraint(equalTo: bodyHost.centerXAnchor),
+            bodies.widthAnchor.constraint(lessThanOrEqualTo: bodyHost.widthAnchor),
+            bodyHeight,
+        ])
+
+        cStack.addArrangedSubview(makeLabel("Every muscle gets a rank", font: Tokens.Font.t20))
+        cStack.addArrangedSubview(spacer(Tokens.Space.s1))
+        cStack.addArrangedSubview(makeLabel("Muscles light up as you get stronger.", font: Tokens.Font.t14, color: Tokens.Color.muted))
+        cStack.addArrangedSubview(spacer(Tokens.Space.s4))
+        cStack.addArrangedSubview(bodyHost)
+        cStack.addArrangedSubview(spacer(Tokens.Space.s4))
+        cStack.addArrangedSubview(makeLadder { _ in (1, true) })
+        return card
+    }
+
     private func render() {
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let data = TrackStore.shared.state
@@ -113,6 +166,8 @@ final class RankViewController: UIViewController {
             cStack.addArrangedSubview(makeLabel("Unlock your ranks", font: Tokens.Font.t20))
             cStack.addArrangedSubview(Self.makeBodyweightForm(onDone: nil))
             stack.addArrangedSubview(card)
+            stack.addArrangedSubview(spacer(Tokens.Space.s3))
+            stack.addArrangedSubview(makeBodyCard())
             return
         }
 
@@ -149,18 +204,10 @@ final class RankViewController: UIViewController {
 
         // Thin 5-tier ladder
         oStack.addArrangedSubview(spacer(Tokens.Space.s4))
-        let barRow = UIStackView(); barRow.axis = .horizontal; barRow.distribution = .fillEqually; barRow.spacing = Tokens.Space.s1
-        let nameRow = UIStackView(); nameRow.axis = .horizontal; nameRow.distribution = .fillEqually; nameRow.spacing = Tokens.Space.s1
-        for (i, tierName) in MuscleRanks.ranks.enumerated() {
+        oStack.addArrangedSubview(makeLadder { i in
             let val: CGFloat = ranked.isEmpty || i > overall ? 0 : (i < overall ? 1 : CGFloat(floor(part * 100) / 100))
-            barRow.addArrangedSubview(BarView(value: val, color: Tokens.Color.rank[i], height: Tokens.Size.thinBar))
-            let l = makeLabel(tierName, font: Tokens.Font.t12, color: (!ranked.isEmpty && i == overall) ? Tokens.Color.rank[i] : Tokens.Color.placeholder)
-            l.textAlignment = .center
-            nameRow.addArrangedSubview(l)
-        }
-        oStack.addArrangedSubview(barRow)
-        oStack.addArrangedSubview(spacer(Tokens.Space.s2))
-        oStack.addArrangedSubview(nameRow)
+            return (val, !ranked.isEmpty && i == overall)
+        })
 
         if let win = closest, let next = win.next, let best = win.best {
             oStack.addArrangedSubview(spacer(Tokens.Space.s4))

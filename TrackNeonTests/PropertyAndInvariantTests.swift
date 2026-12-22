@@ -464,14 +464,6 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertTrue(sw.isOn)
         XCTAssertEqual(sw.accessibilityValue, "On")
 
-        // B1: EditSessionSheetController keeps errorLabel unhidden inside errorBox so Save errors are visible
-        let sampleSess = Session(id: "s_b1", splitId: "sp", name: "Push", exercises: [
-            Exercise(name: "Bench press", sets: [TrainingSet(kg: 80, reps: 8, rir: 1, done: true)]),
-        ], startedAt: now - 3_600_000, finishedAt: now)
-        let editVC = EditSessionSheetController(session: sampleSess)
-        _ = editVC.view
-        XCTAssertFalse(editVC.errorLabel.isHidden, "errorLabel itself must not stay permanently hidden when errorBox unhides")
-
         // C3 (#2): Toggling kg/lb disables Import button immediately while off-main re-read runs
         let csv = "Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,RPE\n2024-03-01 18:00:00,Push,45m,Bench Press (Barbell),1,100,8,9"
         let found = try CsvImport.importCsv(text: csv, existing: .initial, unit: .kg, library: [])
@@ -979,9 +971,9 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertTrue(titles.contains("Copy split"), "Split options must keep Copy split")
     }
 
-    // MARK: - Batch Item 7: Mid-set callout fires for record or next rank, nil otherwise
+    // MARK: - Batch Item 7: Mid-set callout fires for the next rank only
     @MainActor
-    func testBatch7_MidSetCalloutRecordAndRank() throws {
+    func testBatch7_MidSetCalloutNextRankOnly() throws {
         let now = nowMs()
         let prev = Session(
             id: "s_prev_call",
@@ -992,16 +984,16 @@ final class PropertyAndInvariantTests: XCTestCase {
             finishedAt: now - 82_800_000
         )
 
-        // Beating reps at same weight -> "= new best"
-        let repCallout = try XCTUnwrap(Metrics.midSetCallout(
+        // One more rep at the same weight, same rank -> no callout
+        let repCallout = Metrics.midSetCallout(
             sessions: [prev],
             exerciseName: "Bench Press",
             candidateKg: 75,
             candidateReps: 9,
             unit: .kg,
             bodyweightKg: 76
-        ))
-        XCTAssertTrue(repCallout.contains("new best"), "Expected rep PR callout, got: \(repCallout)")
+        )
+        XCTAssertNil(repCallout, "A plain rep record must not show a callout")
 
         // Crossing next rank tier -> "→ Chest Strong"
         let rankCallout = try XCTUnwrap(Metrics.midSetCallout(
@@ -1237,40 +1229,31 @@ final class PropertyAndInvariantTests: XCTestCase {
             splitId: "sp_t",
             name: "Push",
             exercises: [Exercise(name: "Bench Press", sets: [
-                TrainingSet(kg: 75, reps: 10, rir: 1, done: true),
-                TrainingSet(kg: 75, reps: 10, rir: nil, done: false),
+                TrainingSet(kg: 95, reps: 8, rir: 1, done: true),
+                TrainingSet(kg: 95, reps: 8, rir: nil, done: false),
             ])],
             startedAt: now - 600_000
         )
 
-        // After 10 reps on set 1 today, set 2 at 10 reps must NOT say "new best"
-        let repeatCallout = Metrics.midSetCallout(
-            sessions: [prev],
-            active: active,
-            exerciseName: "Bench Press",
-            candidateKg: 75,
-            candidateReps: 10,
-            unit: .kg,
-            bodyweightKg: 76
-        )
-        XCTAssertNil(repeatCallout, "Set 2 at 10 reps must not fire new best after Set 1 already hit 10 today")
-
-        // Set 2 at 11 reps beats today's 10 -> fires "11 reps = new best"
-        let beatCallout = try XCTUnwrap(Metrics.midSetCallout(
-            sessions: [prev],
-            active: active,
-            exerciseName: "Bench Press",
-            candidateKg: 75,
-            candidateReps: 11,
-            unit: .kg,
-            bodyweightKg: 76
-        ))
-        XCTAssertEqual(beatCallout, "Hit 11 reps for a new best", "Expected Hit 11 reps for a new best, got: \(beatCallout)")
+        // 95 kg × 8 reaches the next rank; once set 1 did it today, set 2 must not say it again
+        func callout(active: Session?) -> String? {
+            Metrics.midSetCallout(
+                sessions: [prev],
+                active: active,
+                exerciseName: "Bench Press",
+                candidateKg: 95,
+                candidateReps: 8,
+                unit: .kg,
+                bodyweightKg: 76
+            )
+        }
+        XCTAssertTrue(try XCTUnwrap(callout(active: nil)).hasSuffix(" rank"))
+        XCTAssertNil(callout(active: active), "Set 2 must not repeat the rank set 1 already reached today")
     }
 
     // MARK: - Review Fix 5: Mid-set callout 500-workout timing & CalloutBaseline cache parity
     @MainActor
-    func testFix5_MidSetCallout500WorkoutsBenchmarkAndCache() {
+    func testFix5_MidSetCallout500WorkoutsBenchmarkAndCache() throws {
         let now = nowMs()
         let lifts = ["Bench Press", "Overhead Press", "Barbell row", "Back squat", "Romanian deadlift"]
         let sessions500: [Session] = (0..<500).map { i in
@@ -1293,8 +1276,8 @@ final class PropertyAndInvariantTests: XCTestCase {
             uncached = Metrics.midSetCallout(
                 sessions: sessions500,
                 exerciseName: "Bench Press",
-                candidateKg: 59,
-                candidateReps: 9,
+                candidateKg: 95,
+                candidateReps: 8,
                 unit: .kg,
                 bodyweightKg: 76
             )
@@ -1309,8 +1292,8 @@ final class PropertyAndInvariantTests: XCTestCase {
             cached = Metrics.midSetCallout(
                 sessions: sessions500,
                 exerciseName: "Bench Press",
-                candidateKg: 59,
-                candidateReps: 9,
+                candidateKg: 95,
+                candidateReps: 8,
                 unit: .kg,
                 bodyweightKg: 76,
                 baseline: baseline
@@ -1320,9 +1303,82 @@ final class PropertyAndInvariantTests: XCTestCase {
 
         print(String(format: "BENCH_CALLOUT_500: uncached=%.2fms cached=%.2fms", uncachedBest, cachedBest))
         XCTAssertEqual(cached, uncached, "Cached baseline must produce identical callout to uncached scan")
-        XCTAssertEqual(cached, "Hit 9 reps for a new best")
+        XCTAssertTrue(try XCTUnwrap(cached).hasSuffix(" rank"))
         XCTAssertLessThan(cachedBest, 5.0, "Cached midSetCallout with 500 workouts must stay under 5ms (got \(cachedBest)ms)")
         XCTAssertLessThan(cachedBest, uncachedBest / 3.0, "Cached lookup must be at least 3x faster than uncached scan (cached=\(cachedBest)ms uncached=\(uncachedBest)ms)")
+    }
+
+    // MARK: - New user pages and Edit workout errors
+    @MainActor
+    private func realWindow(_ root: UIViewController, width: CGFloat) -> UIWindow {
+        let win: UIWindow
+        if let scene = UIApplication.shared.connectedScenes.first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene
+            ?? UIApplication.shared.connectedScenes.first as? UIWindowScene {
+            win = UIWindow(windowScene: scene)
+        } else {
+            win = UIWindow(frame: .zero)
+        }
+        win.frame = CGRect(x: 0, y: 0, width: width, height: 852)
+        win.rootViewController = root
+        win.makeKeyAndVisible()
+        win.layoutIfNeeded()
+        return win
+    }
+
+    @MainActor
+    private func subviews<T: UIView>(_ type: T.Type, in view: UIView) -> [T] {
+        view.subviews.flatMap { sub in ((sub as? T).map { [$0] } ?? []) + subviews(type, in: sub) }
+    }
+
+    @MainActor
+    func testEditWorkoutSavePointsAtTheWrongBox() throws {
+        let now = nowMs()
+        let session = Session(id: "s_cue", splitId: "sp", name: "Push", exercises: [
+            Exercise(name: "Bench Press", sets: [TrainingSet(kg: 80, reps: 8, rir: 1, done: true)]),
+            Exercise(name: "Overhead Press", sets: [TrainingSet(kg: 50, reps: 8, rir: 1, done: true)]),
+        ], startedAt: now - 3_600_000, finishedAt: now)
+        let editVC = EditSessionSheetController(session: session)
+        let win = realWindow(editVC, width: 393)
+        defer { win.isHidden = true }
+
+        let reps = subviews(SunkField.self, in: editVC.view).filter { $0.accessibilityLabel == "Reps, set 1" }
+        XCTAssertEqual(reps.count, 2)
+        // The second exercise starts closed: Save must open it and put the cursor in its empty box
+        reps[1].text = ""
+        reps[1].sendActions(for: .editingChanged)
+        editVC.save()
+        XCTAssertTrue(reps[1].isInvalid, "The empty box must turn red")
+        XCTAssertTrue(reps[1].isFirstResponder, "The cursor must land in the empty box")
+        XCTAssertFalse(reps[0].isInvalid, "A correct box must stay normal")
+
+        reps[1].text = "8"
+        reps[1].sendActions(for: .editingChanged)
+        XCTAssertFalse(reps[1].isInvalid, "Typing must clear the red")
+    }
+
+    @MainActor
+    func testBodyFigureCoversEveryRankedMuscleAndFitsSmallPhone() {
+        let parts = BodyShapes.front + BodyShapes.back
+        XCTAssertEqual(Set(parts.compactMap(\.muscle)), Set(MuscleRanks.muscles), "The body must show exactly the muscles Track ranks")
+        for part in parts {
+            let points = BodyShapes.points(part.outline)
+            XCTAssertGreaterThan(points.count, 3)
+            XCTAssertTrue(points.allSatisfy { (0...BodyShapes.box.width / 2).contains($0.at.x) && (0...BodyShapes.box.height).contains($0.at.y) })
+        }
+
+        let restore = beginIsolatedStore()
+        defer { restore() }
+        TrackStore.shared.commit { _ in .initial }
+        let win = realWindow(RankViewController(), width: 320)
+        defer { win.isHidden = true }
+        let bodies = subviews(BodyView.self, in: win)
+        XCTAssertEqual(bodies.count, 2, "A new user's Rank page shows the body from the front and the back")
+        for body in bodies {
+            let frame = body.convert(body.bounds, to: win)
+            XCTAssertGreaterThanOrEqual(frame.minX, 0)
+            XCTAssertLessThanOrEqual(frame.maxX, 320)
+            XCTAssertEqual(frame.width / frame.height, 0.5, accuracy: 0.01)
+        }
     }
 
     // MARK: - Item 7: Partly green tick reproduction (real window, animations on, multiple delays)

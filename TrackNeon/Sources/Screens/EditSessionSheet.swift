@@ -22,14 +22,6 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
     private let saveBtn = PillButton(style: .primaryCompact, title: "Save")
     private let scrollView = UIScrollView()
     private let stack = UIStackView()
-    let errorLabel = makeLabel("", font: Tokens.Font.t14, color: Tokens.Color.red)
-    private lazy var errorBox: UIStackView = {
-        let s = UIStackView(arrangedSubviews: [errorLabel, spacer(Tokens.Space.s3)])
-        s.axis = .vertical
-        s.spacing = 0
-        s.isHidden = true
-        return s
-    }()
     private var pinBehavior: PinHeaderBehavior!
 
     private struct CardSlot {
@@ -64,13 +56,6 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
     let kbDoneBtn = PillButton(style: .primaryCompact, title: "Done")
     private var kbBottomConstraint: NSLayoutConstraint!
     var keyboardHeight: CGFloat = 0
-
-    private var errorText = "" {
-        didSet {
-            errorLabel.text = errorText
-            errorBox.isHidden = errorText.isEmpty
-        }
-    }
 
     init(session: Session) {
         self.sessionId = session.id
@@ -334,9 +319,6 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
             self.armedSetId = nil
             self.setArmUpdaters = [:]
             self.swipeHandlers = []
-
-            self.stack.addArrangedSubview(self.errorBox)
-            self.errorBox.isHidden = self.errorText.isEmpty
 
             let list = UIStackView()
             list.axis = .vertical
@@ -742,7 +724,6 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
             let trimmed = Sets.newExercise(name).name
             self.exercises[at].name = trimmed
             if self.exercises[at].was == trimmed { self.exercises[at].was = nil }
-            self.errorText = ""
             self.render(animated: true)
         }
         present(picker, animated: true)
@@ -755,7 +736,6 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
         for set in ex.sets { texts[set.id] = SetInput(weight: "", reps: "", rir: "") }
         exercises.append(ex)
         openedExId = ex.id
-        errorText = ""
         render(animated: true)
     }
 
@@ -768,7 +748,6 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
             texts[added.id] = texts[src.id] ?? Self.text(for: src, unit: unit)
         }
         exercises[ei].sets = next
-        errorText = ""
         render(animated: true)
     }
 
@@ -782,7 +761,6 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
             if openedExId == exercises[ei].id { openedExId = nil }
             exercises.remove(at: ei)
         }
-        errorText = ""
         render(animated: true)
         ToastManager.shared.offerUndo("Set removed.") { [weak self] in
             guard let self else { return false }
@@ -801,7 +779,6 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
         let snapOpen = openedExId
         if openedExId == exercises[ei].id { openedExId = nil }
         exercises.remove(at: ei)
-        errorText = ""
         render(animated: true)
         ToastManager.shared.offerUndo("Exercise removed.") { [weak self] in
             guard let self else { return false }
@@ -813,17 +790,15 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
         }
     }
 
-    private func save() {
+    func save() {
         view.endEditing(true)
         let originalIds = Set(original.flatMap { $0.sets.map(\.id) })
-        var problem: String?
-        var invalidExId: String?
+        var wrong: [(exId: String, field: SunkField?, issue: String)] = []
         var edited: [Exercise] = []
 
         for ex in exercises {
-            let labels = Sets.setLabels(ex.sets)
             var copy = ex
-            copy.sets = ex.sets.enumerated().map { si, set in
+            copy.sets = ex.sets.map { set in
                 let typed = texts[set.id] ?? Self.text(for: set, unit: unit)
                 if originalIds.contains(set.id) && Self.same(typed, originalTexts[set.id]) { return set }
                 let isBw = LiftDetection.shared.isBodyweight(ex.name)
@@ -832,30 +807,30 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
                     parsed.kg = 0
                 }
                 if let issue = TrainingEngine.setProblem(parsed, unit: unit) {
-                    if let f = fields[set.id] {
-                        if parsed.kg == nil || !TrainingEngine.fitsKg(parsed.kg!) { f.weight.cueInvalid() }
-                        else if parsed.reps == nil || !TrainingEngine.fitsReps(parsed.reps!) { f.reps.cueInvalid() }
-                        else { f.rir.cueInvalid() }
-                    }
-                    if problem == nil {
-                        problem = "\(ex.name), set \(si < labels.count ? labels[si] : "\(si + 1)"): \(issue)"
-                        invalidExId = ex.id
-                    }
+                    let f = fields[set.id]
+                    let kgFits = parsed.kg.map(TrainingEngine.fitsKg) ?? false
+                    let repsFit = parsed.reps.map(TrainingEngine.fitsReps) ?? false
+                    if !kgFits { wrong.append((ex.id, f?.weight, issue)) }
+                    if !repsFit { wrong.append((ex.id, f?.reps, issue)) }
+                    if kgFits && repsFit { wrong.append((ex.id, f?.rir, issue)) }
                 }
                 return parsed
             }
             edited.append(copy)
         }
 
-        if problem == nil && edited.allSatisfy({ $0.sets.isEmpty }) {
-            problem = "Keep at least one set, or delete the workout instead."
-        }
-        if let problem {
+        // Like the live workout: the box itself shows what is missing; only a typed value that can't be saved needs words.
+        if let first = wrong.first {
             Haptics.alert()
-            errorText = problem
-            if let invalidExId, openedExId != invalidExId {
-                toggleExercise(invalidExId)
-            }
+            if openedExId != first.exId { toggleExercise(first.exId) }
+            first.field?.becomeFirstResponder()
+            for w in wrong { w.field?.cueInvalid() }
+            if first.field?.hasText ?? true { ToastManager.shared.error(first.issue) }
+            return
+        }
+        if edited.allSatisfy({ $0.sets.isEmpty }) {
+            Haptics.alert()
+            ToastManager.shared.error("Keep at least one set, or delete the workout instead.")
             return
         }
         if edited == original {
@@ -866,8 +841,7 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
         let state = TrackStore.shared.state
         let result = Metrics.editHistorySession(state.sessions, id: sessionId, exercises: edited)
         guard let before = result.before else {
-            errorText = "This workout was deleted."
-            render(animated: false)
+            ToastManager.shared.error("This workout was deleted.")
             return
         }
         var candidate = state
@@ -875,8 +849,7 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
         do {
             try validateTraining(candidate)
         } catch {
-            errorText = error.localizedDescription
-            render(animated: false)
+            ToastManager.shared.error(error.localizedDescription)
             return
         }
 

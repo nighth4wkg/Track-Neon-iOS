@@ -142,14 +142,20 @@ final class TourAndMotionTests: XCTestCase {
         let repsField = app.textFields["Reps, set 1"]
         tap(repsField)
         repsField.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4))
-        tap(app.buttons["Save"])
+        tap(app.buttons["Done"].firstMatch)
 
-        let errText = app.staticTexts
-            .matching(NSPredicate(format: "label CONTAINS 'Enter reps first.'"))
-            .firstMatch
-        XCTAssertTrue(errText.waitForExistence(timeout: 2.0), "Red Save error text must be visible after clearing Reps")
-        XCTAssertGreaterThan(errText.frame.height, 0, "Red Save error text must have non-zero visible height")
+        // Open another exercise: Save must come back to the empty box, ready to type
+        let other = app.staticTexts.matching(identifier: "Romanian deadlift").allElementsBoundByIndex.first { $0.isHittable }
+        try XCTUnwrap(other, "Second exercise must be visible").tap()
+        usleep(700_000)
+        tap(app.buttons["Save"])
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 2.0), "Save must put the cursor in the empty box")
+        usleep(500_000)
+        XCTAssertTrue(repsField.isHittable, "The empty box must be on screen")
+        XCTAssertLessThan(repsField.frame.maxY, app.keyboards.firstMatch.frame.minY, "The empty box must sit above the keyboard")
         snap("edit-workout-error")
+        app.typeText("6")
+        XCTAssertEqual(repsField.value as? String, "6", "Typing must go into the empty box")
     }
 
     func testImportRankRevealShot() throws {
@@ -229,11 +235,10 @@ final class TourAndMotionTests: XCTestCase {
         continueAfterFailure = false
         let app = launchDemo()
 
-        // 1. Mid-set callout on open Bench Press set (demo suggests 75 kg × 10 > prior 75 × 9)
+        // 1. A plain rep record (demo suggests 75 kg × 10 > prior 75 × 9) shows no callout
         tap(app.buttons["Start workout"].firstMatch)
-        let callout = app.staticTexts["midSetCallout"]
-        XCTAssertTrue(callout.waitForExistence(timeout: 3.0), "Mid-set callout must appear under active set beating a record")
-        XCTAssertTrue(callout.label.hasPrefix("Hit"), "Mid-set callout must start with 'Hit', got: \(callout.label)")
+        XCTAssertTrue(app.buttons["Mark set 1 done"].firstMatch.waitForExistence(timeout: 3.0))
+        XCTAssertFalse(app.staticTexts["midSetCallout"].exists, "Only a new rank may show a callout")
         snap("batch-midset-callout")
 
         // 2. Finish early confirmation sheet after ticking 1 set
@@ -366,12 +371,26 @@ final class TourAndMotionTests: XCTestCase {
         app.launchArguments = ["-ui-testing", "-emptyData"]
         app.launch()
         sleep(1)
+        XCTAssertTrue(app.staticTexts["Ready-made splits"].exists, "A new user's Home offers the ready-made splits")
         snap("62-empty-home")
         tap(app.buttons["History"])
         snap("63-empty-history")
         tap(app.buttons["Progress"])
+        XCTAssertTrue(app.staticTexts["Your progress starts here"].exists, "A new user's Progress shows the first chart")
+        XCTAssertTrue(app.staticTexts["First badges"].exists, "A new user's Progress shows the first badges")
         snap("64-empty-progress")
+        app.swipeUp()
+        snap("64b-empty-progress-end")
         tap(app.buttons["Rank"])
+        XCTAssertTrue(app.staticTexts["Every muscle gets a rank"].exists, "A new user's Rank shows the body")
         snap("65-empty-rank")
+        app.swipeUp()
+        snap("65b-empty-rank-end")
+        tap(app.buttons["Home"])
+        app.swipeUp()
+        snap("62b-empty-home-end")
+        tap(app.buttons["Push"])
+        XCTAssertTrue(app.buttons["Split options"].waitForExistence(timeout: 2.0), "Picking a ready-made split opens it")
+        snap("66-first-split")
     }
 }

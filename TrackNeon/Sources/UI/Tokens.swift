@@ -23,6 +23,10 @@ enum Tokens {
         static let scrim       = UIColor(white: 0, alpha: 166.0 / 255.0)
         static let wellBorder  = UIColor(white: 1, alpha: 8.0 / 255.0)
 
+        static let bodySkin    = UIColor(hex: PaletteHex.bodySkin)
+        static let bodyPlain   = UIColor(hex: PaletteHex.bodyPlain)
+        static let bodyMuscle  = UIColor(hex: PaletteHex.bodyMuscle)
+
         static let rank: [UIColor] = [
             UIColor(hex: PaletteHex.muted),
             UIColor(hex: PaletteHex.rankNovice),
@@ -68,6 +72,9 @@ enum Tokens {
         static let bar: CGFloat = 8
         static let thinBar: CGFloat = 3.5
         static let chart: CGFloat = 96
+        /// New user's sample bars as shares of `chart`; the last one is the bar their first workout fills.
+        static let sampleBars: [CGFloat] = [0.23, 0.35, 0.44, 0.58, 0.71, 0.9]
+        static let body: CGFloat = 280
         static let shareMin: CGFloat = 160
         static let navWidth: CGFloat = 360
         static let toastMax: CGFloat = 400

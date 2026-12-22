@@ -154,7 +154,7 @@ final class ProgressViewController: UIViewController {
     private func refreshChart(animated: Bool) {
         let data = TrackStore.shared.state
         let content: UIView = data.sessions.isEmpty
-            ? makeLabel("Finish a workout and your progress shows up here.", font: Tokens.Font.t14, color: Tokens.Color.muted)
+            ? makeFirstChartCard()
             : makeChartCard(sessions: data.sessions, unit: data.settings.unit, now: nowMs())
         let swap = {
             self.chartHost.arrangedSubviews.forEach { $0.removeFromSuperview() }
@@ -285,6 +285,21 @@ final class ProgressViewController: UIViewController {
         r2.axis = .horizontal; r2.distribution = .fillEqually; r2.spacing = Tokens.Space.s3
         highlightsHost.addArrangedSubview(r2)
 
+        if isEmpty {
+            highlightsHost.addArrangedSubview(spacer(Tokens.Space.s6))
+            highlightsHost.addArrangedSubview(makeLabel("First badges", font: Tokens.Font.t20))
+            highlightsHost.addArrangedSubview(spacer(Tokens.Space.s3))
+            let firstBadges = CardGroupView()
+            for item in badges.prefix(3) {
+                let row = ListRowButton(title: item.quest.title, subtitle: item.quest.description, value: "\(item.quest.xp) XP")
+                row.addAction(UIAction { [weak self] _ in
+                    self?.present(AchievementsSheetController(), animated: true)
+                }, for: .touchUpInside)
+                firstBadges.addRow(row)
+            }
+            highlightsHost.addArrangedSubview(firstBadges)
+        }
+
         let rev = TrackStore.shared.currentSessionsRevision
         if cachedLiftsRevision != rev {
             cachedLifts = computeLifts(data.sessions)
@@ -313,6 +328,53 @@ final class ProgressViewController: UIViewController {
         case .sets, .workouts:
             return Format.number(Int(value.rounded()))
         }
+    }
+
+    private func makeBar(_ color: UIColor) -> UIView {
+        let bar = UIView()
+        bar.backgroundColor = color
+        bar.layer.cornerRadius = Tokens.Radius.small
+        bar.layer.cornerCurve = .continuous
+        bar.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        return bar
+    }
+
+    /// New user's chart: grey sample bars without numbers, then the dashed bar their first workout fills.
+    private func makeFirstChartCard() -> UIView {
+        let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
+        let cStack = UIStackView(); cStack.axis = .vertical; cStack.spacing = 0
+        cStack.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(cStack)
+        NSLayoutConstraint.activate([
+            cStack.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s4),
+            cStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s4),
+            cStack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s4),
+            cStack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
+        ])
+
+        let chartRow = UIStackView(); chartRow.axis = .horizontal; chartRow.distribution = .fillEqually
+        chartRow.heightAnchor.constraint(equalToConstant: Tokens.Size.chart).isActive = true
+        for (i, share) in Tokens.Size.sampleBars.enumerated() {
+            let bar: UIView = i == Tokens.Size.sampleBars.count - 1 ? FirstBarView() : makeBar(Tokens.Color.previous)
+            let col = UIView()
+            col.addSubview(bar)
+            NSLayoutConstraint.activate([
+                bar.widthAnchor.constraint(equalToConstant: Tokens.Size.chartBar * 2.4),
+                bar.heightAnchor.constraint(equalToConstant: Tokens.Size.chart * share),
+                bar.centerXAnchor.constraint(equalTo: col.centerXAnchor),
+                bar.bottomAnchor.constraint(equalTo: col.bottomAnchor),
+            ])
+            chartRow.addArrangedSubview(col)
+        }
+
+        cStack.addArrangedSubview(makeLabel("Your progress starts here", font: Tokens.Font.t20))
+        cStack.addArrangedSubview(spacer(Tokens.Space.s1))
+        cStack.addArrangedSubview(makeLabel("Finish a workout to fill in your first bar.", font: Tokens.Font.t14, color: Tokens.Color.muted))
+        cStack.addArrangedSubview(spacer(Tokens.Space.s4))
+        cStack.addArrangedSubview(chartRow)
+        cStack.addArrangedSubview(HairlineView())
+        return card
     }
 
     private func makeChartCard(sessions: [Session], unit: WeightUnit, now: Int64) -> UIView {
@@ -503,12 +565,7 @@ final class ProgressViewController: UIViewController {
                 tip.textAlignment = .center
                 colStack.addArrangedSubview(tip)
 
-                let bar = UIView()
-                bar.backgroundColor = isHi ? Tokens.Color.green : Tokens.Color.previous
-                bar.layer.cornerRadius = Tokens.Radius.small
-                bar.layer.cornerCurve = .continuous
-                bar.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
-                bar.translatesAutoresizingMaskIntoConstraints = false
+                let bar = makeBar(isHi ? Tokens.Color.green : Tokens.Color.previous)
                 let h = max(Tokens.Space.s2, CGFloat(b.value / topVal) * maxBarH)
                 NSLayoutConstraint.activate([
                     bar.widthAnchor.constraint(equalToConstant: barW),
@@ -608,6 +665,37 @@ final class ProgressViewController: UIViewController {
             }
         }
         return Array(map.values)
+    }
+}
+
+/// A chart bar still to be earned: dashed green outline, open where it stands on the base line.
+private final class FirstBarView: UIView {
+    private let outline = CAShapeLayer()
+
+    init() {
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        outline.fillColor = Tokens.Color.greenPick.cgColor
+        outline.strokeColor = Tokens.Color.green.cgColor
+        outline.lineWidth = Tokens.Size.border
+        outline.lineDashPattern = [Tokens.Space.s1 as NSNumber, Tokens.Size.gapDot as NSNumber]
+        layer.addSublayer(outline)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let edge = bounds.insetBy(dx: Tokens.Size.border / 2, dy: Tokens.Size.border / 2)
+        let r = Tokens.Radius.small
+        let path = UIBezierPath()
+        path.move(to: CGPoint(x: edge.minX, y: bounds.maxY))
+        path.addLine(to: CGPoint(x: edge.minX, y: edge.minY + r))
+        path.addArc(withCenter: CGPoint(x: edge.minX + r, y: edge.minY + r), radius: r, startAngle: .pi, endAngle: -.pi / 2, clockwise: true)
+        path.addLine(to: CGPoint(x: edge.maxX - r, y: edge.minY))
+        path.addArc(withCenter: CGPoint(x: edge.maxX - r, y: edge.minY + r), radius: r, startAngle: -.pi / 2, endAngle: 0, clockwise: true)
+        path.addLine(to: CGPoint(x: edge.maxX, y: bounds.maxY))
+        outline.path = path.cgPath
     }
 }
 
