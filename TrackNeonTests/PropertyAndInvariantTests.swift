@@ -1324,7 +1324,14 @@ final class PropertyAndInvariantTests: XCTestCase {
         var st = Training.initial
         st.active = active
         TrackStore.shared.commit { _ in st }
-        let win = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
+        let win: UIWindow
+        if let scene = UIApplication.shared.connectedScenes.first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene
+            ?? UIApplication.shared.connectedScenes.first as? UIWindowScene {
+            win = UIWindow(windowScene: scene)
+        } else {
+            win = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
+        }
+        win.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
         let wvc = WorkoutViewController()
         win.rootViewController = wvc
         win.makeKeyAndVisible()
@@ -1429,7 +1436,10 @@ final class PropertyAndInvariantTests: XCTestCase {
                 TrainingSet(id: "i7b_A_3", kg: 50, reps: 8, rir: 1, done: false),
                 TrainingSet(id: "i7b_A_4", kg: 50, reps: 8, rir: 1, done: false),
             ])
-            let (win, wvc) = mountWorkoutInRealWindow(Session(id: "s_i7b", splitId: "sp_7", name: "Push", exercises: [ex0, exA], startedAt: now))
+            let exB = Exercise(id: "i7b_B", name: "Back squat", sets: [
+                TrainingSet(id: "i7b_B_1", kg: 100, reps: 6, rir: 1, done: false),
+            ])
+            let (win, wvc) = mountWorkoutInRealWindow(Session(id: "s_i7b", splitId: "sp_7", name: "Push", exercises: [ex0, exA, exB], startedAt: now))
             defer { win.isHidden = true }
 
             // Open card A for the first time with animations on
