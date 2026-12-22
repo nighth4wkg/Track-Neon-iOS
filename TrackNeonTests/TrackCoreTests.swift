@@ -900,13 +900,6 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertEqual(merged.settings.notes?["squat"], "Belt on")
     }
 
-    func testTutorialTemplateStaysSmallAndOutOfTheRealList() {
-        let split = SplitTemplates.makeSplit(SplitTemplates.tutorial)
-        XCTAssertEqual(split.exercises.map(\.name), ["Bench press"])
-        XCTAssertEqual(Sets.plannedCount(split.exercises), 3)
-        XCTAssertFalse(SplitTemplates.all.contains { $0.name == SplitTemplates.tutorial.name })
-    }
-
     func testOpenAuditBugFixes() throws {
         // #5 Extreme dates rejected by validateTraining and never overflow sessionMinutes
         var bad = Training.initial

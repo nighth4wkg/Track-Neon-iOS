@@ -235,6 +235,7 @@ final class CompleteViewController: UIViewController {
             let card = fresh.count == 1 ? makeNewBadgeCard(fresh[0]) : makeNewBadgesCard(fresh)
             stack.addArrangedSubview(spacer(Tokens.Space.s3))
             stack.addArrangedSubview(card)
+            card.accessibilityIdentifier = "newBadges"
             newBadgesCard = card
         }
 

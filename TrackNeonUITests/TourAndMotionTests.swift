@@ -134,6 +134,8 @@ final class TourAndMotionTests: XCTestCase {
         tap(app.buttons["Close"].firstMatch)
         tap(app.buttons["Share your rank"])
         snap("41-share")
+        tap(app.buttons["Square"])
+        snap("41b-share-square")
         tap(app.buttons["Close"].firstMatch)
 
         // 42 Settings (Training / Data / About / Rest / Motion / Privacy)
@@ -467,7 +469,7 @@ final class TourAndMotionTests: XCTestCase {
         snap("66-first-split")
     }
 
-    /// The tutorial with a new user's own taps, from the first ring to Let’s go.
+    /// The tutorial with a new user's own taps and typing, from the first page to Let’s go.
     func testTutorialTour() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -477,75 +479,54 @@ final class TourAndMotionTests: XCTestCase {
         tap(app.buttons["About"])
         tap(app.buttons["Tutorial"])
 
-        /// Acts on a guided control until the app answers: taps are ignored while the ring is still moving.
-        func guide(_ el: XCUIElement, _ step: String, swipe: Bool = false, until done: () -> Bool) {
-            XCTAssertTrue(el.waitForExistence(timeout: 5.0), "Tutorial must offer: \(step)")
-            for _ in 0..<4 where !done() {
-                usleep(1_200_000)
-                guard el.exists else { break }
-                let middle = el.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-                if swipe {
-                    middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: -160, dy: 0)))
-                } else {
-                    middle.tap()
-                }
-                for _ in 0..<8 where !done() { usleep(250_000) }
+        /// Waits for a step's words, takes its picture, then acts until the app answers.
+        func step(_ words: String, _ shot: String, tap el: XCUIElement, until done: () -> Bool) {
+            XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 6.0), "Tutorial must say: \(words)")
+            usleep(600_000)
+            snap(shot)
+            for _ in 0..<3 where !done() {
+                if el.exists { el.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+                for _ in 0..<12 where !done() { usleep(250_000) }
             }
-            XCTAssertTrue(done(), "Tutorial must move on after: \(step)")
+            XCTAssertTrue(done(), "Tutorial must move on after: \(words)")
         }
 
-        let newSplit = app.buttons["New split"].firstMatch
-        XCTAssertTrue(newSplit.waitForExistence(timeout: 5.0), "The tutorial must open")
+        XCTAssertTrue(app.staticTexts["Welcome to Track"].waitForExistence(timeout: 5.0), "The tutorial must open")
+        for i in 1...4 {
+            snap("tut-0-welcome-\(i)")
+            sleep(1)
+        }
+        tap(app.buttons["Next"])
+
+        step("Tap Push to add it", "tut-1-push", tap: app.buttons["Push"]) { app.buttons["Split options"].exists }
+        let weight = app.textFields["kg, set 1"]
+        step("Start the workout", "tut-2-start", tap: app.buttons["Start workout"].firstMatch) { weight.exists }
+
+        let next = app.buttons["Next"]
+        XCTAssertTrue(app.staticTexts["Type your weight, then Next"].waitForExistence(timeout: 6.0))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3.0), "The weight box must be ready to type in")
+        app.typeText("60")
+        step("Type your weight, then Next", "tut-3-weight", tap: next) { app.staticTexts["Your reps, then Next"].exists }
+        app.typeText("8")
+        step("Your reps, then Next", "tut-4-reps", tap: next) { app.staticTexts["Reps you had left, then Done"].exists }
+        app.typeText("2")
+        step("Reps you had left, then Done", "tut-5-rir", tap: app.buttons["Done"]) { !app.keyboards.firstMatch.exists }
+        step("Done resting? Tap Skip", "tut-6-rest", tap: app.buttons["Skip"]) { !app.buttons["Skip"].exists }
+
+        let keepGoing = app.buttons["Keep going"]
+        step("Tap Finish to stop any time", "tut-7-finish", tap: app.buttons["Finish"].firstMatch) { keepGoing.exists }
         sleep(1)
-        snap("tut-1-start")
-        let template = app.buttons["Push A"]
-        guide(newSplit, "New split") { template.exists }
-        sleep(1)
-        snap("tut-2-template")
-        guide(template, "Push A") { app.buttons["Split options"].exists }
-        let firstTick = app.buttons["Mark set 1 done"]
-        guide(app.buttons["Start workout"].firstMatch, "Start workout") { firstTick.exists }
-        sleep(1)
-        snap("tut-3-tick")
-        guide(firstTick, "Tick set 1") { app.buttons["Set 1 done"].exists }
-        let addSet = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Add set'")).firstMatch
-        guide(addSet, "Add set") { app.buttons["Mark set 4 done"].exists }
-        let delete = app.buttons["Delete set 2"]
-        guide(app.buttons["Mark set 2 done"], "Swipe set 2", swipe: true) { delete.exists }
-        sleep(1)
-        snap("tut-4-delete")
-        guide(delete, "Delete set 2") { !app.buttons["Mark set 4 done"].exists && !delete.exists }
-        let note = app.buttons["Setup note"]
-        guide(app.buttons["Bench press options"], "Options") { note.exists }
-        let save = app.buttons["Save"]
-        guide(note, "Setup note") { save.exists && app.keyboards.firstMatch.exists }
-        app.typeText("Seat 4")
-        sleep(1)
-        snap("tut-5-note")
-        guide(save, "Save the note") { !save.exists }
-        guide(app.buttons["Mark set 2 done"], "Tick set 2") { app.buttons["Set 2 done"].exists }
-        // The last tick closes the finished card, so its rows are gone
-        guide(app.buttons["Mark set 3 done"], "Tick set 3") { !app.buttons["Mark set 3 done"].exists }
-        sleep(2)
-        snap("tut-6-finish")
-        let next = app.buttons["Continue"]
-        guide(app.buttons["Finish"].firstMatch, "Finish") { next.exists }
-        sleep(2)
-        snap("tut-7-complete")
-        guide(next, "Continue") { !next.exists }
-        sleep(2)
-        snap("tut-8-home")
-        guide(app.buttons["History"], "History") { app.staticTexts["Recent"].exists }
-        sleep(2)
-        snap("tut-9-history")
-        guide(app.buttons["Progress"], "Progress") { app.staticTexts["Exercises"].exists }
-        sleep(2)
-        snap("tut-10-progress")
+        snap("tut-8-finish-sheet")
+        guard let confirm = app.buttons.matching(identifier: "Finish").allElementsBoundByIndex.last(where: { $0.isHittable }) else {
+            return XCTFail("The app's own question must offer Finish")
+        }
+        confirm.tap()
+
+        let onward = app.buttons["Continue"]
+        step("Your first real workout earns this", "tut-9-badge", tap: onward) { !onward.exists }
         let letsGo = app.buttons["Let’s go"]
-        guide(app.buttons["Rank"], "Rank") { letsGo.exists }
-        sleep(2)
-        snap("tut-11-rank")
-        guide(letsGo, "Let’s go") { !letsGo.exists }
+        step("Tap Rank to see your muscles", "tut-10-progress", tap: app.buttons["Rank"]) { letsGo.exists }
+        step("Every muscle earns a rank", "tut-11-rank", tap: letsGo) { !letsGo.exists }
 
         // The practice data must be gone: this user still has no splits
         tap(app.buttons["Back"].firstMatch)

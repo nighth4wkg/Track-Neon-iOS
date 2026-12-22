@@ -1796,4 +1796,35 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertFalse(vc.photoRowWrap.isHidden, "Photo row must stay visible after returning to Dark")
         XCTAssertTrue(vc.inkRowWrap.isHidden, "Ink must stay hidden on Dark")
     }
+
+    // MARK: - Tutorial
+    @MainActor
+    func testTutorialStartsEmptyAndAlwaysEndsWithARank() {
+        let start = TutorialViewController.makeDemoTraining(unit: .lb)
+        XCTAssertTrue(start.splits.isEmpty && start.sessions.isEmpty && start.active == nil, "The tutorial starts like a new user's app")
+        XCTAssertEqual(start.settings.unit, .lb)
+
+        func finished(_ kg: Double, _ reps: Int) -> Training {
+            var state = start
+            state.sessions = [Session(
+                id: "s_tut",
+                splitId: "sp_tut",
+                name: "Push",
+                exercises: [Exercise(name: "Bench press", sets: [TrainingSet(kg: kg, reps: reps, rir: 2, done: true)])],
+                startedAt: nowMs() - 60_000,
+                finishedAt: nowMs()
+            )]
+            return state
+        }
+        func hasRank(_ state: Training) -> Bool {
+            MuscleRanks.compute(state.sessions, bodyweightKg: 78).contains { $0.best != nil }
+        }
+
+        let ranked = finished(80, 8)
+        XCTAssertEqual(TutorialViewController.withRankedChest(ranked), ranked, "A set that ranks stays as typed")
+
+        let tooLight = finished(40, 10)
+        XCTAssertFalse(hasRank(tooLight), "Over 8 reps doesn't rank")
+        XCTAssertTrue(hasRank(TutorialViewController.withRankedChest(tooLight)), "The last page must still show a rank")
+    }
 }

@@ -56,6 +56,7 @@ final class ProgressViewController: UIViewController {
 
         chartHost.axis = .vertical
         chartHost.spacing = 0
+        chartHost.accessibilityIdentifier = "progressChart"
         stack.addArrangedSubview(measureSeg)
         stack.addArrangedSubview(measureSegGap)
         stack.addArrangedSubview(chartHost)

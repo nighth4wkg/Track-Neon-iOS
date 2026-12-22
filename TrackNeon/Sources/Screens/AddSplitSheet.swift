@@ -137,8 +137,7 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
         templatesSection.addArrangedSubview(makeLabel("Or start from a template", font: Tokens.Font.t14, color: Tokens.Color.muted))
         templatesSection.addArrangedSubview(spacer(Tokens.Space.s2))
 
-        let templates = TrackStore.shared.isDemoMode ? [SplitTemplates.tutorial] : SplitTemplates.all
-        templatesSection.addArrangedSubview(Self.makeTemplatesCard(templates, inSheet: true) { [weak self] split in
+        templatesSection.addArrangedSubview(Self.makeTemplatesCard(SplitTemplates.all, inSheet: true) { [weak self] split in
             self?.create(split, fromTemplate: true)
         })
         templatesSection.addArrangedSubview(spacer(Tokens.Space.s2))
