@@ -524,18 +524,27 @@ final class TourAndMotionTests: XCTestCase {
         snap("tut-5-note")
         guide(save, "Save the note") { !save.exists }
         guide(app.buttons["Mark set 2 done"], "Tick set 2") { app.buttons["Set 2 done"].exists }
-        guide(app.buttons["Mark set 3 done"], "Tick set 3") { app.buttons["Set 3 done"].exists }
+        // The last tick closes the finished card, so its rows are gone
+        guide(app.buttons["Mark set 3 done"], "Tick set 3") { !app.buttons["Mark set 3 done"].exists }
+        sleep(2)
+        snap("tut-6-finish")
         let next = app.buttons["Continue"]
         guide(app.buttons["Finish"].firstMatch, "Finish") { next.exists }
         sleep(2)
-        snap("tut-6-complete")
+        snap("tut-7-complete")
         guide(next, "Continue") { !next.exists }
+        sleep(2)
+        snap("tut-8-home")
         guide(app.buttons["History"], "History") { app.staticTexts["Recent"].exists }
+        sleep(2)
+        snap("tut-9-history")
         guide(app.buttons["Progress"], "Progress") { app.staticTexts["Exercises"].exists }
+        sleep(2)
+        snap("tut-10-progress")
         let letsGo = app.buttons["Let’s go"]
         guide(app.buttons["Rank"], "Rank") { letsGo.exists }
-        sleep(1)
-        snap("tut-7-end")
+        sleep(2)
+        snap("tut-11-rank")
         guide(letsGo, "Let’s go") { !letsGo.exists }
 
         // The practice data must be gone: this user still has no splits
