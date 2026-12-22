@@ -312,7 +312,7 @@ final class TourAndMotionTests: XCTestCase {
 
         // Exercise (LiftViewController) scrolled up & slightly scrolled
         tap(app.buttons["Progress"])
-        let liftRow = app.staticTexts["Bench Press"].firstMatch
+        let liftRow = app.buttons["Back squat"].firstMatch
         if !liftRow.waitForExistence(timeout: 2.0) || !liftRow.isHittable {
             app.swipeUp()
             usleep(400_000)
