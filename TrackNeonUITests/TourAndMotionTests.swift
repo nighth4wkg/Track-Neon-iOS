@@ -27,7 +27,7 @@ final class TourAndMotionTests: XCTestCase {
 
     /// Closes the top sheet when one sheet sits on another: the covered Close can't be tapped.
     private func closeTopSheet(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
-        guard let close = app.buttons.matching(identifier: "Close").allElementsBoundByIndex.last(where: \.isHittable) else {
+        guard let close = app.buttons.matching(identifier: "Close").allElementsBoundByIndex.last(where: { $0.isHittable }) else {
             return XCTFail("No sheet to close", file: file, line: line)
         }
         close.tap()
@@ -82,6 +82,8 @@ final class TourAndMotionTests: XCTestCase {
         snap("17-picker")
         app.swipeUp()
         snap("17-picker-scrolled")
+        tap(app.textFields["Search exercises"])
+        snap("17-picker-keyboard")
         tap(app.buttons["Close"].firstMatch)
 
         // 19 Finish guard problem toast
@@ -117,6 +119,8 @@ final class TourAndMotionTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Finish 100 workouts"].exists, "An open badge opens with its rule")
         snap("35c-badge-open")
         closeTopSheet(app)
+        app.swipeUp()
+        snap("35-achievements-end")
         tap(app.buttons["Close"].firstMatch)
 
         // 37 Rank + expanded + Share
@@ -411,6 +415,7 @@ final class TourAndMotionTests: XCTestCase {
         tap(two.buttons["Badges"])
         XCTAssertTrue(two.staticTexts["8 of 24 completed"].exists)
         snap("badges-some")
+        two.swipeUp()
         two.swipeUp()
         snap("badges-some-end")
         two.terminate()

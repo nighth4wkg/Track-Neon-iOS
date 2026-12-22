@@ -543,17 +543,21 @@ enum Metrics {
         awardMissedQuests(sessions.filter { !ids.contains($0.id) })
     }
 
-    /// Undo of `removeSessions`: badges go back to the returning workouts.
+    /// Undo of `removeSessions`.
     static func returnSessions(_ sessions: [Session], removed: [Session]) -> [Session] {
+        CsvImport.addImported(existing: giveBackAwards(sessions, to: removed), imported: removed)
+    }
+
+    /// Badges that moved here when `removed` left go back with them.
+    private static func giveBackAwards(_ sessions: [Session], to removed: [Session]) -> [Session] {
         let theirs = Set(removed.flatMap { ($0.questAwards ?? []).map(\.questId) })
-        let stayed = sessions.map { s in
+        return sessions.map { s in
             guard let awards = s.questAwards, awards.contains(where: { theirs.contains($0.questId) }) else { return s }
             var copy = s
             let own = awards.filter { !theirs.contains($0.questId) }
             copy.questAwards = own.isEmpty ? nil : own
             return copy
         }
-        return CsvImport.addImported(existing: stayed, imported: removed)
     }
 
     /// Where each badge's count stands now: totals for life, but the running streak and this week.
@@ -611,12 +615,12 @@ enum Metrics {
         guard let index = sessions.firstIndex(where: { $0.id == id }) else { return (sessions, nil, -1) }
         let stabilized = stabilizeSessionRewards(sessions)
         let removed = stabilized.first { $0.id == id }
-        return (stabilized.filter { $0.id != id }, removed, index)
+        return (removeSessions(stabilized, ids: [id]), removed, index)
     }
 
     static func restoreHistorySession(_ sessions: [Session], session: Session, at index: Int) -> [Session] {
         if sessions.contains(where: { $0.id == session.id }) { return sessions }
-        var restored = sessions
+        var restored = giveBackAwards(sessions, to: [session])
         restored.insert(session, at: min(max(index, 0), restored.count))
         return restored
     }

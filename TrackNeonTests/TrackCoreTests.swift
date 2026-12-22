@@ -682,6 +682,12 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertEqual(awards(left, "day7"), ["three-days", "first-session"])
         XCTAssertEqual(awards(left, "day8"), ["two-sessions"])
         XCTAssertEqual(Metrics.returnSessions(left, removed: gone), all)
+
+        // Deleting one workout works the same way.
+        let one = Metrics.removeHistorySession(all, id: "day1")
+        XCTAssertEqual(awards(one.sessions, "day7"), ["three-days", "two-sessions"])
+        let back = Metrics.restoreHistorySession(one.sessions, session: one.removed!, at: one.index)
+        XCTAssertEqual(back.map(\.questAwards), all.map(\.questAwards))
     }
 
     func testBadgeCountsAreForNowAndNextIsTheClosest() {
