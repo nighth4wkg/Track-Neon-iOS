@@ -182,7 +182,7 @@ final class ProgressViewController: UIViewController {
         let filtered = q.isEmpty ? lifts : lifts.filter { $0.name.lowercased().contains(q) }
         exercisesCountLabel.text = q.isEmpty ? "\(lifts.count) trained" : "\(filtered.count) of \(lifts.count)"
 
-        let sorted = filtered.sorted { $0.last > $1.last }
+        let sorted = filtered.sorted { ($1.last, $0.name) < ($0.last, $1.name) }
 
         let build = {
             self.exercisesListHost.arrangedSubviews.forEach { $0.removeFromSuperview() }

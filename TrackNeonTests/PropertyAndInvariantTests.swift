@@ -220,6 +220,8 @@ final class PropertyAndInvariantTests: XCTestCase {
                     let res = try CsvImport.importCsv(text: csv, existing: .initial, unit: .kg, library: LiftDetection.shared.withOwnNames(.initial))
                     XCTAssertEqual(res.sessions.count, 1)
                     XCTAssertEqual(res.sets, expectedWorkingRows, "Warm-up sets must be excluded from imported set count")
+                    let order = res.names.map { ($0.sets, $0.name) }
+                    XCTAssertTrue(zip(order, order.dropFirst()).allSatisfy { ($1.0, $0.1) < ($0.0, $1.1) }, "Most sets first, equal counts by name, the same on every launch")
                     var candidate = Training.initial
                     candidate.sessions = res.sessions
                     try validateTraining(candidate)

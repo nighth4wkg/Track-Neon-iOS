@@ -409,7 +409,7 @@ enum CsvImport {
             for ex in s.exercises { counts[ex.name, default: 0] += ex.sets.count }
         }
         let matcher = nameMatcher(library: library)
-        let names = counts.sorted { $0.value > $1.value }.map { CsvImportName(name: $0.key, sets: $0.value, to: matcher($0.key)) }
+        let names = counts.sorted { ($1.value, $0.key) < ($0.value, $1.key) }.map { CsvImportName(name: $0.key, sets: $0.value, to: matcher($0.key)) }
         let times = sessions.map(\.startedAt)
         let range: (Int64, Int64) = times.isEmpty ? (0, 0) : (times.min()!, times.max()!)
         let asksUnit: WeightUnit? = (idxWeight >= 0 && idxKg < 0 && idxLb < 0 && idxUnit < 0) ? unit : nil
