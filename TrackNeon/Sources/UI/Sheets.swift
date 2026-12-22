@@ -593,7 +593,7 @@ final class ListRowButton: UIControl {
         }
     }
 
-    init(title: String, subtitle: String? = nil, value: String? = nil, valueColor: UIColor = Tokens.Color.muted, danger: Bool = false, trailingIcon: UIImage? = nil, trailingView: UIView? = nil, minHeight: CGFloat = Tokens.Size.row) {
+    init(title: String, eyebrow: String? = nil, subtitle: String? = nil, leadingView: UIView? = nil, value: String? = nil, valueColor: UIColor = Tokens.Color.muted, danger: Bool = false, trailingIcon: UIImage? = nil, trailingView: UIView? = nil, minHeight: CGFloat = Tokens.Size.row) {
         self.isDanger = danger
         self.trailingView = trailingView
         super.init(frame: .zero)
@@ -621,8 +621,11 @@ final class ListRowButton: UIControl {
         leftStack.spacing = Tokens.Space.tight
         leftStack.isUserInteractionEnabled = false
         leftStack.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        if let eyebrow {
+            leftStack.insertArrangedSubview(makeLabel(eyebrow, font: Tokens.Font.t12Regular, color: Tokens.Color.muted), at: 0)
+        }
 
-        let row = UIStackView(arrangedSubviews: [leftStack])
+        let row = UIStackView(arrangedSubviews: [leadingView, leftStack].compactMap { $0 })
         row.axis = .horizontal
         row.alignment = .center
         row.spacing = Tokens.Space.s3

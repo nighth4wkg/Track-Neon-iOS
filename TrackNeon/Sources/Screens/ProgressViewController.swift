@@ -274,10 +274,20 @@ final class ProgressViewController: UIViewController {
             highlightsHost.addArrangedSubview(makeLabel("First badges", font: Tokens.Font.t20))
             highlightsHost.addArrangedSubview(spacer(Tokens.Space.s3))
             let firstBadges = CardGroupView()
+            let counts = Metrics.questCounts(data.sessions, at: now)
+            let next = Metrics.nextQuest(badges, counts: counts)
             for item in badges.prefix(3) {
-                let row = ListRowButton(title: item.quest.title, subtitle: item.quest.description, value: "\(item.quest.xp) XP")
+                let quest = item.quest
+                let isNext = quest.id == next?.id
+                let reward = "\(quest.xp) XP"
+                let row = ListRowButton(
+                    title: quest.title, eyebrow: isNext ? "Next" : nil, subtitle: quest.description,
+                    leadingView: MedalView(quest: quest, earned: false, size: Tokens.Size.medalSmall), value: reward
+                )
+                row.accessibilityLabel = isNext ? "Next badge, \(quest.title)" : quest.title
+                row.accessibilityValue = "\(quest.description), \(reward)"
                 row.addAction(UIAction { [weak self] _ in
-                    self?.present(AchievementsSheetController(), animated: true)
+                    self?.present(BadgeSheetController(item, count: quest.count(in: counts)), animated: true)
                 }, for: .touchUpInside)
                 firstBadges.addRow(row)
             }
