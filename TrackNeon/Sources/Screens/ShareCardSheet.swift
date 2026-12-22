@@ -204,9 +204,10 @@ enum ShareCardRenderer {
             guard !allRows.isEmpty, room > 0 else { return 0 }
             let defaultH: (ShareCardRow) -> CGFloat = { ($0.detail != nil ? 56 : 44) * scale }
             let totalDefault = allRows.reduce(CGFloat(0)) { $0 + defaultH($1) }
-            // Fit up to 5 rows (e.g., all 5 muscle groups in Square mode) by compacting row height cleanly before dropping rows.
-            let compact: Bool = totalDefault > room && allRows.count <= 5 && room >= CGFloat(allRows.count) * 36 * scale
+            // Every muscle fits in Square mode: rows shrink first, then lose their second line, before any row is dropped.
+            let compact: Bool = totalDefault > room && allRows.count <= MuscleRanks.muscles.count && room >= CGFloat(allRows.count) * 20 * scale
             let compactH: CGFloat = compact ? floor(room / CGFloat(allRows.count)) : 0
+            let oneLine: Bool = compact && compactH < 36 * scale
             let rowH: (ShareCardRow) -> CGFloat = { compact ? compactH : defaultH($0) }
 
             var kept: [ShareCardRow] = []
@@ -220,6 +221,7 @@ enum ShareCardRenderer {
             var top = y
             for (i, r) in kept.enumerated() {
                 let h = rowH(r)
+                let detail = oneLine ? nil : r.detail
                 if i > 0 {
                     Tokens.Color.line.setFill()
                     cg.fill(CGRect(x: pad, y: top, width: innerW, height: scale))
@@ -235,9 +237,9 @@ enum ShareCardRenderer {
 
                 let midY = top + (h - valFont.lineHeight) / 2
                 drawText(valStr, at: CGPoint(x: pad + innerW - 16 * scale, y: midY), font: valFont, color: r.color, align: .right)
-                let nameTop = r.detail != nil ? top + (tight ? 5 * scale : 10 * scale) : top + (h - UIFont.systemFont(ofSize: titleSize, weight: .semibold).lineHeight) / 2
+                let nameTop = detail != nil ? top + (tight ? 5 * scale : 10 * scale) : top + (h - UIFont.systemFont(ofSize: titleSize, weight: .semibold).lineHeight) / 2
                 drawText(r.name, at: CGPoint(x: pad + 16 * scale, y: nameTop), font: .systemFont(ofSize: titleSize, weight: .semibold), color: Tokens.Color.text, maxWidth: maxLeftW)
-                if let d = r.detail {
+                if let d = detail {
                     drawText(d, at: CGPoint(x: pad + 16 * scale, y: nameTop + (tight ? 17 * scale : 22 * scale)), font: .systemFont(ofSize: detailSize, weight: .semibold), color: Tokens.Color.muted, maxWidth: maxLeftW)
                 }
                 top += h

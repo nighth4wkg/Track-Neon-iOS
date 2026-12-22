@@ -45,6 +45,7 @@ enum MuscleRanks {
         "Shoulders": "Log an overhead press",
         "Arms": "Log a curl or pushdown",
         "Legs": "Log a squat or leg press",
+        "Core": "Log a cable crunch",
     ]
 
     static func barScale(_ bodyweightKg: Double) -> Double {
@@ -90,6 +91,7 @@ enum MuscleRanks {
         let sign: Double
         let scale: Double
         let sides: Double
+        let reps: Int
         let best: BestRankLift
     }
 
@@ -104,11 +106,10 @@ enum MuscleRanks {
     }
 
     private static func nextWeight(_ top: Top, rank: Int, bodyweightKg: Double) -> (kg: Double, reps: Int)? {
-        let reps = top.best.reps
-        let perSide = top.at[rank] * bodyweightKg / oneRepMax(kg: 1, reps: reps) / top.sides
+        let perSide = top.at[rank] * bodyweightKg / oneRepMax(kg: 1, reps: top.reps) / top.sides
         let kg = top.sign * (perSide - top.base) / top.scale
-        if top.sign > 0 { return (ceil(kg * 2) / 2, reps) }
-        return kg < 0 ? nil : (floor(kg * 2) / 2, reps)
+        if top.sign > 0 { return (ceil(kg * 2) / 2, top.reps) }
+        return kg < 0 ? nil : (floor(kg * 2) / 2, top.reps)
     }
 
     static func compute(_ sessions: [Session], bodyweightKg: Double, choices: [String: String] = [:]) -> [MuscleRank] {
@@ -149,11 +150,12 @@ enum MuscleRanks {
                     let sides = (!found.lift.perSide && (set.side != nil || found.load.oneSided)) ? found.load.side : 1
                     let load = (base + found.load.sign * kg * found.load.scale) * sides
                     if load <= 0 { continue }
-                    if reps > cap {
+                    let counted = found.lift.anyReps ? min(reps, cap) : reps
+                    if counted > cap {
                         for group in found.groups { overCap[group] = min(cap, overCap[group] ?? cap) }
                         continue
                     }
-                    let score = ladder(ratio: oneRepMax(kg: load, reps: reps) / bodyweightKg, at: scaledAt)
+                    let score = ladder(ratio: oneRepMax(kg: load, reps: counted) / bodyweightKg, at: scaledAt)
                     let kind: LoadKind = found.lift.bodyweight == nil ? .weight : (found.load.sign < 0 ? .assisted : .added)
                     for group in found.groups where score > (best[group]?.score ?? -1) {
                         best[group] = Top(
@@ -163,6 +165,7 @@ enum MuscleRanks {
                             sign: found.load.sign,
                             scale: found.load.scale,
                             sides: sides,
+                            reps: counted,
                             best: BestRankLift(exercise: ex.name, lift: found.lift.name, kg: kg, reps: reps, kind: kind)
                         )
                     }

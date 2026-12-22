@@ -46,7 +46,7 @@ final class PickerSheetController: TrackSheetController {
         }
         self.recents = recentOut
         self.muscles = ["All"] + ld.groups
-        self.muscleSeg = SegControl(options: self.muscles, selected: 0, columns: 3)
+        self.muscleSeg = SegControl(options: self.muscles, selected: 0, columns: 4)
         super.init(title: title ?? "Add exercise", subtitle: subtitle, bare: false, tall: true)
     }
 
