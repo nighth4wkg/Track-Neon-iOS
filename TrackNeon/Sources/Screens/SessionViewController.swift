@@ -184,7 +184,7 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
         let sets = Sets.completedSets(session)
         let avgRir = sets.isEmpty ? "0" : String(format: "%.1f", Double(sets.reduce(0) { $0 + ($1.rir ?? 0) }) / Double(sets.count))
         let r1 = UIStackView(arrangedSubviews: [
-            makeStatTile(title: "Duration", value: "\(Metrics.sessionMinutes(session))", unit: "min"),
+            makeStatTile(title: "Duration", value: Format.hoursMinutes(Metrics.sessionMinutes(session)), unit: nil),
             makeStatTile(title: "Volume", value: Format.total(Metrics.volume(session), unit: unit, compact: true), unit: unit.rawValue),
         ])
         r1.axis = .horizontal; r1.distribution = .fillEqually; r1.spacing = Tokens.Space.s3
@@ -341,7 +341,7 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
                 }
                 return n
             }
-            ToastManager.shared.toast("Session note saved")
+            ToastManager.shared.toast("Session note saved.")
         }
     }
 

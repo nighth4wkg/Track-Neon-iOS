@@ -224,7 +224,7 @@ final class CompleteViewController: UIViewController {
         // 2x2 Totals grid
         stack.addArrangedSubview(spacer(Tokens.Space.s3))
         let row1 = UIStackView(arrangedSubviews: [
-            makeStatTile(title: "Duration", value: "\(Metrics.sessionMinutes(session))", unit: "min"),
+            makeStatTile(title: "Duration", value: Format.hoursMinutes(Metrics.sessionMinutes(session)), unit: nil),
             makeStatTile(title: "Volume", value: Format.total(Metrics.volume(session), unit: unit, compact: true), unit: unit.rawValue),
         ])
         row1.axis = .horizontal; row1.distribution = .fillEqually; row1.spacing = Tokens.Space.s3

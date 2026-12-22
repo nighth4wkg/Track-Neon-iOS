@@ -83,6 +83,7 @@ final class RankViewController: UIViewController {
         // Header
         let head = UIStackView(arrangedSubviews: [makeLabel("Rank", font: Tokens.Font.t32), UIView()])
         head.axis = .horizontal; head.alignment = .center; head.spacing = Tokens.Space.s2
+        head.heightAnchor.constraint(greaterThanOrEqualToConstant: Tokens.Size.control).isActive = true
         if let bw {
             if !ranked.isEmpty {
                 let shareBtn = ControlButton(icon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.regular))
@@ -132,11 +133,7 @@ final class RankViewController: UIViewController {
             oStack.trailingAnchor.constraint(equalTo: overallCard.trailingAnchor, constant: -Tokens.Space.s4),
         ])
 
-        let kicker = UILabel()
-        kicker.attributedText = NSAttributedString(
-            string: "OVERALL RANK",
-            attributes: [.font: Tokens.Font.t12, .foregroundColor: Tokens.Color.muted, .kern: 1.0]
-        )
+        let kicker = makeLabel("Overall rank", font: Tokens.Font.t14, color: Tokens.Color.muted)
         kicker.textAlignment = .center
         oStack.addArrangedSubview(kicker)
         oStack.addArrangedSubview(spacer(Tokens.Space.s1))
@@ -189,9 +186,9 @@ final class RankViewController: UIViewController {
         stack.addArrangedSubview(overallCard)
 
         // Separated Muscle cards
-        stack.addArrangedSubview(spacer(Tokens.Space.s4 + Tokens.Space.s1))
-        stack.addArrangedSubview(makeLabel("Muscles", font: Tokens.Font.t14Strong, color: Tokens.Color.muted))
-        stack.addArrangedSubview(spacer(Tokens.Space.s2))
+        stack.addArrangedSubview(spacer(Tokens.Space.s6))
+        stack.addArrangedSubview(makeLabel("Muscles", font: Tokens.Font.t20))
+        stack.addArrangedSubview(spacer(Tokens.Space.s3))
 
         let counted = MuscleRanks.countedNames(data.sessions, choices: choices)
         let sortedRanks = ranks.sorted { a, b in
@@ -356,7 +353,7 @@ final class RankViewController: UIViewController {
         let names = counted.filter { $0.groups.contains(rank.muscle) }
         if !names.isEmpty {
             sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s4))
-            sheet.bodyStack.addArrangedSubview(makeLabel("Counts here", font: Tokens.Font.t12, color: Tokens.Color.muted))
+            sheet.bodyStack.addArrangedSubview(makeLabel("Counts here", font: Tokens.Font.t14, color: Tokens.Color.muted))
             sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s2))
             let card = CardGroupView(inSheet: true)
             for r in names {
@@ -416,7 +413,6 @@ final class RankViewController: UIViewController {
     }
 
     static func makeBodyweightForm(
-        neutralWhenInvalid: Bool = false,
         onValidChange: ((Bool) -> Void)? = nil,
         onDone: (() -> Void)?
     ) -> UIView {
@@ -426,7 +422,7 @@ final class RankViewController: UIViewController {
         field.text = Format.displayWeight(current, unit: unit)
         let errLbl = makeLabel("Enter \(Format.wholeRange(min: Limits.bodyweightMin, max: Limits.bodyweightMax, unit: unit)).", font: Tokens.Font.t14, color: Tokens.Color.red)
         errLbl.isHidden = true
-        let saveBtn = PillButton(style: (neutralWhenInvalid && current == nil) ? .secondary : .primary, title: "Save", wide: true)
+        let saveBtn = PillButton(style: .primary, title: "Save", wide: true)
 
         func parse() -> (kg: Double?, valid: Bool, empty: Bool) {
             let trimmed = (field.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -436,18 +432,12 @@ final class RankViewController: UIViewController {
         }
         let initial = parse()
         saveBtn.isEnabled = initial.valid
-        if neutralWhenInvalid {
-            saveBtn.setStyle(initial.valid ? .primary : .secondary)
-        }
 
         field.addAction(UIAction { [weak errLbl, weak saveBtn] _ in
             let p = parse()
             let onlyTooLow = p.kg != nil && p.kg! < Limits.bodyweightMin
             errLbl?.isHidden = p.empty || p.valid || onlyTooLow
             saveBtn?.isEnabled = p.valid
-            if neutralWhenInvalid {
-                saveBtn?.setStyle(p.valid ? .primary : .secondary)
-            }
             onValidChange?(p.valid)
         }, for: .editingChanged)
 

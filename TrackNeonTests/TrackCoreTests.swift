@@ -676,7 +676,7 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertEqual(lines.label, "VOLUME")
         XCTAssertEqual(lines.volume, Format.total(1000, unit: .kg))
         XCTAssertEqual(lines.unit, "kg")
-        XCTAssertEqual(lines.bottom, "2 exercises · 2 sets · 1 PR")
+        XCTAssertEqual(lines.bottom, "2 exercises · 2 sets · 1 new best")
         XCTAssertEqual(lines.topLifts.count, 2)
         XCTAssertEqual(lines.topLifts[0].name, "Bench press")
         XCTAssertTrue(lines.topLifts[0].isPR)

@@ -176,8 +176,18 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
 
     private func setupHeader() {
         headerContainer.translatesAutoresizingMaskIntoConstraints = false
-        headerContainer.backgroundColor = Tokens.Color.bg
         view.addSubview(headerContainer)
+
+        let headerFade = TopFadeView()
+        headerFade.translatesAutoresizingMaskIntoConstraints = false
+        headerFade.isUserInteractionEnabled = false
+        headerContainer.addSubview(headerFade)
+        NSLayoutConstraint.activate([
+            headerFade.topAnchor.constraint(equalTo: headerContainer.topAnchor),
+            headerFade.bottomAnchor.constraint(equalTo: headerContainer.bottomAnchor),
+            headerFade.leadingAnchor.constraint(equalTo: headerContainer.leadingAnchor),
+            headerFade.trailingAnchor.constraint(equalTo: headerContainer.trailingAnchor),
+        ])
 
         backBtn.accessibilityLabel = "Back"
         backBtn.addAction(UIAction { [weak self] _ in self?.handleBack() }, for: .touchUpInside)
@@ -203,8 +213,8 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
         headerContainer.addSubview(headBar)
 
         NSLayoutConstraint.activate([
-            headBar.topAnchor.constraint(equalTo: headerContainer.safeAreaLayoutGuide.topAnchor, constant: Tokens.Space.s2),
-            headBar.bottomAnchor.constraint(equalTo: headerContainer.bottomAnchor, constant: -Tokens.Space.s3),
+            headBar.topAnchor.constraint(equalTo: headerContainer.safeAreaLayoutGuide.topAnchor, constant: Tokens.Space.s4),
+            headBar.bottomAnchor.constraint(equalTo: headerContainer.bottomAnchor, constant: -Tokens.Space.s4),
             headBar.leadingAnchor.constraint(equalTo: headerContainer.leadingAnchor, constant: Tokens.Space.s4),
             headBar.trailingAnchor.constraint(equalTo: headerContainer.trailingAnchor, constant: -Tokens.Space.s4),
             headBar.heightAnchor.constraint(greaterThanOrEqualToConstant: Tokens.Size.control),
@@ -375,7 +385,7 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
 
         let best = Sets.bestSet(ex.sets)
         let setCountStr = Format.plural(Sets.setCount(ex.sets), "set")
-        let detailText = best.map { "\(setCountStr)\(Format.dot)\(Format.displayWeight($0.kg, unit: unit))\(Format.times)\($0.reps ?? 0)" } ?? setCountStr
+        let detailText = best.map { "\(setCountStr)\(Format.dot)\(Format.setText(kg: $0.kg, reps: $0.reps, unit: unit))" } ?? setCountStr
         let titles = UIStackView(arrangedSubviews: [
             makeLabel(ex.name, font: Tokens.Font.t16),
             makeLabel(detailText, font: Tokens.Font.t14, color: Tokens.Color.muted, lines: 1),

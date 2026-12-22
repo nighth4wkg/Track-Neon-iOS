@@ -87,7 +87,7 @@ class SunkWellView: UIView {
 final class PillButton: UIControl {
     enum Style { case primary, secondary, discard, primaryCompact }
 
-    private let bgView: GradientSurfaceView
+    let bgView: GradientSurfaceView
     private let stack = UIStackView()
     private let iconView = UIImageView()
     private let titleLabel = UILabel()
@@ -204,12 +204,12 @@ final class PillButton: UIControl {
     private func applyStyle() {
         switch style {
         case .primary, .primaryCompact:
-            bgView.surfaceKind = .green
-            let fg = Tokens.Color.onGreen
+            bgView.surfaceKind = isEnabled ? .green : .control
+            let fg = isEnabled ? Tokens.Color.onGreen : Tokens.Color.muted
             titleLabel.font = Tokens.Font.t16Bold
             titleLabel.textColor = fg
             iconView.tintColor = fg
-            alpha = isEnabled ? 1 : 0.4
+            alpha = 1
         case .secondary:
             bgView.surfaceKind = .control
             let fg = isEnabled ? Tokens.Color.text : Tokens.Color.muted
@@ -635,10 +635,7 @@ final class SunkField: UITextField, UITextFieldDelegate {
         clipsToBounds = true
         horizontalPadding = centered ? 0 : Tokens.Size.padField
 
-        attributedPlaceholder = NSAttributedString(
-            string: placeholder,
-            attributes: [.foregroundColor: Tokens.Color.placeholder]
-        )
+        setPlaceholder(placeholder)
 
         topShade.colors = [Tokens.Color.scrim.cgColor, UIColor.clear.cgColor]
         topShade.startPoint = CGPoint(x: 0.5, y: 0)
@@ -653,6 +650,13 @@ final class SunkField: UITextField, UITextFieldDelegate {
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    func setPlaceholder(_ text: String) {
+        attributedPlaceholder = NSAttributedString(
+            string: text,
+            attributes: [.foregroundColor: Tokens.Color.placeholder]
+        )
+    }
 
     func cueInvalid() {
         isInvalid = true

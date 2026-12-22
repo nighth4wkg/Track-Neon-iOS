@@ -174,14 +174,15 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
                 s.trailingAnchor.constraint(equalTo: sumCard.trailingAnchor, constant: -Tokens.Space.s4),
             ])
 
-            let facts = CardGroupView(inSheet: true)
-            facts.addRow(ListRowButton(title: "Already in Track", value: "\(Format.number(found.skipped + found.sessions.count - added)) skipped"))
-            facts.addRow(ListRowButton(title: "Replaced or deleted", value: "Nothing", valueColor: Tokens.Color.green))
-
             bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
             bodyStack.addArrangedSubview(sumCard)
-            bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
-            bodyStack.addArrangedSubview(facts)
+            let skippedCount = found.skipped + found.sessions.count - added
+            if skippedCount > 0 {
+                let facts = CardGroupView(inSheet: true)
+                facts.addRow(ListRowButton(title: "Already in Track", value: "\(Format.number(skippedCount)) skipped"))
+                bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+                bodyStack.addArrangedSubview(facts)
+            }
 
             let state = TrackStore.shared.state
             let choices = state.settings.lifts ?? [:]
@@ -233,7 +234,6 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
                     makeLabel("Unlock your ranks", font: Tokens.Font.t16),
                     makeLabel("Add your bodyweight to see where your imported lifts rank.", font: Tokens.Font.t14, color: Tokens.Color.muted),
                     RankViewController.makeBodyweightForm(
-                        neutralWhenInvalid: true,
                         onValidChange: { [weak seeHistoryBtn] valid in
                             seeHistoryBtn?.setStyle(valid ? .secondary : .primary)
                         },

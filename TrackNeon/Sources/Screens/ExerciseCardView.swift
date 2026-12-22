@@ -318,7 +318,15 @@ final class ExerciseCardView: UIView {
 
         // Open header views
         openName.text = ex.name
-        openSub.text = ex.was.map { "Instead of \($0)" } ?? "\(cfg.muscle)\(Format.dot)Rest \(Format.duration(Double(cfg.restSeconds)))"
+        if let callout = cfg.setCallout {
+            openSub.text = callout
+            openSub.textColor = Tokens.Color.green
+            openSub.accessibilityIdentifier = "midSetCallout"
+        } else {
+            openSub.text = ex.was.map { "Instead of \($0)" } ?? "\(cfg.muscle)\(Format.dot)Rest \(Format.duration(Double(cfg.restSeconds)))"
+            openSub.textColor = Tokens.Color.muted
+            openSub.accessibilityIdentifier = nil
+        }
         let trimmedNote = (cfg.setupNote ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         setupNoteLabel.text = trimmedNote
         setupNoteBtn.isHidden = trimmedNote.isEmpty
@@ -334,7 +342,7 @@ final class ExerciseCardView: UIView {
                 let t = s.done ? nil : cfg.suggested(idx)
                 return "\(s.id):\(s.kg ?? -1):\(s.reps ?? -1):\(s.rir ?? -1):\(s.done):\(s.side?.rawValue ?? ""):\(t?.kg ?? -1):\(t?.reps ?? -1)"
             }.joined(separator: ",")
-            let sig = "\(cfg.unit.rawValue)|\(cfg.autoLog)|\(cfg.step)|\(cfg.prKg ?? -1)|\(cfg.armedSetId ?? "")|\(cfg.justCompletedSetId ?? "")|\(cfg.setCallout ?? "")|\(setSig)"
+            let sig = "\(cfg.unit.rawValue)|\(cfg.autoLog)|\(cfg.step)|\(cfg.prKg ?? -1)|\(cfg.armedSetId ?? "")|\(cfg.justCompletedSetId ?? "")|\(setSig)"
             if sig != renderedSetSignature {
                 renderedSetSignature = sig
                 syncSetRows(cfg)
@@ -457,7 +465,6 @@ final class ExerciseCardView: UIView {
                 hint: hint,
                 lastText: lastText,
                 lastObj: lastObj,
-                callout: isNext ? cfg.setCallout : nil,
                 armed: cfg.armedSetId == set.id,
                 justCompleted: set.done && set.id == cfg.justCompletedSetId,
                 callbacks: callbacks
@@ -490,15 +497,14 @@ final class SetRowView: UIStackView {
     private let mainRow = UIStackView()
     private let numLbl = makeLabel("", font: Tokens.Font.t16Num, lines: 1)
     private let lastBtn = UIButton(type: .system)
-    private let kgField = SunkField(placeholder: "", keyboard: .decimalPad, centered: true)
-    private let repsField = SunkField(placeholder: "", keyboard: .numberPad, centered: true)
+    let kgField = SunkField(placeholder: "", keyboard: .decimalPad, centered: true)
+    let repsField = SunkField(placeholder: "", keyboard: .numberPad, centered: true)
     private let rirField = SunkField(placeholder: "", keyboard: .numberPad, centered: true)
 
     private let actionBox = UIView()
     let undoneBtn = ControlButton(icon: Tokens.symbol("checkmark", size: Tokens.IconSize.regular, weight: .bold), surface: .control, color: Tokens.Color.muted, roundedSquare: true)
     let doneBtn = ControlButton(icon: Tokens.symbol("checkmark", size: Tokens.IconSize.regular, weight: .bold), surface: .green, color: Tokens.Color.onGreen, roundedSquare: true)
     private let deleteBtn = ControlButton(icon: Tokens.symbol("xmark", size: Tokens.IconSize.regular, weight: .bold), flat: false, surface: .control, color: Tokens.Color.red, roundedSquare: true)
-    private let calloutLbl = makeLabel("", font: Tokens.Font.t12, color: Tokens.Color.green, lines: 1)
 
     private let prRow = UIStackView()
     private let prDetailLabel = makeLabel("", font: Tokens.Font.t14, color: Tokens.Color.muted)
@@ -620,10 +626,6 @@ final class SetRowView: UIStackView {
             guard let self else { return }
             self.callbacks?.onArmSet(self.setId, on)
         })
-
-        calloutLbl.accessibilityIdentifier = "midSetCallout"
-        calloutLbl.isHidden = true
-        addArrangedSubview(calloutLbl)
     }
 
     required init(coder: NSCoder) { fatalError() }
@@ -657,7 +659,6 @@ final class SetRowView: UIStackView {
         hint: SuggestedSets.Target?,
         lastText: String?,
         lastObj: TrainingSet?,
-        callout: String?,
         armed: Bool,
         justCompleted: Bool,
         callbacks: ExerciseCardView.Callbacks?
@@ -669,9 +670,6 @@ final class SetRowView: UIStackView {
         self.currentAutoLog = autoLog
         self.isArmed = armed
         self.callbacks = callbacks
-
-        calloutLbl.text = callout
-        calloutLbl.isHidden = (callout == nil)
 
         numLbl.text = label
         numLbl.textColor = isNext ? Tokens.Color.green : Tokens.Color.text
@@ -685,14 +683,14 @@ final class SetRowView: UIStackView {
         }
         lastBtn.isUserInteractionEnabled = (hint != nil && lastObj != nil)
 
-        kgField.placeholder = hint.map { Format.displayWeight($0.kg, unit: unit) } ?? ""
+        kgField.setPlaceholder(hint.map { Format.displayWeight($0.kg, unit: unit) } ?? "")
         if !kgField.isFirstResponder {
             let nextKg = Format.displayWeight(set.kg, unit: unit)
             if kgField.text != nextKg { kgField.text = nextKg }
         }
         kgField.accessibilityLabel = "\(unit.rawValue), set \(label)"
 
-        repsField.placeholder = hint.map { "\($0.reps)" } ?? ""
+        repsField.setPlaceholder(hint.map { "\($0.reps)" } ?? "")
         if !repsField.isFirstResponder {
             let nextReps = set.reps.map(String.init) ?? ""
             if repsField.text != nextReps { repsField.text = nextReps }

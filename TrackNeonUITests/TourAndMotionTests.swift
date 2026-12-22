@@ -233,6 +233,7 @@ final class TourAndMotionTests: XCTestCase {
         tap(app.buttons["Start workout"].firstMatch)
         let callout = app.staticTexts["midSetCallout"]
         XCTAssertTrue(callout.waitForExistence(timeout: 3.0), "Mid-set callout must appear under active set beating a record")
+        XCTAssertTrue(callout.label.hasPrefix("Hit"), "Mid-set callout must start with 'Hit', got: \(callout.label)")
         snap("batch-midset-callout")
 
         // 2. Finish early confirmation sheet after ticking 1 set
@@ -270,6 +271,80 @@ final class TourAndMotionTests: XCTestCase {
         let setDoneBtn = app.buttons["Mark set 1 done"].firstMatch
         XCTAssertTrue(setDoneBtn.waitForExistence(timeout: 2.0) && setDoneBtn.isHittable, "Added 21st exercise must be open with set 1 visible")
         snap("batch-add-exercise-20")
+    }
+
+    func testSlopGuideShots() throws {
+        continueAfterFailure = false
+
+        // 1. Share picture with 3 new bests ("8 exercises · 24 sets · 3 new bests")
+        let appShare = launchDemo(extraArgs: ["-shotShare3Bests"])
+        XCTAssertTrue(appShare.buttons["Share"].waitForExistence(timeout: 3.0))
+        usleep(400_000)
+        snap("slop-share-3-bests")
+        appShare.terminate()
+
+        // 2. Scrolled status bar + title-bar fade on Settings, Privacy, Exercise (Lift)
+        let app = launchDemo()
+        let dragSmall = { (a: XCUIApplication) in
+            let start = a.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55))
+            let end = a.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+            start.press(forDuration: 0.05, thenDragTo: end)
+            usleep(350_000)
+        }
+
+        // Settings scrolled up (header hidden) & slightly scrolled (title bar fade)
+        tap(app.buttons["Settings"])
+        app.swipeUp()
+        usleep(400_000)
+        snap("slop-scroll-settings")
+        app.swipeDown()
+        usleep(300_000)
+        dragSmall(app)
+        snap("slop-fade-settings")
+
+        // Privacy slightly scrolled (title bar fade)
+        tap(app.buttons["About"])
+        tap(app.buttons["Privacy"])
+        dragSmall(app)
+        snap("slop-fade-privacy")
+        tap(app.buttons["Back"].firstMatch)
+        tap(app.buttons["Back"].firstMatch)
+
+        // Exercise (LiftViewController) scrolled up & slightly scrolled
+        tap(app.buttons["Progress"])
+        let liftRow = app.staticTexts["Bench Press"].firstMatch
+        if !liftRow.waitForExistence(timeout: 2.0) || !liftRow.isHittable {
+            app.swipeUp()
+            usleep(400_000)
+        }
+        tap(liftRow)
+        app.swipeUp()
+        usleep(400_000)
+        snap("slop-scroll-lift")
+        app.swipeDown()
+        usleep(300_000)
+        dragSmall(app)
+        snap("slop-fade-lift")
+        app.terminate()
+
+        // 3. Workout scrolled up & slightly scrolled (20+ exercises so scroll range is deep)
+        let appW = launchDemo(extraArgs: ["-shotAddExercise20"])
+        XCTAssertTrue(appW.staticTexts["Cable fly"].waitForExistence(timeout: 3.0))
+        appW.swipeUp()
+        usleep(400_000)
+        snap("slop-scroll-workout")
+        appW.swipeDown()
+        usleep(300_000)
+        dragSmall(appW)
+        snap("slop-fade-workout")
+        appW.terminate()
+
+        // 4. Workout complete scrolled up (status bar cover)
+        let appC = launchDemo(extraArgs: ["-shotCompleteScroll"])
+        usleep(500_000)
+        appC.swipeUp()
+        usleep(400_000)
+        snap("slop-scroll-complete")
     }
 
     func testCompleteShareDarkAndPhotoShots() throws {

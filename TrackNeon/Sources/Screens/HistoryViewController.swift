@@ -493,23 +493,25 @@ final class HistoryViewController: UIViewController {
                 ])
 
                 let num = makeLabel("\(cal.component(.day, from: d))", font: isToday ? Tokens.Font.t14Bold : Tokens.Font.t14Num, color: (!inMonth || isFuture) ? Tokens.Color.faint : (isToday ? Tokens.Color.green : Tokens.Color.text))
-                let dot = UIView()
-                dot.backgroundColor = hasWorkout ? Tokens.Color.green : .clear
-                dot.layer.cornerRadius = Tokens.Size.dot / 2
-                dot.translatesAutoresizingMaskIntoConstraints = false
+                num.translatesAutoresizingMaskIntoConstraints = false
+                pill.addSubview(num)
                 NSLayoutConstraint.activate([
-                    dot.widthAnchor.constraint(equalToConstant: Tokens.Size.dot),
-                    dot.heightAnchor.constraint(equalToConstant: Tokens.Size.dot),
+                    num.centerXAnchor.constraint(equalTo: pill.centerXAnchor),
+                    num.centerYAnchor.constraint(equalTo: pill.centerYAnchor),
                 ])
-                let inner = UIStackView(arrangedSubviews: [num, dot])
-                inner.axis = .vertical; inner.alignment = .center; inner.spacing = Tokens.Size.gapDot
-                inner.isUserInteractionEnabled = false
-                inner.translatesAutoresizingMaskIntoConstraints = false
-                pill.addSubview(inner)
-                NSLayoutConstraint.activate([
-                    inner.centerXAnchor.constraint(equalTo: pill.centerXAnchor),
-                    inner.centerYAnchor.constraint(equalTo: pill.centerYAnchor),
-                ])
+                if hasWorkout {
+                    let dot = UIView()
+                    dot.backgroundColor = Tokens.Color.green
+                    dot.layer.cornerRadius = Tokens.Size.dot / 2
+                    dot.translatesAutoresizingMaskIntoConstraints = false
+                    pill.addSubview(dot)
+                    NSLayoutConstraint.activate([
+                        dot.widthAnchor.constraint(equalToConstant: Tokens.Size.dot),
+                        dot.heightAnchor.constraint(equalToConstant: Tokens.Size.dot),
+                        dot.centerXAnchor.constraint(equalTo: pill.centerXAnchor),
+                        dot.topAnchor.constraint(equalTo: num.bottomAnchor, constant: Tokens.Size.gapDot),
+                    ])
+                }
 
                 if !isFuture {
                     cell.addAction(UIAction { [weak self] _ in
@@ -552,7 +554,7 @@ final class HistoryViewController: UIViewController {
             tileStack.centerYAnchor.constraint(equalTo: tile.centerYAnchor),
         ])
 
-        let detail = "\(Metrics.sessionMinutes(session)) min\(Format.dot)\(Format.plural(Sets.loggedCount(session.exercises), "set"))\(Format.dot)\(Format.total(Metrics.volume(session), unit: unit)) \(unit.rawValue)"
+        let detail = "\(Format.hoursMinutes(Metrics.sessionMinutes(session)))\(Format.dot)\(Format.plural(Sets.loggedCount(session.exercises), "set"))\(Format.dot)\(Format.total(Metrics.volume(session), unit: unit)) \(unit.rawValue)"
         let titles = UIStackView(arrangedSubviews: [
             makeLabel(session.name, font: Tokens.Font.t16),
             makeLabel(detail, font: Tokens.Font.t14, color: Tokens.Color.muted, lines: 1),

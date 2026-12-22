@@ -57,14 +57,14 @@ enum AiImport {
 
         let (data, response) = try await URLSession.shared.data(for: req)
         guard let http = response as? HTTPURLResponse else {
-            throw TrackError.message("Could not connect to Gemini. Check your connection and try again.")
+            throw TrackError.message("Couldn’t connect to Gemini. Check your connection and try again.")
         }
         if !(200...299).contains(http.statusCode) {
             let reason = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])
                 .flatMap { ($0["error"] as? [String: Any])?["message"] as? String }
             if http.statusCode == 429 { throw TrackError.message("Gemini quota reached. Try again later.") }
             if http.statusCode == 400 || http.statusCode == 403 {
-                throw TrackError.message(reason.map { "Gemini could not accept this request: \($0)" } ?? "Gemini could not accept this request. Check your API key and image.")
+                throw TrackError.message(reason.map { "Gemini couldn’t accept this request: \($0)" } ?? "Gemini couldn’t accept this request. Check your API key and image.")
             }
             throw TrackError.message("Gemini is unavailable. Please try again later.")
         }

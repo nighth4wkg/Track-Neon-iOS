@@ -380,11 +380,10 @@ enum Metrics {
                 guard let b = beforeBest, b.best != nil else { continue }
                 if p.rank > b.rank {
                     let tier = MuscleRanks.ranks[p.rank]
-                    if let prevBest = b.best, kg > prevBest.kg + 1e-3 {
-                        let diff = Format.displayWeight(kg - prevBest.kg, unit: unit)
-                        return "+\(diff) \(unit.rawValue) → \(p.muscle) \(tier)"
+                    if kg > 0 {
+                        return "Hit \(Format.setText(kg: kg, reps: reps, unit: unit)) for \(tier) rank"
                     }
-                    return "\(reps) reps → \(p.muscle) \(tier)"
+                    return "Hit \(Format.plural(reps, "rep")) for \(tier) rank"
                 }
             }
         }
@@ -407,10 +406,10 @@ enum Metrics {
         }
 
         if let prevKg = priorBestWeight, kg > prevKg + 1e-3 {
-            return "\(Format.displayWeight(kg, unit: unit)) \(unit.rawValue) × \(reps) = new best"
+            return "Hit \(Format.setText(kg: kg, reps: reps, unit: unit)) for a new best"
         }
         if let prevReps = priorBestReps, reps > prevReps {
-            return "\(reps) reps = new best"
+            return "Hit \(Format.plural(reps, "rep")) for a new best"
         }
         return nil
     }

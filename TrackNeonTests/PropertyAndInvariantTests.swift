@@ -576,29 +576,36 @@ final class PropertyAndInvariantTests: XCTestCase {
         let saveBtn = try XCTUnwrap(pills.first { $0.title == "Save" })
         let seeHistoryBtn = try XCTUnwrap(pills.first { $0.title == "See History" })
 
-        // Empty: Save is neutral dark grey (secondary, disabled), See History is green (primary)
-        XCTAssertEqual(saveBtn.currentStyle, .secondary, "Empty bodyweight Save must be secondary grey")
+        // Empty: Save stays .primary but disabled with neutral .control surface; See History is green (.primary)
+        XCTAssertEqual(saveBtn.currentStyle, .primary, "Empty bodyweight Save must keep primary style")
         XCTAssertFalse(saveBtn.isEnabled, "Empty bodyweight Save must be disabled")
+        XCTAssertEqual(saveBtn.bgView.surfaceKind, .control, "Disabled primary Save must render with neutral control surface")
         XCTAssertEqual(seeHistoryBtn.currentStyle, .primary, "See History must be primary green while Save is empty")
+        XCTAssertEqual(seeHistoryBtn.bgView.surfaceKind, .green, "See History must be the only green button while Save is empty")
 
-        // Valid weight: Save turns green (primary, enabled), See History turns grey (secondary)
+        // Valid weight: Save turns green (enabled), See History turns grey (secondary)
         field.text = "76"
         field.sendActions(for: .editingChanged)
-        XCTAssertEqual(saveBtn.currentStyle, .primary, "Valid bodyweight Save must turn primary green")
+        XCTAssertEqual(saveBtn.currentStyle, .primary, "Valid bodyweight Save must stay primary")
         XCTAssertTrue(saveBtn.isEnabled, "Valid bodyweight Save must be enabled")
+        XCTAssertEqual(saveBtn.bgView.surfaceKind, .green, "Enabled Save must render green")
         XCTAssertEqual(seeHistoryBtn.currentStyle, .secondary, "See History must turn secondary grey when Save is valid")
+        XCTAssertEqual(seeHistoryBtn.bgView.surfaceKind, .control, "See History must render grey when Save is valid")
 
         // Cleared: both swap back cleanly
         field.text = ""
         field.sendActions(for: .editingChanged)
-        XCTAssertEqual(saveBtn.currentStyle, .secondary, "Cleared bodyweight Save must return to secondary grey")
+        XCTAssertEqual(saveBtn.currentStyle, .primary, "Cleared bodyweight Save must keep primary style")
         XCTAssertFalse(saveBtn.isEnabled, "Cleared bodyweight Save must disable again")
+        XCTAssertEqual(saveBtn.bgView.surfaceKind, .control, "Cleared Save must return to neutral control surface")
         XCTAssertEqual(seeHistoryBtn.currentStyle, .primary, "See History must return to primary green when cleared")
 
-        // Default makeBodyweightForm (Rank & Settings) keeps Save as primary
+        // Default makeBodyweightForm (Rank & Settings) uses the same disabled primary Save look
         let defaultForm = RankViewController.makeBodyweightForm(onDone: nil)
         let defaultSave = try XCTUnwrap(findAll(PillButton.self, in: defaultForm).first { $0.title == "Save" })
         XCTAssertEqual(defaultSave.currentStyle, .primary, "Rank/Settings bodyweight form must keep primary Save style")
+        XCTAssertFalse(defaultSave.isEnabled)
+        XCTAssertEqual(defaultSave.bgView.surfaceKind, .control)
     }
 
     // MARK: - Sheet height cap must scroll instead of squashing labels
@@ -623,8 +630,8 @@ final class PropertyAndInvariantTests: XCTestCase {
 
         let found = CsvImportResult(app: .strong, sessions: [sess], skipped: 0, capped: 0, bad: 0, sets: 1, unit: .kg, range: (now, now), names: [])
         let vc = CsvImportSheetController()
-        // Simulate a sheet capped to 420pt height (e.g. keyboard open above the keypad)
-        let host = UIView(frame: CGRect(x: 0, y: 0, width: 393, height: 420))
+        // Simulate a sheet capped to 300pt height (e.g. keyboard open above the keypad)
+        let host = UIView(frame: CGRect(x: 0, y: 0, width: 393, height: 300))
         vc.view.frame = host.bounds
         vc.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         host.addSubview(vc.view)
@@ -748,7 +755,7 @@ final class PropertyAndInvariantTests: XCTestCase {
 
         let found = CsvImportResult(app: .strong, sessions: [sess], skipped: 0, capped: 0, bad: 0, sets: 1, unit: .kg, range: (now, now), names: [])
         let impSheet = CsvImportSheetController()
-        let impHost = UIView(frame: CGRect(x: 0, y: 0, width: 393, height: 420))
+        let impHost = UIView(frame: CGRect(x: 0, y: 0, width: 393, height: 300))
         impSheet.view.frame = impHost.bounds
         impSheet.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         impHost.addSubview(impSheet.view)
@@ -1005,7 +1012,7 @@ final class PropertyAndInvariantTests: XCTestCase {
             unit: .kg,
             bodyweightKg: 76
         ))
-        XCTAssertTrue(rankCallout.contains("→ Chest "), "Expected rank-up callout, got: \(rankCallout)")
+        XCTAssertTrue(rankCallout.hasSuffix(" rank"), "Expected rank-up callout, got: \(rankCallout)")
 
         // Matching prior set -> no callout
         let none = Metrics.midSetCallout(
@@ -1258,7 +1265,7 @@ final class PropertyAndInvariantTests: XCTestCase {
             unit: .kg,
             bodyweightKg: 76
         ))
-        XCTAssertTrue(beatCallout.contains("11 reps = new best"), "Expected 11 reps = new best, got: \(beatCallout)")
+        XCTAssertEqual(beatCallout, "Hit 11 reps for a new best", "Expected Hit 11 reps for a new best, got: \(beatCallout)")
     }
 
     // MARK: - Review Fix 5: Mid-set callout 500-workout timing & CalloutBaseline cache parity
@@ -1313,7 +1320,7 @@ final class PropertyAndInvariantTests: XCTestCase {
 
         print(String(format: "BENCH_CALLOUT_500: uncached=%.2fms cached=%.2fms", uncachedBest, cachedBest))
         XCTAssertEqual(cached, uncached, "Cached baseline must produce identical callout to uncached scan")
-        XCTAssertEqual(cached, "9 reps = new best")
+        XCTAssertEqual(cached, "Hit 9 reps for a new best")
         XCTAssertLessThan(cachedBest, 5.0, "Cached midSetCallout with 500 workouts must stay under 5ms (got \(cachedBest)ms)")
         XCTAssertLessThan(cachedBest, uncachedBest / 3.0, "Cached lookup must be at least 3x faster than uncached scan (cached=\(cachedBest)ms uncached=\(uncachedBest)ms)")
     }
@@ -1514,6 +1521,93 @@ final class PropertyAndInvariantTests: XCTestCase {
             assertDoneBtnFullSize(row2Done, context: "Item7c set2 delay=\(delay)s")
         }
         XCTAssertTrue(anyInterrupted, "not tested: Item7c cardAnimator was never running at interruption")
+    }
+
+    // MARK: - Slop Fix 1: Lock Screen synced label matches logNextSet after ticking a new weight that changes weightStep
+    @MainActor
+    func testSlop1_LockScreenStepMatchesAfterTickingNewWeight() {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+
+        let now = nowMs()
+        // History has 2 distinct Bench Press weights (60, 65) -> < 3 distinct, so step falls back to estimatedStep = 2.5 kg
+        let hist1 = Session(
+            id: "s_slop1_1", splitId: "sp_slop1", name: "Push",
+            exercises: [Exercise(name: "Bench Press", sets: [TrainingSet(kg: 60, reps: 10, rir: 2, done: true)])],
+            startedAt: now - 3 * 86_400_000, finishedAt: now - 3 * 86_400_000 + 3_600_000
+        )
+        let hist2 = Session(
+            id: "s_slop1_2", splitId: "sp_slop1", name: "Push",
+            exercises: [Exercise(name: "Bench Press", sets: [TrainingSet(kg: 65, reps: 10, rir: 2, done: true)])],
+            startedAt: now - 2 * 86_400_000, finishedAt: now - 2 * 86_400_000 + 3_600_000
+        )
+        // Active workout: Set 1 typed 70 kg x 12 (not ticked yet -> step is still 2.5 kg), Set 2 blank
+        let activeEx = Exercise(id: "ex_slop1", name: "Bench Press", sets: [
+            TrainingSet(id: "set_s1", kg: 70, reps: 12, rir: 2, done: false),
+            TrainingSet(id: "set_s2", kg: nil, reps: nil, rir: nil, done: false),
+        ])
+        var st = Training.initial
+        st.sessions = [hist2, hist1]
+        st.settings.suggest = true
+        st.settings.repGoal = 12
+        st.active = Session(id: "act_slop1", splitId: "sp_slop1", name: "Push", exercises: [activeEx], startedAt: now)
+        TrackStore.shared.commit { _ in st }
+
+        let wvc = WorkoutViewController()
+        let host = UIView(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
+        wvc.view.frame = host.bounds
+        host.addSubview(wvc.view)
+        host.layoutIfNeeded()
+
+        // Render populates cachedWeightSteps for 70 kg with step = 2.5 kg.
+        // Now tick Set 1 (70 kg x 12) -> 3 distinct done weights [60, 65, 70] -> learned step becomes 5.0 kg -> next set = 75 kg x 8.
+        TrackStore.shared.commit { cur in
+            var n = cur
+            n.active?.exercises[0].sets[0].done = true
+            return n
+        }
+        let freshLabel = RestTimer.nextLoggableSet(in: TrackStore.shared.state)?.label
+        XCTAssertEqual(freshLabel, "75 kg × 8", "Fresh nextLoggableSet must learn the 5 kg step after ticking 70 kg")
+        XCTAssertEqual(RestLive.lastSyncedNextSetLabel, freshLabel, "Synced Lock Screen label must match fresh nextLoggableSet after ticking a new weight")
+    }
+
+    // MARK: - Slop Fix 2.1: Suggested kg and reps placeholder uses Tokens.Color.placeholder and keeps plain .placeholder text
+    @MainActor
+    func testSlop2_1_SuggestedPlaceholderUsesTokenColor() throws {
+        let row = SetRowView(setId: "s_ph")
+        let set = TrainingSet(id: "s_ph", kg: nil, reps: nil, rir: nil, done: false)
+        let hint = SuggestedSets.Target(kg: 80, reps: 8, rir: 2, rule: .same)
+        row.configure(
+            set: set, label: "1", isNext: true, unit: .kg, autoLog: true, prKg: nil,
+            hint: hint, lastText: "80×8", lastObj: nil, armed: false, justCompleted: false, callbacks: nil
+        )
+        XCTAssertEqual(row.kgField.placeholder, "80", "kgField.placeholder must remain readable for readInput(fillHint:)")
+        XCTAssertEqual(row.repsField.placeholder, "8", "repsField.placeholder must remain readable for readInput(fillHint:)")
+        let kgColor = row.kgField.attributedPlaceholder?.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor
+        let repsColor = row.repsField.attributedPlaceholder?.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor
+        XCTAssertEqual(kgColor, Tokens.Color.placeholder, "kgField placeholder must use Tokens.Color.placeholder")
+        XCTAssertEqual(repsColor, Tokens.Color.placeholder, "repsField placeholder must use Tokens.Color.placeholder")
+    }
+
+    // MARK: - Slop Fix 3.8: TrackNavigationController owns a single TopFadeView above pushed pages covering the status bar
+    @MainActor
+    func testSlop3_8_NavigationControllerHasSingleTopFadeOverStatusBar() throws {
+        let root = UIViewController()
+        let nav = TrackNavigationController(rootViewController: root)
+        let win = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
+        win.rootViewController = nav
+        win.makeKeyAndVisible()
+        nav.pushViewController(LiftViewController(exerciseName: "Bench Press"), animated: false)
+        win.layoutIfNeeded()
+        defer { win.isHidden = true }
+
+        let fades = nav.view.subviews.compactMap { $0 as? TopFadeView }
+        XCTAssertEqual(fades.count, 1, "TrackNavigationController must own exactly one TopFadeView")
+        let fade = try XCTUnwrap(fades.first)
+        XCTAssertTrue(nav.view.subviews.last === fade, "TopFadeView must sit above pushed page content")
+        XCTAssertEqual(fade.frame.minY, 0, accuracy: 0.5, "TopFadeView must start at the top edge")
+        XCTAssertEqual(fade.frame.width, nav.view.bounds.width, accuracy: 0.5, "TopFadeView must span full width")
+        XCTAssertGreaterThanOrEqual(fade.frame.maxY, nav.view.safeAreaInsets.top, "TopFadeView must cover the entire status bar")
     }
 
     // MARK: - Feature #5: Share from Complete keeps Dark default, shows Photo row, switches to Clear on photo & back on remove

@@ -438,7 +438,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
             ])
             left.axis = .vertical
             left.spacing = Tokens.Space.tight
-            let right = makeLabel("\(Metrics.sessionMinutes(last)) min\n\(Format.total(Metrics.volume(last), unit: unit)) \(unit.rawValue)", font: Tokens.Font.t14Num, color: Tokens.Color.muted)
+            let right = makeLabel("\(Format.hoursMinutes(Metrics.sessionMinutes(last)))\n\(Format.total(Metrics.volume(last), unit: unit)) \(unit.rawValue)", font: Tokens.Font.t14Num, color: Tokens.Color.muted)
             right.textAlignment = .right
             right.setContentHuggingPriority(.required, for: .horizontal)
             let row = UIStackView(arrangedSubviews: [left, right])
@@ -541,7 +541,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
             UIPasteboard.general.string = Backup.encodeSplit(split)
             Haptics.tap()
             sheet?.dismiss(animated: true)
-            ToastManager.shared.toast("Split copied")
+            ToastManager.shared.toast("Split copied.")
         }, for: .touchUpInside)
         card.addRow(copyRow)
 

@@ -17,6 +17,7 @@ final class ProgressViewController: UIViewController {
     private let exerciseSearchGap = spacer(Tokens.Space.s3)
     private let exercisesListHost = UIStackView()
     private lazy var measureSeg = SegControl(options: Measure.allCases.map(\.label), selected: measure.rawValue)
+    private let measureSegGap = spacer(Tokens.Space.s3)
     nonisolated(unsafe) private var observerId: UUID?
     private var isDirty = false
     private var cachedLifts: [LiftSummary] = []
@@ -43,7 +44,9 @@ final class ProgressViewController: UIViewController {
         stack.translatesAutoresizingMaskIntoConstraints = false
         scrollView.addSubview(stack)
 
-        stack.addArrangedSubview(makeLabel("Progress", font: Tokens.Font.t32))
+        let titleLbl = makeLabel("Progress", font: Tokens.Font.t32)
+        titleLbl.heightAnchor.constraint(greaterThanOrEqualToConstant: Tokens.Size.control).isActive = true
+        stack.addArrangedSubview(titleLbl)
         stack.addArrangedSubview(spacer(Tokens.Space.s4))
         measureSeg.onChange = { [weak self] idx in
             self?.measure = Measure(rawValue: idx) ?? .volume
@@ -54,7 +57,7 @@ final class ProgressViewController: UIViewController {
         chartHost.axis = .vertical
         chartHost.spacing = 0
         stack.addArrangedSubview(measureSeg)
-        stack.addArrangedSubview(spacer(Tokens.Space.s3))
+        stack.addArrangedSubview(measureSegGap)
         stack.addArrangedSubview(chartHost)
 
         highlightsHost.axis = .vertical
@@ -150,10 +153,12 @@ final class ProgressViewController: UIViewController {
 
     private func refreshChart(animated: Bool) {
         let data = TrackStore.shared.state
-        let card = makeChartCard(sessions: data.sessions, unit: data.settings.unit, now: nowMs())
+        let content: UIView = data.sessions.isEmpty
+            ? makeLabel("Finish a workout and your progress shows up here.", font: Tokens.Font.t14, color: Tokens.Color.muted)
+            : makeChartCard(sessions: data.sessions, unit: data.settings.unit, now: nowMs())
         let swap = {
             self.chartHost.arrangedSubviews.forEach { $0.removeFromSuperview() }
-            self.chartHost.addArrangedSubview(card)
+            self.chartHost.addArrangedSubview(content)
         }
         if animated && !Motion.isReduced && !chartHost.arrangedSubviews.isEmpty {
             UIView.transition(with: chartHost, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
@@ -249,6 +254,9 @@ final class ProgressViewController: UIViewController {
     private func render() {
         let data = TrackStore.shared.state
         let now = nowMs()
+        let isEmpty = data.sessions.isEmpty
+        measureSeg.isHidden = isEmpty
+        measureSegGap.isHidden = isEmpty
         refreshChart(animated: false)
 
         // 2x2 Highlights
@@ -257,11 +265,15 @@ final class ProgressViewController: UIViewController {
         let badges = Metrics.questProgress(data.sessions)
         let doneBadges = badges.filter { $0.completed != nil }.count
 
-        let r1 = UIStackView(arrangedSubviews: [
-            makeStatTile(title: "Workouts", value: "\(data.sessions.count)", unit: nil),
-            makeStatTile(title: "Streak", value: "\(Metrics.weeklyStreak(data.sessions, at: now))", unit: "wk"),
-        ])
-        r1.axis = .horizontal; r1.distribution = .fillEqually; r1.spacing = Tokens.Space.s3
+        if !isEmpty {
+            let r1 = UIStackView(arrangedSubviews: [
+                makeStatTile(title: "Workouts", value: "\(data.sessions.count)", unit: nil),
+                makeStatTile(title: "Streak", value: "\(Metrics.weeklyStreak(data.sessions, at: now))", unit: "wk"),
+            ])
+            r1.axis = .horizontal; r1.distribution = .fillEqually; r1.spacing = Tokens.Space.s3
+            highlightsHost.addArrangedSubview(r1)
+            highlightsHost.addArrangedSubview(spacer(Tokens.Space.s3))
+        }
 
         let levelTile = makeTappableTile(title: "Level", value: "\(prog.level)", suffix: nil) { [weak self] in
             self?.present(XpHelpSheetController(), animated: true)
@@ -271,8 +283,6 @@ final class ProgressViewController: UIViewController {
         }
         let r2 = UIStackView(arrangedSubviews: [levelTile, badgesTile])
         r2.axis = .horizontal; r2.distribution = .fillEqually; r2.spacing = Tokens.Space.s3
-        highlightsHost.addArrangedSubview(r1)
-        highlightsHost.addArrangedSubview(spacer(Tokens.Space.s3))
         highlightsHost.addArrangedSubview(r2)
 
         let rev = TrackStore.shared.currentSessionsRevision
@@ -387,11 +397,11 @@ final class ProgressViewController: UIViewController {
         let unitLabel: String = measure == .volume ? unit.rawValue : (measure == .sets ? "sets" : (measure == .workouts ? "workouts" : "min"))
         let formattedVal: String = {
             if measure == .volume { return Format.total(activeBar.value, unit: unit) }
-            if measure == .time && activeBar.value >= 60 { return Format.hoursMinutes(Int(activeBar.value.rounded())) }
+            if measure == .time { return Format.hoursMinutes(Int(activeBar.value.rounded())) }
             return Format.number(Int(activeBar.value.rounded()))
         }()
         let valAttr = NSMutableAttributedString(string: formattedVal, attributes: [.font: Tokens.Font.t28, .foregroundColor: Tokens.Color.text])
-        if !(measure == .time && activeBar.value >= 60) {
+        if measure != .time {
             valAttr.append(NSAttributedString(string: " \(unitLabel)", attributes: [.font: Tokens.Font.t14, .foregroundColor: Tokens.Color.muted]))
         }
         let valLbl = UILabel(); valLbl.attributedText = valAttr
@@ -402,7 +412,17 @@ final class ProgressViewController: UIViewController {
             deltaText = activeBar.hasSessions ? "Bodyweight only" : "Nothing logged"
             deltaColor = Tokens.Color.muted
         } else if let pct {
-            let prevName = activeIdx > 0 ? bars[activeIdx - 1].label : "prev"
+            let prevName: String
+            if activeIdx > 0 {
+                if period == .week {
+                    let f = bars[activeIdx - 1].full
+                    prevName = f.isEmpty ? "prev" : f.prefix(1).lowercased() + f.dropFirst()
+                } else {
+                    prevName = bars[activeIdx - 1].label
+                }
+            } else {
+                prevName = "prev"
+            }
             deltaText = "\(pct < 0 ? "−" : "+")\(abs(pct))% vs \(prevName)"
             deltaColor = pct >= 0 ? Tokens.Color.green : Tokens.Color.red
         } else {
@@ -623,7 +643,7 @@ final class XpHelpSheetController: TrackSheetController {
             ("First set of the day", "+\(Metrics.dailyStartXP) XP"),
             ("Each extra set", "+\(Metrics.xpPerSet) XP"),
             ("Daily limit", "\(Metrics.dailyXPCap) XP"),
-            ("Achievements", "Bonus XP"),
+            ("Badges", "Bonus XP"),
             ("Each level needs", "\(Metrics.levelRequirement(1))–\(Metrics.levelRequirement(999)) XP"),
             ("Rest days", "No loss"),
         ]
@@ -642,7 +662,7 @@ final class XpHelpSheetController: TrackSheetController {
 }
 
 final class AchievementsSheetController: TrackSheetController {
-    init() { super.init(title: "Achievements", tall: true) }
+    init() { super.init(title: "Badges", tall: true) }
     required init?(coder: NSCoder) { fatalError() }
 
     override func viewDidLoad() {

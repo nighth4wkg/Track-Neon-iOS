@@ -266,7 +266,7 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
                 TrackStore.shared.commit { s in var n = s; n.splits.append(split); return n }
                 self.dismiss(animated: true) {
                     self.onCreated(split)
-                    ToastManager.shared.toast("Split imported")
+                    ToastManager.shared.toast("Split imported.")
                 }
             } catch {
                 self.pasteErrLbl.text = error.localizedDescription
@@ -629,7 +629,7 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
             TrackStore.shared.commit { s in var n = s; n.splits.append(split); return n }
             dismiss(animated: true) {
                 self.onCreated(split)
-                ToastManager.shared.toast("Split imported")
+                ToastManager.shared.toast("Split imported.")
             }
         } catch {
             aiError = error.localizedDescription

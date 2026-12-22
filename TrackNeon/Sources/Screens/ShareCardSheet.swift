@@ -320,7 +320,7 @@ class BaseShareSheetController: TrackSheetController, PHPickerViewControllerDele
     var isTransparent: Bool { bgSeg.selectedIndex == 1 }
     var isClearNoPhoto: Bool { isTransparent && pickedPhoto == nil }
     var shareFileName: String { "track-share.png" }
-    var copyToastMessage: String { isClearNoPhoto ? "Sticker copied to clipboard" : "Copied to clipboard" }
+    var copyToastMessage: String { isClearNoPhoto ? "Sticker copied to clipboard." : "Copied to clipboard." }
 
     init(title: String, subtitle: String? = nil, topOptions: [String], showPhotoRowOnDark: Bool = false) {
         self.topSeg = SegControl(options: topOptions, selected: 0)
@@ -478,7 +478,7 @@ class BaseShareSheetController: TrackSheetController, PHPickerViewControllerDele
             Task { @MainActor in
                 guard self != nil else { return }
                 guard let data else {
-                    ToastManager.shared.error("Could not copy picture. Try again.")
+                    ToastManager.shared.error("Couldn’t copy picture. Try again.")
                     return
                 }
                 UIPasteboard.general.setData(data, forPasteboardType: "public.png")
@@ -501,11 +501,11 @@ class BaseShareSheetController: TrackSheetController, PHPickerViewControllerDele
             if nsErr.code == 3311 {
                 ToastManager.shared.error("Allow Photos access in Settings to save pictures.")
             } else {
-                ToastManager.shared.error("Could not save picture. Try again.")
+                ToastManager.shared.error("Couldn’t save picture. Try again.")
             }
         } else {
             Haptics.tap()
-            ToastManager.shared.toast("Picture saved")
+            ToastManager.shared.toast("Picture saved.")
         }
     }
 
@@ -518,7 +518,7 @@ class BaseShareSheetController: TrackSheetController, PHPickerViewControllerDele
             Task { @MainActor in
                 guard let self else { return }
                 guard let url else {
-                    ToastManager.shared.error("Could not make the picture. Try again.")
+                    ToastManager.shared.error("Couldn’t make the picture. Try again.")
                     return
                 }
                 let act = UIActivityViewController(activityItems: [url], applicationActivities: nil)
