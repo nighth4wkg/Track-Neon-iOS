@@ -479,7 +479,9 @@ final class BadgeLabel: UIView {
             Tokens.Color.goldWarm,
             Tokens.Color.goldBright,
         ]
-        emitter.emitterCells = palette.map { color in
+        // Few dots, and the same "random" ones each time, can all lean one way: each gold gets its own share of the fan.
+        let share = .pi * 0.85 / CGFloat(palette.count)
+        emitter.emitterCells = palette.enumerated().map { i, color in
             let cell = CAEmitterCell()
             cell.contents = dotImage
             cell.color = color.cgColor
@@ -488,8 +490,8 @@ final class BadgeLabel: UIView {
             cell.lifetimeRange = 0.2
             cell.velocity = 115
             cell.velocityRange = 45
-            cell.emissionLongitude = 0 // a line emitter counts from its own upward direction, so 0 is up and -.pi / 2 is left
-            cell.emissionRange = .pi * 0.85
+            cell.emissionLongitude = share * (CGFloat(i) - CGFloat(palette.count - 1) / 2) // 0 is straight up from a line
+            cell.emissionRange = share
             cell.yAcceleration = 260
             cell.scale = 0.65
             cell.scaleRange = 0.3
