@@ -267,8 +267,8 @@ final class TourAndMotionTests: XCTestCase {
         let addedTitle = app.staticTexts["Cable fly"]
         XCTAssertTrue(addedTitle.waitForExistence(timeout: 3.0), "Added 21st exercise must exist")
         XCTAssertTrue(addedTitle.isHittable, "Added 21st exercise must be scrolled into view")
-        let addSetBtn = app.buttons["Add set"].firstMatch
-        XCTAssertTrue(addSetBtn.waitForExistence(timeout: 2.0) && addSetBtn.isHittable, "Added 21st exercise must be open with Add set visible")
+        let setDoneBtn = app.buttons["Mark set 1 done"].firstMatch
+        XCTAssertTrue(setDoneBtn.waitForExistence(timeout: 2.0) && setDoneBtn.isHittable, "Added 21st exercise must be open with set 1 visible")
         snap("batch-add-exercise-20")
     }
 
