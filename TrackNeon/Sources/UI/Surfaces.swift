@@ -230,7 +230,7 @@ final class PillButton: UIControl {
 
 /// 44x44 circular icon or short-label control button.
 final class ControlButton: UIControl {
-    private let bgView: GradientSurfaceView
+    let bgView: GradientSurfaceView
     private let iconView = UIImageView()
     private let textLabel = UILabel()
     private let isFlat: Bool

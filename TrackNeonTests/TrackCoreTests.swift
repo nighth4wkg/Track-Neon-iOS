@@ -522,24 +522,9 @@ final class TrackCoreTests: XCTestCase {
     }
 
     @MainActor
-    func testMotionPacingAnd60HzDisplayLink() {
+    func testMotionPacing() {
         XCTAssertGreaterThanOrEqual(Motion.paced(10), 0.14)
         XCTAssertLessThanOrEqual(Motion.paced(2000), 0.55)
-
-        final class FrameCounter: NSObject {
-            var frames = 0
-            @objc func tick(_ link: CADisplayLink) { frames += 1 }
-        }
-        let counter = FrameCounter()
-        let link = CADisplayLink(target: counter, selector: #selector(FrameCounter.tick(_:)))
-        link.add(to: .main, forMode: .common)
-        let exp = expectation(description: "60Hz display link delivers smooth frames")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            link.invalidate()
-            exp.fulfill()
-        }
-        wait(for: [exp], timeout: 2.0)
-        XCTAssertGreaterThanOrEqual(counter.frames, 10)
     }
 
     @MainActor

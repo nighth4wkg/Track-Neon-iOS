@@ -123,7 +123,7 @@ final class ExerciseCardView: UIView {
     private var callbacks: Callbacks?
     private var isExpanded = false
     private var isHeaderArmed = false
-    private var setRowViews: [String: SetRowView] = [:]
+    var setRowViews: [String: SetRowView] = [:]
     private var lastConfig: Config?
     private var renderedSetSignature: String = ""
 
@@ -472,7 +472,7 @@ final class ExerciseCardView: UIView {
 }
 
 /// Persistent single set row — updated in place so adding/removing/arming/ticking never refreshes sibling rows.
-private final class SetRowView: UIStackView {
+final class SetRowView: UIStackView {
     let setId: String
     private let mainRow = UIStackView()
     private let numLbl = makeLabel("", font: Tokens.Font.t16Num, lines: 1)
@@ -482,8 +482,8 @@ private final class SetRowView: UIStackView {
     private let rirField = SunkField(placeholder: "", keyboard: .numberPad, centered: true)
 
     private let actionBox = UIView()
-    private let undoneBtn = ControlButton(icon: Tokens.symbol("checkmark", size: Tokens.IconSize.regular, weight: .bold), surface: .control, color: Tokens.Color.muted, roundedSquare: true)
-    private let doneBtn = ControlButton(icon: Tokens.symbol("checkmark", size: Tokens.IconSize.regular, weight: .bold), surface: .green, color: Tokens.Color.onGreen, roundedSquare: true)
+    let undoneBtn = ControlButton(icon: Tokens.symbol("checkmark", size: Tokens.IconSize.regular, weight: .bold), surface: .control, color: Tokens.Color.muted, roundedSquare: true)
+    let doneBtn = ControlButton(icon: Tokens.symbol("checkmark", size: Tokens.IconSize.regular, weight: .bold), surface: .green, color: Tokens.Color.onGreen, roundedSquare: true)
     private let deleteBtn = ControlButton(icon: Tokens.symbol("xmark", size: Tokens.IconSize.regular, weight: .bold), flat: false, surface: .control, color: Tokens.Color.red, roundedSquare: true)
     private let calloutLbl = makeLabel("", font: Tokens.Font.t12, color: Tokens.Color.green, lines: 1)
 

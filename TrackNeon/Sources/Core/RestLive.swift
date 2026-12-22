@@ -75,7 +75,12 @@ enum RestLive {
 
     /// Keeps the Live Activity's next-set button and set counts fresh whenever the user edits
     /// numbers, adds/removes/reorders sets, or unticks a set in the app (even without rest changing).
-    static func syncNextSet(state: Training = TrackStore.shared.state) {
+    /// Pass the screen's cached `hintContext` and `stepFor` when available so renders stay O(1).
+    static func syncNextSet(
+        state: Training = TrackStore.shared.state,
+        hintContext: SuggestedSets.HintContext? = nil,
+        stepFor: ((Exercise) -> Double)? = nil
+    ) {
         if TrackStore.shared.isDemoMode { return }
         guard let active = state.active else {
             lastSyncedSignature = nil
@@ -84,7 +89,7 @@ enum RestLive {
         }
         let done = Sets.loggedCount(active.exercises)
         let planned = Sets.plannedCount(active.exercises)
-        let nextLabel = RestTimer.nextLoggableSet(in: state)?.label
+        let nextLabel = RestTimer.nextLoggableSet(in: state, hintContext: hintContext, stepFor: stepFor)?.label
         let sig = "\(done)/\(planned)|\(nextLabel ?? "")"
         guard sig != lastSyncedSignature else { return }
         lastSyncedSignature = sig
@@ -292,11 +297,16 @@ enum RestTimer {
 
     /// Resolves the next unticked set with the numbers currently shown in it (typed values, or
     /// the suggested target from the shared `SuggestedSets.HintContext` when Auto-increase weight is on).
-    /// Returns nil when nothing is loggable.
-    static func nextLoggableSet(in state: Training) -> NextSetTarget? {
+    /// Pass a cached `hintContext` (and `stepFor`) from `WorkoutViewController.render` to avoid
+    /// re-scanning history on every render; Lock-Screen intents omit them and build a fresh context.
+    static func nextLoggableSet(
+        in state: Training,
+        hintContext: SuggestedSets.HintContext? = nil,
+        stepFor: ((Exercise) -> Double)? = nil
+    ) -> NextSetTarget? {
         guard let active = state.active else { return nil }
         let unit = state.settings.unit
-        let ctx = SuggestedSets.HintContext(sessions: state.sessions, splitId: active.splitId)
+        let ctx = hintContext ?? SuggestedSets.HintContext(sessions: state.sessions, splitId: active.splitId)
         for (ei, ex) in active.exercises.enumerated() {
             guard let si = ex.sets.firstIndex(where: { !$0.done }) else { continue }
             let set = ex.sets[si]
@@ -306,7 +316,8 @@ enum RestTimer {
             var rir = set.rir
 
             if kg == nil || reps == nil {
-                if let t = ctx.target(for: ex, at: si, sessions: state.sessions, active: active, settings: state.settings) {
+                let stepOverride = stepFor?(ex)
+                if let t = ctx.target(for: ex, at: si, sessions: state.sessions, active: active, settings: state.settings, stepOverride: stepOverride) {
                     if kg == nil { kg = t.kg }
                     if reps == nil { reps = t.reps }
                     if rir == nil { rir = t.rir }

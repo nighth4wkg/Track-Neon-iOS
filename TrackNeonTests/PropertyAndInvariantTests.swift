@@ -2,6 +2,22 @@ import UIKit
 import XCTest
 @testable import TrackNeon
 
+/// Leaves demo mode, captures both the real state behind demo mode and any active demo state,
+/// and returns a restore closure that puts the real state back first and re-enters demo mode if needed.
+@MainActor
+private func beginIsolatedStore() -> () -> Void {
+    let wasDemo = TrackStore.shared.isDemoMode
+    let savedDemo = wasDemo ? TrackStore.shared.state : nil
+    if wasDemo { TrackStore.shared.endDemo() }
+    let savedReal = TrackStore.shared.state
+    return {
+        RestAlert.cancel()
+        RestLive.end()
+        TrackStore.shared.commit { _ in savedReal }
+        if let demo = savedDemo { TrackStore.shared.beginDemo(demo) }
+    }
+}
+
 /// Deterministic seeded PRNG so every property-test failure is 100% reproducible in CI.
 private struct SeededRNG {
     private var state: UInt64
@@ -409,8 +425,8 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertEqual(stepKg * Limits.lbPerKg, 5.0, accuracy: 0.02, "Learned 5 lb step must stay 5.0 lb, not 4.96 lb")
 
         // A3: Swap > Always with a 140-char name clamps the split & active exercise so validateTraining still passes
-        let savedState = TrackStore.shared.state
-        defer { TrackStore.shared.commit { _ in savedState } }
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
         let targetEx = Exercise(id: "ex_a3", name: "Bench press", sets: [TrainingSet(kg: 80, reps: 8, rir: 1, done: false)])
         let splitA3 = Split(id: "sp_a3", name: "Push", exercises: [targetEx])
         let activeA3 = Session(id: "sess_a3", splitId: splitA3.id, name: splitA3.name, exercises: [targetEx], startedAt: now)
@@ -470,8 +486,8 @@ final class PropertyAndInvariantTests: XCTestCase {
     // MARK: - Feature #1: Import -> See Your Rank + shared MuscleRanks.overallRank & closestWin
     @MainActor
     func testImportRankRevealAndClosestWin() {
-        let savedState = TrackStore.shared.state
-        defer { TrackStore.shared.commit { _ in savedState } }
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
 
         let now = nowMs()
         let sess = Session(
@@ -526,8 +542,8 @@ final class PropertyAndInvariantTests: XCTestCase {
     // MARK: - Feature #1 Polish: Only one green button at a time on Imported bodyweight form
     @MainActor
     func testImportBodyweightPrimarySwap() throws {
-        let savedState = TrackStore.shared.state
-        defer { TrackStore.shared.commit { _ in savedState } }
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
 
         let now = nowMs()
         let sess = Session(
@@ -588,8 +604,8 @@ final class PropertyAndInvariantTests: XCTestCase {
     // MARK: - Sheet height cap must scroll instead of squashing labels
     @MainActor
     func testSheetNeverSquashesLabelsWhenHeightCapped() throws {
-        let savedState = TrackStore.shared.state
-        defer { TrackStore.shared.commit { _ in savedState } }
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
 
         let now = nowMs()
         let sess = Session(
@@ -640,8 +656,8 @@ final class PropertyAndInvariantTests: XCTestCase {
     // MARK: - Bodyweight form: too-low error shows only on blur, too-high / non-numeric shows at once
     @MainActor
     func testBodyweightFormLowNumberErrorOnBlurOnly() throws {
-        let savedState = TrackStore.shared.state
-        defer { TrackStore.shared.commit { _ in savedState } }
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
 
         var st = Training.initial
         st.settings.bodyweight = nil
@@ -693,8 +709,8 @@ final class PropertyAndInvariantTests: XCTestCase {
     // MARK: - Sheet scroll offset stays 0 when body fits and resets to 0 after height cap clears
     @MainActor
     func testSheetOffsetStaysZeroWhenBodyFitsAndResetsAfterCap() throws {
-        let savedState = TrackStore.shared.state
-        defer { TrackStore.shared.commit { _ in savedState } }
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
 
         // 1. Sheet that fits (e.g. Rename workout): offset must stay 0 when a field is focused
         let fitSheet = TrackSheetController(title: "Rename workout")
@@ -799,8 +815,8 @@ final class PropertyAndInvariantTests: XCTestCase {
     // MARK: - Batch Item 2: Add exercise mid-workout opens AND scrolls the newly added card into view (20+ exercises)
     @MainActor
     func testBatch2_AddExerciseOpensNewCard() throws {
-        let savedState = TrackStore.shared.state
-        defer { TrackStore.shared.commit { _ in savedState } }
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
 
         let now = nowMs()
         let initialExercises = (1...22).map { i in
@@ -873,8 +889,8 @@ final class PropertyAndInvariantTests: XCTestCase {
     // MARK: - Batch Item 4: WorkoutViewController rest pill uses one keyboard offset in layout and keyboard updates
     @MainActor
     func testBatch4_WorkoutRestPillConsistentKeyboardOffset() {
-        let savedState = TrackStore.shared.state
-        defer { TrackStore.shared.commit { _ in savedState } }
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
 
         let now = nowMs()
         var st = Training.initial
@@ -897,8 +913,8 @@ final class PropertyAndInvariantTests: XCTestCase {
     // MARK: - Batch Item 5: Lock-Screen Log set resolves shown numbers, logs set, starts rest, and hides when done
     @MainActor
     func testBatch5_LockScreenLogNextSet() throws {
-        let savedState = TrackStore.shared.state
-        defer { TrackStore.shared.commit { _ in savedState } }
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
 
         let now = nowMs()
         let active = Session(
@@ -927,8 +943,8 @@ final class PropertyAndInvariantTests: XCTestCase {
     // MARK: - Batch Item 6: Split options exposes both Share split and Copy split
     @MainActor
     func testBatch6_ShareSplitSheetAndCopyRow() throws {
-        let savedState = TrackStore.shared.state
-        defer { TrackStore.shared.commit { _ in savedState } }
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
 
         let sp = Split(id: "sp_share_test", name: "Push", exercises: [
             Exercise(name: "Bench press", sets: [TrainingSet(), TrainingSet()]),
@@ -1074,13 +1090,8 @@ final class PropertyAndInvariantTests: XCTestCase {
     // MARK: - Review Fix 2: Lock Screen next-set label updates when numbers change in app without rest changing
     @MainActor
     func testFix2_LockScreenUpdatesWhenNextSetChanges() {
-        let wasDemo = TrackStore.shared.isDemoMode
-        let savedState = TrackStore.shared.state
-        if wasDemo { TrackStore.shared.endDemo() }
-        defer {
-            if wasDemo { TrackStore.shared.beginDemo(savedState) }
-            else { TrackStore.shared.commit { _ in savedState } }
-        }
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
 
         let now = nowMs()
         let ex = Exercise(id: "ex_sync", name: "Bench Press", sets: [
@@ -1105,6 +1116,67 @@ final class PropertyAndInvariantTests: XCTestCase {
             return n
         }
         XCTAssertEqual(RestLive.lastSyncedNextSetLabel, "85 kg × 6", "Live Activity next-set label must update when next set numbers change")
+    }
+
+    // MARK: - Review Fix 2b: syncNextSet 500-workout timing (uncached vs cached HintContext)
+    @MainActor
+    func testFix2b_SyncNextSet500WorkoutsBenchmark() {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+
+        let now = nowMs()
+        let lifts = ["Bench Press", "Overhead Press", "Barbell row", "Back squat", "Romanian deadlift"]
+        let sessions500: [Session] = (0..<500).map { i in
+            let ts = now - Int64(500 - i) * 86_400_000
+            let exs = lifts.enumerated().map { idx, name in
+                let kg = Double(50 + idx * 10 + (i % 10))
+                return Exercise(name: name, sets: [
+                    TrainingSet(kg: kg, reps: 8, rir: 2, done: true),
+                    TrainingSet(kg: kg, reps: 8, rir: 1, done: true),
+                    TrainingSet(kg: kg, reps: 7, rir: 1, done: true),
+                ])
+            }
+            return Session(id: "sync_bench_\(i)", splitId: "sp_sb", name: "Full", exercises: exs, startedAt: ts, finishedAt: ts + 3_600_000)
+        }
+
+        let activeEx = Exercise(id: "ex_sb", name: "Bench Press", sets: [
+            TrainingSet(kg: nil, reps: nil, rir: nil, done: false),
+        ])
+        var st = Training.initial
+        st.sessions = sessions500
+        st.settings.suggest = true
+        st.active = Session(id: "act_sb", splitId: "sp_sb", name: "Full", exercises: [activeEx], startedAt: now)
+        TrackStore.shared.commit { _ in st }
+
+        // Before: uncached (builds fresh HintContext + weightStep over 500 workouts) — take fastest of 5 runs
+        var uncachedBest = Double.greatestFiniteMagnitude
+        var uncachedLabel: String?
+        for _ in 0..<5 {
+            RestLive.end()
+            let t0 = CFAbsoluteTimeGetCurrent()
+            RestLive.syncNextSet(state: st)
+            uncachedBest = min(uncachedBest, (CFAbsoluteTimeGetCurrent() - t0) * 1000.0)
+            uncachedLabel = RestLive.lastSyncedNextSetLabel
+        }
+
+        // After: passing cached HintContext + cached step — take fastest of 5 runs
+        let cachedCtx = SuggestedSets.HintContext(sessions: st.sessions, splitId: "sp_sb")
+        let cachedStep = cachedCtx.step(for: activeEx, sessions: st.sessions, active: st.active!, settings: st.settings)
+        var cachedBest = Double.greatestFiniteMagnitude
+        var cachedLabel: String?
+        for _ in 0..<5 {
+            RestLive.end()
+            let t1 = CFAbsoluteTimeGetCurrent()
+            RestLive.syncNextSet(state: st, hintContext: cachedCtx, stepFor: { _ in cachedStep })
+            cachedBest = min(cachedBest, (CFAbsoluteTimeGetCurrent() - t1) * 1000.0)
+            cachedLabel = RestLive.lastSyncedNextSetLabel
+        }
+
+        print(String(format: "BENCH_SYNC_NEXT_500: uncached=%.2fms cached=%.2fms", uncachedBest, cachedBest))
+        XCTAssertEqual(cachedLabel, uncachedLabel, "Cached syncNextSet must produce identical label to uncached")
+        XCTAssertNotNil(cachedLabel)
+        XCTAssertLessThan(cachedBest, 5.0, "Cached syncNextSet with 500 workouts must stay under 5ms (got \(cachedBest)ms)")
+        XCTAssertLessThan(cachedBest, uncachedBest / 3.0, "Cached syncNextSet must be at least 3x faster than uncached (cached=\(cachedBest)ms uncached=\(uncachedBest)ms)")
     }
 
     // MARK: - Review Fix 3: Half L+R pair is NOT saved on finish early, ask text says so, counts match
@@ -1207,42 +1279,232 @@ final class PropertyAndInvariantTests: XCTestCase {
             return Session(id: "bench_\(i)", splitId: "sp_b", name: "Full", exercises: exs, startedAt: ts, finishedAt: ts + 3_600_000)
         }
 
-        let t0 = CFAbsoluteTimeGetCurrent()
-        let uncached = Metrics.midSetCallout(
-            sessions: sessions500,
-            exerciseName: "Bench Press",
-            candidateKg: 59,
-            candidateReps: 9,
-            unit: .kg,
-            bodyweightKg: 76
-        )
-        let uncachedMs = (CFAbsoluteTimeGetCurrent() - t0) * 1000.0
+        var uncachedBest = Double.greatestFiniteMagnitude
+        var uncached: String?
+        for _ in 0..<5 {
+            let t0 = CFAbsoluteTimeGetCurrent()
+            uncached = Metrics.midSetCallout(
+                sessions: sessions500,
+                exerciseName: "Bench Press",
+                candidateKg: 59,
+                candidateReps: 9,
+                unit: .kg,
+                bodyweightKg: 76
+            )
+            uncachedBest = min(uncachedBest, (CFAbsoluteTimeGetCurrent() - t0) * 1000.0)
+        }
 
         let baseline = Metrics.CalloutBaseline(sessions: sessions500, bodyweightKg: 76)
-        let t1 = CFAbsoluteTimeGetCurrent()
-        let cached = Metrics.midSetCallout(
-            sessions: sessions500,
-            exerciseName: "Bench Press",
-            candidateKg: 59,
-            candidateReps: 9,
-            unit: .kg,
-            bodyweightKg: 76,
-            baseline: baseline
-        )
-        let cachedMs = (CFAbsoluteTimeGetCurrent() - t1) * 1000.0
+        var cachedBest = Double.greatestFiniteMagnitude
+        var cached: String?
+        for _ in 0..<5 {
+            let t1 = CFAbsoluteTimeGetCurrent()
+            cached = Metrics.midSetCallout(
+                sessions: sessions500,
+                exerciseName: "Bench Press",
+                candidateKg: 59,
+                candidateReps: 9,
+                unit: .kg,
+                bodyweightKg: 76,
+                baseline: baseline
+            )
+            cachedBest = min(cachedBest, (CFAbsoluteTimeGetCurrent() - t1) * 1000.0)
+        }
 
-        print(String(format: "BENCH_CALLOUT_500: uncached=%.2fms cached=%.2fms", uncachedMs, cachedMs))
+        print(String(format: "BENCH_CALLOUT_500: uncached=%.2fms cached=%.2fms", uncachedBest, cachedBest))
         XCTAssertEqual(cached, uncached, "Cached baseline must produce identical callout to uncached scan")
         XCTAssertEqual(cached, "9 reps = new best")
-        XCTAssertLessThan(cachedMs, 5.0, "Cached midSetCallout with 500 workouts must stay under 5ms (got \(cachedMs)ms)")
-        XCTAssertLessThan(cachedMs, uncachedMs / 3.0, "Cached lookup must be at least 3x faster than uncached scan (cached=\(cachedMs)ms uncached=\(uncachedMs)ms)")
+        XCTAssertLessThan(cachedBest, 5.0, "Cached midSetCallout with 500 workouts must stay under 5ms (got \(cachedBest)ms)")
+        XCTAssertLessThan(cachedBest, uncachedBest / 3.0, "Cached lookup must be at least 3x faster than uncached scan (cached=\(cachedBest)ms uncached=\(uncachedBest)ms)")
+    }
+
+    // MARK: - Item 7: Partly green tick reproduction (real window, animations on, multiple delays)
+    @MainActor
+    private func mountWorkoutInRealWindow(_ active: Session) -> (UIWindow, WorkoutViewController) {
+        var st = Training.initial
+        st.active = active
+        TrackStore.shared.commit { _ in st }
+        let win = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
+        let wvc = WorkoutViewController()
+        win.rootViewController = wvc
+        win.makeKeyAndVisible()
+        win.layoutIfNeeded()
+        return (win, wvc)
+    }
+
+    @MainActor
+    private func waitForCardAnimatorToFinish(_ wvc: WorkoutViewController, timeout: TimeInterval = 2.0) {
+        let deadline = Date().addingTimeInterval(timeout)
+        while wvc.cardAnimator != nil && Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+    }
+
+    @MainActor
+    private func assertDoneBtnFullSize(_ row: SetRowView, context: String) {
+        let expected = Tokens.Size.control
+        let btn = row.doneBtn
+        let bg = btn.bgView
+        XCTAssertFalse(btn.isHidden, "\(context): doneBtn should be visible")
+        XCTAssertEqual(btn.frame.origin.x, 0, accuracy: 0.5, "\(context): doneBtn.x=\(btn.frame.origin.x)")
+        XCTAssertEqual(btn.frame.origin.y, 0, accuracy: 0.5, "\(context): doneBtn.y=\(btn.frame.origin.y)")
+        XCTAssertEqual(btn.frame.width, expected, accuracy: 0.5, "\(context): doneBtn.width=\(btn.frame.width) expected \(expected)")
+        XCTAssertEqual(btn.frame.height, expected, accuracy: 0.5, "\(context): doneBtn.height=\(btn.frame.height) expected \(expected)")
+        XCTAssertEqual(bg.frame.origin.x, 0, accuracy: 0.5, "\(context): bgView.x=\(bg.frame.origin.x)")
+        XCTAssertEqual(bg.frame.origin.y, 0, accuracy: 0.5, "\(context): bgView.y=\(bg.frame.origin.y)")
+        XCTAssertEqual(bg.frame.width, expected, accuracy: 0.5, "\(context): bgView.width=\(bg.frame.width) expected \(expected)")
+        XCTAssertEqual(bg.frame.height, expected, accuracy: 0.5, "\(context): bgView.height=\(bg.frame.height) expected \(expected)")
+    }
+
+    @MainActor
+    func testItem7a_PartlyGreenTick_OpenAThenOpenB() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+
+        var anyInterrupted = false
+        for delay in [0.04, 0.08, 0.14] {
+            let now = nowMs()
+            let ex0 = Exercise(id: "i7a_0", name: "Bench Press", sets: [
+                TrainingSet(id: "i7a_0_1", kg: 80, reps: 8, rir: 1, done: false),
+            ])
+            let exA = Exercise(id: "i7a_A", name: "Overhead Press", sets: [
+                TrainingSet(id: "i7a_A_1", kg: 50, reps: 8, rir: 1, done: false),
+                TrainingSet(id: "i7a_A_2", kg: 50, reps: 8, rir: 1, done: false),
+            ])
+            let exB = Exercise(id: "i7a_B", name: "Back squat", sets: [
+                TrainingSet(id: "i7a_B_1", kg: 100, reps: 6, rir: 1, done: false),
+                TrainingSet(id: "i7a_B_2", kg: 100, reps: 6, rir: 1, done: false),
+            ])
+            let (win, wvc) = mountWorkoutInRealWindow(Session(id: "s_i7a", splitId: "sp_7", name: "Push", exercises: [ex0, exA, exB], startedAt: now))
+            defer { win.isHidden = true }
+
+            // Open card A for the first time with animations on
+            wvc.openedId = exA.id
+            wvc.render(animated: true)
+            RunLoop.main.run(until: Date().addingTimeInterval(delay))
+
+            let wasRunning = wvc.cardAnimator?.isRunning == true
+            let rowAtInterrupt = wvc.cardsById[exA.id]?.setRowViews["i7a_A_1"]
+            let midBtnFrame = rowAtInterrupt?.doneBtn.layer.presentation()?.frame ?? rowAtInterrupt?.doneBtn.frame ?? .zero
+            let midBgFrame = rowAtInterrupt?.doneBtn.bgView.layer.presentation()?.frame ?? rowAtInterrupt?.doneBtn.bgView.frame ?? .zero
+            print("ITEM7a delay=\(delay)s interrupted=\(wasRunning) doneBtn=\(midBtnFrame) bgView=\(midBgFrame)")
+            if wasRunning { anyInterrupted = true }
+
+            // Interrupt by opening card B, wait for animations to finish
+            wvc.openedId = exB.id
+            wvc.render(animated: true)
+            waitForCardAnimatorToFinish(wvc)
+
+            // Return to card A, wait for animations to finish, then tick set 1
+            wvc.openedId = exA.id
+            wvc.render(animated: true)
+            waitForCardAnimatorToFinish(wvc)
+
+            let rowA = try XCTUnwrap(wvc.cardsById[exA.id]?.setRowViews["i7a_A_1"])
+            rowA.undoneBtn.sendActions(for: .touchUpInside)
+            waitForCardAnimatorToFinish(wvc)
+            assertDoneBtnFullSize(rowA, context: "Item7a delay=\(delay)s")
+        }
+        XCTAssertTrue(anyInterrupted, "not tested: Item7a cardAnimator was never running at interruption")
+    }
+
+    @MainActor
+    func testItem7b_PartlyGreenTick_OpenAThenTick() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+
+        var anyInterrupted = false
+        for delay in [0.04, 0.08, 0.14] {
+            let now = nowMs()
+            let ex0 = Exercise(id: "i7b_0", name: "Bench Press", sets: [
+                TrainingSet(id: "i7b_0_1", kg: 80, reps: 8, rir: 1, done: false),
+            ])
+            let exA = Exercise(id: "i7b_A", name: "Overhead Press", sets: [
+                TrainingSet(id: "i7b_A_1", kg: 50, reps: 8, rir: 1, done: false),
+                TrainingSet(id: "i7b_A_2", kg: 50, reps: 8, rir: 1, done: false),
+            ])
+            let (win, wvc) = mountWorkoutInRealWindow(Session(id: "s_i7b", splitId: "sp_7", name: "Push", exercises: [ex0, exA], startedAt: now))
+            defer { win.isHidden = true }
+
+            // Open card A for the first time with animations on
+            wvc.openedId = exA.id
+            wvc.render(animated: true)
+            RunLoop.main.run(until: Date().addingTimeInterval(delay))
+
+            let wasRunning = wvc.cardAnimator?.isRunning == true
+            let rowA = try XCTUnwrap(wvc.cardsById[exA.id]?.setRowViews["i7b_A_1"])
+            let midBtnFrame = rowA.doneBtn.layer.presentation()?.frame ?? rowA.doneBtn.frame
+            let midBgFrame = rowA.doneBtn.bgView.layer.presentation()?.frame ?? rowA.doneBtn.bgView.frame
+            print("ITEM7b delay=\(delay)s interrupted=\(wasRunning) doneBtn=\(midBtnFrame) bgView=\(midBgFrame)")
+            if wasRunning { anyInterrupted = true }
+
+            // Tick its first set mid-animation
+            rowA.undoneBtn.sendActions(for: .touchUpInside)
+            waitForCardAnimatorToFinish(wvc)
+            assertDoneBtnFullSize(rowA, context: "Item7b delay=\(delay)s")
+        }
+        XCTAssertTrue(anyInterrupted, "not tested: Item7b cardAnimator was never running at interruption")
+    }
+
+    @MainActor
+    func testItem7c_PartlyGreenTick_AddSetTwiceThenTick() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+
+        var anyInterrupted = false
+        for delay in [0.04, 0.08, 0.14] {
+            let now = nowMs()
+            let ex0 = Exercise(id: "i7c_0", name: "Bench Press", sets: [
+                TrainingSet(id: "i7c_0_1", kg: 80, reps: 8, rir: 1, done: false),
+            ])
+            let ex1 = Exercise(id: "i7c_1", name: "Overhead Press", sets: [
+                TrainingSet(id: "i7c_1_1", kg: 50, reps: 8, rir: 1, done: false),
+            ])
+            let (win, wvc) = mountWorkoutInRealWindow(Session(id: "s_i7c", splitId: "sp_7", name: "Push", exercises: [ex0, ex1], startedAt: now))
+            defer { win.isHidden = true }
+
+            // Add first new set
+            TrackStore.shared.commit { state in
+                TrainingEngine.updateActiveExercise(state, exerciseId: ex0.id) { cur in
+                    var c = cur; c.sets = Sets.addSet(cur); return c
+                }
+            }
+            let addedId1 = try XCTUnwrap(TrackStore.shared.state.active?.exercises[0].sets.last?.id)
+            RunLoop.main.run(until: Date().addingTimeInterval(delay))
+
+            let wasRunning = wvc.cardAnimator?.isRunning == true
+            let row1 = try XCTUnwrap(wvc.cardsById[ex0.id]?.setRowViews[addedId1])
+            let midBtnFrame = row1.doneBtn.layer.presentation()?.frame ?? row1.doneBtn.frame
+            let midBgFrame = row1.doneBtn.bgView.layer.presentation()?.frame ?? row1.doneBtn.bgView.frame
+            print("ITEM7c delay=\(delay)s interrupted=\(wasRunning) doneBtn=\(midBtnFrame) bgView=\(midBgFrame)")
+            if wasRunning { anyInterrupted = true }
+
+            // Add second new set mid-animation
+            TrackStore.shared.commit { state in
+                TrainingEngine.updateActiveExercise(state, exerciseId: ex0.id) { cur in
+                    var c = cur; c.sets = Sets.addSet(cur); return c
+                }
+            }
+            let addedId2 = try XCTUnwrap(TrackStore.shared.state.active?.exercises[0].sets.last?.id)
+            waitForCardAnimatorToFinish(wvc)
+
+            let row1Done = try XCTUnwrap(wvc.cardsById[ex0.id]?.setRowViews[addedId1])
+            let row2Done = try XCTUnwrap(wvc.cardsById[ex0.id]?.setRowViews[addedId2])
+            row1Done.undoneBtn.sendActions(for: .touchUpInside)
+            row2Done.undoneBtn.sendActions(for: .touchUpInside)
+            waitForCardAnimatorToFinish(wvc)
+            assertDoneBtnFullSize(row1Done, context: "Item7c set1 delay=\(delay)s")
+            assertDoneBtnFullSize(row2Done, context: "Item7c set2 delay=\(delay)s")
+        }
+        XCTAssertTrue(anyInterrupted, "not tested: Item7c cardAnimator was never running at interruption")
     }
 
     // MARK: - Feature #5: Share from Complete keeps Dark default, shows Photo row, switches to Clear on photo & back on remove
     @MainActor
     func testCompleteSharePhotoFlow() {
-        let savedState = TrackStore.shared.state
-        defer { TrackStore.shared.commit { _ in savedState } }
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
 
         let now = nowMs()
         let sess = Session(

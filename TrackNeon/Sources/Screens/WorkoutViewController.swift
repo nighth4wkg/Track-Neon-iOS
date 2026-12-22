@@ -25,7 +25,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
     private var lastLayoutWidth: CGFloat = 0
     private var hasSetInitialInset = false
     private var hasScrolledToInitialActive = false
-    private var cardAnimator: UIViewPropertyAnimator?
+    var cardAnimator: UIViewPropertyAnimator?
 
     // Floating Rest Timer + Keyboard Next/Done pill
     private let restPill = GradientSurfaceView(kind: .float, circular: true)
@@ -609,7 +609,6 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         finishBtn.isHidden = arranging
         doneArrangeBtn.isHidden = !arranging
         updateRestUI()
-        RestLive.syncNextSet(state: data)
 
         let currentExId = workout.exercises.first(where: { $0.sets.contains(where: { !$0.done }) })?.id
         let expandedId = openedId ?? heldExerciseId ?? currentExId
@@ -668,6 +667,9 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         func suggested(for ex: Exercise, at idx: Int) -> SuggestedSets.Target? {
             hintCtx.target(for: ex, at: idx, sessions: data.sessions, active: workout, settings: data.settings, stepOverride: stepFor(ex))
         }
+
+        // Keep Live Activity next-set button fresh using the cached HintContext and weight steps
+        RestLive.syncNextSet(state: data, hintContext: hintCtx, stepFor: stepFor)
 
         if arranging {
             cardsCanvas.isHidden = true

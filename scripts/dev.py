@@ -245,7 +245,15 @@ def cmd_precheck() -> int:
                 if f'"{label}"' not in data and not any(p.fullmatch(label) for p in patterns):
                     errors.append(f'{rel}:{n}: "{label}" is not a label the app has')
 
-    # 3. Warnings only: new undeclared names since last green commit
+    # 3. Block copy-pasted TrackStore.shared.state save/restore in tests (use shared beginIsolatedStore helper)
+    raw_save_rx = re.compile(r"let\s+savedState\s*=\s*TrackStore\.shared\.state\b")
+    for p in sorted((ROOT / "TrackNeonTests").rglob("*.swift")):
+        rel = p.relative_to(ROOT).as_posix()
+        for ln, line in enumerate(p.read_text(encoding="utf-8", errors="ignore").splitlines(), 1):
+            if raw_save_rx.search(line):
+                errors.append(f"{rel}:{ln}: copy-pasted TrackStore save/restore — use beginIsolatedStore() so demo mode is restored safely")
+
+    # 4. Warnings only: new undeclared names since last green commit
     base_sha = _last_green_sha()
     warnings = _namecheck_warnings(base_sha)
 
@@ -406,6 +414,57 @@ def cmd_diff(rev_range: str = "HEAD~1..HEAD") -> int:
     return 0
 
 
+def cmd_lift(name: str) -> int:
+    import unicodedata
+
+    lifts_path = ROOT / "TrackNeon" / "Resources" / "lifts.json"
+    table = json.loads(lifts_path.read_text(encoding="utf-8"))
+
+    def compute_name_key(s: str) -> str:
+        s = unicodedata.normalize("NFKD", s).lower()
+        s = re.sub(r"[\u0300-\u036f]", "", s)
+        s = s.replace("'", "").replace("\u2019", "").replace("`", "")
+        out = []
+        for ch in s:
+            cat = unicodedata.category(ch)
+            out.append(ch if (cat and cat[0] in ("L", "M", "N")) else " ")
+        s = re.sub(r" +", " ", "".join(out))
+        return s.strip()
+
+    key = f" {compute_name_key(name)} "
+    for pair in table.get("phrases", []):
+        if len(pair) == 2:
+            fk = compute_name_key(pair[0])
+            if fk:
+                key = key.replace(fk, f" {pair[1]} ")
+    words = table.get("words", {})
+    mkey = " ".join(words.get(w, w) for w in key.split())
+
+    body_only = bool(re.search(table["bodyOnly"]["match"], mkey)) and not bool(
+        re.search(table["bodyOnly"]["unless"], mkey)
+    )
+    if re.search(table["ignore"], mkey):
+        matched = "ignore"
+        bw = body_only
+    else:
+        dumbbell = bool(re.search(table["gear"]["dumbbell"], mkey))
+        found = None
+        for lift in table["lifts"]:
+            if (not lift.get("gear") or dumbbell) and re.search(lift["match"], mkey):
+                found = lift
+                break
+        if found:
+            matched = f"{found['id']} ({found['name']}, part={found['part']})"
+            bw = body_only or (found.get("bodyweight") is not None)
+        else:
+            matched = "unknown"
+            bw = body_only
+
+    kind = "body-only" if body_only else ("bodyweight" if bw else ("unknown" if matched == "unknown" else "weighted"))
+    print(f"{name!r} -> matchKey={mkey!r} | lift={matched} | kind={kind} (isBodyweight={bw}, isBodyOnly={body_only})")
+    return 0
+
+
 def cmd_status() -> int:
     info = latest_run()
     sha = run(["git", "rev-parse", "--short", "HEAD"]).stdout.strip()
@@ -449,6 +508,8 @@ def main() -> int:
         return cmd_diff(sys.argv[2] if len(sys.argv) >= 3 else "HEAD~1..HEAD")
     if cmd in ("audit", "lint"):
         return cmd_audit()
+    if cmd == "lift" and len(sys.argv) >= 3:
+        return cmd_lift(" ".join(sys.argv[2:]))
     print(__doc__)
     return 1
 
