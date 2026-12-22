@@ -223,6 +223,23 @@ final class RootTabController: UIViewController {
                     sheet.setPickedPhoto(img)
                 }
             }
+        } else if args.contains("-shotAddExercise20") {
+            didPresentDebugShot = true
+            let names = [
+                "Bench Press", "Overhead Press", "Incline dumbbell press", "Dumbbell lateral raise",
+                "Triceps pushdown", "Barbell row", "Lat pulldown", "Seated cable row",
+                "Face pull", "Barbell curl", "Hammer curl", "Back squat",
+                "Romanian deadlift", "Leg press", "Leg extension", "Leg curl",
+                "Calf raise", "Hip thrust", "Pull-up", "Dip"
+            ]
+            let exercises = names.map { Sets.withSets(Sets.newExercise($0)) }
+            let session = Session(id: "shot_20", splitId: "sp_20", name: "Full Body", exercises: exercises, startedAt: nowMs() - 60_000, finishedAt: nil)
+            TrackStore.shared.commit { s in var n = s; n.active = session; return n }
+            let vc = WorkoutViewController()
+            navigationController?.pushViewController(vc, animated: false)
+            DispatchQueue.main.async {
+                vc.addExercise(named: "Cable fly")
+            }
         }
     }
     #endif

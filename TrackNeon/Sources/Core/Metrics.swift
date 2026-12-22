@@ -296,49 +296,121 @@ enum Metrics {
         }
     }
 
+    /// Cached history baseline for `midSetCallout` so rendering a workout with 500+ sessions
+    /// evaluates the candidate set in O(1) instead of re-scanning all history on every render.
+    struct CalloutBaseline {
+        let bestReps: [String: Int]
+        let bestWeight: [String: Double]
+        let ranksByMuscle: [String: MuscleRank]
+
+        init(sessions: [Session], bodyweightKg: Double?, choices: [String: String] = [:]) {
+            var reps: [String: Int] = [:]
+            var weight: [String: Double] = [:]
+            for session in sessions where session.finishedAt != nil {
+                for ex in session.exercises {
+                    let key = LiftDetection.shared.exerciseKey(ex.name)
+                    for set in ex.sets where set.done && TrainingEngine.validSet(set) {
+                        guard let kg = set.kg, let r = set.reps else { continue }
+                        let rk = "\(key)\u{0}\(kg)"
+                        if let cur = reps[rk] { if r > cur { reps[rk] = r } } else { reps[rk] = r }
+                        let wk = "\(key)\u{0}\(r)"
+                        if let cur = weight[wk] { if kg > cur { weight[wk] = kg } } else { weight[wk] = kg }
+                    }
+                }
+            }
+            self.bestReps = reps
+            self.bestWeight = weight
+            if let bw = bodyweightKg, bw >= Limits.bodyweightMin {
+                let computed = MuscleRanks.compute(sessions, bodyweightKg: bw, choices: choices)
+                self.ranksByMuscle = Dictionary(uniqueKeysWithValues: computed.map { ($0.muscle, $0) })
+            } else {
+                self.ranksByMuscle = [:]
+            }
+        }
+    }
+
     /// One-line mid-set callout under the active set when its target or typed values would
     /// reach the next muscle rank tier (`MuscleRanks`) or beat a weight/rep record (`Metrics.improvements`).
+    /// Includes today's already-done sets in `active` so repeating a set you just beat does not fire again.
     static func midSetCallout(
         sessions: [Session],
+        active: Session? = nil,
         exerciseName: String,
         candidateKg: Double?,
         candidateReps: Int?,
         unit: WeightUnit,
         bodyweightKg: Double?,
-        choices: [String: String] = [:]
+        choices: [String: String] = [:],
+        baseline: CalloutBaseline? = nil
     ) -> String? {
         guard let reps = candidateReps, reps > 0 else { return nil }
         let kg = candidateKg ?? 0
         guard TrainingEngine.fitsKg(kg), TrainingEngine.fitsReps(reps) else { return nil }
 
-        let probe = Session(
-            id: "callout_probe",
-            splitId: "",
-            name: "",
-            exercises: [Exercise(name: exerciseName, sets: [TrainingSet(kg: kg, reps: reps, rir: 0, done: true)])],
-            startedAt: 1,
-            finishedAt: (sessions.compactMap(\.finishedAt).max() ?? 0) + 1000
+        let base = baseline ?? CalloutBaseline(sessions: sessions, bodyweightKg: bodyweightKg, choices: choices)
+        let key = LiftDetection.shared.exerciseKey(exerciseName)
+
+        // Build a tiny session of today's completed sets (if any) so today's logged sets count as prior bests.
+        let todayDoneExercises: [Exercise] = (active?.exercises ?? []).compactMap { ex in
+            let done = ex.sets.filter { $0.done && TrainingEngine.validSet($0) }
+            return done.isEmpty ? nil : Exercise(id: ex.id, name: ex.name, sets: done)
+        }
+        let todaySession: Session? = todayDoneExercises.isEmpty ? nil : Session(
+            id: "callout_today", splitId: "", name: "", exercises: todayDoneExercises, startedAt: 1, finishedAt: 2
         )
 
         if let bw = bodyweightKg, bw >= Limits.bodyweightMin {
-            let before = MuscleRanks.compute(sessions, bodyweightKg: bw, choices: choices)
-            let after = MuscleRanks.compute(sessions + [probe], bodyweightKg: bw, choices: choices)
-            for (b, a) in zip(before, after) where b.best != nil && a.rank > b.rank {
-                let tier = MuscleRanks.ranks[a.rank]
-                if let prevBest = b.best, kg > prevBest.kg + 1e-3 {
-                    let diff = Format.displayWeight(kg - prevBest.kg, unit: unit)
-                    return "+\(diff) \(unit.rawValue) → \(a.muscle) \(tier)"
+            let probe = Session(
+                id: "callout_probe",
+                splitId: "",
+                name: "",
+                exercises: [Exercise(name: exerciseName, sets: [TrainingSet(kg: kg, reps: reps, rir: 0, done: true)])],
+                startedAt: 1,
+                finishedAt: 3
+            )
+            let todayRanks: [String: MuscleRank] = todaySession.map {
+                Dictionary(uniqueKeysWithValues: MuscleRanks.compute([$0], bodyweightKg: bw, choices: choices).map { ($0.muscle, $0) })
+            } ?? [:]
+            let probeRanks = MuscleRanks.compute([probe], bodyweightKg: bw, choices: choices)
+            for p in probeRanks where p.best != nil {
+                let hist = base.ranksByMuscle[p.muscle]
+                let tod = todayRanks[p.muscle]
+                let beforeBest = (tod?.best != nil && (hist?.best == nil || (tod!.rank > hist!.rank || (tod!.rank == hist!.rank && tod!.progress > hist!.progress))))
+                    ? tod : hist
+                guard let b = beforeBest, b.best != nil else { continue }
+                if p.rank > b.rank {
+                    let tier = MuscleRanks.ranks[p.rank]
+                    if let prevBest = b.best, kg > prevBest.kg + 1e-3 {
+                        let diff = Format.displayWeight(kg - prevBest.kg, unit: unit)
+                        return "+\(diff) \(unit.rawValue) → \(p.muscle) \(tier)"
+                    }
+                    return "\(reps) reps → \(p.muscle) \(tier)"
                 }
-                return "\(reps) reps → \(a.muscle) \(tier)"
             }
         }
 
-        let latest = improvements(sessions + [probe]).filter { $0.after.sessionId == probe.id }
-        if let imp = latest.first(where: { $0.kind == .weight }) {
-            return "\(Format.displayWeight(imp.after.kg, unit: unit)) \(unit.rawValue) × \(imp.after.reps) = new best"
+        // Overlay today's done sets on the cached bestReps / bestWeight for this exercise only.
+        let rk = "\(key)\u{0}\(kg)"
+        let wk = "\(key)\u{0}\(reps)"
+        var priorBestReps = base.bestReps[rk]
+        var priorBestWeight = base.bestWeight[wk]
+        for ex in todayDoneExercises where LiftDetection.shared.exerciseKey(ex.name) == key {
+            for set in ex.sets {
+                guard let skg = set.kg, let sr = set.reps else { continue }
+                if skg == kg {
+                    priorBestReps = max(priorBestReps ?? sr, sr)
+                }
+                if sr == reps {
+                    priorBestWeight = max(priorBestWeight ?? skg, skg)
+                }
+            }
         }
-        if let imp = latest.first(where: { $0.kind == .reps }) {
-            return "\(imp.after.reps) reps = new best"
+
+        if let prevKg = priorBestWeight, kg > prevKg + 1e-3 {
+            return "\(Format.displayWeight(kg, unit: unit)) \(unit.rawValue) × \(reps) = new best"
+        }
+        if let prevReps = priorBestReps, reps > prevReps {
+            return "\(reps) reps = new best"
         }
         return nil
     }

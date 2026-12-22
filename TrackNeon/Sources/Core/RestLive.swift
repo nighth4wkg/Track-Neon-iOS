@@ -9,6 +9,8 @@ enum RestLive {
     private static var pending: Task<Void, Never>?
     private static var expiryTask: Task<Void, Never>?
     private static var bgTaskId: UIBackgroundTaskIdentifier = .invalid
+    private static var lastSyncedSignature: String?
+    private(set) static var lastSyncedNextSetLabel: String?
 
     /// Starts or updates the resting Live Activity.
     /// If `untilMs` is already in the past, transitions straight to `idle()` instead of showing `0:00`.
@@ -19,7 +21,12 @@ enum RestLive {
             idle()
             return
         }
-        let nextLabel = RestTimer.nextLoggableSet(in: TrackStore.shared.state)?.label
+        let stateData = TrackStore.shared.state
+        let nextLabel = RestTimer.nextLoggableSet(in: stateData)?.label
+        let doneCount = sets?.done ?? stateData.active.map { Sets.loggedCount($0.exercises) }
+        let plannedCount = sets?.planned ?? stateData.active.map { Sets.plannedCount($0.exercises) }
+        lastSyncedNextSetLabel = nextLabel
+        lastSyncedSignature = "\(doneCount ?? -1)/\(plannedCount ?? -1)|\(nextLabel ?? "")"
         scheduleExpiry(for: untilMs)
         enqueue {
             guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
@@ -47,7 +54,12 @@ enum RestLive {
     static func idle() {
         if TrackStore.shared.isDemoMode { return }
         cancelExpiry()
-        let nextLabel = RestTimer.nextLoggableSet(in: TrackStore.shared.state)?.label
+        let stateData = TrackStore.shared.state
+        let nextLabel = RestTimer.nextLoggableSet(in: stateData)?.label
+        let doneCount = stateData.active.map { Sets.loggedCount($0.exercises) }
+        let plannedCount = stateData.active.map { Sets.plannedCount($0.exercises) }
+        lastSyncedNextSetLabel = nextLabel
+        lastSyncedSignature = "\(doneCount ?? -1)/\(plannedCount ?? -1)|\(nextLabel ?? "")"
         enqueue {
             let now = Date()
             for a in liveActivities {
@@ -61,9 +73,41 @@ enum RestLive {
         }
     }
 
+    /// Keeps the Live Activity's next-set button and set counts fresh whenever the user edits
+    /// numbers, adds/removes/reorders sets, or unticks a set in the app (even without rest changing).
+    static func syncNextSet(state: Training = TrackStore.shared.state) {
+        if TrackStore.shared.isDemoMode { return }
+        guard let active = state.active else {
+            lastSyncedSignature = nil
+            lastSyncedNextSetLabel = nil
+            return
+        }
+        let done = Sets.loggedCount(active.exercises)
+        let planned = Sets.plannedCount(active.exercises)
+        let nextLabel = RestTimer.nextLoggableSet(in: state)?.label
+        let sig = "\(done)/\(planned)|\(nextLabel ?? "")"
+        guard sig != lastSyncedSignature else { return }
+        lastSyncedSignature = sig
+        lastSyncedNextSetLabel = nextLabel
+        enqueue {
+            for a in liveActivities {
+                var st = a.content.state
+                if st.nextSetLabel != nextLabel || st.setsDone != done || st.setsPlanned != planned {
+                    st.nextSetLabel = nextLabel
+                    st.setsDone = done
+                    st.setsPlanned = planned
+                    let stale = st.resting ? st.until : nil
+                    await a.update(ActivityContent(state: st, staleDate: stale))
+                }
+            }
+        }
+    }
+
     static func end() {
         if TrackStore.shared.isDemoMode { return }
         cancelExpiry()
+        lastSyncedSignature = nil
+        lastSyncedNextSetLabel = nil
         enqueue {
             for a in Activity<RestAttributes>.activities {
                 await a.end(nil, dismissalPolicy: .immediate)
@@ -247,37 +291,22 @@ enum RestTimer {
     }
 
     /// Resolves the next unticked set with the numbers currently shown in it (typed values, or
-    /// the suggested target when Auto-increase weight is on). Returns nil when nothing is loggable.
+    /// the suggested target from the shared `SuggestedSets.HintContext` when Auto-increase weight is on).
+    /// Returns nil when nothing is loggable.
     static func nextLoggableSet(in state: Training) -> NextSetTarget? {
         guard let active = state.active else { return nil }
         let unit = state.settings.unit
-        let suggestOn = state.settings.resolvedSuggest
+        let ctx = SuggestedSets.HintContext(sessions: state.sessions, splitId: active.splitId)
         for (ei, ex) in active.exercises.enumerated() {
             guard let si = ex.sets.firstIndex(where: { !$0.done }) else { continue }
             let set = ex.sets[si]
-            let isBw = LiftDetection.shared.isBodyweight(ex.name)
+            let isBw = LiftDetection.shared.isBodyweight(ex.name) || ctx.isRepsOnly(ex.name)
             var kg = set.kg
             var reps = set.reps
             var rir = set.rir
 
-            if (kg == nil || reps == nil) && suggestOn {
-                let exKey = LiftDetection.shared.exerciseKey(ex.name)
-                let legacyKey = LiftDetection.shared.nameKey(ex.name)
-                let lastEx = state.sessions.lazy.flatMap(\.exercises).first { LiftDetection.shared.exerciseKey($0.name) == exKey }
-                let lastSet = (lastEx != nil && si < lastEx!.sets.count) ? lastEx!.sets[si] : nil
-                let curKg = ex.sets.compactMap(\.kg).last ?? lastEx?.sets.compactMap(\.kg).last
-                let step = state.settings.steps?[exKey]
-                    ?? state.settings.steps?[legacyKey]
-                    ?? SuggestedSets.weightStep(sessions: state.sessions, active: active, name: ex.name, unit: unit, currentKg: curKg)
-                if let t = SuggestedSets.targetForSet(
-                    exercise: ex,
-                    index: si,
-                    lastSessionSet: lastSet,
-                    step: step,
-                    repGoal: state.settings.resolvedRepGoal,
-                    adapt: state.settings.adapt == true,
-                    bodyOnly: LiftDetection.shared.isBodyOnly(ex.name)
-                ) {
+            if kg == nil || reps == nil {
+                if let t = ctx.target(for: ex, at: si, sessions: state.sessions, active: active, settings: state.settings) {
                     if kg == nil { kg = t.kg }
                     if reps == nil { reps = t.reps }
                     if rir == nil { rir = t.rir }

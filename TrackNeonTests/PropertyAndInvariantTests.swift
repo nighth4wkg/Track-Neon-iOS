@@ -775,9 +775,9 @@ final class PropertyAndInvariantTests: XCTestCase {
         // 0 done -> block
         XCTAssertEqual(WorkoutViewController.finishDecision(for: active), .block)
 
-        // 1 of 4 done -> ask(1, 4)
+        // 1 of 4 done -> ask(1, 4, hasHalfPair: false)
         active.exercises[0].sets[0].done = true
-        XCTAssertEqual(WorkoutViewController.finishDecision(for: active), .ask(done: 1, planned: 4))
+        XCTAssertEqual(WorkoutViewController.finishDecision(for: active), .ask(done: 1, planned: 4, hasHalfPair: false))
 
         // finishSession saves only the 1 done set, drops empty ex2, and keeps all sets on the split
         var st = Training.initial
@@ -796,16 +796,21 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertEqual(WorkoutViewController.finishDecision(for: active), .finish)
     }
 
-    // MARK: - Batch Item 2: Add exercise mid-workout opens the newly added card
+    // MARK: - Batch Item 2: Add exercise mid-workout opens AND scrolls the newly added card into view (20+ exercises)
     @MainActor
     func testBatch2_AddExerciseOpensNewCard() throws {
         let savedState = TrackStore.shared.state
         defer { TrackStore.shared.commit { _ in savedState } }
 
         let now = nowMs()
-        let ex1 = Exercise(id: "ex_init", name: "Bench press", sets: [TrainingSet(kg: 80, reps: 8, rir: 1, done: false)])
+        let initialExercises = (1...22).map { i in
+            Exercise(id: "ex_init_\(i)", name: "Exercise \(i)", sets: [
+                TrainingSet(kg: 60, reps: 8, rir: 1, done: false),
+                TrainingSet(kg: 60, reps: 8, rir: 1, done: false),
+            ])
+        }
         var st = Training.initial
-        st.active = Session(id: "sess_add", splitId: "sp_add", name: "Push", exercises: [ex1], startedAt: now)
+        st.active = Session(id: "sess_add", splitId: "sp_add", name: "Full Body", exercises: initialExercises, startedAt: now)
         TrackStore.shared.commit { _ in st }
 
         let wvc = WorkoutViewController()
@@ -813,11 +818,18 @@ final class PropertyAndInvariantTests: XCTestCase {
         wvc.view.frame = host.bounds
         host.addSubview(wvc.view)
         host.layoutIfNeeded()
+        XCTAssertLessThanOrEqual(wvc.scrollView.contentOffset.y, 0, "Should start at top of 22-exercise list")
 
         wvc.addExercise(named: "Dumbbell curl")
+        host.layoutIfNeeded()
         let added = try XCTUnwrap(TrackStore.shared.state.active?.exercises.last)
         XCTAssertEqual(added.name, "Dumbbell curl")
         XCTAssertEqual(wvc.openedId, added.id, "Newly added exercise must automatically become openedId")
+        XCTAssertGreaterThan(wvc.scrollView.contentOffset.y, 500, "Scroll view must scroll down to reveal the 23rd exercise")
+        let card = try XCTUnwrap(wvc.cardsById[added.id])
+        let cardInView = card.convert(card.bounds, to: wvc.view)
+        XCTAssertGreaterThanOrEqual(cardInView.minY, 0, "Added card top must be inside viewport")
+        XCTAssertLessThan(cardInView.minY, wvc.view.bounds.height - 80, "Added card must be scrolled into visible area")
     }
 
     // MARK: - Batch Item 3: Floating Next / Done keyboard bar in Edit Workout
@@ -989,6 +1001,236 @@ final class PropertyAndInvariantTests: XCTestCase {
             bodyweightKg: 76
         )
         XCTAssertNil(none, "Matching prior set must not show a callout")
+    }
+
+    // MARK: - Review Fix 1: Lock Screen numbers match Workout grey hints (swapped, extra set, bodyweight-logged)
+    @MainActor
+    func testFix1_LockScreenMatchesWorkoutHints() throws {
+        let now = nowMs()
+        // Newest session (other split): Bench Press 100x8 (must NOT be used for unswapped Split A!)
+        // + Incline Dumbbell Press 30x10 (MUST be used when swapped!) + Ring rows 0x12 (logged bodyweight-only)
+        let otherSplitSess = Session(
+            id: "s_other",
+            splitId: "sp_other",
+            name: "Upper",
+            exercises: [
+                Exercise(id: "o1", name: "Bench Press", sets: [TrainingSet(kg: 100, reps: 8, rir: 2, done: true)]),
+                Exercise(id: "o2", name: "Incline Dumbbell Press", sets: [TrainingSet(kg: 30, reps: 10, rir: 2, done: true)]),
+                Exercise(id: "o3", name: "Ring rows", sets: [TrainingSet(kg: 0, reps: 12, rir: 2, done: true)]),
+            ],
+            startedAt: now - 86_400_000,
+            finishedAt: now - 82_800_000
+        )
+        // Previous session for Split A: Bench Press has only 1 set (80x8)
+        let splitASess = Session(
+            id: "s_splitA",
+            splitId: "sp_A",
+            name: "Push",
+            exercises: [
+                Exercise(id: "a1", name: "Bench Press", sets: [TrainingSet(kg: 80, reps: 8, rir: 2, done: true)]),
+            ],
+            startedAt: now - 2 * 86_400_000,
+            finishedAt: now - 2 * 86_400_000 + 3_600_000
+        )
+
+        var st = Training.initial
+        st.sessions = [otherSplitSess, splitASess]
+        st.settings.suggest = true
+
+        // 1a. Set past last time's count on Split A (Bench Press set index 1 when last session only had 1 set -> falls back to sets.last = 80x8)
+        let benchExtra = Exercise(id: "a1", name: "Bench Press", sets: [
+            TrainingSet(kg: 80, reps: 9, rir: 2, done: true),
+            TrainingSet(kg: nil, reps: nil, rir: nil, done: false),
+        ])
+        st.active = Session(id: "act_1", splitId: "sp_A", name: "Push", exercises: [benchExtra], startedAt: now)
+        let ctx = SuggestedSets.HintContext(sessions: st.sessions, splitId: "sp_A")
+        let appHintExtra = try XCTUnwrap(ctx.target(for: benchExtra, at: 1, sessions: st.sessions, active: st.active!, settings: st.settings))
+        let lockExtra = try XCTUnwrap(RestTimer.nextLoggableSet(in: st))
+        XCTAssertEqual(lockExtra.kg, appHintExtra.kg, accuracy: 0.01, "Extra set past last session count must match app grey hint")
+        XCTAssertEqual(lockExtra.reps, appHintExtra.reps)
+
+        // 1b. Swapped exercise uses newest session across all splits (Incline Dumbbell Press 30x10)
+        let swappedEx = Exercise(id: "a1", name: "Incline Dumbbell Press", was: "Bench Press", sets: [
+            TrainingSet(kg: nil, reps: nil, rir: nil, done: false),
+        ])
+        st.active = Session(id: "act_2", splitId: "sp_A", name: "Push", exercises: [swappedEx], startedAt: now)
+        let appHintSwap = try XCTUnwrap(ctx.target(for: swappedEx, at: 0, sessions: st.sessions, active: st.active!, settings: st.settings))
+        let lockSwap = try XCTUnwrap(RestTimer.nextLoggableSet(in: st))
+        XCTAssertEqual(lockSwap.kg, appHintSwap.kg, accuracy: 0.01, "Swapped exercise must match app grey hint")
+        XCTAssertEqual(lockSwap.reps, appHintSwap.reps)
+
+        // 1c. Exercise previously logged as bodyweight (kg == 0) uses reps-only hint (kg == 0, reps + 1)
+        let bwEx = Exercise(id: "bw1", name: "Ring rows", was: "Row", sets: [
+            TrainingSet(kg: nil, reps: nil, rir: nil, done: false),
+        ])
+        st.active = Session(id: "act_3", splitId: "sp_A", name: "Push", exercises: [bwEx], startedAt: now)
+        let appHintBw = try XCTUnwrap(ctx.target(for: bwEx, at: 0, sessions: st.sessions, active: st.active!, settings: st.settings))
+        let lockBw = try XCTUnwrap(RestTimer.nextLoggableSet(in: st))
+        XCTAssertEqual(appHintBw.kg, 0, accuracy: 0.01)
+        XCTAssertEqual(lockBw.kg, 0, accuracy: 0.01, "Bodyweight-logged exercise must stay 0 kg on Lock Screen")
+        XCTAssertEqual(lockBw.reps, appHintBw.reps)
+    }
+
+    // MARK: - Review Fix 2: Lock Screen next-set label updates when numbers change in app without rest changing
+    @MainActor
+    func testFix2_LockScreenUpdatesWhenNextSetChanges() {
+        let savedState = TrackStore.shared.state
+        defer { TrackStore.shared.commit { _ in savedState } }
+
+        let now = nowMs()
+        let ex = Exercise(id: "ex_sync", name: "Bench Press", sets: [
+            TrainingSet(id: "s1", kg: 80, reps: 8, rir: 1, done: false),
+        ])
+        var st = Training.initial
+        st.active = Session(id: "sess_sync", splitId: "sp_sync", name: "Push", exercises: [ex], startedAt: now)
+        TrackStore.shared.commit { _ in st }
+
+        let wvc = WorkoutViewController()
+        let host = UIView(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
+        wvc.view.frame = host.bounds
+        host.addSubview(wvc.view)
+        host.layoutIfNeeded()
+        XCTAssertEqual(RestLive.lastSyncedNextSetLabel, "80 kg × 8")
+
+        // Edit the next set's numbers in the app without starting or ending rest
+        TrackStore.shared.commit { cur in
+            var n = cur
+            n.active?.exercises[0].sets[0].kg = 85
+            n.active?.exercises[0].sets[0].reps = 6
+            return n
+        }
+        XCTAssertEqual(RestLive.lastSyncedNextSetLabel, "85 kg × 6", "Live Activity next-set label must update when next set numbers change")
+    }
+
+    // MARK: - Review Fix 3: Half L+R pair is NOT saved on finish early, ask text says so, counts match
+    @MainActor
+    func testFix3_FinishEarlyDropsHalfLeftRightPair() throws {
+        let now = nowMs()
+        let bench = Exercise(id: "ex_b", name: "Bench press", sets: [
+            TrainingSet(kg: 80, reps: 8, rir: 1, done: true),
+        ])
+        let splitSquat = Exercise(id: "ex_lr", name: "Bulgarian split squat", sets: [
+            TrainingSet(kg: 20, reps: 10, rir: 1, done: true, side: .left),
+            TrainingSet(kg: 20, reps: 10, rir: 1, done: false, side: .right),
+        ])
+        let active = Session(id: "sess_lr", splitId: "sp_lr", name: "Legs", exercises: [bench, splitSquat], startedAt: now - 300_000)
+
+        let decision = WorkoutViewController.finishDecision(for: active)
+        XCTAssertEqual(decision, .ask(done: 1, planned: 2, hasHalfPair: true))
+        let msg = WorkoutViewController.finishAskMessage(hasHalfPair: true)
+        XCTAssertTrue(msg.lowercased().contains("half") || msg.lowercased().contains("l/r"), "Ask text must explain half L/R pairs won't be saved, got: \(msg)")
+
+        var st = Training.initial
+        st.active = active
+        let finished = try TrainingEngine.finishSession(st, now: now)
+        let saved = try XCTUnwrap(finished.sessions.first)
+        XCTAssertEqual(Sets.loggedSetCount(saved), 1, "Saved History set count must match the ask's count (1)")
+        XCTAssertEqual(saved.exercises.count, 1, "Exercise with only a half-done L+R pair must not be saved")
+        XCTAssertEqual(saved.exercises.first?.name, "Bench press")
+
+        // Only a half-done L+R pair -> block & finishSession throws
+        let onlyHalf = Session(id: "sess_lr2", splitId: "sp_lr", name: "Legs", exercises: [splitSquat], startedAt: now - 300_000)
+        XCTAssertEqual(WorkoutViewController.finishDecision(for: onlyHalf), .block)
+        var stHalf = Training.initial
+        stHalf.active = onlyHalf
+        XCTAssertThrowsError(try TrainingEngine.finishSession(stHalf, now: now))
+    }
+
+    // MARK: - Review Fix 4: Mid-set callout counts today's done sets
+    @MainActor
+    func testFix4_MidSetCalloutCountsTodayDoneSets() throws {
+        let now = nowMs()
+        let prev = Session(
+            id: "s_prev_today",
+            splitId: "sp_t",
+            name: "Push",
+            exercises: [Exercise(name: "Bench Press", sets: [TrainingSet(kg: 75, reps: 9, rir: 1, done: true)])],
+            startedAt: now - 86_400_000,
+            finishedAt: now - 82_800_000
+        )
+        let active = Session(
+            id: "s_active_today",
+            splitId: "sp_t",
+            name: "Push",
+            exercises: [Exercise(name: "Bench Press", sets: [
+                TrainingSet(kg: 75, reps: 10, rir: 1, done: true),
+                TrainingSet(kg: 75, reps: 10, rir: nil, done: false),
+            ])],
+            startedAt: now - 600_000
+        )
+
+        // After 10 reps on set 1 today, set 2 at 10 reps must NOT say "new best"
+        let repeatCallout = Metrics.midSetCallout(
+            sessions: [prev],
+            active: active,
+            exerciseName: "Bench Press",
+            candidateKg: 75,
+            candidateReps: 10,
+            unit: .kg,
+            bodyweightKg: 76
+        )
+        XCTAssertNil(repeatCallout, "Set 2 at 10 reps must not fire new best after Set 1 already hit 10 today")
+
+        // Set 2 at 11 reps beats today's 10 -> fires "11 reps = new best"
+        let beatCallout = try XCTUnwrap(Metrics.midSetCallout(
+            sessions: [prev],
+            active: active,
+            exerciseName: "Bench Press",
+            candidateKg: 75,
+            candidateReps: 11,
+            unit: .kg,
+            bodyweightKg: 76
+        ))
+        XCTAssertTrue(beatCallout.contains("11 reps = new best"), "Expected 11 reps = new best, got: \(beatCallout)")
+    }
+
+    // MARK: - Review Fix 5: Mid-set callout 500-workout timing & CalloutBaseline cache parity
+    @MainActor
+    func testFix5_MidSetCallout500WorkoutsBenchmarkAndCache() {
+        let now = nowMs()
+        let lifts = ["Bench Press", "Overhead Press", "Barbell row", "Back squat", "Romanian deadlift"]
+        let sessions500: [Session] = (0..<500).map { i in
+            let ts = now - Int64(500 - i) * 86_400_000
+            let exs = lifts.enumerated().map { idx, name in
+                let kg = Double(50 + idx * 10 + (i % 10))
+                return Exercise(name: name, sets: [
+                    TrainingSet(kg: kg, reps: 8, rir: 2, done: true),
+                    TrainingSet(kg: kg, reps: 8, rir: 1, done: true),
+                    TrainingSet(kg: kg, reps: 7, rir: 1, done: true),
+                ])
+            }
+            return Session(id: "bench_\(i)", splitId: "sp_b", name: "Full", exercises: exs, startedAt: ts, finishedAt: ts + 3_600_000)
+        }
+
+        let t0 = CFAbsoluteTimeGetCurrent()
+        let uncached = Metrics.midSetCallout(
+            sessions: sessions500,
+            exerciseName: "Bench Press",
+            candidateKg: 59,
+            candidateReps: 9,
+            unit: .kg,
+            bodyweightKg: 76
+        )
+        let uncachedMs = (CFAbsoluteTimeGetCurrent() - t0) * 1000.0
+
+        let baseline = Metrics.CalloutBaseline(sessions: sessions500, bodyweightKg: 76)
+        let t1 = CFAbsoluteTimeGetCurrent()
+        let cached = Metrics.midSetCallout(
+            sessions: sessions500,
+            exerciseName: "Bench Press",
+            candidateKg: 59,
+            candidateReps: 9,
+            unit: .kg,
+            bodyweightKg: 76,
+            baseline: baseline
+        )
+        let cachedMs = (CFAbsoluteTimeGetCurrent() - t1) * 1000.0
+
+        print(String(format: "BENCH_CALLOUT_500: uncached=%.2fms cached=%.2fms", uncachedMs, cachedMs))
+        XCTAssertEqual(cached, uncached, "Cached baseline must produce identical callout to uncached scan")
+        XCTAssertEqual(cached, "9 reps = new best")
+        XCTAssertLessThan(cachedMs, 5.0, "Cached midSetCallout with 500 workouts must stay under 5ms (got \(cachedMs)ms)")
+        XCTAssertLessThan(cachedMs, uncachedMs / 3.0, "Cached lookup must be at least 3x faster than uncached scan (cached=\(cachedMs)ms uncached=\(uncachedMs)ms)")
     }
 
     // MARK: - Feature #5: Share from Complete keeps Dark default, shows Photo row, switches to Clear on photo & back on remove

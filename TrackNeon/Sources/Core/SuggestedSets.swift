@@ -227,4 +227,72 @@ enum SuggestedSets {
         }
         return Set(newest.compactMap { $0.value.zero ? $0.key : nil })
     }
+
+    /// Single source of truth for grey set hints and Lock-Screen "Log set" numbers.
+    /// Both `WorkoutViewController` and `RestTimer.nextLoggableSet` read from this so they can never disagree.
+    struct HintContext {
+        let previousSession: Session?
+        let newestByKey: [String: Exercise]
+        let loggedBody: Set<String>
+
+        init(sessions: [Session], splitId: String) {
+            self.previousSession = TrainingEngine.latestSplitSession(sessions, splitId: splitId)
+            self.loggedBody = SuggestedSets.loggedBodyOnly(sessions)
+            var newest: [String: Exercise] = [:]
+            for s in sessions {
+                for ex in s.exercises {
+                    let k = LiftDetection.shared.exerciseKey(ex.name)
+                    if newest[k] == nil { newest[k] = ex }
+                }
+            }
+            self.newestByKey = newest
+        }
+
+        func lastExercise(for ex: Exercise) -> Exercise? {
+            if ex.was != nil { return newestByKey[LiftDetection.shared.exerciseKey(ex.name)] }
+            return previousSession?.exercises.first {
+                $0.id == ex.id || LiftDetection.shared.exerciseKey($0.name) == LiftDetection.shared.exerciseKey(ex.name)
+            }
+        }
+
+        func lastSet(for ex: Exercise, at idx: Int) -> TrainingSet? {
+            guard let sets = lastExercise(for: ex)?.sets else { return nil }
+            if idx < sets.count { return sets[idx] }
+            return ex.sets[idx].side != nil ? nil : sets.last
+        }
+
+        func isRepsOnly(_ name: String) -> Bool {
+            LiftDetection.shared.isBodyOnly(name)
+                || (loggedBody.contains(LiftDetection.shared.nameKey(name)) && !LiftDetection.shared.isBodyweight(name))
+        }
+
+        func step(for ex: Exercise, sessions: [Session], active: Session, settings: Settings) -> Double {
+            let exKey = LiftDetection.shared.exerciseKey(ex.name)
+            let legacyKey = LiftDetection.shared.nameKey(ex.name)
+            if let custom = settings.steps?[exKey] ?? settings.steps?[legacyKey] { return custom }
+            let currentKg = ex.sets.compactMap(\.kg).last ?? lastExercise(for: ex)?.sets.compactMap(\.kg).last
+            return SuggestedSets.weightStep(sessions: sessions, active: active, name: ex.name, unit: settings.unit, currentKg: currentKg)
+        }
+
+        func target(
+            for ex: Exercise,
+            at idx: Int,
+            sessions: [Session],
+            active: Session,
+            settings: Settings,
+            stepOverride: Double? = nil
+        ) -> SuggestedSets.Target? {
+            guard settings.resolvedSuggest else { return nil }
+            let stepVal = stepOverride ?? step(for: ex, sessions: sessions, active: active, settings: settings)
+            return SuggestedSets.targetForSet(
+                exercise: ex,
+                index: idx,
+                lastSessionSet: lastSet(for: ex, at: idx),
+                step: stepVal,
+                repGoal: settings.resolvedRepGoal,
+                adapt: settings.adapt == true,
+                bodyOnly: isRepsOnly(ex.name)
+            )
+        }
+    }
 }
