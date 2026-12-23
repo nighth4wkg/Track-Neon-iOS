@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.191",
+          "buildVersion": "191",
+          "date": "2026-12-23T09:47:16Z",
+          "localizedDescription": "New tutorial, medal badges and a coloured body on Rank, now with Core",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.191/TrackNeon.ipa",
+          "size": 1954693,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.160",
           "buildVersion": "160",
           "date": "2026-12-17T11:00:32Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Fix boundary timestamp and quoted Hevy CSV date in PropertyAndInvariantTests",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.123/TrackNeon.ipa",
           "size": 1832170,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.119",
-          "buildVersion": "119",
-          "date": "2026-12-13T09:47:06Z",
-          "localizedDescription": "Add Dynamic Type, tokenize Launch Intro + Widget, split 3 large screens, unify SlidingKnobDriver + SetColumnHeaderView",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.119/TrackNeon.ipa",
-          "size": 1822565,
           "minOSVersion": "26.0"
         }
       ],
