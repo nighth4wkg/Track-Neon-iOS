@@ -36,10 +36,17 @@ final class TutorialViewController: UIViewController {
             case .done:         (5, 1)
             }
         }
+
+        /// Where the back button goes. A rest that is over can't be shown again, so Finish goes back to the last box.
+        var previous: Step? {
+            self == .finish ? .effort : Step(rawValue: rawValue - 1)
+        }
     }
 
     /// How long a step's target may be missing before the tutorial steps aside.
     private static let grace: CFTimeInterval = 0.6
+    /// How long a tip that explains stays before the next one says what to tap.
+    private static let readTime: CFTimeInterval = 3
     private static let barCount = 6
     /// The bars' row; the app starts below it.
     private static let barsHeight = Tokens.Size.control + 2 * Tokens.Space.s2
@@ -48,13 +55,13 @@ final class TutorialViewController: UIViewController {
     private let barsStack = UIStackView()
     private var barFills: [UIView] = []
     private var barWidthConstraints: [NSLayoutConstraint] = []
+    private let backBtn = CloseButton(accessibilityLabel: "Previous step", icon: "chevron.left")
     private let skipBtn = CloseButton(accessibilityLabel: "Skip tutorial")
+    private lazy var barsFromEdge = barsStack.leadingAnchor.constraint(equalTo: topBar.leadingAnchor, constant: Tokens.Space.s4)
+    private lazy var barsFromBack = barsStack.leadingAnchor.constraint(equalTo: backBtn.trailingAnchor, constant: Tokens.Space.s3)
 
     private let demoTabs = RootTabController()
-    private lazy var demoNav: TrackNavigationController = TrackNavigationController(rootViewController: TutorialWelcomeViewController { [weak self] in
-        guard let self else { return }
-        self.demoNav.setViewControllers([self.demoTabs], animated: true)
-    })
+    private lazy var demoNav = TrackNavigationController(rootViewController: makeWelcome())
     private let letsGoBtn = PillButton(style: .primary, title: "Let’s go")
 
     private let overlay = TutorialOverlayController()
@@ -64,6 +71,9 @@ final class TutorialViewController: UIViewController {
     private var step: Step = .welcome
     private var stepStart: CFTimeInterval = 0
     private var hasScrolled = false
+    private var sawSheet = false
+    /// The practice data as each step began, so going back undoes what came after.
+    private var began: [Step: Training] = [:]
     private var missingSince: CFTimeInterval?
     private var displayLink: CADisplayLink?
     private var isFinishing = false
@@ -158,16 +168,19 @@ final class TutorialViewController: UIViewController {
             barsStack.addArrangedSubview(track)
         }
 
+        backBtn.addAction(UIAction { [weak self] _ in self?.goBack() }, for: .touchUpInside)
         skipBtn.addAction(UIAction { [weak self] _ in self?.finishTutorial() }, for: .touchUpInside)
 
         topBar.addSubview(barsStack)
+        topBar.addSubview(backBtn)
         topBar.addSubview(skipBtn)
         NSLayoutConstraint.activate([
+            backBtn.leadingAnchor.constraint(equalTo: topBar.leadingAnchor, constant: Tokens.Space.s4),
+            backBtn.centerYAnchor.constraint(equalTo: skipBtn.centerYAnchor),
             skipBtn.trailingAnchor.constraint(equalTo: topBar.trailingAnchor, constant: -Tokens.Space.s4),
             // Its last stretch fades, so the page slides under it without a hard edge.
             topBar.bottomAnchor.constraint(equalTo: skipBtn.bottomAnchor, constant: Tokens.Space.s2 + Tokens.Space.s4),
 
-            barsStack.leadingAnchor.constraint(equalTo: topBar.leadingAnchor, constant: Tokens.Space.s4),
             barsStack.trailingAnchor.constraint(equalTo: skipBtn.leadingAnchor, constant: -Tokens.Space.s3),
             barsStack.centerYAnchor.constraint(equalTo: skipBtn.centerYAnchor),
         ])
@@ -183,6 +196,13 @@ final class TutorialViewController: UIViewController {
             topBar.trailingAnchor.constraint(equalTo: host.trailingAnchor),
             skipBtn.topAnchor.constraint(equalTo: host.safeAreaLayoutGuide.topAnchor, constant: Tokens.Space.s2),
         ])
+    }
+
+    private func makeWelcome() -> UIViewController {
+        TutorialWelcomeViewController { [weak self] in
+            guard let self else { return }
+            self.demoNav.setViewControllers([self.demoTabs], animated: true)
+        }
     }
 
     private func setupEmbeddedApp() {
@@ -211,9 +231,11 @@ final class TutorialViewController: UIViewController {
     private func enter(_ next: Step) {
         guard next != step else { return }
         step = next
+        began[next] = TrackStore.shared.state
         stepStart = CACurrentMediaTime()
         missingSince = nil
         hasScrolled = false
+        sawSheet = false
         updateBars(animated: true)
         if next == .complete {
             // Continue slides back to Progress, and Rank is built before it's opened.
@@ -228,6 +250,54 @@ final class TutorialViewController: UIViewController {
                 self.showLetsGo()
             }
         }
+    }
+
+    /// One step back, with the practice data as it was then.
+    private func goBack() {
+        if let sheet = presentedViewController {
+            sheet.dismiss(animated: true)
+            return
+        }
+        guard let target = step.previous, demoNav.transitionCoordinator == nil else { return }
+        Haptics.tap()
+        if step == .reps || step == .effort {
+            // Same set: the box before it, still filled in. `advanceTyping` sees which box is open.
+            let fields = setOneFields()
+            let box = target.rawValue - Step.weight.rawValue
+            if fields.indices.contains(box) { fields[box].becomeFirstResponder() }
+            return
+        }
+        view.endEditing(true)
+        // The page that slides away must not redraw itself with the older data.
+        if let page = demoNav.topViewController, page !== demoTabs, target != .effort,
+           let still = page.view.snapshotView(afterScreenUpdates: false) {
+            page.view.addSubview(still)
+        }
+        if [.addSplit, .startWorkout, .effort, .finish].contains(target), let then = began[target] {
+            TrackStore.shared.beginDemo(then)
+        }
+        let s = TrackStore.shared.state
+        switch target {
+        case .welcome:
+            demoNav.slideBack(to: [makeWelcome()])
+        case .addSplit:
+            demoTabs.selectTab(0, animated: false)
+            demoNav.slideBack(to: [demoTabs])
+        case .startWorkout:
+            guard let split = s.splits.first else { return }
+            demoNav.slideBack(to: [demoTabs, SplitViewController(splitId: split.id)])
+        case .finish:
+            demoNav.slideBack(to: [demoTabs, WorkoutViewController()])
+        case .complete:
+            guard let session = s.sessions.first else { return }
+            demoNav.slideBack(to: [demoTabs, CompleteViewController(sessionId: session.id)])
+        case .openRank:
+            hideLetsGo()
+            demoTabs.selectTab(2, animated: true)
+        case .weight, .reps, .effort, .rest, .done:
+            break // the workout is still on screen
+        }
+        enter(target)
     }
 
     /// Reads the real app (store + screens) and moves to the step it shows.
@@ -287,6 +357,7 @@ final class TutorialViewController: UIViewController {
         let moving = demoNav.transitionCoordinator != nil || presentedViewController?.transitionCoordinator != nil
         // A sheet (the app's Finish question, a badge) is the user's: step aside until it closes.
         let sheetUp = presentedViewController.map { !$0.isBeingDismissed } ?? false
+        if sheetUp { sawSheet = true }
         if !moving, !sheetUp { advance() }
         let now = CACurrentMediaTime()
         let focus = moving || sheetUp ? nil : resolve(now)
@@ -329,9 +400,14 @@ final class TutorialViewController: UIViewController {
 
         case .complete:
             // The badge and its gold dots play first.
-            guard now - stepStart > Motion.travel * 4, let next = pill("Continue"),
+            let shown = now - stepStart - Motion.travel * 4
+            guard shown > 0, let next = pill("Continue"),
                   let badge = find(in: stage, { $0.accessibilityIdentifier == "newBadges" }) else { return nil }
             bringIntoView(badge)
+            // Opening the badge says more than the tip does, so then only the way on is left to say.
+            if sawSheet || shown > Self.readTime {
+                return TutorialFocus(lit: [part(next), part(badge, Tokens.Radius.card)], tip: "Tap Continue", tipAbove: true)
+            }
             return TutorialFocus(lit: [part(badge, Tokens.Radius.card), part(next)], tip: "Your first real workout earns this", tipAbove: false)
 
         case .openRank:
@@ -342,6 +418,9 @@ final class TutorialViewController: UIViewController {
 
         case .done:
             guard !letsGoBtn.isHidden, let body = find(in: stage, { $0 is BodyView }), let card = surface(around: body) else { return nil }
+            if now - stepStart > Self.readTime + Motion.travel {
+                return TutorialFocus(lit: [part(letsGoBtn), part(card, Tokens.Radius.card)], tip: "Tap Let’s go", tipAbove: true)
+            }
             return TutorialFocus(lit: [part(card, Tokens.Radius.card), part(letsGoBtn)], x: rect(body).midX, tip: "Every muscle earns a rank", tipAbove: false)
         }
     }
@@ -450,17 +529,24 @@ final class TutorialViewController: UIViewController {
             c.isActive = true
             barWidthConstraints[i] = c
         }
+        let canGoBack = step.previous != nil
+        (canGoBack ? barsFromEdge : barsFromBack).isActive = false
+        (canGoBack ? barsFromBack : barsFromEdge).isActive = true
         barsStack.accessibilityLabel = "Tutorial, part \(bar + 1) of \(Self.barCount)"
         if animated {
-            Motion.animate(Motion.standard) { self.topBar.layoutIfNeeded() }
+            Motion.animate(Motion.standard) {
+                self.backBtn.alpha = canGoBack ? 1 : 0
+                self.topBar.layoutIfNeeded()
+            }
         } else {
+            backBtn.alpha = canGoBack ? 1 : 0
             topBar.layoutIfNeeded()
         }
     }
 
     private func showLetsGo() {
         let nav = demoTabs.navPill
-        Motion.fade(Motion.fast, animations: { nav.alpha = 0 }, completion: { nav.isHidden = true })
+        Motion.fade(Motion.fast, animations: { nav.alpha = 0 }, completion: { nav.isHidden = self.step == .done })
         letsGoBtn.isHidden = false
         letsGoBtn.alpha = 0
         letsGoBtn.transform = CGAffineTransform(translationX: 0, y: Tokens.Space.s4)
@@ -468,6 +554,15 @@ final class TutorialViewController: UIViewController {
             self.letsGoBtn.alpha = 1
             self.letsGoBtn.transform = .identity
         }
+    }
+
+    private func hideLetsGo() {
+        let nav = demoTabs.navPill
+        nav.isHidden = false
+        Motion.fade(Motion.fast, animations: {
+            nav.alpha = 1
+            self.letsGoBtn.alpha = 0
+        }, completion: { self.letsGoBtn.isHidden = self.step != .done })
     }
 
     private func finishTutorial() {
@@ -503,7 +598,7 @@ final class TutorialViewController: UIViewController {
         return demo
     }
 
-    /// Over 8 bench reps is too light to rank, and the last page must show a rank: then the practice set becomes 60 kg × 8.
+    /// A bench press without weight never ranks, and the last page must show a rank: then the practice set becomes 60 kg × 8.
     nonisolated static func withRankedChest(_ state: Training) -> Training {
         guard let bodyweight = state.settings.bodyweight, state.sessions.first?.exercises.first?.sets.isEmpty == false,
               !MuscleRanks.compute(state.sessions, bodyweightKg: bodyweight).contains(where: { $0.best != nil }) else { return state }
@@ -540,6 +635,9 @@ private struct TutorialFocus: Equatable {
 
 /// Passes every touch the guide doesn't keep down to the app's window.
 private final class TutorialOverlayWindow: UIWindow {
+    /// A tap on the back button must not take the keyboard away from the app's own boxes.
+    override var canBecomeKey: Bool { false }
+
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let hit = super.hitTest(point, with: event)
         return hit === rootViewController?.view ? nil : hit

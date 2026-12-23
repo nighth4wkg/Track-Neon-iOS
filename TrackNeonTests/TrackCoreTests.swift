@@ -66,6 +66,23 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertEqual(backoffTarget?.kg, 36)
         XCTAssertEqual(backoffTarget?.rule, .backoff)
 
+        // Nothing left (0 RIR) without Auto back-off -> the same reps again, with weight or without; reps left -> +1
+        func nextToday(kg: Double, reps: Int, rir: Int) -> SuggestedSets.Target? {
+            let ex = Exercise(name: "Pull-up", sets: [
+                TrainingSet(kg: kg, reps: reps, rir: rir, done: true),
+                TrainingSet(kg: nil, reps: nil, rir: nil, done: false),
+            ])
+            return SuggestedSets.targetForSet(exercise: ex, index: 1, lastSessionSet: nil, step: 2.5, repGoal: 12, bodyOnly: kg == 0)
+        }
+        for (kg, reps) in [(80.0, 9), (0, 9), (0, 14)] {
+            let empty = nextToday(kg: kg, reps: reps, rir: 0)
+            XCTAssertEqual(empty?.kg, kg)
+            XCTAssertEqual(empty?.reps, reps, "\(kg) kg × \(reps) with nothing left")
+            XCTAssertEqual(empty?.rule, .same)
+            XCTAssertEqual(nextToday(kg: kg, reps: reps, rir: 1)?.reps, reps + 1, "\(kg) kg × \(reps) with 1 left")
+        }
+        XCTAssertEqual(nextToday(kg: 80, reps: 12, rir: 0)?.kg, 82.5, "Reaching the goal still adds weight")
+
         // Unilateral L/R: 1L done -> 1R matches 1L; both 1L & 1R hit goal -> 2L bumps +step
         let exSides = Exercise(name: "Machine Bicep Curl", sets: [
             TrainingSet(kg: 46, reps: 10, rir: 2, done: true, side: .left),
@@ -117,6 +134,43 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(chest?.rank ?? 0, 2)
     }
 
+    func testWorkoutRanksSayWhatTheWorkoutDid() throws {
+        func workout(_ id: String, _ lifts: [(name: String, kg: Double, reps: Int)], at: Int64) -> Session {
+            Session(id: id, splitId: "sp", name: "Day", exercises: lifts.map {
+                Exercise(name: $0.name, sets: [TrainingSet(kg: $0.kg, reps: $0.reps, rir: 1, done: true)])
+            }, startedAt: at - 1, finishedAt: at)
+        }
+        func said(_ lifts: [(name: String, kg: Double, reps: Int)], after earlier: [(name: String, kg: Double, reps: Int)] = [], bodyweight: Double? = 80) throws -> String {
+            let now = workout("now", lifts, at: 20)
+            // A later workout must not count as something held before
+            let all = [workout("later", [("Bench press", 200, 8)], at: 30), now, workout("before", earlier, at: 10)]
+            let ranks = try XCTUnwrap(MuscleRanks.workoutRanks(now, sessions: all, bodyweightKg: bodyweight))
+            let title = ranks.title + (ranks.rise?.after.map { " \(MuscleRanks.ranks[$0])" } ?? "")
+            for word in ranks.line where word.rank != nil {
+                XCTAssertEqual(word.text, MuscleRanks.ranks[word.rank!])
+            }
+            return "\(title) | \(ranks.line.map(\.text).joined())"
+        }
+        let push: [(name: String, kg: Double, reps: Int)] = [("Bench press", 85, 8), ("Overhead press", 50, 8), ("Barbell curl", 32.5, 10)]
+
+        XCTAssertEqual(try said(push, after: push), "Chest, shoulders, arms | Solid")
+        XCTAssertEqual(try said([("Barbell row", 100, 8)], after: push + [("Barbell row", 60, 8)]), "Back is Strong | Up from Solid")
+        XCTAssertEqual(try said([("Overhead press", 65, 8)], after: push), "Shoulders are Strong | Up from Solid")
+        XCTAssertEqual(try said([("Barbell row", 100, 8)], after: push), "Back is Strong | First time ranked")
+        XCTAssertEqual(try said(push + [("Barbell row", 100, 8)], after: [("Back squat", 60, 8), ("Bench press", 85, 8)]), "3 new ranks | Back Strong, shoulders Solid, arms Solid")
+        XCTAssertEqual(try said([("Bench press", 85, 8)]), "Your first rank | Solid")
+        XCTAssertEqual(try said(push + [("Back squat", 60, 8)]), "Your first ranks | Solid and Novice")
+        XCTAssertEqual(try said(push, bodyweight: nil), "Unlock your ranks | Add your bodyweight")
+        XCTAssertEqual(try said([("Plank", 0, 1)], after: push), "Core | Unranked")
+        let full: [(name: String, kg: Double, reps: Int)] = push + [("Back squat", 60, 8), ("Barbell row", 100, 8)]
+        XCTAssertEqual(try said(full, after: full), "Trained today | Strong, Solid and Novice")
+
+        XCTAssertNil(MuscleRanks.workoutRanks(workout("now", [("Mystery thing", 20, 8)], at: 20), sessions: [], bodyweightKg: 80))
+        var untouched = workout("now", push, at: 20)
+        untouched.exercises[0].sets[0].done = false
+        XCTAssertEqual(MuscleRanks.workoutRanks(untouched, sessions: [], bodyweightKg: 80)?.muscles.map(\.name), ["Shoulders", "Arms"], "An exercise without a done set was not trained")
+    }
+
     func testWeightedCoreRanksFromOneRepAndHoldsNeverDo() throws {
         let ld = LiftDetection.shared
         func core(_ name: String, kg: Double?, reps: Int, choices: [String: String] = [:]) throws -> MuscleRank {
@@ -159,13 +213,33 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertNotNil(try core("Mystery ab thing", kg: 40, reps: 15, choices: byHand).best)
         XCTAssertNil(try core("Mystery ab thing", kg: 0, reps: 15, choices: byHand).best)
 
-        // The other muscles keep their 8-rep limit
-        let bench = Session(id: "s_bench", splitId: "sp", name: "Push", exercises: [
-            Exercise(name: "Bench press", sets: [TrainingSet(kg: 60, reps: 9, rir: 0, done: true)]),
-        ], startedAt: 1, finishedAt: 2)
-        let chest = try XCTUnwrap(MuscleRanks.compute([bench], bodyweightKg: 80).first { $0.muscle == "Chest" })
-        XCTAssertNil(chest.best)
-        XCTAssertEqual(MuscleRanks.unrankedHint(chest), "Log 8 reps or fewer")
+    }
+
+    func testLongSetsRankAsTheMostRepsThatCount() throws {
+        func rank(_ name: String, _ muscle: String, kg: Double, reps: Int) throws -> MuscleRank {
+            let done = Session(id: "s_long", splitId: "sp", name: "Long", exercises: [
+                Exercise(name: name, sets: [TrainingSet(kg: kg, reps: reps, rir: 0, done: true)]),
+            ], startedAt: 1, finishedAt: 2)
+            return try XCTUnwrap(MuscleRanks.compute([done], bodyweightKg: 80).first { $0.muscle == muscle })
+        }
+        for (name, muscle, kg, most) in [("Bench press", "Chest", 60.0, 8), ("Pull-up", "Back", 0, 12)] {
+            let capped = try rank(name, muscle, kg: kg, reps: most)
+            let long = try rank(name, muscle, kg: kg, reps: most + 7)
+            XCTAssertEqual(long.best?.reps, most + 7, name)
+            XCTAssertEqual(long.rank, capped.rank, name)
+            XCTAssertEqual(long.progress, capped.progress, name)
+            XCTAssertEqual(long.next?.reps, most, name)
+            XCTAssertLessThan(try rank(name, muscle, kg: kg, reps: most - 1).progress, capped.progress, name)
+        }
+    }
+
+    func testSamePointIsOnePeriodEarlier() {
+        func at(_ month: Int, _ day: Int) -> Int64 {
+            Int64(Calendar.current.date(from: DateComponents(year: 2026, month: month, day: day, hour: 18))!.timeIntervalSince1970 * 1000)
+        }
+        XCTAssertEqual(Metrics.samePoint(before: at(4, 10), .day), at(4, 9))
+        XCTAssertEqual(Metrics.samePoint(before: at(4, 10), .weekOfYear), at(4, 3))
+        XCTAssertEqual(Metrics.samePoint(before: at(3, 31), .month), at(2, 28), "A shorter month ends on its last day")
     }
 
     func testDailyXPCapAndLevelProgression() {

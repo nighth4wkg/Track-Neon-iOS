@@ -160,6 +160,9 @@ enum Tokens {
         static let liftRadius: CGFloat = 16
         static let liftOffset = CGSize(width: 0, height: 8)
         static let liftZ: CGFloat = 10
+        /// Page colour round a floating bar, so what is behind it fades out.
+        static let barRadius: CGFloat = 8
+        static let barSpread: CGFloat = 6
         static let edgeOpacity: Float = 0.4
         static let edgeRadius: CGFloat = 24
         static let edgeOffset = CGSize(width: -8, height: 0)

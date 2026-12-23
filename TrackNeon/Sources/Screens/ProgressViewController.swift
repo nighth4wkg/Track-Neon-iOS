@@ -434,7 +434,14 @@ final class ProgressViewController: UIViewController {
         let lastIdx = max(0, bars.count - 1)
         let activeIdx = (selectedBarIndex != nil && selectedBarIndex! < bars.count) ? selectedBarIndex! : lastIdx
         let activeBar = bars[activeIdx]
-        let prevBarVal = activeIdx > 0 ? bars[activeIdx - 1].value : 0
+        let unfinished = activeIdx == lastIdx
+        let prevBarVal: Double = {
+            guard activeIdx > 0 else { return 0 }
+            guard unfinished else { return bars[activeIdx - 1].value }
+            let unit: Calendar.Component = switch period { case .day: .day; case .week: .weekOfYear; case .month: .month }
+            let from = buckets[activeIdx - 1].from, until = Metrics.samePoint(before: now, unit)
+            return amount(sessions.filter { s in s.finishedAt.map { $0 >= from && $0 <= until } ?? false })
+        }()
         let pct: Int? = prevBarVal > 0 ? Int(((activeBar.value - prevBarVal) / prevBarVal * 100).rounded()) : nil
 
         let unitLabel: String = measure == .volume ? unit.rawValue : (measure == .sets ? "sets" : (measure == .workouts ? "workouts" : "min"))
@@ -466,7 +473,7 @@ final class ProgressViewController: UIViewController {
             } else {
                 prevName = "prev"
             }
-            deltaText = "\(pct < 0 ? "−" : "+")\(abs(pct))% vs \(prevName)"
+            deltaText = "\(pct < 0 ? "−" : "+")\(abs(pct))% vs \(prevName)\(unfinished ? " by now" : "")"
             deltaColor = pct >= 0 ? Tokens.Color.green : Tokens.Color.red
         } else {
             deltaText = ""
@@ -498,7 +505,9 @@ final class ProgressViewController: UIViewController {
         topRow.axis = .horizontal
         topRow.alignment = .center
 
-        let deltaLbl = makeLabel(deltaText, font: Tokens.Font.t12, color: deltaColor, lines: 1)
+        let deltaLbl = makeLabel(deltaText, font: Tokens.Font.t12, color: deltaColor, lines: 2)
+        deltaLbl.textAlignment = .right
+        valLbl.setContentCompressionResistancePriority(.required, for: .horizontal)
         deltaLbl.setContentHuggingPriority(.required, for: .horizontal)
         let valRow = UIStackView(arrangedSubviews: [valLbl, UIView(), deltaLbl])
         valRow.axis = .horizontal
@@ -714,7 +723,7 @@ final class XpHelpSheetController: TrackSheetController {
             rules.addRow(ListRowButton(title: title, value: val, valueColor: Tokens.Color.green))
         }
         if let latest = prog.rewards.last {
-            rules.addRow(ListRowButton(title: "Latest workout", value: "+\(latest.earned) XP", valueColor: Tokens.Color.green))
+            rules.addRow(ListRowButton(title: "Latest workout", value: "+\(Format.number(latest.earned)) XP", valueColor: Tokens.Color.green))
         }
 
         bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))

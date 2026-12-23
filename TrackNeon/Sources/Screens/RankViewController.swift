@@ -460,11 +460,15 @@ final class RankViewController: UIViewController {
         return form
     }
 
-    private func openBodyweightSheet() {
+    static func makeBodyweightSheet() -> TrackSheetController {
         let sheet = TrackSheetController(title: "Bodyweight")
         sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
-        sheet.bodyStack.addArrangedSubview(Self.makeBodyweightForm { [weak sheet] in sheet?.dismiss(animated: true) })
-        present(sheet, animated: true)
+        sheet.bodyStack.addArrangedSubview(makeBodyweightForm { [weak sheet] in sheet?.dismiss(animated: true) })
+        return sheet
+    }
+
+    private func openBodyweightSheet() {
+        present(Self.makeBodyweightSheet(), animated: true)
     }
 
     private func openCountsForSheet(_ row: CountedName) {

@@ -193,6 +193,10 @@ enum SuggestedSets {
             if adapt && !held && minRir <= hard && reps < repGoal {
                 return Target(kg: max(0, round2(kg - step)), reps: reps, rir: aim, rule: .backoff)
             }
+            // Nothing left (0 RIR) -> the same reps again, never one more
+            if minRir <= hard && (held || reps < repGoal) {
+                return Target(kg: kg, reps: reps, rir: aim, rule: .same)
+            }
             // Auto-increase weight: hit rep goal today -> bump weight by +1 step immediately
             if reps >= repGoal {
                 if !held {

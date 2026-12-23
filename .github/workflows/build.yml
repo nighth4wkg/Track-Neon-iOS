@@ -5,30 +5,23 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+# Separate Macs work side by side; a release waits for all of them.
+# When GitHub had no Mac for one: `gh run rerun <run> --failed` repeats only that one.
+permissions:
+  contents: read
+
 jobs:
-  build-and-test:
+  tests-and-ipa:
+    name: Tests and app file
     runs-on: macos-15
-    permissions:
-      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Select newest Xcode & show environment
-        run: |
-          ls -d /Applications/Xcode*.app
-          NEWEST=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
-          sudo xcode-select -s "$NEWEST/Contents/Developer"
-          xcodebuild -version
-          xcrun simctl list devices available | grep -E "iPhone 16|iPhone" | head -20
-
-      - name: Install XcodeGen
-        run: brew install xcodegen
-
-      - name: Generate Xcode project
-        run: xcodegen generate
+      - name: Set up the Mac
+        uses: ./.github/actions/setup-mac
 
       - name: Lint
         run: python3 scripts/dev.py lint
@@ -70,31 +63,6 @@ jobs:
             CODE_SIGNING_ALLOWED=NO
           ls -la /tmp/track-neon-shots || true
 
-      # The full tour (~5 min) runs only when asked: "[tour]" in the commit message, or a manual run.
-      # Every push still builds and runs the unit tests, which cover what each change adds or fixes.
-      - name: Run UI Screenshot Tour (iPhone 16)
-        if: contains(github.event.head_commit.message, '[tour]') || github.event_name == 'workflow_dispatch'
-        timeout-minutes: 30
-        run: |
-          SIM=$(xcrun simctl list devices available | grep "iPhone 16 (" | tail -1 | sed -E 's/.*\(([0-9A-F-]+)\).*/\1/')
-          mkdir -p /tmp/track-neon-shots
-          # Film the whole tour, so motion can be checked too. Job control (set -m) lets the recorder get its stop signal.
-          xcrun simctl bootstatus "$SIM" -b
-          set -m
-          xcrun simctl io "$SIM" recordVideo --codec h264 --force /tmp/track-neon-shots/tour.mp4 &
-          REC=$!
-          RESULT=0
-          xcodebuild test \
-            -project TrackNeon.xcodeproj \
-            -scheme TrackNeon \
-            -destination "platform=iOS Simulator,id=$SIM" \
-            -only-testing:TrackNeonUITests \
-            CODE_SIGNING_ALLOWED=NO || RESULT=$?
-          kill -INT "$REC" || true
-          wait "$REC" || true
-          ls -la /tmp/track-neon-shots || true
-          exit $RESULT
-
       - name: Build Unsigned IPA (for SideStore)
         run: |
           xcodebuild build \
@@ -118,14 +86,101 @@ jobs:
           name: TrackNeon-IPA
           path: build/TrackNeon.ipa
 
+      - name: Upload iOS Screenshots
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-screenshots-tests
+          path: /tmp/track-neon-shots
+          if-no-files-found: warn
+
+  # The full tour runs only when asked: "[tour]" in the commit message, or a manual run.
+  # Every push still builds and runs the unit tests, which cover what each change adds or fixes.
+  tour:
+    name: Screens (${{ matrix.film }})
+    if: contains(github.event.head_commit.message, '[tour]') || github.event_name == 'workflow_dispatch'
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        # The first Mac runs the tests named below, the second every other one, so a new test is never left out.
+        include:
+          - film: tour-1
+            pick: only
+          - film: tour-2
+            pick: skip
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up the Mac
+        uses: ./.github/actions/setup-mac
+
+      - name: Run UI Screenshot Tour (iPhone 16)
+        timeout-minutes: 30
+        env:
+          PICK: ${{ matrix.pick }}
+        run: |
+          SIM=$(xcrun simctl list devices available | grep "iPhone 16 (" | tail -1 | sed -E 's/.*\(([0-9A-F-]+)\).*/\1/')
+          PICKED=()
+          for t in testTutorialTour testDemoTourScreenshots testKeyboardSheetsShots testEditWorkoutErrorShot; do
+            PICKED+=("-$PICK-testing:TrackNeonUITests/TourAndMotionTests/$t")
+          done
+          # "skip" runs the whole target except these four
+          if [ "$PICK" = skip ]; then PICKED+=("-only-testing:TrackNeonUITests"); fi
+          mkdir -p /tmp/track-neon-shots
+          # Film the whole tour, so motion can be checked too. Job control (set -m) lets the recorder get its stop signal.
+          xcrun simctl bootstatus "$SIM" -b
+          set -m
+          xcrun simctl io "$SIM" recordVideo --codec h264 --force "/tmp/track-neon-shots/${{ matrix.film }}.mp4" &
+          REC=$!
+          RESULT=0
+          xcodebuild test \
+            -project TrackNeon.xcodeproj \
+            -scheme TrackNeon \
+            -destination "platform=iOS Simulator,id=$SIM" \
+            "${PICKED[@]}" \
+            CODE_SIGNING_ALLOWED=NO || RESULT=$?
+          kill -INT "$REC" || true
+          wait "$REC" || true
+          ls -la /tmp/track-neon-shots || true
+          exit $RESULT
+
+      - name: Upload iOS Screenshots
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-screenshots-${{ matrix.film }}
+          path: /tmp/track-neon-shots
+          if-no-files-found: warn
+
+  release:
+    name: Release
+    needs: [tests-and-ipa, tour]
+    # A push without a tour skips that job, which must not stop the release; a failed or stopped job must.
+    if: github.ref == 'refs/heads/main' && !failure() && !cancelled()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download Unsigned IPA
+        uses: actions/download-artifact@v4
+        with:
+          name: TrackNeon-IPA
+          path: build
+
       - name: Publish Release & Update SideStore source.json
-        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           BUILD="${{ github.run_number }}"
           TAG="v1.0.${BUILD}"
-          SIZE=$(stat -f%z build/TrackNeon.ipa)
+          SIZE=$(stat -c%s build/TrackNeon.ipa)
           DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
           MSG=$(git log -1 --pretty=%s)
 
@@ -160,11 +215,3 @@ jobs:
           git add source.json
           git commit -m "Update SideStore source.json for $TAG [skip ci]"
           git push origin main
-
-      - name: Upload iOS Screenshots
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: ios-screenshots
-          path: /tmp/track-neon-shots
-          if-no-files-found: warn

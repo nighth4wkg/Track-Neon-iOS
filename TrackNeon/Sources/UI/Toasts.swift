@@ -4,6 +4,9 @@ import UIKit
 final class ToastWindow: UIWindow {
     weak var pillView: UIView?
 
+    /// A tap on Undo must not take the keyboard away from the app's own boxes.
+    override var canBecomeKey: Bool { false }
+
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         guard let pill = pillView, !pill.isHidden, pill.alpha > 0.01 else { return nil }
         let local = convert(point, to: pill)

@@ -125,7 +125,7 @@ extension WorkoutViewController {
         case .backoff: ruleText = "Rough set (0 RIR < \(repGoal)): −\(kgStr(step))"
         case .matchSide: ruleText = "Match other side"
         case .rep: ruleText = "Below \(repGoal) reps: +1 rep"
-        case .same: ruleText = "At max reps: same again"
+        case .same: ruleText = target.reps < Limits.reps ? "0 RIR: same reps again" : "At max reps: same again"
         }
 
         if let lkg = last.kg, let lreps = last.reps {

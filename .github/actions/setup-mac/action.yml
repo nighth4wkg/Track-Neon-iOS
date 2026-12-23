@@ -1,0 +1,21 @@
+name: Set up the Mac
+description: Newest Xcode, and the Xcode project made from project.yml
+runs:
+  using: composite
+  steps:
+    - name: Select newest Xcode & show environment
+      shell: bash
+      run: |
+        ls -d /Applications/Xcode*.app
+        NEWEST=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+        sudo xcode-select -s "$NEWEST/Contents/Developer"
+        xcodebuild -version
+        xcrun simctl list devices available | grep -E "iPhone 16|iPhone" | head -20
+
+    - name: Install XcodeGen
+      shell: bash
+      run: brew install xcodegen
+
+    - name: Generate Xcode project
+      shell: bash
+      run: xcodegen generate

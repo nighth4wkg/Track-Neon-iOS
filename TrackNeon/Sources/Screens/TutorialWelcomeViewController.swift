@@ -150,7 +150,7 @@ final class TutorialWelcomeViewController: UIViewController {
         hasPlayed = true
         guard !Motion.isReduced else { return }
         let climbs = Self.stepBack.indices.map { Motion.travel * (0.5 + 2.5 * Double($0)) }
-        Haptics.rise(from: climbs[0], hits: climbs.map { $0 + Motion.travel }, tail: Motion.travel)
+        Haptics.rise(hits: climbs.map { $0 + Motion.travel }, tail: Motion.travel * 2)
         for (i, delay) in climbs.enumerated() { after(delay) { $0.climb(i) } }
     }
 

@@ -266,7 +266,7 @@ final class PropertyAndInvariantTests: XCTestCase {
             var list = (0..<n).map { i -> MuscleRank in
                 let r = rng.int(in: 0...topIdx)
                 let p = r == topIdx ? 1.0 : rng.double(in: 0.0...0.99)
-                return MuscleRank(muscle: "M\(i)", rank: r, progress: p, best: dummyBest, next: nil, overCap: nil)
+                return MuscleRank(muscle: "M\(i)", rank: r, progress: p, best: dummyBest, next: nil)
             }
             let (ov1, pt1) = MuscleRanks.overallRank(list)
             XCTAssertGreaterThanOrEqual(ov1, 0)
@@ -278,7 +278,7 @@ final class PropertyAndInvariantTests: XCTestCase {
             let bumpIdx = rng.int(in: 0...(n - 1))
             if list[bumpIdx].rank < topIdx {
                 let cur = list[bumpIdx]
-                list[bumpIdx] = MuscleRank(muscle: cur.muscle, rank: cur.rank + 1, progress: cur.progress, best: cur.best, next: nil, overCap: nil)
+                list[bumpIdx] = MuscleRank(muscle: cur.muscle, rank: cur.rank + 1, progress: cur.progress, best: cur.best, next: nil)
                 let (ov2, pt2) = MuscleRanks.overallRank(list)
                 XCTAssertGreaterThanOrEqual(Double(ov2) + pt2 + 1e-9, Double(ov1) + pt1, "Overall rank must be monotone")
             }
@@ -916,6 +916,38 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertEqual(wvc.restBottomConstraint.constant, -(300 + Tokens.Space.s2), accuracy: 0.5, "viewDidLayoutSubviews must use Tokens.Space.s2, matching keyboardChanged")
     }
 
+    /// iOS posts the keyboard change from inside its own animation. The bar was last laid out for a rest,
+    /// so its buttons and width must already be right when it shows, not slide there.
+    @MainActor
+    func testKeyboardBarOpensWithItsButtonsInPlace() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        var st = Training.initial
+        st.active = Session(id: "sess_kb_open", splitId: "sp_open", name: "Push", exercises: [
+            Exercise(name: "Bench press", sets: [TrainingSet(kg: 80, reps: 8, rir: 1, done: false)])
+        ], startedAt: nowMs())
+        TrackStore.shared.commit { _ in st }
+
+        let wvc = WorkoutViewController()
+        let window = realWindow(wvc, width: 393)
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        let keys = CGRect(x: 0, y: window.bounds.height - 300, width: window.bounds.width, height: 300)
+        UIView.animate(withDuration: 1) {
+            NotificationCenter.default.post(name: UIResponder.keyboardWillChangeFrameNotification, object: nil, userInfo: [
+                UIResponder.keyboardFrameEndUserInfoKey: keys, UIResponder.keyboardAnimationDurationUserInfoKey: 0.25,
+            ])
+        }
+
+        let done = try XCTUnwrap(subviews(PillButton.self, in: wvc.restPill).last)
+        XCTAssertFalse(wvc.restPill.isHidden)
+        XCTAssertLessThan(done.convert(done.bounds, to: wvc.restPill).maxX, wvc.restPill.bounds.width, "Done sits inside the bar")
+        for view in [wvc.restPill, done] {
+            let sliding = (view.layer.animationKeys() ?? []).filter { $0.hasPrefix("bounds") || $0.hasPrefix("position") }
+            XCTAssertEqual(sliding, [], "The bar opens with its final shape")
+        }
+    }
+
     // MARK: - Batch Item 5: Lock-Screen Log set resolves shown numbers, logs set, starts rest, and hides when done
     @MainActor
     func testBatch5_LockScreenLogNextSet() throws {
@@ -991,7 +1023,7 @@ final class PropertyAndInvariantTests: XCTestCase {
             finishedAt: now - 82_800_000
         )
 
-        // Heavier than ever but still the same rank -> no callout (8 reps: sets above 8 are never ranked)
+        // Heavier than ever but still the same rank -> no callout
         let recordCallout = Metrics.midSetCallout(
             sessions: [prev],
             exerciseName: "Bench Press",
@@ -1466,10 +1498,91 @@ final class PropertyAndInvariantTests: XCTestCase {
         }
     }
 
+    /// Every state of the finish page on three phone widths: nothing cut, and a day without badges fits the screen.
+    @MainActor
+    func testFinishPageFitsInEveryState() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        let shotDir = URL(fileURLWithPath: "/tmp/track-neon-shots")
+        try? FileManager.default.createDirectory(at: shotDir, withIntermediateDirectories: true)
+
+        let day: Int64 = 86_400_000, start = nowMs() - 20 * day
+        func workout(_ n: Int, _ lifts: [(String, Double)]) -> Session {
+            Session(id: "finish_\(n)", splitId: "sp", name: "Push", exercises: lifts.map { name, kg in
+                Exercise(name: name, sets: (0..<3).map { _ in TrainingSet(kg: kg, reps: 8, rir: 1, done: true) })
+            }, startedAt: start + Int64(n) * day, finishedAt: start + Int64(n) * day + 3_360_000)
+        }
+        let push: [(String, Double)] = [("Bench press", 85), ("Overhead press", 50), ("Barbell curl", 32.5)]
+        let before = (1...7).map { workout($0, push) }
+        let states: [(name: String, sessions: [Session], bodyweight: Double?, title: String, word: String?)] = [
+            ("normal", before + [workout(8, push)], 80, "Chest, shoulders, arms", nil),
+            ("rank-up", before + [workout(8, [("Overhead press", 65)])], 80, "Shoulders are", "Strong"),
+            ("no-bodyweight", [workout(1, push)], nil, "Unlock your ranks", nil),
+            ("first", [workout(1, push)], 80, "Your first ranks", nil),
+        ]
+        for state in states {
+            var st = Training.initial
+            st.sessions = state.sessions
+            st.settings.bodyweight = state.bodyweight
+            TrackStore.shared.commit { _ in st }
+            let pages = [CGFloat(320), 375, 393].map { width -> (CGFloat, CompleteViewController, UIWindow) in
+                let page = CompleteViewController(sessionId: state.sessions.last!.id)
+                return (width, page, realWindow(page, width: width))
+            }
+            defer { pages.forEach { $0.2.isHidden = true } }
+            // Past the entrance, the hold and the swap to the new rank
+            RunLoop.main.run(until: Date().addingTimeInterval(2))
+
+            for (width, page, win) in pages {
+                let at = "\(state.name) at \(Int(width))"
+                let shot = UIGraphicsImageRenderer(bounds: win.bounds).pngData { _ in _ = win.drawHierarchy(in: win.bounds, afterScreenUpdates: true) }
+                try? shot.write(to: shotDir.appendingPathComponent("unit-finish-\(state.name)-\(Int(width)).png"))
+
+                let labels = subviews(UILabel.self, in: win).filter { label in
+                    sequence(first: label as UIView, next: \.superview).allSatisfy { !$0.isHidden }
+                }
+                XCTAssertTrue(labels.contains { $0.text == state.title }, at)
+                if let word = state.word {
+                    XCTAssertTrue(labels.contains { $0.text == word }, "The new rank has replaced the old one, \(at)")
+                }
+                for label in labels {
+                    let needs = label.sizeThatFits(CGSize(width: label.numberOfLines == 1 ? .greatestFiniteMagnitude : label.bounds.width, height: .greatestFiniteMagnitude))
+                    XCTAssertLessThanOrEqual(needs.height, label.bounds.height + 1, "Cut off, \(at): \(label.text ?? "")")
+                    if label.numberOfLines == 1 {
+                        XCTAssertLessThanOrEqual(needs.width, label.bounds.width + 1, "Cut off, \(at): \(label.text ?? "")")
+                    }
+                }
+
+                let bodies = subviews(BodyView.self, in: win)
+                XCTAssertEqual(bodies.count, 2, at)
+                for body in bodies {
+                    let frame = body.convert(body.bounds, to: win)
+                    XCTAssertGreaterThanOrEqual(frame.minX, 2 * Tokens.Space.s4 - 1, at)
+                    XCTAssertLessThanOrEqual(frame.maxX, width - 2 * Tokens.Space.s4 + 1, at)
+                    XCTAssertGreaterThanOrEqual(frame.height, width - 4 * Tokens.Space.s4 - 2 * Tokens.Space.s6 - 1, "The bodies stay big, \(at)")
+                }
+                let scroll = try XCTUnwrap(subviews(UIScrollView.self, in: page.view).first)
+                if state.sessions.count > 1 && width == 393 {
+                    XCTAssertLessThanOrEqual(scroll.contentSize.height, scroll.bounds.inset(by: scroll.adjustedContentInset).height + 1, "A day without badges must not scroll, \(at)")
+                }
+            }
+
+            if state.bodyweight == nil {
+                let (_, page, win) = pages[2]
+                let row = try XCTUnwrap(subviews(CardRowButton.self, in: win).first { $0.accessibilityLabel == state.title })
+                row.sendActions(for: .touchUpInside)
+                XCTAssertTrue(page.presentedViewController is TrackSheetController, "The card asks for the bodyweight")
+                TrackStore.shared.commit { s in var n = s; n.settings.bodyweight = 80; return n }
+                RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+                XCTAssertEqual(row.accessibilityLabel, "Your first ranks", "The entered bodyweight shows its ranks at once")
+            }
+        }
+    }
+
     @MainActor
     func testRiseBuzzEndsWithTheBoom() throws {
-        let pattern = try Haptics.risePattern(from: 0.25, hits: [0.75, 2, 3.25], tail: 0.5)
-        XCTAssertEqual(pattern.duration, 3.75, accuracy: 0.05, "The buzz must last until the boom has died away")
+        let pattern = try Haptics.risePattern(hits: [0.75, 2, 3.25], tail: 1)
+        XCTAssertEqual(pattern.duration, 4.25, accuracy: 0.05, "The buzz must last until the boom has died away")
     }
 
     /// Reads the page's own pixels: the rank word can climb while the body stays Novice blue.
@@ -1875,8 +1988,8 @@ final class PropertyAndInvariantTests: XCTestCase {
         let ranked = finished(80, 8)
         XCTAssertEqual(TutorialViewController.withRankedChest(ranked), ranked, "A set that ranks stays as typed")
 
-        let tooLight = finished(40, 10)
-        XCTAssertFalse(hasRank(tooLight), "Over 8 reps doesn't rank")
-        XCTAssertTrue(hasRank(TutorialViewController.withRankedChest(tooLight)), "The last page must still show a rank")
+        let noWeight = finished(0, 10)
+        XCTAssertFalse(hasRank(noWeight), "A bench press without weight doesn't rank")
+        XCTAssertTrue(hasRank(TutorialViewController.withRankedChest(noWeight)), "The last page must still show a rank")
     }
 }
