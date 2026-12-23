@@ -1468,6 +1468,49 @@ final class PropertyAndInvariantTests: XCTestCase {
         }
     }
 
+    /// Reads the page's own pixels: the rank word can climb while the body stays Novice blue.
+    @MainActor
+    func testTutorialWelcomeBodyClimbsToElite() throws {
+        XCTAssertFalse(Motion.isReduced, "Reduce Motion shows the finished body at once, so nothing would be tested")
+        let page = TutorialWelcomeViewController(onNext: {})
+        let win = realWindow(page, width: 393)
+        defer { win.isHidden = true }
+        let shotDir = URL(fileURLWithPath: "/tmp/track-neon-shots")
+        try? FileManager.default.createDirectory(at: shotDir, withIntermediateDirectories: true)
+
+        /// The rank whose colour the middle of the chest is closest to.
+        func chestRank(_ shot: String) throws -> Int {
+            let body = try XCTUnwrap(subviews(BodyView.self, in: win).first)
+            XCTAssertGreaterThan(body.bounds.height, 0, "The body must have a size")
+            // A point well inside the right chest muscle, in the figure's own 200 x 400 box
+            let chest = body.convert(CGPoint(x: body.bounds.width * 0.6, y: body.bounds.height * 0.24), to: win)
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            format.preferredRange = .standard
+            let image = UIGraphicsImageRenderer(bounds: win.bounds, format: format).image { _ in
+                _ = win.drawHierarchy(in: win.bounds, afterScreenUpdates: true)
+            }
+            try? image.pngData()?.write(to: shotDir.appendingPathComponent("unit-welcome-\(shot).png"))
+            let pixel = try XCTUnwrap(image.cgImage?.cropping(to: CGRect(x: chest.x.rounded(), y: chest.y.rounded(), width: 1, height: 1)))
+            let context = try XCTUnwrap(CGContext(
+                data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ))
+            context.draw(pixel, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            let rgba = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+            func distance(_ color: UIColor) -> CGFloat {
+                var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0
+                color.getRed(&r, green: &g, blue: &b, alpha: nil)
+                return abs(r * 255 - CGFloat(rgba[0])) + abs(g * 255 - CGFloat(rgba[1])) + abs(b * 255 - CGFloat(rgba[2]))
+            }
+            return try XCTUnwrap(Tokens.Color.rank.indices.min { distance(Tokens.Color.rank[$0]) < distance(Tokens.Color.rank[$1]) })
+        }
+
+        XCTAssertEqual(try chestRank("start"), 1, "The body starts as Novice")
+        RunLoop.main.run(until: Date().addingTimeInterval(Motion.travel * 10))
+        XCTAssertEqual(try chestRank("end"), MuscleRanks.ranks.count - 1, "The body must reach Elite's colour, not only the word")
+    }
+
     // MARK: - Item 7: Partly green tick reproduction (real window, animations on, multiple delays)
     @MainActor
     private func mountWorkoutInRealWindow(_ active: Session) -> (UIWindow, WorkoutViewController) {

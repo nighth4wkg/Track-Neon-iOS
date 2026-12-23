@@ -102,6 +102,7 @@ final class TutorialWelcomeViewController: UIViewController {
             foot.trailingAnchor.constraint(equalTo: head.trailingAnchor),
             foot.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -Tokens.Size.dockBottom),
         ])
+        if Motion.isReduced { showFinished() }
     }
 
     private func setupStage() {
@@ -120,6 +121,7 @@ final class TutorialWelcomeViewController: UIViewController {
                 body.leadingAnchor.constraint(equalTo: figure.leadingAnchor),
                 body.trailingAnchor.constraint(equalTo: figure.trailingAnchor),
             ])
+            body.isHidden = body !== bodies.first
         }
         floorFade.translatesAutoresizingMaskIntoConstraints = false
         stage.addSubview(floorFade)
@@ -140,11 +142,6 @@ final class TutorialWelcomeViewController: UIViewController {
         // Laid out at its largest and only ever scaled down, so the body stays sharp.
         camera.bounds = CGRect(x: 0, y: 0, width: stage.bounds.width, height: stage.bounds.height * Self.closeUp)
         camera.center = CGPoint(x: stage.bounds.midX, y: 0)
-        guard !hasPlayed else { return }
-        camera.layoutIfNeeded()
-        for body in bodies.dropFirst() { body.mask = makeRisingMask(for: body) }
-        light.mask = makeBandMask()
-        if Motion.isReduced { showFinished() }
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -169,13 +166,16 @@ final class TutorialWelcomeViewController: UIViewController {
     /// Light runs up through the muscles and leaves the next rank's colour behind it.
     private func climb(_ i: Int) {
         let body = bodies[i + 1]
+        // Made now, not during layout, when the body may not have its size yet.
+        let mask = makeRisingMask(for: body)
+        body.mask = mask
+        body.isHidden = false
         let rise = Motion.travel * 1.5
-        Motion.fade(rise) { body.mask?.frame.origin.y = -body.bounds.height * Self.edge }
+        Motion.fade(rise, animations: { mask.frame.origin.y = -body.bounds.height * Self.edge }, completion: { body.mask = nil })
         runLight(rise, alpha: 1)
         Motion.animate(Motion.travel * 2) {
             let scale = Self.stepBack[i] / Self.closeUp
             self.camera.transform = CGAffineTransform(scaleX: scale, y: scale)
-            if i == Self.stepBack.count - 1 { self.floorFade.alpha = 0 }
         }
         after(Motion.travel) { $0.hit(i) }
     }
@@ -195,19 +195,21 @@ final class TutorialWelcomeViewController: UIViewController {
         })
         guard rank == Self.top else { return }
         Haptics.win()
-        BadgeLabel.burstConfetti(from: stage, in: view)
+        BadgeLabel.burstConfetti(from: words[rank], in: view)
+        Motion.fade(Motion.fast) { self.floorFade.alpha = 0 } // the feet are in by now
         after(Motion.travel * 2) { $0.runLight(Motion.travel * 1.5, alpha: Self.sheen) }
     }
 
     private func runLight(_ duration: TimeInterval, alpha: CGFloat) {
-        guard let band = light.mask else { return }
+        let band = makeBandMask()
+        light.mask = band
         light.alpha = alpha
-        band.frame.origin.y = light.bounds.height
-        Motion.fade(duration) { band.frame.origin.y = -band.bounds.height }
+        light.isHidden = false
+        Motion.fade(duration, animations: { band.frame.origin.y = -band.bounds.height }, completion: { self.light.isHidden = true })
     }
 
     private func showFinished() {
-        bodies.forEach { $0.mask = nil }
+        bodies.forEach { $0.isHidden = false }
         bars.forEach { $0.setValue(1, animated: false) }
         for (i, word) in words.enumerated() { word.alpha = i == Self.top ? 1 : 0 }
         let scale = Self.stepBack[Self.stepBack.count - 1] / Self.closeUp
