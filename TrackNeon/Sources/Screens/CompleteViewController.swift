@@ -364,8 +364,8 @@ final class CompleteViewController: UIViewController {
         return card
     }
 
-    private func openBadge(_ item: QuestProgressItem) {
-        present(BadgeSheetController(item, count: item.quest.threshold), animated: true)
+    private func openBadge(_ item: QuestProgressItem, from medal: MedalView) {
+        present(BadgeSheetController(item, count: item.quest.threshold, from: medal), animated: true)
     }
 
     private func makeNewBadgeCard(_ item: QuestProgressItem) -> UIView {
@@ -388,7 +388,7 @@ final class CompleteViewController: UIViewController {
         button.accessibilityTraits = .button
         button.accessibilityLabel = "New badge, \(item.quest.title)"
         button.accessibilityValue = what
-        button.addAction(UIAction { [weak self] _ in self?.openBadge(item) }, for: .touchUpInside)
+        button.addAction(UIAction { [weak self] _ in self?.openBadge(item, from: medal) }, for: .touchUpInside)
         button.addPadded(row)
 
         let card = CardGroupView()
@@ -399,7 +399,7 @@ final class CompleteViewController: UIViewController {
     /// The hardest few with their medals; when there are more, the top line opens all badges.
     private func makeNewBadgesCard(_ items: [QuestProgressItem]) -> UIView {
         let cells = items.prefix(BadgeCell.perRow).map { item in
-            BadgeCell(item, count: item.quest.threshold) { [weak self] in self?.openBadge(item) }
+            BadgeCell(item, count: item.quest.threshold) { [weak self] medal in self?.openBadge(item, from: medal) }
         }
         newMedals = cells.map(\.medal)
 

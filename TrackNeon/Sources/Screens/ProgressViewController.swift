@@ -281,14 +281,15 @@ final class ProgressViewController: UIViewController {
                 let quest = item.quest
                 let isNext = quest.id == next?.id
                 let reward = "\(quest.xp) XP"
+                let medal = MedalView(quest: quest, earned: false, size: Tokens.Size.medalSmall)
                 let row = ListRowButton(
                     title: quest.title, eyebrow: isNext ? "Next" : nil, subtitle: quest.description,
-                    leadingView: MedalView(quest: quest, earned: false, size: Tokens.Size.medalSmall), value: reward
+                    leadingView: medal, value: reward
                 )
                 row.accessibilityLabel = isNext ? "Next badge, \(quest.title)" : quest.title
                 row.accessibilityValue = "\(quest.description), \(reward)"
                 row.addAction(UIAction { [weak self] _ in
-                    self?.present(BadgeSheetController(item, count: quest.count(in: counts)), animated: true)
+                    self?.present(BadgeSheetController(item, count: quest.count(in: counts), from: medal), animated: true)
                 }, for: .touchUpInside)
                 firstBadges.addRow(row)
             }

@@ -33,6 +33,10 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
     weak var activeField: UIView?
     var onDismissed: (() -> Void)?
 
+    /// The sheet's big picture and the small one on the page it was opened from: set both and one flies into the other.
+    var hero: UIImageView?
+    weak var heroSource: UIImageView?
+
     private var bodyFitsWithoutScrolling: Bool {
         bodyStack.bounds.height <= scrollView.bounds.height - scrollView.adjustedContentInset.bottom + 0.5
     }
@@ -247,8 +251,14 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
         if isBeingDismissed {
             let parentTop = (presentingViewController as? TrackSheetController)?.surface.frame.minY
             ToastManager.shared.updateSheetTop(parentTop, animated: true)
+            heroSource?.alpha = 1
             onDismissed?()
         }
+    }
+
+    /// Everything a flying picture would cross on its way.
+    fileprivate var wordsAroundHero: [UIView] {
+        [titleLabel, subtitleLabel, closeButton] + bodyStack.arrangedSubviews.filter { hero?.isDescendant(of: $0) != true }
     }
 
     /// A sheet holding typed edits says so; X, dim tap and drag down then ask before closing.
@@ -452,18 +462,34 @@ private final class SheetTransitionAnimator: NSObject, UIViewControllerAnimatedT
             container.addSubview(vc.view)
             vc.view.layoutIfNeeded()
             let h = vc.surface.bounds.height + Tokens.Drag.offscreen
+            let flight = vc.heroSource?.alpha == 1 ? HeroFlight(vc, in: container) : nil
+            let words = flight == nil ? [] : vc.wordsAroundHero
+            words.forEach { $0.alpha = 0 }
+            flight?.goHome()
             vc.surface.transform = CGAffineTransform(translationX: 0, y: h)
-            Motion.animate(duration) {
+            Motion.animate(duration, lateFrom: 0.7) {
                 vc.surface.transform = .identity
+                flight?.goToSheet()
+            } late: {
+                words.forEach { $0.alpha = 1 }
             } completion: {
+                flight?.land()
                 ToastManager.shared.updateSheetTop(vc.surface.frame.minY)
                 ctx.completeTransition(!ctx.transitionWasCancelled)
             }
         } else {
             let h = vc.surface.bounds.height + Tokens.Drag.offscreen
+            let flight = HeroFlight(vc, in: container)
+            if flight != nil {
+                let words = vc.wordsAroundHero
+                Motion.fade(min(duration, Motion.fast / 2)) { words.forEach { $0.alpha = 0 } }
+            }
             Motion.animate(duration) {
                 vc.surface.transform = CGAffineTransform(translationX: 0, y: h)
+                flight?.goHome()
             } completion: {
+                vc.heroSource?.alpha = 1
+                flight?.land()
                 vc.view.removeFromSuperview()
                 ctx.completeTransition(!ctx.transitionWasCancelled)
             }

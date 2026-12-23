@@ -31,6 +31,7 @@ enum Motion {
     static let shake: TimeInterval    = 0.38
     static let hold: TimeInterval     = 0.50
     static let shakeOffset: CGFloat   = 8
+    static let popKey = "track.pop"
 
     static let controlPoint1 = CGPoint(x: 0.32, y: 0.72)
     static let controlPoint2 = CGPoint(x: 0.0, y: 1.0)
@@ -56,15 +57,18 @@ enum Motion {
         return min(max(raw, standard), travel)
     }
 
+    /// `late` joins in once `lateFrom` of the time has passed and ends with the rest.
     @discardableResult
-    static func animate(_ duration: TimeInterval, animations: @escaping () -> Void, completion: (() -> Void)? = nil) -> UIViewPropertyAnimator {
+    static func animate(_ duration: TimeInterval, lateFrom: CGFloat = 0, animations: @escaping () -> Void, late: (() -> Void)? = nil, completion: (() -> Void)? = nil) -> UIViewPropertyAnimator {
         if duration <= 0 {
             animations()
+            late?()
             completion?()
             return UIViewPropertyAnimator(duration: 0, curve: .linear)
         }
         let anim = UIViewPropertyAnimator(duration: duration, timingParameters: timing)
         anim.addAnimations(animations)
+        if let late { anim.addAnimations(late, delayFactor: lateFrom) }
         if let completion {
             anim.addCompletion { _ in completion() }
         }
@@ -126,7 +130,7 @@ enum Motion {
             group.animations?.append(moveAnim)
         }
         group.duration = standard
-        view.layer.add(group, forKey: "track.pop")
+        view.layer.add(group, forKey: popKey)
     }
 
     static func shake(_ view: UIView) {
