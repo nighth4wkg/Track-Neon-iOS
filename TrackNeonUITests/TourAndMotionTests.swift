@@ -441,6 +441,79 @@ final class TourAndMotionTests: XCTestCase {
         XCTAssertTrue(many.staticTexts["Badges"].exists, "Show all opens the Badges page")
     }
 
+    /// The screens no other test opens, so the picture set shows the whole app.
+    func testRemainingScreensShots() throws {
+        continueAfterFailure = false
+        let app = launchDemo()
+
+        // 1. Home: arranging splits, and the other two ways to add one
+        tap(app.buttons["Arrange splits"])
+        snap("home-arrange")
+        tap(app.buttons["Done arranging splits"])
+        tap(app.buttons["New split"])
+        tap(app.buttons["Paste"])
+        snap("new-split-paste")
+        tap(app.buttons["AI"])
+        snap("new-split-ai")
+        tap(app.buttons["Close"].firstMatch)
+
+        // 2. A workout under way: its two menus, arranging, and a rest after four sets
+        tap(app.buttons["Start workout"].firstMatch)
+        tap(app.staticTexts["Push"].firstMatch)
+        snap("workout-menu")
+        tap(app.buttons["Arrange exercises"])
+        snap("workout-arrange")
+        tap(app.buttons["Done"])
+        tap(app.buttons["Bench Press options"])
+        snap("workout-exercise-options")
+        tap(app.buttons["Close"].firstMatch)
+        for set in [1, 2, 3, 1] {
+            tap(app.buttons["Mark set \(set) done"].firstMatch)
+        }
+        XCTAssertTrue(app.buttons["Skip"].waitForExistence(timeout: 2.0), "A ticked set starts the rest")
+        snap("workout-rest")
+        tap(app.buttons["Keep for later"].firstMatch)
+        snap("home-running")
+
+        // 3. History: the calendar's picture, last month's recap, and one saved workout
+        tap(app.buttons["History"])
+        tap(app.buttons["Share calendar"])
+        snap("share-calendar")
+        tap(app.buttons["Close"].firstMatch)
+        tap(app.buttons["Previous month"])
+        tap(app.buttons.matching(NSPredicate(format: "label ENDSWITH ' recap'")).firstMatch)
+        snap("history-recap")
+        app.swipeUp()
+        snap("history-recap-end")
+        app.swipeDown()
+        usleep(700_000)
+        tap(app.buttons["Share recap"])
+        snap("share-recap")
+        tap(app.buttons["Close"].firstMatch)
+        tap(app.buttons["Back to History"].firstMatch)
+        tap(app.buttons["Next month"])
+        tap(app.staticTexts["Legs"].firstMatch)
+        snap("history-session")
+        app.swipeUp()
+        snap("history-session-end")
+        app.swipeDown()
+        usleep(700_000)
+        tap(app.buttons["Workout options"])
+        snap("history-session-options")
+        tap(app.buttons["Share workout"])
+        tap(app.buttons["Top lifts"])
+        snap("share-top-lifts")
+        tap(app.buttons["Close"].firstMatch)
+        tap(app.buttons["Back to History"].firstMatch)
+
+        // 4. A rest time of your own
+        tap(app.buttons["Home"])
+        tap(app.buttons["Settings"])
+        tap(app.buttons["Rest timer"])
+        tap(app.buttons["Custom"])
+        snap("rest-custom")
+    }
+
     func testEmptyStatesTour() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-ui-testing", "-emptyData"]
