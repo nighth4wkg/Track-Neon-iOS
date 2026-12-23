@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.201",
+          "buildVersion": "201",
+          "date": "2026-12-23T14:05:25Z",
+          "localizedDescription": "New workout complete page with your muscles and ranks, a way back in the tutorial, and fairer ranks for long sets",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.201/TrackNeon.ipa",
+          "size": 1990080,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.191",
           "buildVersion": "191",
           "date": "2026-12-23T09:47:16Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Fix ExerciseCardView.Config test labels in PropertyAndInvariantTests",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.127/TrackNeon.ipa",
           "size": 1833238,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.123",
-          "buildVersion": "123",
-          "date": "2026-12-13T13:25:58Z",
-          "localizedDescription": "Fix boundary timestamp and quoted Hevy CSV date in PropertyAndInvariantTests",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.123/TrackNeon.ipa",
-          "size": 1832170,
           "minOSVersion": "26.0"
         }
       ],
