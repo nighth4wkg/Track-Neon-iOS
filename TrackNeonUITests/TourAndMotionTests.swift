@@ -431,6 +431,7 @@ final class TourAndMotionTests: XCTestCase {
         snap("badge-new-1")
         tap(row)
         XCTAssertTrue(one.staticTexts["Complete 50 sets"].exists, "The new badge opens")
+        closeTopSheet(one)
         one.terminate()
 
         let two = launchDemo(extraArgs: ["-shotNewBadges", "5d170c83"])
@@ -464,10 +465,13 @@ final class TourAndMotionTests: XCTestCase {
 
     /// Every place where one thing turns into another, opened and closed at normal speed for the film.
     func testMorphsOnFilm() throws {
-        continueAfterFailure = false
         let app = launchDemo()
 
-        // 1. Home's card into the workout page: back button, then a swipe back
+        // 1. The arrange arrows into the tick
+        tap(app.buttons["Arrange splits"])
+        tap(app.buttons["Done arranging splits"])
+
+        // 2. Home's card into the workout page: back button, then a swipe back
         tap(app.buttons["Start workout"].firstMatch)
         XCTAssertTrue(app.buttons["Finish"].exists, "The card opens the workout")
         tap(app.buttons["Keep for later"].firstMatch)
@@ -477,7 +481,7 @@ final class TourAndMotionTests: XCTestCase {
         XCTAssertTrue(app.buttons["Continue workout"].waitForExistence(timeout: 2.0), "Swiping back returns Home")
         usleep(700_000)
 
-        // 2. A short pop-up into a tall one, and a tall one into a short one
+        // 3. A short pop-up into a tall one, and a tall one into a short one
         tap(app.buttons["Continue workout"])
         tap(app.buttons["Bench Press options"])
         tap(app.buttons["Setup note"])
@@ -486,10 +490,6 @@ final class TourAndMotionTests: XCTestCase {
         tap(app.buttons["Rename workout"])
         closeTopSheet(app)
         tap(app.buttons["Keep for later"].firstMatch)
-
-        // 3. The arrange arrows into the tick
-        tap(app.buttons["Arrange splits"])
-        tap(app.buttons["Done arranging splits"])
 
         // 4. The bars into another measure
         tap(app.buttons["Progress"])
@@ -591,6 +591,8 @@ final class TourAndMotionTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Your progress starts here"].exists, "A new user's Progress shows the first chart")
         XCTAssertTrue(app.staticTexts["First badges"].exists, "A new user's Progress shows the first badges")
         XCTAssertTrue(app.buttons["Next badge, First Step"].exists, "The first badge to earn is marked Next")
+        tap(app.buttons["Next badge, First Step"])
+        closeTopSheet(app)
         snap("64-empty-progress")
         app.swipeUp()
         snap("64b-empty-progress-end")

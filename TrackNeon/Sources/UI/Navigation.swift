@@ -226,7 +226,8 @@ private final class CardTransitionAnimator: NSObject, UIViewControllerAnimatedTr
         let container = ctx.containerView
         let full = ctx.finalFrame(for: toVC)
         toVC.view.frame = full
-        if lift == nil { container.insertSubview(toVC.view, belowSubview: page) }
+        // On screen before its first layout, which reads the safe area and scrolls to the current set.
+        container.insertSubview(toVC.view, at: lift == nil ? 0 : container.subviews.count)
         toVC.view.layoutIfNeeded()
 
         let card = tabs.workoutCard

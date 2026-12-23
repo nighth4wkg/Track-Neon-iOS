@@ -1638,10 +1638,23 @@ final class PropertyAndInvariantTests: XCTestCase {
         defer { win.isHidden = true }
         func wait() { RunLoop.main.run(until: Date().addingTimeInterval(1)) }
         wait()
+        /// Where the workout page's scroll view and Finish button have settled.
+        func places() throws -> [CGFloat] {
+            let page = try XCTUnwrap(nav.topViewController?.view)
+            let scroll = try XCTUnwrap(subviews(UIScrollView.self, in: page).first)
+            let finish = try XCTUnwrap(subviews(PillButton.self, in: page).first { $0.title == "Finish" })
+            return [scroll.contentOffset.y, scroll.contentInset.top, finish.convert(finish.bounds, to: nil).minY]
+        }
+        nav.pushViewController(WorkoutViewController(), animated: true)
+        wait()
+        let slid = try places()
+        nav.popToRootViewController(animated: false)
+        wait()
         let lift = try XCTUnwrap(CardLift(tabs.workoutCard), "Home's card is in sight")
         nav.push(WorkoutViewController(), from: lift)
         wait()
         let page = try XCTUnwrap(nav.topViewController as? WorkoutViewController)
+        XCTAssertEqual(try places(), slid, "The page lands where a plain slide puts it")
         XCTAssertNil(page.view.mask)
         XCTAssertEqual(page.view.alpha, 1)
         XCTAssertEqual(page.view.convert(page.view.bounds, to: nil), win.bounds)
