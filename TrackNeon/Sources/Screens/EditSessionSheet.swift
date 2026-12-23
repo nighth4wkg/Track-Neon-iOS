@@ -52,6 +52,7 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
 
     // Floating Keyboard Next / Done pill (matches WorkoutViewController)
     let kbPill = GradientSurfaceView(kind: .float, circular: true)
+    private var kbFade: BarFadeView!
     let kbNextBtn = PillButton(style: .secondary, title: "Next")
     let kbDoneBtn = PillButton(style: .primaryCompact, title: "Done")
     private var kbBottomConstraint: NSLayoutConstraint!
@@ -122,6 +123,7 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
         kbPill.translatesAutoresizingMaskIntoConstraints = false
         kbPill.isHidden = true
         view.addSubview(kbPill)
+        kbFade = BarFadeView(behind: kbPill, in: view)
 
         kbNextBtn.addAction(UIAction { [weak self] _ in
             Haptics.tap()
@@ -156,6 +158,7 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
     func updateKeyboardPill() {
         let isTyping = keyboardHeight > 0 && SunkField.activeField != nil
         kbPill.isHidden = !isTyping
+        kbFade.isHidden = !isTyping
         kbNextBtn.isHidden = SunkField.activeField?.onNextField == nil
     }
 

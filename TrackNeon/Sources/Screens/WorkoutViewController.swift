@@ -28,7 +28,9 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
     var cardAnimator: UIViewPropertyAnimator?
 
     // Floating Rest Timer + Keyboard Next/Done pill
-    private let restPill = GradientSurfaceView(kind: .float, circular: true)
+    let restPill = GradientSurfaceView(kind: .float, circular: true)
+    private var restFade: BarFadeView!
+    private var pillLayers: [UIView] { [restPill, restFade] }
     private let restRing = RingView(size: Tokens.RingSpec.restSize, stroke: Tokens.RingSpec.restStroke)
     private let restTimeRoll = RollNumberView(font: Tokens.Font.t20Num, color: Tokens.Color.text)
     private let minusRestBtn = ControlButton(label: "−15s")
@@ -335,6 +337,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         restPill.translatesAutoresizingMaskIntoConstraints = false
         restPill.isHidden = true
         view.addSubview(restPill)
+        restFade = BarFadeView(behind: restPill, in: view)
 
         minusRestBtn.accessibilityLabel = "15 seconds less"
         minusRestBtn.addAction(UIAction { [weak self] _ in self?.shiftRest(-15_000) }, for: .touchUpInside)
@@ -460,12 +463,14 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                     applyPillLayout()
                     self.view.layoutIfNeeded()
                 }
+            } else if restPill.isHidden {
+                // iOS can call from inside its keyboard animation: a hidden pill must not slide in from its last layout.
+                UIView.performWithoutAnimation {
+                    applyPillLayout()
+                    if !animateLayout { view.layoutIfNeeded() }
+                }
             } else {
                 applyPillLayout()
-                // The keyboard animates the layout next: a hidden pill's buttons must not slide in from their last places.
-                if !animateLayout && restPill.isHidden {
-                    UIView.performWithoutAnimation { view.layoutIfNeeded() }
-                }
             }
         } else {
             wasPillExpanded = false
@@ -477,12 +482,16 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             if wasHidden || restPill.alpha < 0.99 {
                 restAnimToken += 1
                 if wasHidden {
-                    restPill.isHidden = false
-                    restPill.alpha = 0
-                    restPill.transform = CGAffineTransform(translationX: 0, y: restSlideOff)
+                    UIView.performWithoutAnimation {
+                        for part in pillLayers {
+                            part.isHidden = false
+                            part.alpha = 0
+                            part.transform = CGAffineTransform(translationX: 0, y: restSlideOff)
+                        }
+                    }
                 }
-                Motion.animate(Motion.standard) { self.restPill.transform = .identity }
-                Motion.fade(Motion.standard) { self.restPill.alpha = 1 }
+                Motion.animate(Motion.standard) { self.pillLayers.forEach { $0.transform = .identity } }
+                Motion.fade(Motion.standard) { self.pillLayers.forEach { $0.alpha = 1 } }
             }
             ToastManager.shared.setBottomBarHeight(Tokens.Size.nav)
         } else {
@@ -490,14 +499,16 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                 restAnimToken += 1
                 let token = restAnimToken
                 Motion.animate(Motion.standard) {
-                    self.restPill.transform = CGAffineTransform(translationX: 0, y: restSlideOff)
+                    self.pillLayers.forEach { $0.transform = CGAffineTransform(translationX: 0, y: restSlideOff) }
                 }
                 Motion.fade(Motion.standard) {
-                    self.restPill.alpha = 0
+                    self.pillLayers.forEach { $0.alpha = 0 }
                 } completion: { [weak self] in
                     guard let self, self.restAnimToken == token else { return }
-                    self.restPill.isHidden = true
-                    self.restPill.transform = .identity
+                    for part in self.pillLayers {
+                        part.isHidden = true
+                        part.transform = .identity
+                    }
                 }
             }
             ToastManager.shared.setBottomBarHeight(0)

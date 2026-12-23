@@ -398,6 +398,44 @@ final class BottomFadeView: UIView {
     required init?(coder: NSCoder) { fatalError() }
 }
 
+/// Behind a floating bar: the page fades out down to the edge under it, and softly round the bar itself.
+/// A view of its own because the bar clips. It keeps the bar's frame; hide, fade and move it with the bar.
+final class BarFadeView: UIView {
+    init(behind bar: UIView, in host: UIView) {
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+        isHidden = bar.isHidden
+        layer.shadowColor = Tokens.Color.bg.cgColor
+        layer.shadowOpacity = 1
+        layer.shadowRadius = Tokens.Shadow.barRadius
+        layer.shadowOffset = .zero
+
+        let fade = BottomFadeView()
+        fade.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(fade)
+        translatesAutoresizingMaskIntoConstraints = false
+        host.insertSubview(self, belowSubview: bar)
+        NSLayoutConstraint.activate([
+            topAnchor.constraint(equalTo: bar.topAnchor),
+            bottomAnchor.constraint(equalTo: bar.bottomAnchor),
+            leadingAnchor.constraint(equalTo: bar.leadingAnchor),
+            trailingAnchor.constraint(equalTo: bar.trailingAnchor),
+            fade.topAnchor.constraint(equalTo: topAnchor, constant: -Tokens.Size.navFadeTail),
+            fade.bottomAnchor.constraint(equalTo: bottomAnchor, constant: Tokens.Size.dockBottom),
+            fade.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+            fade.trailingAnchor.constraint(equalTo: host.trailingAnchor),
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let around = bounds.insetBy(dx: -Tokens.Shadow.barSpread, dy: -Tokens.Shadow.barSpread)
+        layer.shadowPath = UIBezierPath(roundedRect: around, cornerRadius: around.height / 2).cgPath
+    }
+}
+
 /// Lightweight GPU-only cold-start intro: crisp Track mark with a quick double-beat pulse
 /// followed by a subtle 3D perspective zoom-out into the live app (~0.84s total, zero assets).
 /// Never mutates the root view controller's transform so UIKit safeAreaInsets stay untouched.

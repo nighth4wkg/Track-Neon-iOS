@@ -916,6 +916,38 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertEqual(wvc.restBottomConstraint.constant, -(300 + Tokens.Space.s2), accuracy: 0.5, "viewDidLayoutSubviews must use Tokens.Space.s2, matching keyboardChanged")
     }
 
+    /// iOS posts the keyboard change from inside its own animation. The bar was last laid out for a rest,
+    /// so its buttons and width must already be right when it shows, not slide there.
+    @MainActor
+    func testKeyboardBarOpensWithItsButtonsInPlace() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        var st = Training.initial
+        st.active = Session(id: "sess_kb_open", splitId: "sp_open", name: "Push", exercises: [
+            Exercise(name: "Bench press", sets: [TrainingSet(kg: 80, reps: 8, rir: 1, done: false)])
+        ], startedAt: nowMs())
+        TrackStore.shared.commit { _ in st }
+
+        let wvc = WorkoutViewController()
+        let window = realWindow(wvc, width: 393)
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        let keys = CGRect(x: 0, y: window.bounds.height - 300, width: window.bounds.width, height: 300)
+        UIView.animate(withDuration: 1) {
+            NotificationCenter.default.post(name: UIResponder.keyboardWillChangeFrameNotification, object: nil, userInfo: [
+                UIResponder.keyboardFrameEndUserInfoKey: keys, UIResponder.keyboardAnimationDurationUserInfoKey: 0.25,
+            ])
+        }
+
+        let done = try XCTUnwrap(subviews(PillButton.self, in: wvc.restPill).last)
+        XCTAssertFalse(wvc.restPill.isHidden)
+        XCTAssertLessThan(done.convert(done.bounds, to: wvc.restPill).maxX, wvc.restPill.bounds.width, "Done sits inside the bar")
+        for view in [wvc.restPill, done] {
+            let sliding = (view.layer.animationKeys() ?? []).filter { $0.hasPrefix("bounds") || $0.hasPrefix("position") }
+            XCTAssertEqual(sliding, [], "The bar opens with its final shape")
+        }
+    }
+
     // MARK: - Batch Item 5: Lock-Screen Log set resolves shown numbers, logs set, starts rest, and hides when done
     @MainActor
     func testBatch5_LockScreenLogNextSet() throws {
