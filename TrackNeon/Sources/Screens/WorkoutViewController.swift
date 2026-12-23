@@ -1260,7 +1260,8 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             : "Only your logged sets are saved."
     }
 
-    func finishTapped() {
+    /// `alwaysAsk`: from the Lock Screen, where a tap in a pocket must not end the workout.
+    func finishTapped(alwaysAsk: Bool = false) {
         view.endEditing(true)
         guard let active = TrackStore.shared.state.active else { return }
         switch Self.finishDecision(for: active) {
@@ -1271,6 +1272,16 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                 from: self,
                 title: "Finish with \(done) of \(planned) sets?",
                 message: Self.finishAskMessage(hasHalfPair: hasHalfPair),
+                action: "Finish",
+                cancel: "Keep going"
+            ) { [weak self] yes in
+                if yes { self?.commitFinish() }
+            }
+        case .finish where alwaysAsk:
+            presentAsk(
+                from: self,
+                title: "Finish this workout?",
+                message: "Every set is logged.",
                 action: "Finish",
                 cancel: "Keep going"
             ) { [weak self] yes in

@@ -1580,6 +1580,64 @@ final class PropertyAndInvariantTests: XCTestCase {
     }
 
     @MainActor
+    func testPopUpTurnsIntoTheNextOne() throws {
+        let page = UIViewController()
+        let win = realWindow(page, width: 393)
+        defer { win.isHidden = true }
+        func wait() { RunLoop.main.run(until: Date().addingTimeInterval(1)) }
+        let before = win.subviews.count
+
+        let first = TrackSheetController(title: "First")
+        var closes = 0
+        first.onDismissed = { closes += 1 }
+        page.present(first, animated: false)
+        wait()
+
+        let second = TrackSheetController(title: "Second")
+        first.turnInto { page.present(second, animated: true) }
+        wait()
+        XCTAssertTrue(page.presentedViewController === second)
+        XCTAssertEqual(closes, 1)
+        XCTAssertEqual(second.surface.alpha, 1)
+        XCTAssertEqual(second.surface.transform, .identity)
+        XCTAssertEqual(subviews(GradientSurfaceView.self, in: win).filter { $0.bounds.width == second.surface.bounds.width && $0 !== second.surface }.count, 0, "The first card must be gone")
+
+        second.turnInto {}
+        wait()
+        XCTAssertNil(page.presentedViewController)
+        XCTAssertEqual(win.subviews.count, before, "With no next pop-up nothing may stay over the page")
+    }
+
+    @MainActor
+    func testFinishFromTheLockScreenAlwaysAsks() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        let done = [TrainingSet(kg: 80, reps: 8, rir: 1, done: true)]
+        let active = Session(id: "s_link", splitId: "sp", name: "Push", exercises: [Exercise(name: "Bench Press", sets: done)], startedAt: nowMs() - 60_000, finishedAt: nil)
+        TrackStore.shared.commit { s in var n = s; n.active = active; return n }
+
+        let nav = TrackNavigationController(rootViewController: UIViewController())
+        let win = realWindow(nav, width: 393)
+        defer { win.isHidden = true }
+        SceneDelegate.follow(try XCTUnwrap(WorkoutLink.finish), in: nav)
+        XCTAssertTrue(nav.topViewController is WorkoutViewController)
+        XCTAssertNotNil(nav.presentedViewController, "It asks first")
+        XCTAssertEqual(TrackStore.shared.state.active?.id, "s_link", "Nothing ends without a yes")
+    }
+
+    func testLockScreenCardOffersTheRightNextStep() {
+        let now = Date()
+        var state = RestAttributes.ContentState(startedAt: now, until: now, setsDone: 1, setsPlanned: 2, nextSetLabel: "80 kg × 8")
+        XCTAssertTrue(state.canLog)
+        state.nextSetLabel = nil
+        XCTAssertFalse(state.isFinished, "A set without numbers is still a set to do")
+        state.setsDone = 2
+        XCTAssertTrue(state.isFinished)
+        state.setsPlanned = 0
+        XCTAssertFalse(state.isFinished)
+    }
+
+    @MainActor
     func testRiseBuzzEndsWithTheBoom() throws {
         let pattern = try Haptics.risePattern(hits: [0.75, 2, 3.25], tail: 1)
         XCTAssertEqual(pattern.duration, 4.25, accuracy: 0.05, "The buzz must last until the boom has died away")
