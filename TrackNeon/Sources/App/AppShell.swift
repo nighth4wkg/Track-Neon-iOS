@@ -274,10 +274,6 @@ final class RootTabController: UIViewController {
             }
             guard let latest = TrackStore.shared.state.sessions.max(by: { ($0.finishedAt ?? 0) < ($1.finishedAt ?? 0) }) else { return }
             navigationController?.pushViewController(CompleteViewController(sessionId: latest.id), animated: false)
-        } else if args.contains("-shotCompleteScroll") {
-            didPresentDebugShot = true
-            guard let first = TrackStore.shared.state.sessions.first else { return }
-            navigationController?.pushViewController(CompleteViewController(sessionId: first.id), animated: false)
         }
     }
     #endif

@@ -1498,6 +1498,87 @@ final class PropertyAndInvariantTests: XCTestCase {
         }
     }
 
+    /// Every state of the finish page on three phone widths: nothing cut, and a day without badges fits the screen.
+    @MainActor
+    func testFinishPageFitsInEveryState() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        let shotDir = URL(fileURLWithPath: "/tmp/track-neon-shots")
+        try? FileManager.default.createDirectory(at: shotDir, withIntermediateDirectories: true)
+
+        let day: Int64 = 86_400_000, start = nowMs() - 20 * day
+        func workout(_ n: Int, _ lifts: [(String, Double)]) -> Session {
+            Session(id: "finish_\(n)", splitId: "sp", name: "Push", exercises: lifts.map { name, kg in
+                Exercise(name: name, sets: (0..<3).map { _ in TrainingSet(kg: kg, reps: 8, rir: 1, done: true) })
+            }, startedAt: start + Int64(n) * day, finishedAt: start + Int64(n) * day + 3_360_000)
+        }
+        let push = [("Bench press", 85.0), ("Overhead press", 50), ("Barbell curl", 32.5)]
+        let before = (1...7).map { workout($0, push) }
+        let states: [(name: String, sessions: [Session], bodyweight: Double?, title: String, word: String?)] = [
+            ("normal", before + [workout(8, push)], 80, "Chest, shoulders, arms", nil),
+            ("rank-up", before + [workout(8, [("Overhead press", 65)])], 80, "Shoulders are", "Strong"),
+            ("no-bodyweight", [workout(1, push)], nil, "Unlock your ranks", nil),
+            ("first", [workout(1, push)], 80, "Your first ranks", nil),
+        ]
+        for state in states {
+            var st = Training.initial
+            st.sessions = state.sessions
+            st.settings.bodyweight = state.bodyweight
+            TrackStore.shared.commit { _ in st }
+            let pages = [CGFloat(320), 375, 393].map { width -> (CGFloat, CompleteViewController, UIWindow) in
+                let page = CompleteViewController(sessionId: state.sessions.last!.id)
+                return (width, page, realWindow(page, width: width))
+            }
+            defer { pages.forEach { $0.2.isHidden = true } }
+            // Past the entrance, the hold and the swap to the new rank
+            RunLoop.main.run(until: Date().addingTimeInterval(2))
+
+            for (width, page, win) in pages {
+                let at = "\(state.name) at \(Int(width))"
+                let shot = UIGraphicsImageRenderer(bounds: win.bounds).pngData { _ in _ = win.drawHierarchy(in: win.bounds, afterScreenUpdates: true) }
+                try? shot.write(to: shotDir.appendingPathComponent("unit-finish-\(state.name)-\(Int(width)).png"))
+
+                let labels = subviews(UILabel.self, in: win).filter { label in
+                    sequence(first: label as UIView, next: \.superview).allSatisfy { !$0.isHidden }
+                }
+                XCTAssertTrue(labels.contains { $0.text == state.title }, at)
+                if let word = state.word {
+                    XCTAssertTrue(labels.contains { $0.text == word }, "The new rank has replaced the old one, \(at)")
+                }
+                for label in labels {
+                    let needs = label.sizeThatFits(CGSize(width: label.numberOfLines == 1 ? .greatestFiniteMagnitude : label.bounds.width, height: .greatestFiniteMagnitude))
+                    XCTAssertLessThanOrEqual(needs.height, label.bounds.height + 1, "Cut off, \(at): \(label.text ?? "")")
+                    if label.numberOfLines == 1 {
+                        XCTAssertLessThanOrEqual(needs.width, label.bounds.width + 1, "Cut off, \(at): \(label.text ?? "")")
+                    }
+                }
+
+                let bodies = subviews(BodyView.self, in: win)
+                XCTAssertEqual(bodies.count, 2, at)
+                for body in bodies {
+                    let frame = body.convert(body.bounds, to: win)
+                    XCTAssertGreaterThanOrEqual(frame.minX, 2 * Tokens.Space.s4 - 1, at)
+                    XCTAssertLessThanOrEqual(frame.maxX, width - 2 * Tokens.Space.s4 + 1, at)
+                    XCTAssertGreaterThanOrEqual(frame.height, width - 4 * Tokens.Space.s4 - 2 * Tokens.Space.s6 - 1, "The bodies stay big, \(at)")
+                }
+                let scroll = try XCTUnwrap(subviews(UIScrollView.self, in: page.view).first)
+                if state.sessions.count > 1 && width == 393 {
+                    XCTAssertLessThanOrEqual(scroll.contentSize.height, scroll.bounds.inset(by: scroll.adjustedContentInset).height + 1, "A day without badges must not scroll, \(at)")
+                }
+            }
+
+            if state.bodyweight == nil {
+                let (_, page, win) = pages[2]
+                let row = try XCTUnwrap(subviews(CardRowButton.self, in: win).first { $0.accessibilityLabel == state.title })
+                row.sendActions(for: .touchUpInside)
+                XCTAssertTrue(page.presentedViewController is TrackSheetController, "The card asks for the bodyweight")
+                TrackStore.shared.commit { s in var n = s; n.settings.bodyweight = 80; return n }
+                RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+                XCTAssertEqual(row.accessibilityLabel, "Your first ranks", "The entered bodyweight shows its ranks at once")
+            }
+        }
+    }
+
     @MainActor
     func testRiseBuzzEndsWithTheBoom() throws {
         let pattern = try Haptics.risePattern(hits: [0.75, 2, 3.25], tail: 1)

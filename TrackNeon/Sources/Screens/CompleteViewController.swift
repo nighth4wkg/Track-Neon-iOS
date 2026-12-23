@@ -18,7 +18,10 @@ final class CompleteViewController: UIViewController {
     private weak var xpCardView: UIView?
     private weak var newBadgesCard: UIView?
     private var newMedals: [MedalView] = []
-    private weak var bestSetsStackView: UIView?
+    private weak var ranksCard: WorkoutRanksCard?
+    private weak var bestSetRow: UIView?
+    private var scrollEnd: NSLayoutConstraint!
+    nonisolated(unsafe) private var observerId: UUID?
 
     init(sessionId: String) {
         self.sessionId = sessionId
@@ -26,6 +29,10 @@ final class CompleteViewController: UIViewController {
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    deinit {
+        if let id = observerId { TrackStore.detachObserver(id) }
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -51,6 +58,7 @@ final class CompleteViewController: UIViewController {
         }, for: .touchUpInside)
         view.addSubview(continueBtn)
 
+        scrollEnd = scrollView.contentLayoutGuide.bottomAnchor.constraint(equalTo: stack.bottomAnchor, constant: Tokens.Size.dockBottom + Tokens.Size.primary + Tokens.Space.s3)
         NSLayoutConstraint.activate([
             scrollView.topAnchor.constraint(equalTo: view.topAnchor),
             scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
@@ -58,7 +66,7 @@ final class CompleteViewController: UIViewController {
             scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
 
             stack.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor, constant: Tokens.Space.s4),
-            stack.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor, constant: -(Tokens.Size.primary + 3 * Tokens.Space.s4 + Tokens.Size.scrollTail)),
+            scrollEnd,
             stack.leadingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.leadingAnchor, constant: Tokens.Space.s4),
             stack.trailingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.trailingAnchor, constant: -Tokens.Space.s4),
 
@@ -73,6 +81,23 @@ final class CompleteViewController: UIViewController {
         ])
 
         buildContent()
+        // A bodyweight entered from this page gives its muscles their ranks.
+        observerId = TrackStore.shared.observe([.sessions, .settings]) { [weak self] _ in
+            guard let self, let ranks = Self.ranks(self.sessionId, TrackStore.shared.state) else { return }
+            self.ranksCard?.update(ranks)
+        }
+    }
+
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        // The last card stops just above Continue; the scroll view adds the safe area itself.
+        scrollEnd.constant = Tokens.Size.dockBottom + Tokens.Size.primary + Tokens.Space.s3 - view.safeAreaInsets.bottom
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        // Nothing slides under Continue when the page fits.
+        fadeOverlay.isHidden = scrollView.contentSize.height <= scrollView.bounds.inset(by: scrollView.adjustedContentInset).height + 1
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -116,15 +141,22 @@ final class CompleteViewController: UIViewController {
                         }
                     }
                 }
+                let hasRise = ranksCard?.hasRise ?? false
                 if let src = trophySource {
-                    let bestIdx = bestSetsStackView.flatMap { sections.firstIndex(of: $0) } ?? max(0, sections.count - 1)
+                    let bestIdx = bestSetRow.flatMap { sections.firstIndex(of: $0) } ?? max(0, sections.count - 1)
                     let delay = Double(bestIdx) * stepDelay + Motion.standard
                     DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self, weak src] in
                         guard let self, let src, let host = self.view.window else { return }
                         Motion.popIn(src)
-                        guard self.newMedals.isEmpty else { return } // one burst per workout
+                        guard self.newMedals.isEmpty, !hasRise else { return } // one burst per workout
                         BadgeLabel.burstConfetti(from: src, in: host)
                     }
+                }
+                // Once the ring has settled
+                DispatchQueue.main.asyncAfter(deadline: .now() + Motion.standard + Motion.hold) { [weak self] in
+                    guard let self, let host = self.view.window, let word = self.ranksCard?.playRise() else { return }
+                    guard self.newMedals.isEmpty else { return }
+                    BadgeLabel.burstConfetti(from: word, in: host)
                 }
             }
         }
@@ -139,7 +171,7 @@ final class CompleteViewController: UIViewController {
 
     private func buildContent() {
         let data = TrackStore.shared.state
-        guard let session = data.sessions.first(where: { $0.id == sessionId }), let finishedAt = session.finishedAt else {
+        guard let session = data.sessions.first(where: { $0.id == sessionId }), session.finishedAt != nil else {
             stack.addArrangedSubview(makeLabel("Workout saved.", font: Tokens.Font.t16))
             return
         }
@@ -153,9 +185,8 @@ final class CompleteViewController: UIViewController {
 
         // Header
         let head = UIStackView(arrangedSubviews: [
-            makeLabel("Workout complete", font: Tokens.Font.t14, color: Tokens.Color.muted),
-            makeLabel("Nice workout!", font: Tokens.Font.t32),
-            makeLabel("\(session.name)\(Format.dot)\(Format.longDay(finishedAt))", font: Tokens.Font.t14, color: Tokens.Color.muted),
+            makeLabel("\(session.name) complete", font: Tokens.Font.t32),
+            makeLabel(Self.summary(session, unit: unit), font: Tokens.Font.t14, color: Tokens.Color.muted),
         ])
         head.axis = .vertical
         head.spacing = Tokens.Space.tight
@@ -176,7 +207,9 @@ final class CompleteViewController: UIViewController {
         let xpCard = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
         let ringTarget = CGFloat(level.current) / CGFloat(max(1, level.required))
         self.targetRingValue = ringTarget
-        let ring = RingView(size: Tokens.RingSpec.levelSize, stroke: Tokens.RingSpec.levelStroke, value: Motion.isReduced ? ringTarget : 0)
+        // It fills from where the last workout left it, or from empty in a new level.
+        let ringStart = level.level == levelBefore ? CGFloat(level.current - earned) / CGFloat(max(1, level.required)) : 0
+        let ring = RingView(size: Tokens.RingSpec.levelSize, stroke: Tokens.RingSpec.levelStroke, value: Motion.isReduced ? ringTarget : ringStart)
         self.levelRing = ring
         let lvlRoll = RollNumberView(font: Tokens.Font.t28, color: Tokens.Color.text)
         lvlRoll.setText("\(levelBefore)", animated: false)
@@ -239,64 +272,96 @@ final class CompleteViewController: UIViewController {
             newBadgesCard = card
         }
 
-        // 2x2 Totals grid
-        stack.addArrangedSubview(spacer(Tokens.Space.s3))
-        let row1 = UIStackView(arrangedSubviews: [
-            makeStatTile(title: "Duration", value: Format.hoursMinutes(Metrics.sessionMinutes(session)), unit: nil),
-            makeStatTile(title: "Volume", value: Format.total(Metrics.volume(session), unit: unit, compact: true), unit: unit.rawValue),
-        ])
-        row1.axis = .horizontal; row1.distribution = .fillEqually; row1.spacing = Tokens.Space.s3
-        let row2 = UIStackView(arrangedSubviews: [
-            makeStatTile(title: "Sets", value: "\(Sets.loggedCount(session.exercises))", unit: nil),
-            makeStatTile(title: "Streak", value: "\(Metrics.weeklyStreak(data.sessions, at: finishedAt))", unit: "wk"),
-        ])
-        row2.axis = .horizontal; row2.distribution = .fillEqually; row2.spacing = Tokens.Space.s3
-        stack.addArrangedSubview(row1)
-        stack.addArrangedSubview(spacer(Tokens.Space.s3))
-        stack.addArrangedSubview(row2)
-
-        // Best sets
-        let freshIds = Metrics.freshBestIds(data.sessions, session: session)
-        let bests = session.exercises.compactMap { ex -> (name: String, set: TrainingSet, fresh: Bool)? in
-            guard let best = Sets.bestSet(ex.sets) else { return nil }
-            return (ex.name, best, freshIds.contains(ex.id))
-        }
-
-        if !bests.isEmpty {
-            stack.addArrangedSubview(spacer(Tokens.Space.s6))
-            stack.addArrangedSubview(makeLabel("Best sets", font: Tokens.Font.t20))
-            stack.addArrangedSubview(spacer(Tokens.Space.s3))
-            let bStack = UIStackView()
-            bStack.axis = .vertical
-            bStack.spacing = Tokens.Space.s3
-            for item in bests {
-                let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
-                let left = UIStackView(arrangedSubviews: [
-                    makeLabel(item.name, font: Tokens.Font.t16),
-                    makeLabel(Format.setText(kg: item.set.kg, reps: item.set.reps, unit: unit), font: Tokens.Font.t14Num, color: Tokens.Color.muted),
-                ])
-                left.axis = .vertical; left.spacing = Tokens.Space.tight
-                let r = UIStackView(arrangedSubviews: [left])
-                r.axis = .horizontal; r.alignment = .center; r.spacing = Tokens.Space.s3
-                if item.fresh {
-                    let trophy = BadgeLabel.makeTrophyIcon(size: Tokens.IconSize.medium)
-                    r.addArrangedSubview(trophy)
-                    if trophySource == nil { trophySource = trophy }
-                }
-                r.translatesAutoresizingMaskIntoConstraints = false
-                card.addSubview(r)
-                NSLayoutConstraint.activate([
-                    card.heightAnchor.constraint(greaterThanOrEqualToConstant: Tokens.Size.row),
-                    r.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s3),
-                    r.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s3),
-                    r.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s4),
-                    r.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
-                ])
-                bStack.addArrangedSubview(card)
+        // The body, each trained muscle in its rank colour
+        let setRow = fresh.isEmpty ? makeBestSetRow(session, data: data) : nil
+        if let ranks = Self.ranks(sessionId, data) {
+            let card = WorkoutRanksCard(ranks, playsRise: !Motion.isReduced)
+            card.onAddBodyweight = { [weak self] in
+                self?.present(RankViewController.makeBodyweightSheet(), animated: true)
             }
-            stack.addArrangedSubview(bStack)
-            bestSetsStackView = bStack
+            stack.addArrangedSubview(spacer(Tokens.Space.s3))
+            stack.addArrangedSubview(card)
+            ranksCard = card
+            fillPage(shrinks: fresh.isEmpty)
         }
+        if let setRow {
+            stack.addArrangedSubview(spacer(Tokens.Space.s3))
+            stack.addArrangedSubview(setRow)
+            bestSetRow = setRow
+        }
+    }
+
+    private static func ranks(_ sessionId: String, _ data: Training) -> WorkoutRanks? {
+        guard let session = data.sessions.first(where: { $0.id == sessionId }) else { return nil }
+        return MuscleRanks.workoutRanks(session, sessions: data.sessions, bodyweightKg: data.settings.bodyweight, choices: data.settings.lifts ?? [:])
+    }
+
+    /// "56 min · 15 sets · 5,700 kg"
+    private static func summary(_ session: Session, unit: WeightUnit) -> String {
+        let minutes = Metrics.sessionMinutes(session)
+        let volume = Metrics.volume(session)
+        var parts = [
+            minutes < 60 ? "\(minutes) min" : Format.hoursMinutes(minutes),
+            Format.plural(Sets.loggedCount(session.exercises), "set"),
+        ]
+        if volume > 0 { parts.append("\(Format.total(volume, unit: unit)) \(unit.rawValue)") }
+        return parts.joined(separator: Format.dot)
+    }
+
+    /// From under the header to just above Continue. The body gives way, so a normal day never scrolls.
+    private func fillPage(shrinks: Bool) {
+        let page = UILayoutGuide()
+        view.addLayoutGuide(page)
+        let fits = stack.heightAnchor.constraint(lessThanOrEqualTo: page.heightAnchor)
+        fits.priority = WorkoutRanksCard.shrinksToFit
+        NSLayoutConstraint.activate([
+            page.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: Tokens.Space.s4),
+            page.bottomAnchor.constraint(equalTo: continueBtn.topAnchor, constant: -Tokens.Space.s3),
+            stack.heightAnchor.constraint(greaterThanOrEqualTo: page.heightAnchor),
+        ])
+        fits.isActive = shrinks
+    }
+
+    /// The strongest set of the workout, or of its new bests.
+    private func makeBestSetRow(_ session: Session, data: Training) -> UIView? {
+        let bests = session.exercises.compactMap { ex -> (id: String, name: String, set: TrainingSet)? in
+            Sets.bestSet(ex.sets).map { (ex.id, ex.name, $0) }
+        }
+        let freshIds = Metrics.freshBestIds(data.sessions, session: session)
+        let fresh = bests.filter { freshIds.contains($0.id) }
+        guard let top = (fresh.isEmpty ? bests : fresh).max(by: { Sets.estimate($0.set) < Sets.estimate($1.set) }) else { return nil }
+
+        let title = fresh.isEmpty ? "Best set" : fresh.count == 1 ? "New best" : "\(fresh.count) new bests"
+        let set = Format.setText(kg: top.set.kg, reps: top.set.reps, unit: data.settings.unit).replacingOccurrences(of: " ", with: "\u{00A0}")
+        let detail = "\(top.name), \(set.prefix(1).lowercased())\(set.dropFirst())"
+
+        let titleLabel = makeLabel(title, font: Tokens.Font.t16, lines: 1)
+        titleLabel.setContentHuggingPriority(.required, for: .horizontal)
+        titleLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+        let detailLabel = makeLabel(detail, font: Tokens.Font.t14Num, color: Tokens.Color.muted)
+        detailLabel.textAlignment = .right
+        let row = UIStackView(arrangedSubviews: [titleLabel, detailLabel])
+        row.alignment = .center
+        row.spacing = Tokens.Space.s3
+        if !fresh.isEmpty {
+            let trophy = BadgeLabel.makeTrophyIcon(size: Tokens.IconSize.medium)
+            row.insertArrangedSubview(trophy, at: 1)
+            row.setCustomSpacing(Tokens.Space.s2, after: titleLabel)
+            trophySource = trophy
+        }
+        row.translatesAutoresizingMaskIntoConstraints = false
+        let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
+        card.isAccessibilityElement = true
+        card.accessibilityLabel = "\(title), \(detail)"
+        card.addSubview(row)
+        NSLayoutConstraint.activate([
+            card.heightAnchor.constraint(greaterThanOrEqualToConstant: Tokens.Size.row),
+            row.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s3),
+            row.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s3),
+            row.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s4),
+            row.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
+        ])
+        return card
     }
 
     private func openBadge(_ item: QuestProgressItem) {

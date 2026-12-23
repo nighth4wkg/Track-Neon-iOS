@@ -380,8 +380,8 @@ final class TourAndMotionTests: XCTestCase {
         appW.terminate()
 
         // 4. Workout complete scrolled up (status bar cover)
-        let appC = launchDemo(extraArgs: ["-shotCompleteScroll"])
-        usleep(500_000)
+        let appC = launchDemo(extraArgs: ["-shotNewBadges", "1849fff5"])
+        XCTAssertTrue(appC.buttons["High-Frequency Week"].waitForExistence(timeout: 3.0))
         appC.swipeUp()
         usleep(400_000)
         snap("slop-scroll-complete")
@@ -399,6 +399,27 @@ final class TourAndMotionTests: XCTestCase {
         XCTAssertTrue(appPhoto.buttons["Remove photo"].waitForExistence(timeout: 3.0), "Remove photo button must appear once a photo is picked")
         XCTAssertFalse(appPhoto.staticTexts["Ink"].exists, "Ink row must stay hidden when a photo is picked")
         snap("complete-share-photo")
+    }
+
+    /// Days without a badge: the page fits, and a new rank swaps in on the body.
+    func testFinishPageRanks() throws {
+        continueAfterFailure = false
+        func card(_ app: XCUIApplication, _ start: String) -> XCUIElement {
+            app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
+        }
+        let normal = launchDemo(extraArgs: ["-shotNewBadges", "b89dc62f"])
+        XCTAssertTrue(card(normal, "Chest, shoulders").waitForExistence(timeout: 3.0))
+        sleep(2)
+        snap("finish-normal")
+        XCTAssertTrue(card(normal, "Best set").isHittable)
+        normal.terminate()
+
+        let up = launchDemo(extraArgs: ["-shotNewBadges", "13c322a0"])
+        XCTAssertTrue(card(up, "Chest is").waitForExistence(timeout: 3.0))
+        sleep(2)
+        snap("finish-rank-up")
+        XCTAssertTrue(card(up, "5 new bests").isHittable)
+        up.terminate()
     }
 
     func testNewBadgesOnWorkoutComplete() throws {

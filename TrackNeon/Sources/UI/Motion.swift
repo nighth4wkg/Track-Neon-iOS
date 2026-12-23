@@ -99,10 +99,12 @@ enum Motion {
         }
     }
 
-    static func popIn(_ view: UIView?) {
+    /// `fromLeading` grows a word from its left edge, where the text before it ends.
+    static func popIn(_ view: UIView?, fromLeading: Bool = false) {
         guard let view, !isReduced else { return }
+        let scales: [CGFloat] = [0.6, 1.15, 1.0]
         let scaleAnim = CAKeyframeAnimation(keyPath: "transform.scale")
-        scaleAnim.values = [0.6, 1.15, 1.0]
+        scaleAnim.values = scales
         scaleAnim.keyTimes = [0, 0.6, 1.0]
         scaleAnim.duration = standard
         scaleAnim.timingFunction = caTiming
@@ -114,6 +116,15 @@ enum Motion {
 
         let group = CAAnimationGroup()
         group.animations = [scaleAnim, opacityAnim]
+        if fromLeading {
+            view.superview?.layoutIfNeeded()
+            let moveAnim = CAKeyframeAnimation(keyPath: "transform.translation.x")
+            moveAnim.values = scales.map { ($0 - 1) * view.bounds.width / 2 }
+            moveAnim.keyTimes = scaleAnim.keyTimes
+            moveAnim.duration = scaleAnim.duration
+            moveAnim.timingFunction = scaleAnim.timingFunction
+            group.animations?.append(moveAnim)
+        }
         group.duration = standard
         view.layer.add(group, forKey: "track.pop")
     }

@@ -241,10 +241,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
             minHeight: Tokens.Size.rowControl
         )
         bwRow.addAction(UIAction { [weak self] _ in
-            let sheet = TrackSheetController(title: "Bodyweight")
-            sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
-            sheet.bodyStack.addArrangedSubview(RankViewController.makeBodyweightForm { [weak sheet] in sheet?.dismiss(animated: true) })
-            self?.present(sheet, animated: true)
+            self?.present(RankViewController.makeBodyweightSheet(), animated: true)
         }, for: .touchUpInside)
         self.bodyweightRow = bwRow
         genCard.addRow(bwRow)

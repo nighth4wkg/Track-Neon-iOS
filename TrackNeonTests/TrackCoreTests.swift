@@ -134,6 +134,43 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(chest?.rank ?? 0, 2)
     }
 
+    func testWorkoutRanksSayWhatTheWorkoutDid() throws {
+        func workout(_ id: String, _ lifts: [(name: String, kg: Double, reps: Int)], at: Int64) -> Session {
+            Session(id: id, splitId: "sp", name: "Day", exercises: lifts.map {
+                Exercise(name: $0.name, sets: [TrainingSet(kg: $0.kg, reps: $0.reps, rir: 1, done: true)])
+            }, startedAt: at - 1, finishedAt: at)
+        }
+        func said(_ lifts: [(name: String, kg: Double, reps: Int)], after earlier: [(name: String, kg: Double, reps: Int)] = [], bodyweight: Double? = 80) throws -> String {
+            let now = workout("now", lifts, at: 20)
+            // A later workout must not count as something held before
+            let all = [workout("later", [("Bench press", 200, 8)], at: 30), now, workout("before", earlier, at: 10)]
+            let ranks = try XCTUnwrap(MuscleRanks.workoutRanks(now, sessions: all, bodyweightKg: bodyweight))
+            let title = ranks.title + (ranks.rise?.after.map { " \(MuscleRanks.ranks[$0])" } ?? "")
+            for word in ranks.line where word.rank != nil {
+                XCTAssertEqual(word.text, MuscleRanks.ranks[word.rank!])
+            }
+            return "\(title) | \(ranks.line.map(\.text).joined())"
+        }
+        let push: [(name: String, kg: Double, reps: Int)] = [("Bench press", 85, 8), ("Overhead press", 50, 8), ("Barbell curl", 32.5, 10)]
+
+        XCTAssertEqual(try said(push, after: push), "Chest, shoulders, arms | Solid")
+        XCTAssertEqual(try said([("Barbell row", 100, 8)], after: push + [("Barbell row", 60, 8)]), "Back is Strong | Up from Solid")
+        XCTAssertEqual(try said([("Overhead press", 65, 8)], after: push), "Shoulders are Strong | Up from Solid")
+        XCTAssertEqual(try said([("Barbell row", 100, 8)], after: push), "Back is Strong | First time ranked")
+        XCTAssertEqual(try said(push + [("Barbell row", 100, 8)], after: [("Back squat", 60, 8), ("Bench press", 85, 8)]), "3 new ranks | Back Strong, shoulders Solid, arms Solid")
+        XCTAssertEqual(try said([("Bench press", 85, 8)]), "Your first rank | Solid")
+        XCTAssertEqual(try said(push + [("Back squat", 60, 8)]), "Your first ranks | Solid and Novice")
+        XCTAssertEqual(try said(push, bodyweight: nil), "Unlock your ranks | Add your bodyweight")
+        XCTAssertEqual(try said([("Plank", 0, 1)], after: push), "Core | Unranked")
+        let full = push + [("Back squat", 60, 8), ("Barbell row", 100, 8)]
+        XCTAssertEqual(try said(full, after: full), "Trained today | Strong, Solid and Novice")
+
+        XCTAssertNil(MuscleRanks.workoutRanks(workout("now", [("Mystery thing", 20, 8)], at: 20), sessions: [], bodyweightKg: 80))
+        var untouched = workout("now", push, at: 20)
+        untouched.exercises[0].sets[0].done = false
+        XCTAssertEqual(MuscleRanks.workoutRanks(untouched, sessions: [], bodyweightKg: 80)?.muscles.map(\.name), ["Shoulders", "Arms"], "An exercise without a done set was not trained")
+    }
+
     func testWeightedCoreRanksFromOneRepAndHoldsNeverDo() throws {
         let ld = LiftDetection.shared
         func core(_ name: String, kg: Double?, reps: Int, choices: [String: String] = [:]) throws -> MuscleRank {

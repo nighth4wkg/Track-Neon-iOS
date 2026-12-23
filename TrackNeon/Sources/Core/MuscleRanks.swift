@@ -34,6 +34,63 @@ struct CountedName: Equatable {
     let known: Bool
 }
 
+/// What one workout did for the muscles it trained, and how the finish page says it.
+struct WorkoutRanks: Equatable {
+    struct Muscle: Equatable {
+        let name: String
+        let before: Int?
+        let after: Int?
+        var hasRisen: Bool { (after ?? -1) > (before ?? -1) }
+    }
+    /// A piece of a line; one with a `rank` wears that rank's colour.
+    struct Word: Equatable {
+        let text: String
+        var rank: Int?
+    }
+
+    let muscles: [Muscle]
+    let needsBodyweight: Bool
+    /// Nothing had a rank before this workout.
+    let isFirst: Bool
+
+    private var risen: [Muscle] {
+        isFirst || needsBodyweight ? [] : muscles.filter(\.hasRisen).sorted { ($0.after ?? 0) > ($1.after ?? 0) }
+    }
+
+    /// The one muscle the title is about; its rank follows the title.
+    var rise: Muscle? { risen.count == 1 ? risen[0] : nil }
+
+    var title: String {
+        if needsBodyweight { return "Unlock your ranks" }
+        if isFirst { return muscles.filter(\.hasRisen).count == 1 ? "Your first rank" : "Your first ranks" }
+        if let rise { return "\(rise.name) \(rise.name.hasSuffix("s") ? "are" : "is")" }
+        if !risen.isEmpty { return "\(risen.count) new ranks" }
+        return muscles.count > 3 ? "Trained today" : listed(muscles.map { [Word(text: $0.name)] }).map(\.text).joined()
+    }
+
+    var line: [Word] {
+        if needsBodyweight { return [Word(text: "Add your bodyweight")] }
+        if let rise { return [Word(text: rise.before.map { "Up from \(MuscleRanks.ranks[$0])" } ?? "First time ranked")] }
+        if !risen.isEmpty { return listed(risen.map { [Word(text: "\($0.name) "), rankWord($0.after ?? 0)] }) }
+        let held = Set(muscles.compactMap(\.after)).sorted(by: >).map(rankWord)
+        guard let last = held.last else { return [Word(text: "Unranked")] }
+        return held.count == 1 ? held : listed(held.dropLast().map { [$0] }) + [Word(text: " and "), last]
+    }
+
+    private func rankWord(_ rank: Int) -> Word {
+        Word(text: MuscleRanks.ranks[rank], rank: rank)
+    }
+
+    /// "Chest, shoulders, arms": only the first muscle keeps its capital.
+    private func listed(_ items: [[Word]]) -> [Word] {
+        items.enumerated().flatMap { i, words -> [Word] in
+            guard i > 0, let first = words.first else { return words }
+            let name = first.rank == nil ? Word(text: first.text.lowercased()) : first
+            return [Word(text: ", "), name] + words.dropFirst()
+        }
+    }
+}
+
 enum MuscleRanks {
     static let ranks = ["Starter", "Novice", "Solid", "Strong", "Elite"]
     static var muscles: [String] { LiftDetection.shared.groups }
@@ -180,6 +237,32 @@ enum MuscleRanks {
                 next: elite ? nil : nextWeight(top, rank: rank, bodyweightKg: bodyweightKg)
             )
         }
+    }
+
+    /// Nil when the workout trained nothing Track knows a muscle for.
+    static func workoutRanks(_ session: Session, sessions: [Session], bodyweightKg: Double?, choices: [String: String] = [:]) -> WorkoutRanks? {
+        let logged = session.exercises.filter { ex in ex.sets.contains { $0.done && TrainingEngine.validSet($0) } }
+        let trained = Set(logged.flatMap { LiftDetection.shared.musclesFor($0.name, choices: choices) })
+        guard !trained.isEmpty else { return nil }
+
+        var before: [String: Int] = [:]
+        var after: [String: Int] = [:]
+        if let bodyweightKg {
+            let fin = session.finishedAt ?? Int64.max
+            let earlier = sessions.filter { $0.id != session.id && ($0.finishedAt ?? Int64.max) < fin }
+            for rank in compute(earlier, bodyweightKg: bodyweightKg, choices: choices) where rank.best != nil {
+                before[rank.muscle] = rank.rank
+            }
+            after = before
+            for rank in compute([session], bodyweightKg: bodyweightKg, choices: choices) where rank.best != nil {
+                after[rank.muscle] = max(rank.rank, before[rank.muscle] ?? 0)
+            }
+        }
+        return WorkoutRanks(
+            muscles: muscles.filter(trained.contains).map { WorkoutRanks.Muscle(name: $0, before: before[$0], after: after[$0]) },
+            needsBodyweight: bodyweightKg == nil,
+            isFirst: before.isEmpty && !after.isEmpty
+        )
     }
 
     static func overallRank(_ ranked: [MuscleRank]) -> (rank: Int, progress: Double) {
