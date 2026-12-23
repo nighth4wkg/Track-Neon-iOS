@@ -462,6 +462,10 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                 }
             } else {
                 applyPillLayout()
+                // The keyboard animates the layout next: a hidden pill's buttons must not slide in from their last places.
+                if !animateLayout && restPill.isHidden {
+                    UIView.performWithoutAnimation { view.layoutIfNeeded() }
+                }
             }
         } else {
             wasPillExpanded = false
