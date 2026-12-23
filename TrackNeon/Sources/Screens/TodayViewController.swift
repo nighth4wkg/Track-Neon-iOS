@@ -24,6 +24,7 @@ final class TodayViewController: UIViewController {
         btn.addAction(UIAction { [weak self] _ in self?.toggleArranging() }, for: .touchUpInside)
         return btn
     }()
+    private(set) weak var workoutCard: UIView?
     /// Each split row's chevron, or its grip while arranging.
     private var rowMarks: [UIView] = []
     private weak var durationLabel: UILabel?
@@ -254,6 +255,7 @@ final class TodayViewController: UIViewController {
 
     private func makeUpNextCard(data: Training, nextSplit: Split?, weekDone: Int, goal: Int) -> UIView {
         let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
+        workoutCard = card
         let cardStack = UIStackView()
         cardStack.axis = .vertical
         cardStack.spacing = Tokens.Space.s4
@@ -323,7 +325,7 @@ final class TodayViewController: UIViewController {
             let btnBox = UIView()
             let contBtn = PillButton(style: .primary, title: "Continue workout", icon: Tokens.symbol("play.fill", size: Tokens.IconSize.small))
             contBtn.addAction(UIAction { [weak self] _ in
-                self?.navigationController?.pushViewController(WorkoutViewController(), animated: true)
+                self?.openWorkout(from: CardLift(self?.workoutCard))
             }, for: .touchUpInside)
             let discBtn = PillButton(style: .discard, title: "Discard workout", icon: Tokens.symbol("trash", size: Tokens.IconSize.small, weight: .bold))
             discBtn.addAction(UIAction { [weak self] _ in self?.confirmDiscard() }, for: .touchUpInside)
@@ -606,11 +608,16 @@ final class TodayViewController: UIViewController {
     private func startWorkout(_ split: Split) {
         do {
             let next = try TrainingEngine.startSession(TrackStore.shared.state, split: split)
+            let lift = CardLift(workoutCard) // before the commit changes the card
             TrackStore.shared.commit { _ in next }
-            navigationController?.pushViewController(WorkoutViewController(), animated: true)
+            openWorkout(from: lift)
         } catch {
             ToastManager.shared.error(error.localizedDescription)
         }
+    }
+
+    private func openWorkout(from lift: CardLift?) {
+        (navigationController as? TrackNavigationController)?.push(WorkoutViewController(), from: lift)
     }
 
     private func confirmDiscard() {

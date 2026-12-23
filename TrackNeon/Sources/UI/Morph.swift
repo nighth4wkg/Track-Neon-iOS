@@ -114,3 +114,17 @@ final class SheetHandoff {
         }
     }
 }
+
+/// Home's workout card as it looked when tapped, for the workout page to grow out of.
+@MainActor
+struct CardLift {
+    let words: UIView
+    let frame: CGRect // in the window
+
+    init?(_ card: UIView?) {
+        guard let card, let window = card.window, let frame = Morph.place(of: card, in: window),
+              let words = card.snapshotView(afterScreenUpdates: false) else { return nil }
+        self.words = words
+        self.frame = frame
+    }
+}

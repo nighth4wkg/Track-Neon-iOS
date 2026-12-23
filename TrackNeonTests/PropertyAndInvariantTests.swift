@@ -1625,6 +1625,34 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertEqual(TrackStore.shared.state.active?.id, "s_link", "Nothing ends without a yes")
     }
 
+    @MainActor
+    func testWorkoutOpensFromHomesCardAndGoesBackToIt() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        let active = Session(id: "s_card", splitId: "sp", name: "Push", exercises: [Exercise(name: "Bench Press", sets: [TrainingSet()])], startedAt: nowMs() - 60_000, finishedAt: nil)
+        TrackStore.shared.commit { s in var n = s; n.active = active; return n }
+
+        let tabs = RootTabController()
+        let nav = TrackNavigationController(rootViewController: tabs)
+        let win = realWindow(nav, width: 393)
+        defer { win.isHidden = true }
+        func wait() { RunLoop.main.run(until: Date().addingTimeInterval(1)) }
+        wait()
+        let lift = try XCTUnwrap(CardLift(tabs.workoutCard), "Home's card is in sight")
+        nav.push(WorkoutViewController(), from: lift)
+        wait()
+        let page = try XCTUnwrap(nav.topViewController as? WorkoutViewController)
+        XCTAssertNil(page.view.mask)
+        XCTAssertEqual(page.view.alpha, 1)
+        XCTAssertEqual(page.view.convert(page.view.bounds, to: nil), win.bounds)
+
+        nav.popViewController(animated: true)
+        wait()
+        XCTAssertTrue(nav.topViewController === tabs)
+        XCTAssertNil(page.view.window)
+        XCTAssertEqual(tabs.workoutCard?.alpha, 1)
+    }
+
     func testLockScreenCardOffersTheRightNextStep() {
         let now = Date()
         var state = RestAttributes.ContentState(startedAt: now, until: now, setsDone: 1, setsPlanned: 2, nextSetLabel: "80 kg × 8")

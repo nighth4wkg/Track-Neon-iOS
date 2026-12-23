@@ -144,6 +144,8 @@ final class RootTabController: UIViewController {
     ])
 
     private(set) var selectedIndex = 0
+    /// Home's big card, while Home is the open tab.
+    var workoutCard: UIView? { selectedIndex == 0 ? homeVC.workoutCard : nil }
     private var currentVC: UIViewController?
     private var transitionToken = 0
     private var activeFade: UIViewPropertyAnimator?
