@@ -137,20 +137,24 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
         templatesSection.addArrangedSubview(makeLabel("Or start from a template", font: Tokens.Font.t14, color: Tokens.Color.muted))
         templatesSection.addArrangedSubview(spacer(Tokens.Space.s2))
 
-        let templatesCard = CardGroupView(inSheet: true)
-        let templates = TrackStore.shared.isDemoMode ? [SplitTemplates.tutorial] : SplitTemplates.all
-        for tmpl in templates {
-            let sub = Format.plural(tmpl.exercises.count, "exercise")
-            let row = ListRowButton(title: tmpl.name, subtitle: sub, trailingIcon: Tokens.symbol("plus", size: Tokens.IconSize.medium), minHeight: Tokens.Size.row)
-            row.addAction(UIAction { [weak self] _ in
-                self?.create(SplitTemplates.makeSplit(tmpl), fromTemplate: true)
-            }, for: .touchUpInside)
-            templatesCard.addRow(row)
-        }
-        templatesSection.addArrangedSubview(templatesCard)
+        templatesSection.addArrangedSubview(Self.makeTemplatesCard(SplitTemplates.all, inSheet: true) { [weak self] split in
+            self?.create(split, fromTemplate: true)
+        })
         templatesSection.addArrangedSubview(spacer(Tokens.Space.s2))
         templatesSection.addArrangedSubview(templateErrorLabel)
         newContainer.addArrangedSubview(templatesSection)
+    }
+
+    /// Ready-made splits, one row each; also on a new user's Home.
+    static func makeTemplatesCard(_ templates: [SplitTemplates.Template], inSheet: Bool, onPick: @escaping (Split) -> Void) -> CardGroupView {
+        let card = CardGroupView(inSheet: inSheet)
+        for tmpl in templates {
+            let sub = Format.plural(tmpl.exercises.count, "exercise")
+            let row = ListRowButton(title: tmpl.name, subtitle: sub, trailingIcon: Tokens.symbol("plus", size: Tokens.IconSize.medium), minHeight: Tokens.Size.row)
+            row.addAction(UIAction { _ in onPick(SplitTemplates.makeSplit(tmpl)) }, for: .touchUpInside)
+            card.addRow(row)
+        }
+        return card
     }
 
     @objc private func nameEditingBegan() { setTemplatesHidden(true) }
@@ -266,7 +270,7 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
                 TrackStore.shared.commit { s in var n = s; n.splits.append(split); return n }
                 self.dismiss(animated: true) {
                     self.onCreated(split)
-                    ToastManager.shared.toast("Split imported")
+                    ToastManager.shared.toast("Split imported.")
                 }
             } catch {
                 self.pasteErrLbl.text = error.localizedDescription
@@ -455,14 +459,8 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
         aiContainer.addArrangedSubview(spacer(Tokens.Space.s3))
         for (ei, ex) in current.exercises.enumerated() {
             let card = GradientSurfaceView(kind: .float, radius: Tokens.Radius.card)
-            let cs = UIStackView(); cs.axis = .vertical; cs.spacing = Tokens.Space.s2; cs.translatesAutoresizingMaskIntoConstraints = false
-            card.addSubview(cs)
-            NSLayoutConstraint.activate([
-                cs.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s4),
-                cs.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s4),
-                cs.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s4),
-                cs.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
-            ])
+            let cs = UIStackView(); cs.axis = .vertical; cs.spacing = Tokens.Space.s2
+            card.addPadded(cs)
             let exField = SunkField(placeholder: "Exercise name")
             exField.text = ex.name
             exField.addAction(UIAction { [weak self, weak exField] _ in self?.draft?.exercises[ei].name = exField?.text ?? "" }, for: .editingChanged)
@@ -629,7 +627,7 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
             TrackStore.shared.commit { s in var n = s; n.splits.append(split); return n }
             dismiss(animated: true) {
                 self.onCreated(split)
-                ToastManager.shared.toast("Split imported")
+                ToastManager.shared.toast("Split imported.")
             }
         } catch {
             aiError = error.localizedDescription

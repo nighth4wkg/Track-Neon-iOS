@@ -9,10 +9,20 @@ Use `python scripts/dev.py` to keep token usage low and avoid verbose CI/shell l
 - **Locate code before reading whole files:** `python scripts/dev.py sym "<regex>"` and `python scripts/dev.py ctx <file> "<regex>" [radius]` (use `read_file` when editing complex functions so context is never missed).
 - **Triage commit ranges:** `python scripts/dev.py diff <from..to>` (then inspect risky files directly).
 - **Static invariant & privacy check:** `python scripts/dev.py lint` (or `audit`).
+- **Check lift matching before writing tests:** `python scripts/dev.py lift "<name>"` (prints first `lifts.json` match and bodyweight/body-only/unknown status).
 
 Core invariants:
 - Keep background I/O helpers (`TrackStore`, `NSItemProvider.loadObject`, off-main renders) `nonisolated static` for Swift 6 `@MainActor` safety.
 - Never edit/commit/push inside read-only reference repos (`Track-flagship`, `Track-iOS`).
+
+Test & CI discipline:
+- **Trace before pushing:** before pushing a new or changed test, trace every assertion through the real code: starting state, the function it calls, every early return, and the exact value it gives. If you can't name the value from the code, the test isn't ready.
+- **Check exercise names:** run `python scripts/dev.py lift "<name>"` on every exercise name used in a new test.
+- **Full triage on failure:** if a run fails, read ALL its failures and recheck ALL new tests in the batch, not only the red ones, before the next push.
+- **Stop after 2 failures:** after 2 test failures in one batch, stop, write down what the failures had in common, and fix that before a third run.
+- **Runner queue vs test failure:** if GitHub never gave the job a Mac (`stepsCount == 0`), say so — that is not a test failure.
+- **Don't blindly change test inputs:** never make a test pass by changing its input until you have shown the app's answer for the old input is correct, and say why in one line.
+- **No premature claims:** never say "zero bugs" or "app code is fine" before a full run is green; say "not proven yet".
 
 Operating rules:
 - **Proceed, then present:** never ask "should I?" on reversible work. Ask first before a push that publishes a release (unless my message already says to ship), deleting user data, removing a feature, or changing how the app looks.

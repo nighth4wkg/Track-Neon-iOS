@@ -204,9 +204,10 @@ enum ShareCardRenderer {
             guard !allRows.isEmpty, room > 0 else { return 0 }
             let defaultH: (ShareCardRow) -> CGFloat = { ($0.detail != nil ? 56 : 44) * scale }
             let totalDefault = allRows.reduce(CGFloat(0)) { $0 + defaultH($1) }
-            // Fit up to 5 rows (e.g., all 5 muscle groups in Square mode) by compacting row height cleanly before dropping rows.
-            let compact: Bool = totalDefault > room && allRows.count <= 5 && room >= CGFloat(allRows.count) * 36 * scale
+            // Every muscle fits in Square mode: rows shrink first, then lose their second line, before any row is dropped.
+            let compact: Bool = totalDefault > room && allRows.count <= MuscleRanks.muscles.count && room >= CGFloat(allRows.count) * 20 * scale
             let compactH: CGFloat = compact ? floor(room / CGFloat(allRows.count)) : 0
+            let oneLine: Bool = compact && compactH < 36 * scale
             let rowH: (ShareCardRow) -> CGFloat = { compact ? compactH : defaultH($0) }
 
             var kept: [ShareCardRow] = []
@@ -220,6 +221,7 @@ enum ShareCardRenderer {
             var top = y
             for (i, r) in kept.enumerated() {
                 let h = rowH(r)
+                let detail = oneLine ? nil : r.detail
                 if i > 0 {
                     Tokens.Color.line.setFill()
                     cg.fill(CGRect(x: pad, y: top, width: innerW, height: scale))
@@ -235,9 +237,9 @@ enum ShareCardRenderer {
 
                 let midY = top + (h - valFont.lineHeight) / 2
                 drawText(valStr, at: CGPoint(x: pad + innerW - 16 * scale, y: midY), font: valFont, color: r.color, align: .right)
-                let nameTop = r.detail != nil ? top + (tight ? 5 * scale : 10 * scale) : top + (h - UIFont.systemFont(ofSize: titleSize, weight: .semibold).lineHeight) / 2
+                let nameTop = detail != nil ? top + (tight ? 5 * scale : 10 * scale) : top + (h - UIFont.systemFont(ofSize: titleSize, weight: .semibold).lineHeight) / 2
                 drawText(r.name, at: CGPoint(x: pad + 16 * scale, y: nameTop), font: .systemFont(ofSize: titleSize, weight: .semibold), color: Tokens.Color.text, maxWidth: maxLeftW)
-                if let d = r.detail {
+                if let d = detail {
                     drawText(d, at: CGPoint(x: pad + 16 * scale, y: nameTop + (tight ? 17 * scale : 22 * scale)), font: .systemFont(ofSize: detailSize, weight: .semibold), color: Tokens.Color.muted, maxWidth: maxLeftW)
                 }
                 top += h
@@ -320,7 +322,7 @@ class BaseShareSheetController: TrackSheetController, PHPickerViewControllerDele
     var isTransparent: Bool { bgSeg.selectedIndex == 1 }
     var isClearNoPhoto: Bool { isTransparent && pickedPhoto == nil }
     var shareFileName: String { "track-share.png" }
-    var copyToastMessage: String { isClearNoPhoto ? "Sticker copied to clipboard" : "Copied to clipboard" }
+    var copyToastMessage: String { isClearNoPhoto ? "Sticker copied to clipboard." : "Copied to clipboard." }
 
     init(title: String, subtitle: String? = nil, topOptions: [String], showPhotoRowOnDark: Bool = false) {
         self.topSeg = SegControl(options: topOptions, selected: 0)
@@ -463,14 +465,14 @@ class BaseShareSheetController: TrackSheetController, PHPickerViewControllerDele
             saveBtn.isEnabled = true
             shareBtn.isEnabled = true
         }
-        UIView.transition(with: previewImage, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
+        Motion.crossFade(previewImage, animated: true) {
             self.previewImage.image = img
         }
     }
 
     private func copyImage() {
         guard let img = rendered else {
-            ToastManager.shared.error("Could not make the picture. Try again.")
+            ToastManager.shared.error("Couldn’t make the picture. Try again.")
             return
         }
         let message = copyToastMessage
@@ -478,7 +480,7 @@ class BaseShareSheetController: TrackSheetController, PHPickerViewControllerDele
             Task { @MainActor in
                 guard self != nil else { return }
                 guard let data else {
-                    ToastManager.shared.error("Could not copy picture. Try again.")
+                    ToastManager.shared.error("Couldn’t copy picture. Try again.")
                     return
                 }
                 UIPasteboard.general.setData(data, forPasteboardType: "public.png")
@@ -490,7 +492,7 @@ class BaseShareSheetController: TrackSheetController, PHPickerViewControllerDele
 
     private func saveImage() {
         guard let img = rendered else {
-            ToastManager.shared.error("Could not make the picture. Try again.")
+            ToastManager.shared.error("Couldn’t make the picture. Try again.")
             return
         }
         UIImageWriteToSavedPhotosAlbum(img, self, #selector(handleImageSaved(_:didFinishSavingWithError:contextInfo:)), nil)
@@ -501,24 +503,24 @@ class BaseShareSheetController: TrackSheetController, PHPickerViewControllerDele
             if nsErr.code == 3311 {
                 ToastManager.shared.error("Allow Photos access in Settings to save pictures.")
             } else {
-                ToastManager.shared.error("Could not save picture. Try again.")
+                ToastManager.shared.error("Couldn’t save picture. Try again.")
             }
         } else {
             Haptics.tap()
-            ToastManager.shared.toast("Picture saved")
+            ToastManager.shared.toast("Picture saved.")
         }
     }
 
     private func shareImage() {
         guard let img = rendered else {
-            ToastManager.shared.error("Could not make the picture. Try again.")
+            ToastManager.shared.error("Couldn’t make the picture. Try again.")
             return
         }
         Self.writePngOffMain(image: img, fileName: shareFileName) { [weak self] url in
             Task { @MainActor in
                 guard let self else { return }
                 guard let url else {
-                    ToastManager.shared.error("Could not make the picture. Try again.")
+                    ToastManager.shared.error("Couldn’t make the picture. Try again.")
                     return
                 }
                 let act = UIActivityViewController(activityItems: [url], applicationActivities: nil)

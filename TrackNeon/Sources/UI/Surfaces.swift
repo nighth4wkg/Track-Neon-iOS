@@ -87,7 +87,7 @@ class SunkWellView: UIView {
 final class PillButton: UIControl {
     enum Style { case primary, secondary, discard, primaryCompact }
 
-    private let bgView: GradientSurfaceView
+    let bgView: GradientSurfaceView
     private let stack = UIStackView()
     private let iconView = UIImageView()
     private let titleLabel = UILabel()
@@ -121,10 +121,7 @@ final class PillButton: UIControl {
     override var isHighlighted: Bool {
         didSet {
             guard isEnabled else { return }
-            let s: CGFloat = isHighlighted ? Tokens.Size.pressScale : 1
-            Motion.animate(Motion.fast) {
-                self.transform = CGAffineTransform(scaleX: s, y: s)
-            }
+            showPress(isHighlighted)
         }
     }
 
@@ -204,12 +201,12 @@ final class PillButton: UIControl {
     private func applyStyle() {
         switch style {
         case .primary, .primaryCompact:
-            bgView.surfaceKind = .green
-            let fg = Tokens.Color.onGreen
+            bgView.surfaceKind = isEnabled ? .green : .control
+            let fg = isEnabled ? Tokens.Color.onGreen : Tokens.Color.muted
             titleLabel.font = Tokens.Font.t16Bold
             titleLabel.textColor = fg
             iconView.tintColor = fg
-            alpha = isEnabled ? 1 : 0.4
+            alpha = 1
         case .secondary:
             bgView.surfaceKind = .control
             let fg = isEnabled ? Tokens.Color.text : Tokens.Color.muted
@@ -230,7 +227,7 @@ final class PillButton: UIControl {
 
 /// 44x44 circular icon or short-label control button.
 final class ControlButton: UIControl {
-    private let bgView: GradientSurfaceView
+    let bgView: GradientSurfaceView
     private let iconView = UIImageView()
     private let textLabel = UILabel()
     private let isFlat: Bool
@@ -250,10 +247,7 @@ final class ControlButton: UIControl {
     override var isHighlighted: Bool {
         didSet {
             guard isEnabled else { return }
-            let s: CGFloat = isHighlighted ? Tokens.Size.pressScale : 1
-            Motion.animate(Motion.fast) {
-                self.transform = CGAffineTransform(scaleX: s, y: s)
-            }
+            showPress(isHighlighted)
         }
     }
 
@@ -327,10 +321,7 @@ final class CloseButton: UIControl {
     private let xView = UIImageView(image: Tokens.symbol("xmark", size: Tokens.IconSize.close, weight: .bold))
 
     override var isHighlighted: Bool {
-        didSet {
-            let s: CGFloat = isHighlighted ? Tokens.Size.pressScale : 1
-            Motion.animate(Motion.fast) { self.transform = CGAffineTransform(scaleX: s, y: s) }
-        }
+        didSet { showPress(isHighlighted) }
     }
 
     init(accessibilityLabel: String = "Close") {
@@ -488,7 +479,9 @@ final class BadgeLabel: UIView {
             Tokens.Color.goldWarm,
             Tokens.Color.goldBright,
         ]
-        emitter.emitterCells = palette.map { color in
+        // Few dots, and the same "random" ones each time, can all lean one way: each gold gets its own share of the fan.
+        let share = CGFloat.pi * 0.85 / CGFloat(palette.count)
+        emitter.emitterCells = palette.enumerated().map { i, color in
             let cell = CAEmitterCell()
             cell.contents = dotImage
             cell.color = color.cgColor
@@ -497,8 +490,8 @@ final class BadgeLabel: UIView {
             cell.lifetimeRange = 0.2
             cell.velocity = 115
             cell.velocityRange = 45
-            cell.emissionLongitude = -.pi / 2
-            cell.emissionRange = .pi * 0.85
+            cell.emissionLongitude = share * (CGFloat(i) - CGFloat(palette.count - 1) / 2) // 0 is straight up from a line
+            cell.emissionRange = share
             cell.yAcceleration = 260
             cell.scale = 0.65
             cell.scaleRange = 0.3
@@ -635,10 +628,7 @@ final class SunkField: UITextField, UITextFieldDelegate {
         clipsToBounds = true
         horizontalPadding = centered ? 0 : Tokens.Size.padField
 
-        attributedPlaceholder = NSAttributedString(
-            string: placeholder,
-            attributes: [.foregroundColor: Tokens.Color.placeholder]
-        )
+        setPlaceholder(placeholder)
 
         topShade.colors = [Tokens.Color.scrim.cgColor, UIColor.clear.cgColor]
         topShade.startPoint = CGPoint(x: 0.5, y: 0)
@@ -654,9 +644,20 @@ final class SunkField: UITextField, UITextFieldDelegate {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    func cueInvalid() {
+    func setPlaceholder(_ text: String) {
+        attributedPlaceholder = NSAttributedString(
+            string: text,
+            attributes: [.foregroundColor: Tokens.Color.placeholder]
+        )
+    }
+
+    /// Red at once; the shake waits until `opening` ends, or it plays on a box still fading in.
+    func cueInvalid(after opening: UIViewPropertyAnimator? = nil) {
         isInvalid = true
-        Motion.shake(self)
+        guard let opening else { Motion.shake(self); return }
+        opening.addCompletion { [weak self] _ in
+            if let self, self.isInvalid { Motion.shake(self) }
+        }
     }
 
     @objc private func onBegin() {

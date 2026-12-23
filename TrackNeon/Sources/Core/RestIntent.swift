@@ -21,3 +21,17 @@ struct RestIntent: LiveActivityIntent {
         return .result()
     }
 }
+
+/// Interactive "Log set" button on the Live Activity (Lock Screen & Dynamic Island).
+/// Logs the next unticked set with its shown numbers and starts the next rest timer in-process.
+struct LogNextSetIntent: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Log next set"
+    static let isDiscoverable = false
+
+    nonisolated(unsafe) static var performLog: (@Sendable () async -> Void)?
+
+    func perform() async throws -> some IntentResult {
+        await Self.performLog?()
+        return .result()
+    }
+}

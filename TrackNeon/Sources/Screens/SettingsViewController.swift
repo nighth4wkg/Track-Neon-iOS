@@ -422,6 +422,20 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         card.addRow(verRow)
 
         contentStack.addArrangedSubview(card)
+
+        contentStack.addArrangedSubview(spacer(Tokens.Space.s3))
+        let contactCard = CardGroupView()
+        let contactRow = ListRowButton(title: "Found a problem?", subtitle: "n1ghthawq on Discord", value: "Copy", minHeight: Tokens.Size.rowControl)
+        contactRow.addAction(UIAction { [weak contactRow] _ in
+            UIPasteboard.general.string = "n1ghthawq"
+            Haptics.tap()
+            contactRow?.valueLabel.text = "Copied"
+            DispatchQueue.main.asyncAfter(deadline: .now() + Tokens.Size.copyResetDelay) { [weak contactRow] in
+                contactRow?.valueLabel.text = "Copy"
+            }
+        }, for: .touchUpInside)
+        contactCard.addRow(contactRow)
+        contentStack.addArrangedSubview(contactCard)
     }
 
     @objc private func handleVersionHold(_ gr: UILongPressGestureRecognizer) {
@@ -529,22 +543,22 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
 
     private func exportBackup() {
         guard let data = TrackStore.shared.exportJSONData() else {
-            ToastManager.shared.error("Could not prepare backup.")
+            ToastManager.shared.error("Couldn’t prepare backup.")
             return
         }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("track-backup-\(Metrics.dayKey(nowMs())).json")
         do {
             try data.write(to: url, options: .atomic)
         } catch {
-            ToastManager.shared.error("Could not export backup.")
+            ToastManager.shared.error("Couldn’t export backup.")
             return
         }
         let act = UIActivityViewController(activityItems: [url], applicationActivities: nil)
         act.completionWithItemsHandler = { _, completed, _, err in
             try? FileManager.default.removeItem(at: url)
             DispatchQueue.main.async {
-                if err != nil { ToastManager.shared.error("Could not export backup.") }
-                else if completed { ToastManager.shared.toast("Backup exported") }
+                if err != nil { ToastManager.shared.error("Couldn’t export backup.") }
+                else if completed { ToastManager.shared.toast("Backup exported.") }
             }
         }
         topMostPresenter.present(act, animated: true)
@@ -567,7 +581,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
             }
         } catch {
             for u in urls { try? FileManager.default.removeItem(at: u) }
-            ToastManager.shared.error("Could not export kept copy.")
+            ToastManager.shared.error("Couldn’t export kept copy.")
             return
         }
         let exportedURLs = urls
@@ -575,8 +589,8 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         act.completionWithItemsHandler = { _, completed, _, err in
             for u in exportedURLs { try? FileManager.default.removeItem(at: u) }
             DispatchQueue.main.async {
-                if err != nil { ToastManager.shared.error("Could not export kept copy.") }
-                else if completed { ToastManager.shared.toast("Kept copy exported") }
+                if err != nil { ToastManager.shared.error("Couldn’t export kept copy.") }
+                else if completed { ToastManager.shared.toast("Kept copy exported.") }
             }
         }
         topMostPresenter.present(act, animated: true)
@@ -597,9 +611,9 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         presentAsk(from: self, title: "Remove imported workouts?", message: "Your Track workouts stay.", action: "Remove \(Format.plural(gone.count, "workout"))", danger: true) { yes in
             guard yes else { return }
             let ids = Set(gone.map(\.id))
-            TrackStore.shared.commit { s in var n = s; n.sessions.removeAll { ids.contains($0.id) }; return n }
+            TrackStore.shared.commit { s in var n = s; n.sessions = Metrics.removeSessions(s.sessions, ids: ids); return n }
             ToastManager.shared.offerUndo("Imported workouts removed.") {
-                TrackStore.shared.commit { s in var n = s; n.sessions = CsvImport.addImported(existing: s.sessions, imported: gone); return n }
+                TrackStore.shared.commit { s in var n = s; n.sessions = Metrics.returnSessions(s.sessions, removed: gone); return n }
                 return true
             }
         }
@@ -637,14 +651,8 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
             makeLabel(Format.plural(backup.sessions.count, "workout"), font: Tokens.Font.t20),
             makeLabel(sub, font: Tokens.Font.t14, color: Tokens.Color.muted),
         ])
-        s.axis = .vertical; s.spacing = Tokens.Space.tight; s.translatesAutoresizingMaskIntoConstraints = false
-        sumCard.addSubview(s)
-        NSLayoutConstraint.activate([
-            s.topAnchor.constraint(equalTo: sumCard.topAnchor, constant: Tokens.Space.s4),
-            s.bottomAnchor.constraint(equalTo: sumCard.bottomAnchor, constant: -Tokens.Space.s4),
-            s.leadingAnchor.constraint(equalTo: sumCard.leadingAnchor, constant: Tokens.Space.s4),
-            s.trailingAnchor.constraint(equalTo: sumCard.trailingAnchor, constant: -Tokens.Space.s4),
-        ])
+        s.axis = .vertical; s.spacing = Tokens.Space.tight
+        sumCard.addPadded(s)
 
         let actions = CardGroupView(inSheet: true)
         let parts = [adds.sessions > 0 ? Format.plural(adds.sessions, "workout") : nil, adds.splits > 0 ? Format.plural(adds.splits, "split") : nil].compactMap { $0 }
@@ -657,14 +665,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         } else {
             let lbl = makeLabel("Everything in it is already here.", font: Tokens.Font.t14, color: Tokens.Color.muted)
             let box = UIView()
-            lbl.translatesAutoresizingMaskIntoConstraints = false
-            box.addSubview(lbl)
-            NSLayoutConstraint.activate([
-                lbl.topAnchor.constraint(equalTo: box.topAnchor, constant: Tokens.Space.s4),
-                lbl.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -Tokens.Space.s4),
-                lbl.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: Tokens.Space.s4),
-                lbl.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -Tokens.Space.s4),
-            ])
+            box.addPadded(lbl)
             actions.addRow(box)
         }
 
@@ -730,24 +731,27 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
     }
 }
 
-final class PrivacyViewController: UIViewController {
+final class PrivacyViewController: UIViewController, UIScrollViewDelegate {
     private let titleBar = TitleBarView(title: "Privacy")
     private let scrollView = UIScrollView()
     private let stack = UIStackView()
+    private var pinBehavior: PinHeaderBehavior!
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = Tokens.Color.bg
 
+        scrollView.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.contentInsetAdjustmentBehavior = .never
+        scrollView.alwaysBounceVertical = true
+        scrollView.showsVerticalScrollIndicator = false
+        scrollView.delegate = self
+        view.addSubview(scrollView)
+
         titleBar.backButton.addAction(UIAction { [weak self] _ in
             self?.navigationController?.popViewController(animated: true)
         }, for: .touchUpInside)
         view.addSubview(titleBar)
-
-        scrollView.translatesAutoresizingMaskIntoConstraints = false
-        scrollView.contentInsetAdjustmentBehavior = .never
-        scrollView.alwaysBounceVertical = true
-        view.addSubview(scrollView)
 
         stack.axis = .vertical; stack.spacing = Tokens.Space.s3; stack.translatesAutoresizingMaskIntoConstraints = false
         scrollView.addSubview(stack)
@@ -757,7 +761,7 @@ final class PrivacyViewController: UIViewController {
             titleBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             titleBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
 
-            scrollView.topAnchor.constraint(equalTo: titleBar.bottomAnchor),
+            scrollView.topAnchor.constraint(equalTo: view.topAnchor),
             scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -768,41 +772,31 @@ final class PrivacyViewController: UIViewController {
             stack.trailingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.trailingAnchor, constant: -Tokens.Space.s4),
         ])
 
-        stack.addArrangedSubview(makeLabel("Your data stays on your phone.", font: Tokens.Font.t28))
-        stack.addArrangedSubview(makeLabel("We store your workouts, splits, and settings on your phone. We do not collect anything.", font: Tokens.Font.t14, color: Tokens.Color.muted))
+        pinBehavior = PinHeaderBehavior(header: titleBar)
+
+        stack.addArrangedSubview(makeLabel("Your workouts stay on your phone.", font: Tokens.Font.t28))
         stack.addArrangedSubview(spacer(Tokens.Space.s3))
 
         let sections: [(String, String)] = [
-            ("Stored on your phone", "Your workouts, splits, settings, and bodyweight are saved only on this iPhone. No account, no cloud sync, and no tracking."),
-            ("We collect nothing", "We do not collect, sell, share, or send any of your data anywhere."),
-            ("AI import", "If you use AI import, the photo you pick goes straight from your iPhone to Google Gemini with your own API key. We never see or keep it."),
+            ("Saved on this iPhone", "Workouts, splits, settings and bodyweight. No account and no tracking."),
+            ("AI import", "The one thing Track sends. The photo you pick goes straight to Google Gemini with your own API key. We never see it."),
             ("Your control", "Export or restore a full backup any time in Settings › Data."),
         ]
         for (title, body) in sections {
             let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
             let s = UIStackView(arrangedSubviews: [makeLabel(title, font: Tokens.Font.t16), makeLabel(body, font: Tokens.Font.t14, color: Tokens.Color.muted)])
-            s.axis = .vertical; s.spacing = Tokens.Space.s2; s.translatesAutoresizingMaskIntoConstraints = false
-            card.addSubview(s)
-            NSLayoutConstraint.activate([
-                s.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s4),
-                s.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s4),
-                s.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s4),
-                s.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
-            ])
+            s.axis = .vertical; s.spacing = Tokens.Space.s2
+            card.addPadded(s)
             stack.addArrangedSubview(card)
         }
-
-        let contactCard = CardGroupView()
-        let contactRow = ListRowButton(title: "Found a problem?", subtitle: "n1ghthawq on Discord", value: "Copy", minHeight: Tokens.Size.rowControl)
-        contactRow.addAction(UIAction { [weak contactRow] _ in
-            UIPasteboard.general.string = "n1ghthawq"
-            Haptics.tap()
-            contactRow?.valueLabel.text = "Copied"
-            DispatchQueue.main.asyncAfter(deadline: .now() + Tokens.Size.copyResetDelay) { [weak contactRow] in
-                contactRow?.valueLabel.text = "Copy"
-            }
-        }, for: .touchUpInside)
-        contactCard.addRow(contactRow)
-        stack.addArrangedSubview(contactCard)
     }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        pinBehavior.syncTopInset(for: scrollView)
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) { pinBehavior.scrollViewDidScroll(scrollView) }
+    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) { pinBehavior.scrollViewDidEndDragging(scrollView, willDecelerate: decelerate) }
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { pinBehavior.scrollViewDidEndDecelerating(scrollView) }
 }

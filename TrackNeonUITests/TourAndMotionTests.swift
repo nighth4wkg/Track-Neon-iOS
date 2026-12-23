@@ -25,6 +25,15 @@ final class TourAndMotionTests: XCTestCase {
         }
     }
 
+    /// Closes the top sheet when one sheet sits on another: the covered Close can't be tapped.
+    private func closeTopSheet(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        guard let close = app.buttons.matching(identifier: "Close").allElementsBoundByIndex.last(where: { $0.isHittable }) else {
+            return XCTFail("No sheet to close", file: file, line: line)
+        }
+        close.tap()
+        usleep(700_000)
+    }
+
     private func launchDemo(extraArgs: [String] = []) -> XCUIApplication {
         let bundle = Bundle(for: TourAndMotionTests.self)
         let repoFixture = URL(fileURLWithPath: #filePath)
@@ -71,6 +80,10 @@ final class TourAndMotionTests: XCTestCase {
         // 17 Picker
         tap(app.buttons["Add exercise"].firstMatch)
         snap("17-picker")
+        app.swipeUp()
+        snap("17-picker-scrolled")
+        tap(app.textFields["Search exercises"])
+        snap("17-picker-keyboard")
         tap(app.buttons["Close"].firstMatch)
 
         // 19 Finish guard problem toast
@@ -94,17 +107,39 @@ final class TourAndMotionTests: XCTestCase {
         snap("34-xp-sheet")
         tap(app.buttons["Close"].firstMatch)
         tap(app.buttons["Badges"])
+        XCTAssertTrue(app.staticTexts["23 of 24 completed"].exists)
         snap("35-achievements")
+        tap(app.buttons["Twelve Weeks Strong"])
+        XCTAssertTrue(app.staticTexts["Earned"].exists, "An earned badge opens with its day")
+        snap("35b-badge-earned")
+        closeTopSheet(app)
+        app.swipeUp()
+        snap("35-achievements-scrolled")
+        tap(app.buttons["Century of Work"])
+        XCTAssertTrue(app.staticTexts["Finish 100 workouts"].exists, "An open badge opens with its rule")
+        snap("35c-badge-open")
+        closeTopSheet(app)
+        app.swipeUp()
+        snap("35-achievements-end")
         tap(app.buttons["Close"].firstMatch)
 
         // 37 Rank + expanded + Share
         tap(app.buttons["Rank"])
         snap("37-rank")
+        tap(app.buttons["Back view"])
+        snap("37b-rank-back")
+        tap(app.buttons["Front view"])
+        app.swipeUp()
+        snap("37c-rank-end")
+        XCTAssertTrue(app.buttons["Core"].isHittable, "The last muscle must scroll clear of the tab bar")
+        app.swipeDown()
         tap(app.buttons["Chest"])
         snap("38-rank-open")
         tap(app.buttons["Close"].firstMatch)
         tap(app.buttons["Share your rank"])
         snap("41-share")
+        tap(app.buttons["Square"])
+        snap("41b-share-square")
         tap(app.buttons["Close"].firstMatch)
 
         // 42 Settings (Training / Data / About / Rest / Motion / Privacy)
@@ -142,14 +177,20 @@ final class TourAndMotionTests: XCTestCase {
         let repsField = app.textFields["Reps, set 1"]
         tap(repsField)
         repsField.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4))
-        tap(app.buttons["Save"])
+        tap(app.buttons["Done"].firstMatch)
 
-        let errText = app.staticTexts
-            .matching(NSPredicate(format: "label CONTAINS 'Enter reps first.'"))
-            .firstMatch
-        XCTAssertTrue(errText.waitForExistence(timeout: 2.0), "Red Save error text must be visible after clearing Reps")
-        XCTAssertGreaterThan(errText.frame.height, 0, "Red Save error text must have non-zero visible height")
+        // Open another exercise: Save must come back to the empty box, ready to type
+        let other = app.staticTexts.matching(identifier: "Romanian deadlift").allElementsBoundByIndex.first { $0.isHittable }
+        try XCTUnwrap(other, "Second exercise must be visible").tap()
+        usleep(700_000)
+        tap(app.buttons["Save"])
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 2.0), "Save must put the cursor in the empty box")
+        usleep(900_000)
+        XCTAssertTrue(repsField.isHittable, "The empty box must be on screen")
+        XCTAssertLessThan(repsField.frame.maxY, app.keyboards.firstMatch.frame.minY, "The empty box must sit above the keyboard")
         snap("edit-workout-error")
+        app.typeText("6")
+        XCTAssertEqual(repsField.value as? String, "6", "Typing must go into the empty box")
     }
 
     func testImportRankRevealShot() throws {
@@ -225,6 +266,127 @@ final class TourAndMotionTests: XCTestCase {
         snap("kb-setup-note")
     }
 
+    func testGymUxBatchShots() throws {
+        continueAfterFailure = false
+        let app = launchDemo()
+
+        // 1. A plain rep record (demo suggests 75 kg × 10 > prior 75 × 9) shows no callout
+        tap(app.buttons["Start workout"].firstMatch)
+        XCTAssertTrue(app.buttons["Mark set 1 done"].firstMatch.waitForExistence(timeout: 3.0))
+        XCTAssertFalse(app.staticTexts["midSetCallout"].exists, "Only a new rank may show a callout")
+        snap("batch-midset-callout")
+
+        // 2. Finish early confirmation sheet after ticking 1 set
+        tap(app.buttons["Mark set 1 done"].firstMatch)
+        tap(app.buttons["Finish"].firstMatch)
+        XCTAssertTrue(app.staticTexts["Finish with 1 of 15 sets?"].waitForExistence(timeout: 2.0), "Finish early prompt must show logged/planned set count")
+        XCTAssertTrue(app.buttons["Keep going"].exists, "Finish early prompt must include Keep going button")
+        snap("batch-finish-early")
+        tap(app.buttons["Keep going"])
+        tap(app.buttons["Keep for later"].firstMatch)
+
+        // 3. Edit Workout floating Next / Done keyboard bar
+        tap(app.buttons["History"])
+        let firstSession = app.staticTexts["Legs"].firstMatch
+        if !firstSession.waitForExistence(timeout: 2.0) || !firstSession.isHittable {
+            app.swipeUp()
+            usleep(500_000)
+        }
+        tap(firstSession)
+        tap(app.buttons["Workout options"])
+        tap(app.buttons["Edit workout"])
+        tap(app.textFields["Reps, set 1"])
+        usleep(400_000)
+        XCTAssertTrue(app.buttons["Next"].waitForExistence(timeout: 2.0), "Next button must appear above keypad in Edit Workout")
+        XCTAssertTrue(app.buttons["Done"].exists, "Done button must appear above keypad in Edit Workout")
+        snap("batch-edit-kb-bar")
+    }
+
+    func testAddExercise20Shot() throws {
+        continueAfterFailure = false
+        let app = launchDemo(extraArgs: ["-shotAddExercise20"])
+        let addedTitle = app.staticTexts["Cable fly"]
+        XCTAssertTrue(addedTitle.waitForExistence(timeout: 3.0), "Added 21st exercise must exist")
+        XCTAssertTrue(addedTitle.isHittable, "Added 21st exercise must be scrolled into view")
+        let setDoneBtn = app.buttons["Mark set 1 done"].firstMatch
+        XCTAssertTrue(setDoneBtn.waitForExistence(timeout: 2.0) && setDoneBtn.isHittable, "Added 21st exercise must be open with set 1 visible")
+        snap("batch-add-exercise-20")
+    }
+
+    func testSlopGuideShots() throws {
+        continueAfterFailure = false
+
+        // 1. Share picture with 3 new bests ("8 exercises · 24 sets · 3 new bests")
+        let appShare = launchDemo(extraArgs: ["-shotShare3Bests"])
+        XCTAssertTrue(appShare.buttons["Share"].waitForExistence(timeout: 3.0))
+        usleep(400_000)
+        snap("slop-share-3-bests")
+        appShare.terminate()
+
+        // 2. Scrolled status bar + title-bar fade on Settings, Privacy, Exercise (Lift)
+        let app = launchDemo()
+        let dragSmall = { (a: XCUIApplication) in
+            let start = a.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55))
+            let end = a.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+            start.press(forDuration: 0.05, thenDragTo: end)
+            usleep(350_000)
+        }
+
+        // Settings scrolled up (header hidden) & slightly scrolled (title bar fade)
+        tap(app.buttons["Settings"])
+        app.swipeUp()
+        usleep(400_000)
+        snap("slop-scroll-settings")
+        app.swipeDown()
+        usleep(300_000)
+        dragSmall(app)
+        snap("slop-fade-settings")
+
+        // Privacy slightly scrolled (title bar fade)
+        tap(app.buttons["About"])
+        tap(app.buttons["Privacy"])
+        dragSmall(app)
+        snap("slop-fade-privacy")
+        tap(app.buttons["Back"].firstMatch)
+        tap(app.buttons["Back"].firstMatch)
+
+        // Exercise (LiftViewController) scrolled up & slightly scrolled
+        tap(app.buttons["Progress"])
+        let liftRow = app.buttons["Back squat"].firstMatch
+        if !liftRow.waitForExistence(timeout: 2.0) || !liftRow.isHittable {
+            app.swipeUp()
+            usleep(400_000)
+        }
+        tap(liftRow)
+        app.swipeUp()
+        usleep(400_000)
+        snap("slop-scroll-lift")
+        app.swipeDown()
+        usleep(300_000)
+        dragSmall(app)
+        snap("slop-fade-lift")
+        app.terminate()
+
+        // 3. Workout scrolled up & slightly scrolled (20+ exercises so scroll range is deep)
+        let appW = launchDemo(extraArgs: ["-shotAddExercise20"])
+        XCTAssertTrue(appW.staticTexts["Cable fly"].waitForExistence(timeout: 3.0))
+        appW.swipeUp()
+        usleep(400_000)
+        snap("slop-scroll-workout")
+        appW.swipeDown()
+        usleep(300_000)
+        dragSmall(appW)
+        snap("slop-fade-workout")
+        appW.terminate()
+
+        // 4. Workout complete scrolled up (status bar cover)
+        let appC = launchDemo(extraArgs: ["-shotCompleteScroll"])
+        usleep(500_000)
+        appC.swipeUp()
+        usleep(400_000)
+        snap("slop-scroll-complete")
+    }
+
     func testCompleteShareDarkAndPhotoShots() throws {
         continueAfterFailure = false
         let appDark = launchDemo(extraArgs: ["-shotCompleteShare"])
@@ -239,17 +401,139 @@ final class TourAndMotionTests: XCTestCase {
         snap("complete-share-photo")
     }
 
+    func testNewBadgesOnWorkoutComplete() throws {
+        continueAfterFailure = false
+        let one = launchDemo(extraArgs: ["-shotNewBadges", "efa63def"])
+        let row = one.buttons["New badge, Quality Volume"]
+        XCTAssertTrue(row.waitForExistence(timeout: 3.0))
+        sleep(1)
+        snap("badge-new-1")
+        tap(row)
+        XCTAssertTrue(one.staticTexts["Complete 50 sets"].exists, "The new badge opens")
+        one.terminate()
+
+        let two = launchDemo(extraArgs: ["-shotNewBadges", "5d170c83"])
+        XCTAssertTrue(two.buttons["Building a Habit"].waitForExistence(timeout: 3.0))
+        sleep(1)
+        snap("badge-new-2")
+        tap(two.buttons["Continue"])
+        tap(two.buttons["Progress"])
+        tap(two.buttons["Badges"])
+        XCTAssertTrue(two.staticTexts["8 of 24 completed"].exists)
+        snap("badges-some")
+        two.swipeUp()
+        two.swipeUp()
+        snap("badges-some-end")
+        two.terminate()
+
+        let three = launchDemo(extraArgs: ["-shotNewBadges", "1849fff5"])
+        XCTAssertTrue(three.buttons["High-Frequency Week"].waitForExistence(timeout: 3.0))
+        sleep(1)
+        snap("badge-new-3")
+        three.terminate()
+
+        let many = launchDemo(extraArgs: ["-shotNewBadges", "all"])
+        let showAll = many.buttons.matching(NSPredicate(format: "label ENDSWITH 'new badges'")).firstMatch
+        XCTAssertTrue(showAll.waitForExistence(timeout: 3.0))
+        sleep(1)
+        snap("badge-new-many")
+        tap(showAll)
+        XCTAssertTrue(many.staticTexts["Badges"].exists, "Show all opens the Badges page")
+    }
+
     func testEmptyStatesTour() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-ui-testing", "-emptyData"]
         app.launch()
         sleep(1)
+        XCTAssertTrue(app.staticTexts["Ready-made splits"].exists, "A new user's Home offers the ready-made splits")
         snap("62-empty-home")
         tap(app.buttons["History"])
         snap("63-empty-history")
         tap(app.buttons["Progress"])
+        XCTAssertTrue(app.staticTexts["Your progress starts here"].exists, "A new user's Progress shows the first chart")
+        XCTAssertTrue(app.staticTexts["First badges"].exists, "A new user's Progress shows the first badges")
+        XCTAssertTrue(app.buttons["Next badge, First Step"].exists, "The first badge to earn is marked Next")
         snap("64-empty-progress")
+        app.swipeUp()
+        snap("64b-empty-progress-end")
+        tap(app.buttons["Badges"])
+        snap("64c-empty-badges")
+        closeTopSheet(app)
         tap(app.buttons["Rank"])
+        XCTAssertTrue(app.staticTexts["Every muscle gets a rank"].exists, "A new user's Rank shows the body")
         snap("65-empty-rank")
+        app.swipeUp()
+        snap("65b-empty-rank-end")
+        tap(app.buttons["Home"])
+        app.swipeUp()
+        snap("62b-empty-home-end")
+        tap(app.buttons["Push"])
+        XCTAssertTrue(app.buttons["Split options"].waitForExistence(timeout: 2.0), "Picking a ready-made split opens it")
+        snap("66-first-split")
+    }
+
+    /// The tutorial with a new user's own taps and typing, from the first page to Let’s go.
+    func testTutorialTour() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-ui-testing", "-emptyData"]
+        app.launch()
+        tap(app.buttons["Settings"])
+        tap(app.buttons["About"])
+        tap(app.buttons["Tutorial"])
+
+        /// Waits for a step's words, takes its picture, then acts until the app answers.
+        func step(_ words: String, _ shot: String, tap el: XCUIElement, until done: () -> Bool) {
+            XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 6.0), "Tutorial must say: \(words)")
+            usleep(600_000)
+            snap(shot)
+            for _ in 0..<3 where !done() {
+                if el.exists { el.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+                for _ in 0..<12 where !done() { usleep(250_000) }
+            }
+            XCTAssertTrue(done(), "Tutorial must move on after: \(words)")
+        }
+
+        XCTAssertTrue(app.staticTexts["Welcome to Track"].waitForExistence(timeout: 5.0), "The tutorial must open")
+        for i in 1...4 {
+            snap("tut-0-welcome-\(i)")
+            sleep(1)
+        }
+        tap(app.buttons["Next"])
+
+        step("Tap Push to add it", "tut-1-push", tap: app.buttons["Push"]) { app.buttons["Split options"].exists }
+        let weight = app.textFields["kg, set 1"]
+        step("Start the workout", "tut-2-start", tap: app.buttons["Start workout"].firstMatch) { weight.exists }
+
+        let next = app.buttons["Next"]
+        XCTAssertTrue(app.staticTexts["Type your weight, then Next"].waitForExistence(timeout: 6.0))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3.0), "The weight box must be ready to type in")
+        app.typeText("60")
+        step("Type your weight, then Next", "tut-3-weight", tap: next) { app.staticTexts["Your reps, then Next"].exists }
+        app.typeText("8")
+        step("Your reps, then Next", "tut-4-reps", tap: next) { app.staticTexts["Reps you had left, then Done"].exists }
+        app.typeText("2")
+        step("Reps you had left, then Done", "tut-5-rir", tap: app.buttons["Done"]) { !app.keyboards.firstMatch.exists }
+        step("Done resting? Tap Skip", "tut-6-rest", tap: app.buttons["Skip"]) { !app.buttons["Skip"].exists }
+
+        let keepGoing = app.buttons["Keep going"]
+        step("Tap Finish to stop any time", "tut-7-finish", tap: app.buttons["Finish"].firstMatch) { keepGoing.exists }
+        sleep(1)
+        snap("tut-8-finish-sheet")
+        guard let confirm = app.buttons.matching(identifier: "Finish").allElementsBoundByIndex.last(where: { $0.isHittable }) else {
+            return XCTFail("The app's own question must offer Finish")
+        }
+        confirm.tap()
+
+        let onward = app.buttons["Continue"]
+        step("Your first real workout earns this", "tut-9-badge", tap: onward) { !onward.exists }
+        let letsGo = app.buttons["Let’s go"]
+        step("Tap Rank to see your muscles", "tut-10-progress", tap: app.buttons["Rank"]) { letsGo.exists }
+        step("Every muscle earns a rank", "tut-11-rank", tap: letsGo) { !letsGo.exists }
+
+        // The practice data must be gone: this user still has no splits
+        tap(app.buttons["Back"].firstMatch)
+        XCTAssertTrue(app.staticTexts["Ready-made splits"].waitForExistence(timeout: 3.0), "The tutorial must not leave its practice data behind")
     }
 }

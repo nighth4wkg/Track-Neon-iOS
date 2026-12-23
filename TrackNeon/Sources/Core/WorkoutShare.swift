@@ -34,7 +34,7 @@ enum WorkoutShare {
         var parts = [Format.plural(exercises, "exercise"), Format.plural(Sets.loggedCount(session.exercises), "set")]
         let freshIds = Metrics.freshBestIds(sessions, session: session)
         let bests = freshIds.count
-        if bests > 0 { parts.append(Format.plural(bests, "PR")) }
+        if bests > 0 { parts.append(Format.plural(bests, "new best")) }
 
         let ranked: [(lift: TopLift, score: Double)] = session.exercises.compactMap { ex in
             let doneSets = ex.sets.filter(\.done)

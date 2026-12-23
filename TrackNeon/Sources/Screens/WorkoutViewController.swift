@@ -11,7 +11,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
     private let doneArrangeBtn = PillButton(style: .secondary, title: "Done")
     private let progressBar = BarView()
 
-    private let scrollView = UIScrollView()
+    let scrollView = UIScrollView()
     private let cardsCanvas = UIView()
     private var cardsCanvasHeight: NSLayoutConstraint!
     private let arrangeStack = UIStackView()
@@ -20,12 +20,12 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
     private var pinBehavior: PinHeaderBehavior!
 
     // Persistent card views (zero collision on expand/collapse)
-    private var cardsById: [String: ExerciseCardView] = [:]
+    var cardsById: [String: ExerciseCardView] = [:]
     private var cardOrder: [String] = []
     private var lastLayoutWidth: CGFloat = 0
     private var hasSetInitialInset = false
     private var hasScrolledToInitialActive = false
-    private var cardAnimator: UIViewPropertyAnimator?
+    var cardAnimator: UIViewPropertyAnimator?
 
     // Floating Rest Timer + Keyboard Next/Done pill
     private let restPill = GradientSurfaceView(kind: .float, circular: true)
@@ -37,7 +37,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
     private let kbNextBtn = PillButton(style: .secondary, title: "Next")
     private let kbDoneBtn = PillButton(style: .primaryCompact, title: "Done")
     private let restSpacer = UIView()
-    private var restBottomConstraint: NSLayoutConstraint!
+    var restBottomConstraint: NSLayoutConstraint!
     private var restExpandLeading: NSLayoutConstraint!
     private var restFromMs: Int64 = 0
     private var isShiftingRest = false
@@ -47,11 +47,11 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
     // Cached historical lookups (invalidated on any `.sessions` change -> makes Add set / set ticks < 1ms!)
     private var sessionsRevision: Int = 0
     private var cachedSessionsRevision: Int = -1
-    private var cachedPreviousSession: Session? = nil
+    private var cachedHintContext: SuggestedSets.HintContext? = nil
     private var cachedRecords: [String: Double] = [:]
-    private var cachedLoggedBody: Set<String> = []
-    private var cachedNewestByKey: [String: Exercise] = [:]
     private var cachedWeightSteps: [String: Double] = [:]
+    private var cachedCalloutKey: String = ""
+    private var cachedCalloutBaseline: Metrics.CalloutBaseline? = nil
 
     // Floating Jump button (wrapped in holder so press-alpha never fights fade-out)
     private let jumpHolder = UIView()
@@ -70,7 +70,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
     var swapFor: SwapScope = .today
     private var reorderController: StackReorderController?
     private weak var currentCardView: UIView?
-    private var keyboardHeight: CGFloat = 0
+    var keyboardHeight: CGFloat = 0
 
     // Continuous hold-to-arrange state
     private var holdExerciseId: String?
@@ -116,7 +116,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             hasSetInitialInset = true
             scrollView.contentOffset.y = wasAtTop ? -topInset : max(-topInset, scrollView.contentOffset.y - delta)
         }
-        let bottomPad = keyboardHeight > 0 ? keyboardHeight + Tokens.Space.s4 : Tokens.Size.dockBottom
+        let bottomPad = restPillBottomPad
         if abs(restBottomConstraint.constant + bottomPad) > 0.5 {
             restBottomConstraint.constant = -bottomPad
         }
@@ -181,12 +181,8 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         addExBtn.accessibilityIdentifier = "addExercise"
         addExBtn.translatesAutoresizingMaskIntoConstraints = true
         addExBtn.addAction(UIAction { [weak self] _ in
-            let picker = PickerSheetController { name in
-                TrackStore.shared.commit { s in
-                    guard var a = s.active else { return s }
-                    a.exercises.append(Sets.withSets(Sets.newExercise(name)))
-                    var n = s; n.active = a; return n
-                }
+            let picker = PickerSheetController { [weak self] name in
+                self?.addExercise(named: name)
             }
             self?.present(picker, animated: true)
         }, for: .touchUpInside)
@@ -201,8 +197,18 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
 
         // Pinned header
         headerContainer.translatesAutoresizingMaskIntoConstraints = false
-        headerContainer.backgroundColor = Tokens.Color.bg
         view.addSubview(headerContainer)
+
+        let headerFade = TopFadeView()
+        headerFade.translatesAutoresizingMaskIntoConstraints = false
+        headerFade.isUserInteractionEnabled = false
+        headerContainer.addSubview(headerFade)
+        NSLayoutConstraint.activate([
+            headerFade.topAnchor.constraint(equalTo: headerContainer.topAnchor),
+            headerFade.bottomAnchor.constraint(equalTo: headerContainer.bottomAnchor),
+            headerFade.leadingAnchor.constraint(equalTo: headerContainer.leadingAnchor),
+            headerFade.trailingAnchor.constraint(equalTo: headerContainer.trailingAnchor),
+        ])
 
         backBtn.accessibilityLabel = "Keep for later"
         backBtn.addAction(UIAction { [weak self] _ in
@@ -514,11 +520,15 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         }
     }
 
+    var restPillBottomPad: CGFloat {
+        keyboardHeight > 0 ? keyboardHeight + Tokens.Space.s2 : Tokens.Size.dockBottom
+    }
+
     @objc private func keyboardChanged(_ note: Notification) {
         guard let endFrame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
         let frameInView = view.convert(endFrame, from: nil)
         keyboardHeight = max(0, view.bounds.maxY - frameInView.minY)
-        restBottomConstraint.constant = -(keyboardHeight > 0 ? keyboardHeight + Tokens.Space.s2 : Tokens.Size.dockBottom)
+        restBottomConstraint.constant = -restPillBottomPad
         scrollView.contentInset.bottom = keyboardHeight > 0 ? (keyboardHeight + Tokens.Size.nav + Tokens.Space.s4) : 0
         scrollView.verticalScrollIndicatorInsets.bottom = scrollView.contentInset.bottom
         let duration = (note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? Motion.fast
@@ -548,7 +558,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             return
         }
         let rect = card.convert(card.bounds, to: view)
-        let topLimit = max(0, headerContainer.frame.maxY)
+        let topLimit = max(view.safeAreaInsets.top, headerContainer.frame.maxY)
         let bottomLimit = restPill.isHidden ? view.bounds.height : restPill.frame.minY
         let offUp = rect.maxY <= topLimit
         let offDown = rect.minY >= bottomLimit
@@ -614,49 +624,59 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         let expandedId = openedId ?? heldExerciseId ?? currentExId
 
         // Rebuild history caches ONLY when sessions actually change (saves ~40-80ms on every Add set / set tick!)
-        if cachedSessionsRevision != sessionsRevision {
+        if cachedSessionsRevision != sessionsRevision || cachedHintContext == nil {
             cachedSessionsRevision = sessionsRevision
-            cachedPreviousSession = TrainingEngine.latestSplitSession(data.sessions, splitId: workout.splitId)
+            cachedHintContext = SuggestedSets.HintContext(sessions: data.sessions, splitId: workout.splitId)
             cachedRecords = Dictionary(uniqueKeysWithValues: Metrics.personalRecords(data.sessions).map { (LiftDetection.shared.exerciseKey($0.name), $0.kg) })
-            cachedLoggedBody = SuggestedSets.loggedBodyOnly(data.sessions)
             cachedWeightSteps = [:]
-            var newest: [String: Exercise] = [:]
-            for s in data.sessions {
-                for ex in s.exercises {
-                    let k = LiftDetection.shared.exerciseKey(ex.name)
-                    if newest[k] == nil { newest[k] = ex }
-                }
-            }
-            cachedNewestByKey = newest
         }
 
-        let previousSession = cachedPreviousSession
+        let liftsKey = (data.settings.lifts ?? [:]).sorted(by: { $0.key < $1.key }).map { "\($0.key)=\($0.value)" }.joined(separator: ",")
+        let calloutKey = "\(sessionsRevision)|\(data.settings.bodyweight ?? -1)|\(liftsKey)"
+        if cachedCalloutKey != calloutKey || cachedCalloutBaseline == nil {
+            cachedCalloutKey = calloutKey
+            cachedCalloutBaseline = Metrics.CalloutBaseline(
+                sessions: data.sessions,
+                bodyweightKg: data.settings.bodyweight,
+                choices: data.settings.lifts ?? [:]
+            )
+        }
+
+        let hintCtx = cachedHintContext!
         let records = cachedRecords
-        let loggedBody = cachedLoggedBody
-        let newestByKey = cachedNewestByKey
+        let calloutBaseline = cachedCalloutBaseline!
 
         func lastExercise(for ex: Exercise) -> Exercise? {
-            if ex.was != nil { return newestByKey[LiftDetection.shared.exerciseKey(ex.name)] }
-            return previousSession?.exercises.first { $0.id == ex.id || LiftDetection.shared.exerciseKey($0.name) == LiftDetection.shared.exerciseKey(ex.name) }
+            hintCtx.lastExercise(for: ex)
         }
         func lastSetObj(for ex: Exercise, at idx: Int) -> TrainingSet? {
-            guard let sets = lastExercise(for: ex)?.sets else { return nil }
-            if idx < sets.count { return sets[idx] }
-            return ex.sets[idx].side != nil ? nil : sets.last
+            hintCtx.lastSet(for: ex, at: idx)
         }
         func lastSetText(for ex: Exercise, at idx: Int) -> String? {
             guard let sets = lastExercise(for: ex)?.sets, idx < sets.count else { return nil }
             let s = sets[idx]
             return TrainingEngine.validSet(s) ? "\(Format.displayWeight(s.kg, unit: unit))×\(s.reps!)" : nil
         }
+        func lastSetSummary(for ex: Exercise) -> String? {
+            guard let s = lastExercise(for: ex)?.sets.first, TrainingEngine.validSet(s) else { return nil }
+            if (s.kg ?? 0) <= 0 { return Format.plural(s.reps!, "rep") }
+            return Format.setText(kg: s.kg, reps: s.reps, unit: unit)
+        }
         func stepFor(_ ex: Exercise) -> Double {
             let exKey = LiftDetection.shared.exerciseKey(ex.name)
             let legacyKey = LiftDetection.shared.nameKey(ex.name)
             if let custom = data.settings.steps?[exKey] ?? data.settings.steps?[legacyKey] { return custom }
             let currentKg = ex.sets.compactMap(\.kg).last ?? lastExercise(for: ex)?.sets.compactMap(\.kg).last
-            let cacheKey = "\(exKey)|\(unit.rawValue)|\(Int((currentKg ?? -1) * 10))"
+            let ticked = workout.exercises
+                .filter { LiftDetection.shared.exerciseKey($0.name) == exKey }
+                .flatMap(\.sets)
+                .filter { $0.done && TrainingEngine.validSet($0) }
+                .compactMap(\.kg)
+                .map { String($0) }
+                .joined(separator: ",")
+            let cacheKey = "\(exKey)|\(unit.rawValue)|\(currentKg.map { String($0) } ?? "nil")|\(ticked)"
             if let hit = cachedWeightSteps[cacheKey] { return hit }
-            let computed = SuggestedSets.weightStep(sessions: data.sessions, active: workout, name: ex.name, unit: unit, currentKg: currentKg)
+            let computed = hintCtx.step(for: ex, sessions: data.sessions, active: workout, settings: data.settings)
             cachedWeightSteps[cacheKey] = computed
             return computed
         }
@@ -664,21 +684,14 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             LiftDetection.shared.isBodyweight(name)
         }
         func isRepsOnly(_ name: String) -> Bool {
-            LiftDetection.shared.isBodyOnly(name) || (loggedBody.contains(LiftDetection.shared.nameKey(name)) && !LiftDetection.shared.isBodyweight(name))
+            hintCtx.isRepsOnly(name)
         }
         func suggested(for ex: Exercise, at idx: Int) -> SuggestedSets.Target? {
-            guard data.settings.resolvedSuggest else { return nil }
-            let repGoal = data.settings.resolvedRepGoal
-            return SuggestedSets.targetForSet(
-                exercise: ex,
-                index: idx,
-                lastSessionSet: lastSetObj(for: ex, at: idx),
-                step: stepFor(ex),
-                repGoal: repGoal,
-                adapt: data.settings.adapt == true,
-                bodyOnly: isRepsOnly(ex.name)
-            )
+            hintCtx.target(for: ex, at: idx, sessions: data.sessions, active: workout, settings: data.settings, stepOverride: stepFor(ex))
         }
+
+        // Keep Live Activity next-set button fresh using the cached HintContext and weight steps
+        RestLive.syncNextSet(state: data, hintContext: hintCtx, stepFor: stepFor)
 
         if arranging {
             cardsCanvas.isHidden = true
@@ -696,7 +709,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                 let tile = TileRingView()
                 tile.configure(number: i + 1, progress: CGFloat(Sets.doneCount(ex.sets)) / CGFloat(max(1, Sets.setCount(ex.sets))), isCurrent: ex.id == currentExId)
                 var detail = "\(Sets.doneCount(ex.sets)) of \(Format.plural(Sets.setCount(ex.sets), "set"))"
-                if let l = lastSetText(for: ex, at: 0) { detail += "\(Format.dot)last \(l)" }
+                if let l = lastSetSummary(for: ex) { detail += "\(Format.dot)last \(l)" }
                 let row = ArrangeRowView(id: ex.id, lead: tile, name: ex.name, detail: detail) { [weak rc] r, gr in
                     rc?.handlePan(row: r, gr: gr)
                 }
@@ -741,6 +754,25 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             let prKg = records[LiftDetection.shared.exerciseKey(ex.name)]
             let setupNote = data.settings.notes?[LiftDetection.shared.exerciseKey(ex.name)] ?? data.settings.notes?[LiftDetection.shared.nameKey(ex.name)]
 
+            var callout: String?
+            if isExpanded, let nextIdx = ex.sets.firstIndex(where: { !$0.done }) {
+                let nextSet = ex.sets[nextIdx]
+                let hint = suggested(for: ex, at: nextIdx)
+                let candKg = nextSet.kg ?? hint?.kg
+                let candReps = nextSet.reps ?? hint?.reps
+                callout = Metrics.midSetCallout(
+                    sessions: data.sessions,
+                    active: workout,
+                    exerciseName: ex.name,
+                    candidateKg: candKg,
+                    candidateReps: candReps,
+                    unit: unit,
+                    bodyweightKg: data.settings.bodyweight,
+                    choices: data.settings.lifts ?? [:],
+                    baseline: calloutBaseline
+                )
+            }
+
             let cfg = ExerciseCardView.Config(
                 exercise: ex,
                 index: exIdx,
@@ -750,7 +782,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                 restSeconds: data.settings.restSeconds,
                 autoLog: autoLog,
                 muscle: muscleName,
-                lastFirst: lastSetText(for: ex, at: 0),
+                lastFirst: lastSetSummary(for: ex),
                 prKg: prKg,
                 bodyOnly: bodyOnlyFlag,
                 repsOnly: repsOnlyFlag,
@@ -761,7 +793,8 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                 justCompletedSetId: justCompletedSetId,
                 lastSetText: { lastSetText(for: ex, at: $0) },
                 lastSetObj: { lastSetObj(for: ex, at: $0) },
-                suggested: { suggested(for: ex, at: $0) }
+                suggested: { suggested(for: ex, at: $0) },
+                setCallout: callout
             )
 
             let cbs = ExerciseCardView.Callbacks(
@@ -855,6 +888,12 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         cardAnimator?.stopAnimation(true)
         cardAnimator = nil
         cardsCanvasHeight.constant = totalH
+
+        UIView.performWithoutAnimation {
+            for id in cardOrder {
+                cardsById[id]?.layoutNewRowsIfNeeded(width: width)
+            }
+        }
 
         if animated && maxDist >= 1 && !Motion.isReduced {
             let dur = Motion.paced(maxDist)
@@ -1106,9 +1145,9 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                 let minRir = group.map { $0.rir ?? SuggestedSets.aim }.min() ?? SuggestedSets.aim
                 let minReps = group.map { $0.reps ?? 0 }.min() ?? 0
                 if after.settings.adapt == true && minRir <= SuggestedSets.hard && minReps < repGoal {
-                    ToastManager.shared.toast("Back-off: −\(stepStr) next set")
+                    ToastManager.shared.toast("Back-off: −\(stepStr) next set.")
                 } else if minReps >= repGoal && (isSet.kg ?? 0) > 0 {
-                    ToastManager.shared.toast("Hit \(repGoal) reps: +\(stepStr) next set")
+                    ToastManager.shared.toast("Hit \(repGoal) reps: +\(stepStr) next set.")
                 }
             }
         }
@@ -1147,6 +1186,29 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         }
     }
 
+    func addExercise(named name: String) {
+        let added = Sets.withSets(Sets.newExercise(name))
+        openedId = added.id
+        TrackStore.shared.commit { s in
+            guard var a = s.active else { return s }
+            a.exercises.append(added)
+            var n = s; n.active = a; return n
+        }
+        scrollCardIntoView(id: added.id, animated: !Motion.isReduced)
+    }
+
+    private func scrollCardIntoView(id: String, animated: Bool) {
+        guard let card = cardsById[id] else { return }
+        scrollView.layoutIfNeeded()
+        let minY = -scrollView.contentInset.top
+        let maxY = max(minY, scrollView.contentSize.height - scrollView.bounds.height + scrollView.contentInset.bottom)
+        let cardTop = card.convert(CGPoint.zero, to: scrollView).y
+        let targetY = min(maxY, max(minY, cardTop - scrollView.contentInset.top - Tokens.Space.s3))
+        if abs(targetY - scrollView.contentOffset.y) > 1 {
+            scrollView.setContentOffset(CGPoint(x: 0, y: targetY), animated: animated)
+        }
+    }
+
     func removeExercise(_ ex: Exercise) {
         guard let active = TrackStore.shared.state.active,
               let idx = active.exercises.firstIndex(where: { $0.id == ex.id }) else { return }
@@ -1163,14 +1225,48 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         }
     }
 
-    private func finishTapped() {
+    enum FinishDecision: Equatable {
+        case block
+        case ask(done: Int, planned: Int, hasHalfPair: Bool)
+        case finish
+    }
+
+    static func finishDecision(for active: Session) -> FinishDecision {
+        let planned = Sets.plannedCount(active.exercises)
+        let done = active.exercises.reduce(0) { $0 + Sets.doneCount($1.sets) }
+        if done >= planned && planned > 0 { return .finish }
+        if done > 0 { return .ask(done: done, planned: planned, hasHalfPair: Sets.hasHalfDonePair(active.exercises)) }
+        return .block
+    }
+
+    static func finishAskMessage(hasHalfPair: Bool) -> String {
+        hasHalfPair
+            ? "Only complete sets are saved. Half L/R pairs won't be saved."
+            : "Only your logged sets are saved."
+    }
+
+    func finishTapped() {
         view.endEditing(true)
         guard let active = TrackStore.shared.state.active else { return }
-        let done = active.exercises.reduce(0) { $0 + Sets.doneCount($1.sets) }
-        if done < Sets.plannedCount(active.exercises) {
-            ToastManager.shared.error("Mark all exercises done first.")
-            return
+        switch Self.finishDecision(for: active) {
+        case .block:
+            ToastManager.shared.error("Mark at least one set done first.")
+        case .ask(let done, let planned, let hasHalfPair):
+            presentAsk(
+                from: self,
+                title: "Finish with \(done) of \(planned) sets?",
+                message: Self.finishAskMessage(hasHalfPair: hasHalfPair),
+                action: "Finish",
+                cancel: "Keep going"
+            ) { [weak self] yes in
+                if yes { self?.commitFinish() }
+            }
+        case .finish:
+            commitFinish()
         }
+    }
+
+    private func commitFinish() {
         do {
             let finished = try TrainingEngine.finishSession(TrackStore.shared.state)
             let awarded = Metrics.awardLatestQuests(finished)

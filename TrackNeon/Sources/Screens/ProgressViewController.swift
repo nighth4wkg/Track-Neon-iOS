@@ -17,6 +17,7 @@ final class ProgressViewController: UIViewController {
     private let exerciseSearchGap = spacer(Tokens.Space.s3)
     private let exercisesListHost = UIStackView()
     private lazy var measureSeg = SegControl(options: Measure.allCases.map(\.label), selected: measure.rawValue)
+    private let measureSegGap = spacer(Tokens.Space.s3)
     nonisolated(unsafe) private var observerId: UUID?
     private var isDirty = false
     private var cachedLifts: [LiftSummary] = []
@@ -43,7 +44,9 @@ final class ProgressViewController: UIViewController {
         stack.translatesAutoresizingMaskIntoConstraints = false
         scrollView.addSubview(stack)
 
-        stack.addArrangedSubview(makeLabel("Progress", font: Tokens.Font.t32))
+        let titleLbl = makeLabel("Progress", font: Tokens.Font.t32)
+        titleLbl.heightAnchor.constraint(greaterThanOrEqualToConstant: Tokens.Size.control).isActive = true
+        stack.addArrangedSubview(titleLbl)
         stack.addArrangedSubview(spacer(Tokens.Space.s4))
         measureSeg.onChange = { [weak self] idx in
             self?.measure = Measure(rawValue: idx) ?? .volume
@@ -53,8 +56,9 @@ final class ProgressViewController: UIViewController {
 
         chartHost.axis = .vertical
         chartHost.spacing = 0
+        chartHost.accessibilityIdentifier = "progressChart"
         stack.addArrangedSubview(measureSeg)
-        stack.addArrangedSubview(spacer(Tokens.Space.s3))
+        stack.addArrangedSubview(measureSegGap)
         stack.addArrangedSubview(chartHost)
 
         highlightsHost.axis = .vertical
@@ -150,21 +154,14 @@ final class ProgressViewController: UIViewController {
 
     private func refreshChart(animated: Bool) {
         let data = TrackStore.shared.state
-        let card = makeChartCard(sessions: data.sessions, unit: data.settings.unit, now: nowMs())
+        let content: UIView = data.sessions.isEmpty
+            ? makeFirstChartCard()
+            : makeChartCard(sessions: data.sessions, unit: data.settings.unit, now: nowMs())
         let swap = {
             self.chartHost.arrangedSubviews.forEach { $0.removeFromSuperview() }
-            self.chartHost.addArrangedSubview(card)
+            self.chartHost.addArrangedSubview(content)
         }
-        if animated && !Motion.isReduced && !chartHost.arrangedSubviews.isEmpty {
-            UIView.transition(with: chartHost, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
-                UIView.performWithoutAnimation {
-                    swap()
-                    self.chartHost.layoutIfNeeded()
-                }
-            }
-        } else {
-            swap()
-        }
+        Motion.crossFade(chartHost, animated: animated && !chartHost.arrangedSubviews.isEmpty, build: swap)
     }
 
     private func refreshExercisesList(animated: Bool = false, glide: Bool = false) {
@@ -186,7 +183,7 @@ final class ProgressViewController: UIViewController {
         let filtered = q.isEmpty ? lifts : lifts.filter { $0.name.lowercased().contains(q) }
         exercisesCountLabel.text = q.isEmpty ? "\(lifts.count) trained" : "\(filtered.count) of \(lifts.count)"
 
-        let sorted = filtered.sorted { $0.last > $1.last }
+        let sorted = filtered.sorted { ($1.last, $0.name) < ($0.last, $1.name) }
 
         let build = {
             self.exercisesListHost.arrangedSubviews.forEach { $0.removeFromSuperview() }
@@ -234,21 +231,17 @@ final class ProgressViewController: UIViewController {
 
         if glide && !Motion.isReduced {
             Motion.glideList(in: scrollView, views: { self.exercisesListHost.arrangedSubviews }, changes: build)
-        } else if animated && !Motion.isReduced && !exercisesListHost.arrangedSubviews.isEmpty {
-            UIView.transition(with: exercisesListHost, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
-                UIView.performWithoutAnimation {
-                    build()
-                    self.exercisesListHost.layoutIfNeeded()
-                }
-            }
         } else {
-            build()
+            Motion.crossFade(exercisesListHost, animated: animated && !exercisesListHost.arrangedSubviews.isEmpty, build: build)
         }
     }
 
     private func render() {
         let data = TrackStore.shared.state
         let now = nowMs()
+        let isEmpty = data.sessions.isEmpty
+        measureSeg.isHidden = isEmpty
+        measureSegGap.isHidden = isEmpty
         refreshChart(animated: false)
 
         // 2x2 Highlights
@@ -257,11 +250,15 @@ final class ProgressViewController: UIViewController {
         let badges = Metrics.questProgress(data.sessions)
         let doneBadges = badges.filter { $0.completed != nil }.count
 
-        let r1 = UIStackView(arrangedSubviews: [
-            makeStatTile(title: "Workouts", value: "\(data.sessions.count)", unit: nil),
-            makeStatTile(title: "Streak", value: "\(Metrics.weeklyStreak(data.sessions, at: now))", unit: "wk"),
-        ])
-        r1.axis = .horizontal; r1.distribution = .fillEqually; r1.spacing = Tokens.Space.s3
+        if !isEmpty {
+            let r1 = UIStackView(arrangedSubviews: [
+                makeStatTile(title: "Workouts", value: "\(data.sessions.count)", unit: nil),
+                makeStatTile(title: "Streak", value: "\(Metrics.weeklyStreak(data.sessions, at: now))", unit: "wk"),
+            ])
+            r1.axis = .horizontal; r1.distribution = .fillEqually; r1.spacing = Tokens.Space.s3
+            highlightsHost.addArrangedSubview(r1)
+            highlightsHost.addArrangedSubview(spacer(Tokens.Space.s3))
+        }
 
         let levelTile = makeTappableTile(title: "Level", value: "\(prog.level)", suffix: nil) { [weak self] in
             self?.present(XpHelpSheetController(), animated: true)
@@ -271,9 +268,32 @@ final class ProgressViewController: UIViewController {
         }
         let r2 = UIStackView(arrangedSubviews: [levelTile, badgesTile])
         r2.axis = .horizontal; r2.distribution = .fillEqually; r2.spacing = Tokens.Space.s3
-        highlightsHost.addArrangedSubview(r1)
-        highlightsHost.addArrangedSubview(spacer(Tokens.Space.s3))
         highlightsHost.addArrangedSubview(r2)
+
+        if isEmpty {
+            highlightsHost.addArrangedSubview(spacer(Tokens.Space.s6))
+            highlightsHost.addArrangedSubview(makeLabel("First badges", font: Tokens.Font.t20))
+            highlightsHost.addArrangedSubview(spacer(Tokens.Space.s3))
+            let firstBadges = CardGroupView()
+            let counts = Metrics.questCounts(data.sessions, at: now)
+            let next = Metrics.nextQuest(badges, counts: counts)
+            for item in badges.prefix(3) {
+                let quest = item.quest
+                let isNext = quest.id == next?.id
+                let reward = "\(quest.xp) XP"
+                let row = ListRowButton(
+                    title: quest.title, eyebrow: isNext ? "Next" : nil, subtitle: quest.description,
+                    leadingView: MedalView(quest: quest, earned: false, size: Tokens.Size.medalSmall), value: reward
+                )
+                row.accessibilityLabel = isNext ? "Next badge, \(quest.title)" : quest.title
+                row.accessibilityValue = "\(quest.description), \(reward)"
+                row.addAction(UIAction { [weak self] _ in
+                    self?.present(BadgeSheetController(item, count: quest.count(in: counts)), animated: true)
+                }, for: .touchUpInside)
+                firstBadges.addRow(row)
+            }
+            highlightsHost.addArrangedSubview(firstBadges)
+        }
 
         let rev = TrackStore.shared.currentSessionsRevision
         if cachedLiftsRevision != rev {
@@ -305,17 +325,50 @@ final class ProgressViewController: UIViewController {
         }
     }
 
+    private func makeBar(_ color: UIColor) -> UIView {
+        let bar = UIView()
+        bar.backgroundColor = color
+        bar.layer.cornerRadius = Tokens.Radius.small
+        bar.layer.cornerCurve = .continuous
+        bar.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        return bar
+    }
+
+    /// New user's chart: grey sample bars without numbers, then the dashed bar their first workout fills.
+    private func makeFirstChartCard() -> UIView {
+        let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
+        let cStack = UIStackView(); cStack.axis = .vertical; cStack.spacing = 0
+        card.addPadded(cStack)
+
+        let chartRow = UIStackView(); chartRow.axis = .horizontal; chartRow.distribution = .fillEqually
+        chartRow.heightAnchor.constraint(equalToConstant: Tokens.Size.chart).isActive = true
+        for (i, share) in Tokens.Size.sampleBars.enumerated() {
+            let bar: UIView = i == Tokens.Size.sampleBars.count - 1 ? FirstBarView() : makeBar(Tokens.Color.previous)
+            let col = UIView()
+            col.addSubview(bar)
+            NSLayoutConstraint.activate([
+                bar.widthAnchor.constraint(equalToConstant: Tokens.Size.chartBar * 2.4),
+                bar.heightAnchor.constraint(equalToConstant: Tokens.Size.chart * share),
+                bar.centerXAnchor.constraint(equalTo: col.centerXAnchor),
+                bar.bottomAnchor.constraint(equalTo: col.bottomAnchor),
+            ])
+            chartRow.addArrangedSubview(col)
+        }
+
+        cStack.addArrangedSubview(makeLabel("Your progress starts here", font: Tokens.Font.t20))
+        cStack.addArrangedSubview(spacer(Tokens.Space.s1))
+        cStack.addArrangedSubview(makeLabel("Finish a workout to fill in your first bar.", font: Tokens.Font.t14, color: Tokens.Color.muted))
+        cStack.addArrangedSubview(spacer(Tokens.Space.s4))
+        cStack.addArrangedSubview(chartRow)
+        cStack.addArrangedSubview(HairlineView())
+        return card
+    }
+
     private func makeChartCard(sessions: [Session], unit: WeightUnit, now: Int64) -> UIView {
         let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
         let cStack = UIStackView(); cStack.axis = .vertical; cStack.spacing = 0
-        cStack.translatesAutoresizingMaskIntoConstraints = false
-        card.addSubview(cStack)
-        NSLayoutConstraint.activate([
-            cStack.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s4),
-            cStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s4),
-            cStack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s4),
-            cStack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
-        ])
+        card.addPadded(cStack)
 
         let cal = Calendar.current
         let nowDate = Date(timeIntervalSince1970: Double(now) / 1000)
@@ -387,11 +440,11 @@ final class ProgressViewController: UIViewController {
         let unitLabel: String = measure == .volume ? unit.rawValue : (measure == .sets ? "sets" : (measure == .workouts ? "workouts" : "min"))
         let formattedVal: String = {
             if measure == .volume { return Format.total(activeBar.value, unit: unit) }
-            if measure == .time && activeBar.value >= 60 { return Format.hoursMinutes(Int(activeBar.value.rounded())) }
+            if measure == .time { return Format.hoursMinutes(Int(activeBar.value.rounded())) }
             return Format.number(Int(activeBar.value.rounded()))
         }()
         let valAttr = NSMutableAttributedString(string: formattedVal, attributes: [.font: Tokens.Font.t28, .foregroundColor: Tokens.Color.text])
-        if !(measure == .time && activeBar.value >= 60) {
+        if measure != .time {
             valAttr.append(NSAttributedString(string: " \(unitLabel)", attributes: [.font: Tokens.Font.t14, .foregroundColor: Tokens.Color.muted]))
         }
         let valLbl = UILabel(); valLbl.attributedText = valAttr
@@ -402,7 +455,17 @@ final class ProgressViewController: UIViewController {
             deltaText = activeBar.hasSessions ? "Bodyweight only" : "Nothing logged"
             deltaColor = Tokens.Color.muted
         } else if let pct {
-            let prevName = activeIdx > 0 ? bars[activeIdx - 1].label : "prev"
+            let prevName: String
+            if activeIdx > 0 {
+                if period == .week {
+                    let f = bars[activeIdx - 1].full
+                    prevName = f.isEmpty ? "prev" : f.prefix(1).lowercased() + f.dropFirst()
+                } else {
+                    prevName = bars[activeIdx - 1].label
+                }
+            } else {
+                prevName = "prev"
+            }
             deltaText = "\(pct < 0 ? "−" : "+")\(abs(pct))% vs \(prevName)"
             deltaColor = pct >= 0 ? Tokens.Color.green : Tokens.Color.red
         } else {
@@ -483,12 +546,7 @@ final class ProgressViewController: UIViewController {
                 tip.textAlignment = .center
                 colStack.addArrangedSubview(tip)
 
-                let bar = UIView()
-                bar.backgroundColor = isHi ? Tokens.Color.green : Tokens.Color.previous
-                bar.layer.cornerRadius = Tokens.Radius.small
-                bar.layer.cornerCurve = .continuous
-                bar.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
-                bar.translatesAutoresizingMaskIntoConstraints = false
+                let bar = makeBar(isHi ? Tokens.Color.green : Tokens.Color.previous)
                 let h = max(Tokens.Space.s2, CGFloat(b.value / topVal) * maxBarH)
                 NSLayoutConstraint.activate([
                     bar.widthAnchor.constraint(equalToConstant: barW),
@@ -591,6 +649,37 @@ final class ProgressViewController: UIViewController {
     }
 }
 
+/// A chart bar still to be earned: dashed green outline, open where it stands on the base line.
+private final class FirstBarView: UIView {
+    private let outline = CAShapeLayer()
+
+    init() {
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        outline.fillColor = Tokens.Color.greenPick.cgColor
+        outline.strokeColor = Tokens.Color.green.cgColor
+        outline.lineWidth = Tokens.Size.border
+        outline.lineDashPattern = [Tokens.Space.s1 as NSNumber, Tokens.Size.gapDot as NSNumber]
+        layer.addSublayer(outline)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let edge = bounds.insetBy(dx: Tokens.Size.border / 2, dy: Tokens.Size.border / 2)
+        let r = Tokens.Radius.small
+        let path = UIBezierPath()
+        path.move(to: CGPoint(x: edge.minX, y: bounds.maxY))
+        path.addLine(to: CGPoint(x: edge.minX, y: edge.minY + r))
+        path.addArc(withCenter: CGPoint(x: edge.minX + r, y: edge.minY + r), radius: r, startAngle: .pi, endAngle: -.pi / 2, clockwise: true)
+        path.addLine(to: CGPoint(x: edge.maxX - r, y: edge.minY))
+        path.addArc(withCenter: CGPoint(x: edge.maxX - r, y: edge.minY + r), radius: r, startAngle: -.pi / 2, endAngle: 0, clockwise: true)
+        path.addLine(to: CGPoint(x: edge.maxX, y: bounds.maxY))
+        outline.path = path.cgPath
+    }
+}
+
 final class XpHelpSheetController: TrackSheetController {
     init() { super.init(title: "How XP works") }
     required init?(coder: NSCoder) { fatalError() }
@@ -609,21 +698,15 @@ final class XpHelpSheetController: TrackSheetController {
         head.axis = .horizontal; head.alignment = .center
         let bar = BarView(value: CGFloat(lvl.current) / CGFloat(max(1, lvl.required)))
         let s = UIStackView(arrangedSubviews: [head, bar])
-        s.axis = .vertical; s.spacing = Tokens.Space.s2; s.translatesAutoresizingMaskIntoConstraints = false
-        card.addSubview(s)
-        NSLayoutConstraint.activate([
-            s.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s4),
-            s.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s4),
-            s.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s4),
-            s.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
-        ])
+        s.axis = .vertical; s.spacing = Tokens.Space.s2
+        card.addPadded(s)
 
         let rules = CardGroupView(inSheet: true)
         let items: [(String, String)] = [
             ("First set of the day", "+\(Metrics.dailyStartXP) XP"),
             ("Each extra set", "+\(Metrics.xpPerSet) XP"),
             ("Daily limit", "\(Metrics.dailyXPCap) XP"),
-            ("Achievements", "Bonus XP"),
+            ("Badges", "Bonus XP"),
             ("Each level needs", "\(Metrics.levelRequirement(1))–\(Metrics.levelRequirement(999)) XP"),
             ("Rest days", "No loss"),
         ]
@@ -638,35 +721,5 @@ final class XpHelpSheetController: TrackSheetController {
         bodyStack.addArrangedSubview(card)
         bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
         bodyStack.addArrangedSubview(rules)
-    }
-}
-
-final class AchievementsSheetController: TrackSheetController {
-    init() { super.init(title: "Achievements", tall: true) }
-    required init?(coder: NSCoder) { fatalError() }
-
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        let items = Metrics.questProgress(TrackStore.shared.state.sessions)
-        let done = items.filter { $0.completed != nil }.count
-        bodyStack.addArrangedSubview(spacer(Tokens.Space.s2))
-        bodyStack.addArrangedSubview(makeLabel("\(done) of \(items.count) completed", font: Tokens.Font.t14, color: Tokens.Color.muted))
-        bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
-
-        let list = UIStackView(); list.axis = .vertical; list.spacing = Tokens.Space.s3
-        for item in items {
-            let card = GradientSurfaceView(kind: .float, radius: Tokens.Radius.card)
-            let xpStr = item.completed.map { "+\($0.xp) XP" } ?? "\(item.quest.xp) XP"
-            let row = ListRowButton(title: item.quest.title, subtitle: item.quest.description, value: xpStr, valueColor: item.completed != nil ? Tokens.Color.green : Tokens.Color.muted)
-            row.suppressHighlight = true
-            row.translatesAutoresizingMaskIntoConstraints = false
-            card.addSubview(row)
-            NSLayoutConstraint.activate([
-                row.topAnchor.constraint(equalTo: card.topAnchor), row.bottomAnchor.constraint(equalTo: card.bottomAnchor),
-                row.leadingAnchor.constraint(equalTo: card.leadingAnchor), row.trailingAnchor.constraint(equalTo: card.trailingAnchor),
-            ])
-            list.addArrangedSubview(card)
-        }
-        bodyStack.addArrangedSubview(list)
     }
 }

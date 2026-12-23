@@ -76,6 +76,7 @@ final class ExerciseCardView: UIView {
         let lastSetText: (Int) -> String?
         let lastSetObj: (Int) -> TrainingSet?
         let suggested: (Int) -> SuggestedSets.Target?
+        var setCallout: String? = nil
     }
 
     struct Callbacks {
@@ -122,7 +123,8 @@ final class ExerciseCardView: UIView {
     private var callbacks: Callbacks?
     private var isExpanded = false
     private var isHeaderArmed = false
-    private var setRowViews: [String: SetRowView] = [:]
+    var setRowViews: [String: SetRowView] = [:]
+    private var needsPreAnimationRowLayout = false
     private var lastConfig: Config?
     private var renderedSetSignature: String = ""
 
@@ -316,7 +318,15 @@ final class ExerciseCardView: UIView {
 
         // Open header views
         openName.text = ex.name
-        openSub.text = ex.was.map { "Instead of \($0)" } ?? "\(cfg.muscle)\(Format.dot)Rest \(Format.duration(Double(cfg.restSeconds)))"
+        if let callout = cfg.setCallout {
+            openSub.text = callout
+            openSub.textColor = Tokens.Color.green
+            openSub.accessibilityIdentifier = "midSetCallout"
+        } else {
+            openSub.text = ex.was.map { "Instead of \($0)" } ?? "\(cfg.muscle)\(Format.dot)Rest \(Format.duration(Double(cfg.restSeconds)))"
+            openSub.textColor = Tokens.Color.muted
+            openSub.accessibilityIdentifier = nil
+        }
         let trimmedNote = (cfg.setupNote ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         setupNoteLabel.text = trimmedNote
         setupNoteBtn.isHidden = trimmedNote.isEmpty
@@ -375,6 +385,17 @@ final class ExerciseCardView: UIView {
         bodyContainer.alpha = isExpanded ? 1 : 0
     }
 
+    /// Gives newly created set rows (and their doneBtn/bgView) their final size before `cardAnimator` starts,
+    /// so interrupting `cardAnimator` mid-flight can never leave a button frozen at 0 or half size.
+    func layoutNewRowsIfNeeded(width: CGFloat) {
+        guard needsPreAnimationRowLayout else { return }
+        needsPreAnimationRowLayout = false
+        if bounds.width < 1 {
+            bounds.size.width = width
+        }
+        bodyContainer.layoutIfNeeded()
+    }
+
     /// Exact target height at `width` for either closed or open state.
     func targetHeight(for width: CGFloat) -> CGFloat {
         let targetSize = CGSize(width: width, height: UIView.layoutFittingCompressedSize.height)
@@ -431,6 +452,7 @@ final class ExerciseCardView: UIView {
                 rowView = SetRowView(setId: set.id)
                 setRowViews[set.id] = rowView
                 isNew = true
+                needsPreAnimationRowLayout = true
             }
 
             rowView.configure(
@@ -470,18 +492,18 @@ final class ExerciseCardView: UIView {
 }
 
 /// Persistent single set row — updated in place so adding/removing/arming/ticking never refreshes sibling rows.
-private final class SetRowView: UIStackView {
+final class SetRowView: UIStackView {
     let setId: String
     private let mainRow = UIStackView()
     private let numLbl = makeLabel("", font: Tokens.Font.t16Num, lines: 1)
     private let lastBtn = UIButton(type: .system)
-    private let kgField = SunkField(placeholder: "", keyboard: .decimalPad, centered: true)
-    private let repsField = SunkField(placeholder: "", keyboard: .numberPad, centered: true)
+    let kgField = SunkField(placeholder: "", keyboard: .decimalPad, centered: true)
+    let repsField = SunkField(placeholder: "", keyboard: .numberPad, centered: true)
     private let rirField = SunkField(placeholder: "", keyboard: .numberPad, centered: true)
 
     private let actionBox = UIView()
-    private let undoneBtn = ControlButton(icon: Tokens.symbol("checkmark", size: Tokens.IconSize.regular, weight: .bold), surface: .control, color: Tokens.Color.muted, roundedSquare: true)
-    private let doneBtn = ControlButton(icon: Tokens.symbol("checkmark", size: Tokens.IconSize.regular, weight: .bold), surface: .green, color: Tokens.Color.onGreen, roundedSquare: true)
+    let undoneBtn = ControlButton(icon: Tokens.symbol("checkmark", size: Tokens.IconSize.regular, weight: .bold), surface: .control, color: Tokens.Color.muted, roundedSquare: true)
+    let doneBtn = ControlButton(icon: Tokens.symbol("checkmark", size: Tokens.IconSize.regular, weight: .bold), surface: .green, color: Tokens.Color.onGreen, roundedSquare: true)
     private let deleteBtn = ControlButton(icon: Tokens.symbol("xmark", size: Tokens.IconSize.regular, weight: .bold), flat: false, surface: .control, color: Tokens.Color.red, roundedSquare: true)
 
     private let prRow = UIStackView()
@@ -661,14 +683,14 @@ private final class SetRowView: UIStackView {
         }
         lastBtn.isUserInteractionEnabled = (hint != nil && lastObj != nil)
 
-        kgField.placeholder = hint.map { Format.displayWeight($0.kg, unit: unit) } ?? ""
+        kgField.setPlaceholder(hint.map { Format.displayWeight($0.kg, unit: unit) } ?? "")
         if !kgField.isFirstResponder {
             let nextKg = Format.displayWeight(set.kg, unit: unit)
             if kgField.text != nextKg { kgField.text = nextKg }
         }
         kgField.accessibilityLabel = "\(unit.rawValue), set \(label)"
 
-        repsField.placeholder = hint.map { "\($0.reps)" } ?? ""
+        repsField.setPlaceholder(hint.map { "\($0.reps)" } ?? "")
         if !repsField.isFirstResponder {
             let nextReps = set.reps.map(String.init) ?? ""
             if repsField.text != nextReps { repsField.text = nextReps }

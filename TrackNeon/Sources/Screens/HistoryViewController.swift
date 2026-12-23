@@ -195,16 +195,7 @@ final class HistoryViewController: UIViewController {
             self.calendarHost.addArrangedSubview(spacer(Tokens.Space.s3))
             self.calendarHost.addArrangedSubview(self.makeCalendarCard(sessions: data.sessions, todayKey: todayKey))
         }
-        if animated && !Motion.isReduced {
-            UIView.transition(with: calendarHost, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
-                UIView.performWithoutAnimation {
-                    build()
-                    self.calendarHost.layoutIfNeeded()
-                }
-            }
-        } else {
-            build()
-        }
+        Motion.crossFade(calendarHost, animated: animated, build: build)
     }
 
     private func rebuildRecap() {
@@ -316,15 +307,8 @@ final class HistoryViewController: UIViewController {
             listHost.transform = CGAffineTransform(translationX: 0, y: Tokens.Space.s2)
             Motion.animate(Motion.standard) { self.listHost.transform = .identity }
             Motion.fade(Motion.standard) { self.listHost.alpha = 1 }
-        } else if animated && !Motion.isReduced && !listHost.arrangedSubviews.isEmpty {
-            UIView.transition(with: listHost, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
-                UIView.performWithoutAnimation {
-                    build()
-                    self.listHost.layoutIfNeeded()
-                }
-            }
         } else {
-            build()
+            Motion.crossFade(listHost, animated: animated && !listHost.arrangedSubviews.isEmpty, build: build)
         }
     }
 
@@ -401,14 +385,7 @@ final class HistoryViewController: UIViewController {
     private func makeCalendarCard(sessions: [Session], todayKey: String) -> UIView {
         let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
         let cStack = UIStackView(); cStack.axis = .vertical; cStack.spacing = Tokens.Space.s2
-        cStack.translatesAutoresizingMaskIntoConstraints = false
-        card.addSubview(cStack)
-        NSLayoutConstraint.activate([
-            cStack.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s4),
-            cStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s4),
-            cStack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s4),
-            cStack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
-        ])
+        card.addPadded(cStack)
 
         let cal = Calendar.current
         let nowMonthComps = cal.dateComponents([.year, .month], from: Date())
@@ -493,23 +470,25 @@ final class HistoryViewController: UIViewController {
                 ])
 
                 let num = makeLabel("\(cal.component(.day, from: d))", font: isToday ? Tokens.Font.t14Bold : Tokens.Font.t14Num, color: (!inMonth || isFuture) ? Tokens.Color.faint : (isToday ? Tokens.Color.green : Tokens.Color.text))
-                let dot = UIView()
-                dot.backgroundColor = hasWorkout ? Tokens.Color.green : .clear
-                dot.layer.cornerRadius = Tokens.Size.dot / 2
-                dot.translatesAutoresizingMaskIntoConstraints = false
+                num.translatesAutoresizingMaskIntoConstraints = false
+                pill.addSubview(num)
                 NSLayoutConstraint.activate([
-                    dot.widthAnchor.constraint(equalToConstant: Tokens.Size.dot),
-                    dot.heightAnchor.constraint(equalToConstant: Tokens.Size.dot),
+                    num.centerXAnchor.constraint(equalTo: pill.centerXAnchor),
+                    num.centerYAnchor.constraint(equalTo: pill.centerYAnchor),
                 ])
-                let inner = UIStackView(arrangedSubviews: [num, dot])
-                inner.axis = .vertical; inner.alignment = .center; inner.spacing = Tokens.Size.gapDot
-                inner.isUserInteractionEnabled = false
-                inner.translatesAutoresizingMaskIntoConstraints = false
-                pill.addSubview(inner)
-                NSLayoutConstraint.activate([
-                    inner.centerXAnchor.constraint(equalTo: pill.centerXAnchor),
-                    inner.centerYAnchor.constraint(equalTo: pill.centerYAnchor),
-                ])
+                if hasWorkout {
+                    let dot = UIView()
+                    dot.backgroundColor = Tokens.Color.green
+                    dot.layer.cornerRadius = Tokens.Size.dot / 2
+                    dot.translatesAutoresizingMaskIntoConstraints = false
+                    pill.addSubview(dot)
+                    NSLayoutConstraint.activate([
+                        dot.widthAnchor.constraint(equalToConstant: Tokens.Size.dot),
+                        dot.heightAnchor.constraint(equalToConstant: Tokens.Size.dot),
+                        dot.centerXAnchor.constraint(equalTo: pill.centerXAnchor),
+                        dot.topAnchor.constraint(equalTo: num.bottomAnchor, constant: Tokens.Size.gapDot),
+                    ])
+                }
 
                 if !isFuture {
                     cell.addAction(UIAction { [weak self] _ in
@@ -552,7 +531,7 @@ final class HistoryViewController: UIViewController {
             tileStack.centerYAnchor.constraint(equalTo: tile.centerYAnchor),
         ])
 
-        let detail = "\(Metrics.sessionMinutes(session)) min\(Format.dot)\(Format.plural(Sets.loggedCount(session.exercises), "set"))\(Format.dot)\(Format.total(Metrics.volume(session), unit: unit)) \(unit.rawValue)"
+        let detail = "\(Format.hoursMinutes(Metrics.sessionMinutes(session)))\(Format.dot)\(Format.plural(Sets.loggedCount(session.exercises), "set"))\(Format.dot)\(Format.total(Metrics.volume(session), unit: unit)) \(unit.rawValue)"
         let titles = UIStackView(arrangedSubviews: [
             makeLabel(session.name, font: Tokens.Font.t16),
             makeLabel(detail, font: Tokens.Font.t14, color: Tokens.Color.muted, lines: 1),

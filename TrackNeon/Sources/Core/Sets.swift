@@ -62,6 +62,14 @@ enum Sets {
         setGroups(sets).filter { $0.allSatisfy(\.done) }.count
     }
 
+    static func hasHalfDonePair(_ exercises: [Exercise]) -> Bool {
+        exercises.contains { ex in
+            setGroups(ex.sets).contains { group in
+                group.count == 2 && group.contains(where: \.done) && !group.allSatisfy(\.done)
+            }
+        }
+    }
+
     static func loggedCount(_ exercises: [Exercise]) -> Int {
         exercises.reduce(0) { sum, ex in
             sum + setGroups(ex.sets).filter { $0.allSatisfy { $0.done && TrainingEngine.validSet($0) } }.count

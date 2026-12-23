@@ -10,6 +10,7 @@ protocol SwipeBackGuard: AnyObject {
 final class TrackNavigationController: UINavigationController, UINavigationControllerDelegate, UIGestureRecognizerDelegate {
     private var interactionController: UIPercentDrivenInteractiveTransition?
     private lazy var fullPan = UIPanGestureRecognizer(target: self, action: #selector(handleBackPan(_:)))
+    private let topFadeOverlay = TopFadeView()
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -19,6 +20,21 @@ final class TrackNavigationController: UINavigationController, UINavigationContr
         interactivePopGestureRecognizer?.isEnabled = false
         fullPan.delegate = self
         view.addGestureRecognizer(fullPan)
+
+        topFadeOverlay.translatesAutoresizingMaskIntoConstraints = false
+        topFadeOverlay.isUserInteractionEnabled = false
+        view.addSubview(topFadeOverlay)
+        NSLayoutConstraint.activate([
+            topFadeOverlay.topAnchor.constraint(equalTo: view.topAnchor),
+            topFadeOverlay.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            topFadeOverlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            topFadeOverlay.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: Tokens.Space.s4),
+        ])
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        view.bringSubviewToFront(topFadeOverlay)
     }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
@@ -170,12 +186,22 @@ final class TitleBarView: UIView {
     init(title: String, subtitle: String? = nil, backLabel: String = "Back") {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
-        backgroundColor = Tokens.Color.bg
         backButton.accessibilityLabel = backLabel
+
+        let bgFade = TopFadeView()
+        bgFade.translatesAutoresizingMaskIntoConstraints = false
+        bgFade.isUserInteractionEnabled = false
+        addSubview(bgFade)
+        NSLayoutConstraint.activate([
+            bgFade.topAnchor.constraint(equalTo: topAnchor),
+            bgFade.bottomAnchor.constraint(equalTo: bottomAnchor),
+            bgFade.leadingAnchor.constraint(equalTo: leadingAnchor),
+            bgFade.trailingAnchor.constraint(equalTo: trailingAnchor),
+        ])
 
         let titles = UIStackView(arrangedSubviews: [titleLabel, subtitleLabel])
         titles.axis = .vertical
-        titles.spacing = 0
+        titles.spacing = Tokens.Space.tight
         titles.setContentHuggingPriority(.defaultLow, for: .horizontal)
         titles.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 

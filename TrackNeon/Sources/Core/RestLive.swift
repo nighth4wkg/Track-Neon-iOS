@@ -9,6 +9,8 @@ enum RestLive {
     private static var pending: Task<Void, Never>?
     private static var expiryTask: Task<Void, Never>?
     private static var bgTaskId: UIBackgroundTaskIdentifier = .invalid
+    private static var lastSyncedSignature: String?
+    private(set) static var lastSyncedNextSetLabel: String?
 
     /// Starts or updates the resting Live Activity.
     /// If `untilMs` is already in the past, transitions straight to `idle()` instead of showing `0:00`.
@@ -19,6 +21,12 @@ enum RestLive {
             idle()
             return
         }
+        let stateData = TrackStore.shared.state
+        let nextLabel = RestTimer.nextLoggableSet(in: stateData)?.label
+        let doneCount = sets?.done ?? stateData.active.map { Sets.loggedCount($0.exercises) }
+        let plannedCount = sets?.planned ?? stateData.active.map { Sets.plannedCount($0.exercises) }
+        lastSyncedNextSetLabel = nextLabel
+        lastSyncedSignature = "\(doneCount ?? -1)/\(plannedCount ?? -1)|\(nextLabel ?? "")"
         scheduleExpiry(for: untilMs)
         enqueue {
             guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
@@ -31,7 +39,8 @@ enum RestLive {
                 until: end,
                 resting: true,
                 setsDone: sets?.done ?? shown?.setsDone,
-                setsPlanned: sets?.planned ?? shown?.setsPlanned
+                setsPlanned: sets?.planned ?? shown?.setsPlanned,
+                nextSetLabel: nextLabel
             )
             let content = ActivityContent(state: state, staleDate: end)
             if active.isEmpty {
@@ -45,6 +54,12 @@ enum RestLive {
     static func idle() {
         if TrackStore.shared.isDemoMode { return }
         cancelExpiry()
+        let stateData = TrackStore.shared.state
+        let nextLabel = RestTimer.nextLoggableSet(in: stateData)?.label
+        let doneCount = stateData.active.map { Sets.loggedCount($0.exercises) }
+        let plannedCount = stateData.active.map { Sets.plannedCount($0.exercises) }
+        lastSyncedNextSetLabel = nextLabel
+        lastSyncedSignature = "\(doneCount ?? -1)/\(plannedCount ?? -1)|\(nextLabel ?? "")"
         enqueue {
             let now = Date()
             for a in liveActivities {
@@ -52,7 +67,43 @@ enum RestLive {
                 state.startedAt = now
                 state.until = now
                 state.resting = false
+                state.nextSetLabel = nextLabel
                 await a.update(ActivityContent(state: state, staleDate: nil))
+            }
+        }
+    }
+
+    /// Keeps the Live Activity's next-set button and set counts fresh whenever the user edits
+    /// numbers, adds/removes/reorders sets, or unticks a set in the app (even without rest changing).
+    /// Pass the screen's cached `hintContext` and `stepFor` when available so renders stay O(1).
+    static func syncNextSet(
+        state: Training = TrackStore.shared.state,
+        hintContext: SuggestedSets.HintContext? = nil,
+        stepFor: ((Exercise) -> Double)? = nil
+    ) {
+        if TrackStore.shared.isDemoMode { return }
+        guard let active = state.active else {
+            lastSyncedSignature = nil
+            lastSyncedNextSetLabel = nil
+            return
+        }
+        let done = Sets.loggedCount(active.exercises)
+        let planned = Sets.plannedCount(active.exercises)
+        let nextLabel = RestTimer.nextLoggableSet(in: state, hintContext: hintContext, stepFor: stepFor)?.label
+        let sig = "\(done)/\(planned)|\(nextLabel ?? "")"
+        guard sig != lastSyncedSignature else { return }
+        lastSyncedSignature = sig
+        lastSyncedNextSetLabel = nextLabel
+        enqueue {
+            for a in liveActivities {
+                var st = a.content.state
+                if st.nextSetLabel != nextLabel || st.setsDone != done || st.setsPlanned != planned {
+                    st.nextSetLabel = nextLabel
+                    st.setsDone = done
+                    st.setsPlanned = planned
+                    let stale = st.resting ? st.until : nil
+                    await a.update(ActivityContent(state: st, staleDate: stale))
+                }
             }
         }
     }
@@ -60,6 +111,8 @@ enum RestLive {
     static func end() {
         if TrackStore.shared.isDemoMode { return }
         cancelExpiry()
+        lastSyncedSignature = nil
+        lastSyncedNextSetLabel = nil
         enqueue {
             for a in Activity<RestAttributes>.activities {
                 await a.end(nil, dismissalPolicy: .immediate)
@@ -231,5 +284,84 @@ enum RestTimer {
         RestLive.show(fromMs: nextFrom, untilMs: nextUntil, workout: workoutName)
         TrackStore.shared.commit { s in var n = s; n.restUntil = nextUntil; return n }
         return (nextFrom, nextUntil)
+    }
+
+    struct NextSetTarget: Equatable {
+        let exerciseIndex: Int
+        let setIndex: Int
+        let kg: Double
+        let reps: Int
+        let rir: Int
+        let label: String
+    }
+
+    /// Resolves the next unticked set with the numbers currently shown in it (typed values, or
+    /// the suggested target from the shared `SuggestedSets.HintContext` when Auto-increase weight is on).
+    /// Pass a cached `hintContext` (and `stepFor`) from `WorkoutViewController.render` to avoid
+    /// re-scanning history on every render; Lock-Screen intents omit them and build a fresh context.
+    static func nextLoggableSet(
+        in state: Training,
+        hintContext: SuggestedSets.HintContext? = nil,
+        stepFor: ((Exercise) -> Double)? = nil
+    ) -> NextSetTarget? {
+        guard let active = state.active else { return nil }
+        let unit = state.settings.unit
+        let ctx = hintContext ?? SuggestedSets.HintContext(sessions: state.sessions, splitId: active.splitId)
+        for (ei, ex) in active.exercises.enumerated() {
+            guard let si = ex.sets.firstIndex(where: { !$0.done }) else { continue }
+            let set = ex.sets[si]
+            let isBw = LiftDetection.shared.isBodyweight(ex.name) || ctx.isRepsOnly(ex.name)
+            var kg = set.kg
+            var reps = set.reps
+            var rir = set.rir
+
+            if kg == nil || reps == nil {
+                let stepOverride = stepFor?(ex)
+                if let t = ctx.target(for: ex, at: si, sessions: state.sessions, active: active, settings: state.settings, stepOverride: stepOverride) {
+                    if kg == nil { kg = t.kg }
+                    if reps == nil { reps = t.reps }
+                    if rir == nil { rir = t.rir }
+                }
+            }
+            if isBw && kg == nil { kg = 0 }
+            guard let finalKg = kg, let finalReps = reps,
+                  TrainingEngine.fitsKg(finalKg), TrainingEngine.fitsReps(finalReps) else {
+                return nil
+            }
+            let finalRir = (rir != nil && TrainingEngine.fitsRir(rir!)) ? rir! : 0
+            let label = finalKg > 0
+                ? "\(Format.displayWeight(finalKg, unit: unit)) \(unit.rawValue) × \(finalReps)"
+                : "\(finalReps) reps"
+            return NextSetTarget(exerciseIndex: ei, setIndex: si, kg: finalKg, reps: finalReps, rir: finalRir, label: label)
+        }
+        return nil
+    }
+
+    /// Logs the next unticked set from the Lock Screen / Dynamic Island, updates set counts, and starts rest.
+    @discardableResult
+    static func logNextSet(now: Int64 = nowMs()) -> Bool {
+        let state = TrackStore.shared.state
+        guard let target = nextLoggableSet(in: state), var active = state.active else { return false }
+        var ex = active.exercises[target.exerciseIndex]
+        var set = ex.sets[target.setIndex]
+        set.kg = target.kg
+        set.reps = target.reps
+        set.rir = target.rir
+        set.done = true
+        ex.sets[target.setIndex] = set
+        active.exercises[target.exerciseIndex] = ex
+
+        let restMs = Int64(state.settings.restSeconds) * 1000
+        let until = now + restMs
+        TrackStore.shared.commit { s in
+            var n = s
+            n.active = active
+            n.restUntil = until
+            return n
+        }
+        let sets = (done: Sets.loggedCount(active.exercises), planned: Sets.plannedCount(active.exercises))
+        RestAlert.schedule(untilMs: until)
+        RestLive.show(fromMs: now, untilMs: until, workout: active.name, sets: sets)
+        return true
     }
 }

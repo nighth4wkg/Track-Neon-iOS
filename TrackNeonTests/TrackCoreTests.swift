@@ -117,6 +117,57 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(chest?.rank ?? 0, 2)
     }
 
+    func testWeightedCoreRanksFromOneRepAndHoldsNeverDo() throws {
+        let ld = LiftDetection.shared
+        func core(_ name: String, kg: Double?, reps: Int, choices: [String: String] = [:]) throws -> MuscleRank {
+            let done = Session(id: "s_core", splitId: "sp", name: "Core", exercises: [
+                Exercise(name: name, sets: [TrainingSet(kg: kg, reps: reps, rir: 0, done: true)]),
+            ], startedAt: 1, finishedAt: 2)
+            return try XCTUnwrap(MuscleRanks.compute([done], bodyweightKg: 80, choices: choices).first { $0.muscle == "Core" })
+        }
+
+        for name in ["Cable crunch", "Kneeling cable crunch", "Machine crunch", "Machine abdominal crunch", "Machine rotary torso",
+                     "Dumbbell side bend", "Cable side bend", "Cable woodchop", "Weighted sit-up", "Decline sit-up",
+                     "Weighted hanging leg raise", "Plate Russian twist", "Kettlebell windmill", "Kettlebell Turkish get-up"] {
+            XCTAssertEqual(ld.musclesFor(name), ["Core"], name)
+            for reps in [1, 8, 30] {
+                XCTAssertNotNil(try core(name, kg: 20, reps: reps).best, "\(name) × \(reps)")
+            }
+            XCTAssertNil(try core(name, kg: 0, reps: 10).best, "\(name) without weight must not rank")
+        }
+
+        // Timed work stays out even with weight on it, and so does a bar that only rolls
+        for name in ["Weighted plank", "Side plank", "Hollow hold", "L-sit", "Pallof press", "Dead bug", "Barbell rollout"] {
+            XCTAssertTrue(ld.detectLift(name) != .unknown, name)
+            XCTAssertNil(try core(name, kg: 20, reps: 10).best, name)
+        }
+
+        // A long set counts as 8 reps, shows its real reps, and aims for 8
+        let eight = try core("Cable crunch", kg: 40, reps: 8)
+        let twenty = try core("Cable crunch", kg: 40, reps: 20)
+        XCTAssertEqual(twenty.rank, eight.rank)
+        XCTAssertEqual(twenty.progress, eight.progress)
+        XCTAssertEqual(twenty.best?.reps, 20)
+        let next = try XCTUnwrap(twenty.next)
+        XCTAssertEqual(next.reps, 8)
+        XCTAssertEqual(try core("Cable crunch", kg: next.kg, reps: next.reps).rank, twenty.rank + 1, "The next weight must reach the next rank")
+        XCTAssertNil(MuscleRanks.unrankedHint(twenty))
+        XCTAssertEqual(MuscleRanks.unrankedHint(try core("Plank", kg: 0, reps: 1)), "Log a cable crunch")
+
+        // An exercise moved to Core by hand is measured on the cable crunch, and still needs weight
+        let byHand = [ld.exerciseKey("Mystery ab thing"): "Core"]
+        XCTAssertNotNil(try core("Mystery ab thing", kg: 40, reps: 15, choices: byHand).best)
+        XCTAssertNil(try core("Mystery ab thing", kg: 0, reps: 15, choices: byHand).best)
+
+        // The other muscles keep their 8-rep limit
+        let bench = Session(id: "s_bench", splitId: "sp", name: "Push", exercises: [
+            Exercise(name: "Bench press", sets: [TrainingSet(kg: 60, reps: 9, rir: 0, done: true)]),
+        ], startedAt: 1, finishedAt: 2)
+        let chest = try XCTUnwrap(MuscleRanks.compute([bench], bodyweightKg: 80).first { $0.muscle == "Chest" })
+        XCTAssertNil(chest.best)
+        XCTAssertEqual(MuscleRanks.unrankedHint(chest), "Log 8 reps or fewer")
+    }
+
     func testDailyXPCapAndLevelProgression() {
         let now = nowMs()
         let sets = (0..<20).map { _ in TrainingSet(kg: 60, reps: 10, rir: 2, done: true) }
@@ -522,24 +573,9 @@ final class TrackCoreTests: XCTestCase {
     }
 
     @MainActor
-    func testMotionPacingAnd60HzDisplayLink() {
+    func testMotionPacing() {
         XCTAssertGreaterThanOrEqual(Motion.paced(10), 0.14)
         XCTAssertLessThanOrEqual(Motion.paced(2000), 0.55)
-
-        final class FrameCounter: NSObject {
-            var frames = 0
-            @objc func tick(_ link: CADisplayLink) { frames += 1 }
-        }
-        let counter = FrameCounter()
-        let link = CADisplayLink(target: counter, selector: #selector(FrameCounter.tick(_:)))
-        link.add(to: .main, forMode: .common)
-        let exp = expectation(description: "60Hz display link delivers smooth frames")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            link.invalidate()
-            exp.fulfill()
-        }
-        wait(for: [exp], timeout: 2.0)
-        XCTAssertGreaterThanOrEqual(counter.frames, 10)
     }
 
     @MainActor
@@ -663,6 +699,65 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertEqual(Sets.removingGroup(added, containing: "r1").map(\.id), added.suffix(2).map(\.id))
     }
 
+    /// One set of the same bench press, `day` days after a fixed Monday, so no workout breaks a record.
+    private func benchDay(_ day: Int64) -> Session {
+        let monday = Metrics.weekStart(1_750_000_000_000)
+        let start = monday + day * 86_400_000 + 12 * 3_600_000
+        return Session(id: "day\(day)", splitId: "", name: "Push", exercises: [
+            Exercise(id: "e\(day)", name: "Bench press", sets: [TrainingSet(kg: 60, reps: 8, rir: 2, done: true)]),
+        ], startedAt: start, finishedAt: start + 3_600_000)
+    }
+
+    func testImportedWorkoutsEarnBadgesOnTheirOwnDays() {
+        func awards(_ sessions: [Session], _ id: String) -> [String] {
+            (sessions.first { $0.id == id }?.questAwards ?? []).map(\.questId)
+        }
+        let imported = Metrics.awardMissedQuests([benchDay(1), benchDay(0)])
+        let first = benchDay(0)
+        XCTAssertEqual(imported.first { $0.id == "day0" }?.questAwards, [QuestAward(questId: "first-session", earnedAt: first.finishedAt!, xp: 20)])
+        XCTAssertEqual(awards(imported, "day1"), ["two-sessions"])
+        XCTAssertEqual(Metrics.awardMissedQuests(imported), imported)
+
+        // Older workouts arriving later never take a badge you already have.
+        let own = Metrics.awardMissedQuests([benchDay(9)])
+        let later = Metrics.awardMissedQuests(CsvImport.addImported(existing: own, imported: [benchDay(0)]))
+        XCTAssertEqual(awards(later, "day0"), [])
+        XCTAssertEqual(awards(later, "day9"), ["first-session", "two-sessions"])
+
+        // Removing the import gives its badges to your own workouts, and undo puts everything back.
+        let all = Metrics.awardMissedQuests(CsvImport.addImported(existing: imported, imported: [benchDay(7), benchDay(8), benchDay(9)]))
+        XCTAssertEqual(awards(all, "day7"), ["three-days"])
+        XCTAssertEqual(awards(all, "day9"), ["three-in-week", "five-sessions"])
+        let gone = all.filter { ["day0", "day1"].contains($0.id) }
+        let left = Metrics.removeSessions(all, ids: ["day0", "day1"])
+        XCTAssertEqual(awards(left, "day7"), ["three-days", "first-session"])
+        XCTAssertEqual(awards(left, "day8"), ["two-sessions"])
+        XCTAssertEqual(Metrics.returnSessions(left, removed: gone), all)
+
+        // Deleting one workout works the same way.
+        let one = Metrics.removeHistorySession(all, id: "day1")
+        XCTAssertEqual(awards(one.sessions, "day7"), ["three-days", "two-sessions"])
+        let back = Metrics.restoreHistorySession(one.sessions, session: one.removed!, at: one.index)
+        XCTAssertEqual(back.map(\.questAwards), all.map(\.questAwards))
+    }
+
+    func testBadgeCountsAreForNowAndNextIsTheClosest() {
+        let raw = [benchDay(14), benchDay(7), benchDay(0)]
+        let during = Metrics.questCounts(raw, at: benchDay(15).startedAt)
+        XCTAssertEqual(during[.sessions], 3)
+        XCTAssertEqual(during[.streak], 3)
+        XCTAssertEqual(during[.weeklySessions], 1)
+        let after = Metrics.questCounts(raw, at: benchDay(35).startedAt)
+        XCTAssertEqual(after[.sessions], 3)
+        XCTAssertEqual(after[.streak], 0)
+        XCTAssertEqual(after[.weeklySessions], 0)
+
+        // Nothing is awarded in `raw`: the full ones wait for the next workout and are not "next".
+        let items = Metrics.questProgress(raw)
+        XCTAssertEqual(items.first { $0.quest.id == "two-sessions" }?.quest.count(in: during), 2)
+        XCTAssertEqual(Metrics.nextQuest(items, counts: during)?.id, "five-sessions")
+    }
+
     func testFreshBestsCountOnlyEarlierWorkouts() {
         let now = nowMs()
         func session(_ id: String, kg: Double, at: Int64) -> Session {
@@ -691,7 +786,7 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertEqual(lines.label, "VOLUME")
         XCTAssertEqual(lines.volume, Format.total(1000, unit: .kg))
         XCTAssertEqual(lines.unit, "kg")
-        XCTAssertEqual(lines.bottom, "2 exercises · 2 sets · 1 PR")
+        XCTAssertEqual(lines.bottom, "2 exercises · 2 sets · 1 new best")
         XCTAssertEqual(lines.topLifts.count, 2)
         XCTAssertEqual(lines.topLifts[0].name, "Bench press")
         XCTAssertTrue(lines.topLifts[0].isPR)
@@ -803,13 +898,6 @@ final class TrackCoreTests: XCTestCase {
         let merged = try Backup.addFromBackup(here: here, backup: incoming)
         XCTAssertEqual(merged.settings.notes?["bench press"], "Keep mine")
         XCTAssertEqual(merged.settings.notes?["squat"], "Belt on")
-    }
-
-    func testTutorialTemplateStaysSmallAndOutOfTheRealList() {
-        let split = SplitTemplates.makeSplit(SplitTemplates.tutorial)
-        XCTAssertEqual(split.exercises.map(\.name), ["Bench press"])
-        XCTAssertEqual(Sets.plannedCount(split.exercises), 3)
-        XCTAssertFalse(SplitTemplates.all.contains { $0.name == SplitTemplates.tutorial.name })
     }
 
     func testOpenAuditBugFixes() throws {

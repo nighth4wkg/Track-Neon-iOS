@@ -59,7 +59,8 @@ enum Backup {
     }
 
     static func addFromBackup(here: Training, backup: Training) throws -> Training {
-        let m = Metrics.prepareTraining(merged(here: here, backup: backup))
+        var m = Metrics.prepareTraining(merged(here: here, backup: backup))
+        m.sessions = Metrics.awardMissedQuests(m.sessions)
         try validateTraining(m)
         return m
     }

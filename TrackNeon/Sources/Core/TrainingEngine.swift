@@ -12,9 +12,6 @@ enum SplitTemplates {
         let exercises: [String]
     }
 
-    /// The tutorial's own small template, shown only in its demo sandbox: one lift, so the guided workout stays short.
-    static let tutorial = Template(name: "Push A", exercises: ["Bench press"])
-
     static let all: [Template] = [
         Template(name: "Push", exercises: [
             "Bench press",
@@ -228,11 +225,13 @@ enum TrainingEngine {
 
     static func finishSession(_ state: Training, now: Int64 = nowMs()) throws -> Training {
         guard let active = state.active else { throw TrackError.message("No active workout.") }
-        if Sets.completedSets(active).isEmpty { throw TrackError.message("Mark at least one set done to save this workout.") }
+        if Sets.loggedCount(active.exercises) == 0 { throw TrackError.message("Mark at least one set done to save this workout.") }
 
         let finishedAt = max(now, active.startedAt)
         let cleanedExercises: [Exercise] = active.exercises.compactMap { ex in
-            let doneSets = ex.sets.filter { $0.done && validSet($0) }
+            let doneSets = Sets.setGroups(ex.sets)
+                .filter { $0.allSatisfy { $0.done && validSet($0) } }
+                .flatMap { $0 }
             guard !doneSets.isEmpty else { return nil }
             return Exercise(id: ex.id, name: ex.name, was: nil, keptFrom: nil, sets: doneSets)
         }

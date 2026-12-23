@@ -22,14 +22,6 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
     private let saveBtn = PillButton(style: .primaryCompact, title: "Save")
     private let scrollView = UIScrollView()
     private let stack = UIStackView()
-    let errorLabel = makeLabel("", font: Tokens.Font.t14, color: Tokens.Color.red)
-    private lazy var errorBox: UIStackView = {
-        let s = UIStackView(arrangedSubviews: [errorLabel, spacer(Tokens.Space.s3)])
-        s.axis = .vertical
-        s.spacing = 0
-        s.isHidden = true
-        return s
-    }()
     private var pinBehavior: PinHeaderBehavior!
 
     private struct CardSlot {
@@ -58,12 +50,12 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
     private var setArmUpdaters: [String: (Bool) -> Void] = [:]
     private var swipeHandlers: [SwipeArmHandler] = []
 
-    private var errorText = "" {
-        didSet {
-            errorLabel.text = errorText
-            errorBox.isHidden = errorText.isEmpty
-        }
-    }
+    // Floating Keyboard Next / Done pill (matches WorkoutViewController)
+    let kbPill = GradientSurfaceView(kind: .float, circular: true)
+    let kbNextBtn = PillButton(style: .secondary, title: "Next")
+    let kbDoneBtn = PillButton(style: .primaryCompact, title: "Done")
+    private var kbBottomConstraint: NSLayoutConstraint!
+    var keyboardHeight: CGFloat = 0
 
     init(session: Session) {
         self.sessionId = session.id
@@ -103,6 +95,7 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
         scrollView.addSubview(stack)
 
         setupHeader()
+        setupKeyboardPill()
 
         NSLayoutConstraint.activate([
             headerContainer.topAnchor.constraint(equalTo: view.topAnchor),
@@ -121,13 +114,65 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
         ])
 
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(activeFieldChanged(_:)), name: .trackTypingChanged, object: nil)
         render(animated: false)
+    }
+
+    private func setupKeyboardPill() {
+        kbPill.translatesAutoresizingMaskIntoConstraints = false
+        kbPill.isHidden = true
+        view.addSubview(kbPill)
+
+        kbNextBtn.addAction(UIAction { [weak self] _ in
+            Haptics.tap()
+            SunkField.activeField?.onNextField?()
+            self?.updateKeyboardPill()
+        }, for: .touchUpInside)
+
+        kbDoneBtn.addAction(UIAction { [weak self] _ in
+            Haptics.tap()
+            self?.view.endEditing(true)
+        }, for: .touchUpInside)
+
+        let row = UIStackView(arrangedSubviews: [kbNextBtn, kbDoneBtn])
+        row.axis = .horizontal
+        row.alignment = .center
+        row.spacing = Tokens.Space.s2
+        row.translatesAutoresizingMaskIntoConstraints = false
+        kbPill.addSubview(row)
+
+        kbBottomConstraint = kbPill.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -Tokens.Size.dockBottom)
+        NSLayoutConstraint.activate([
+            kbPill.heightAnchor.constraint(equalToConstant: Tokens.Size.nav),
+            kbPill.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Tokens.Space.s4),
+            kbPill.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: Tokens.Space.s4),
+            kbBottomConstraint,
+            row.leadingAnchor.constraint(equalTo: kbPill.leadingAnchor, constant: Tokens.Space.s2),
+            row.trailingAnchor.constraint(equalTo: kbPill.trailingAnchor, constant: -Tokens.Space.s2),
+            row.centerYAnchor.constraint(equalTo: kbPill.centerYAnchor),
+        ])
+    }
+
+    func updateKeyboardPill() {
+        let isTyping = keyboardHeight > 0 && SunkField.activeField != nil
+        kbPill.isHidden = !isTyping
+        kbNextBtn.isHidden = SunkField.activeField?.onNextField == nil
     }
 
     private func setupHeader() {
         headerContainer.translatesAutoresizingMaskIntoConstraints = false
-        headerContainer.backgroundColor = Tokens.Color.bg
         view.addSubview(headerContainer)
+
+        let headerFade = TopFadeView()
+        headerFade.translatesAutoresizingMaskIntoConstraints = false
+        headerFade.isUserInteractionEnabled = false
+        headerContainer.addSubview(headerFade)
+        NSLayoutConstraint.activate([
+            headerFade.topAnchor.constraint(equalTo: headerContainer.topAnchor),
+            headerFade.bottomAnchor.constraint(equalTo: headerContainer.bottomAnchor),
+            headerFade.leadingAnchor.constraint(equalTo: headerContainer.leadingAnchor),
+            headerFade.trailingAnchor.constraint(equalTo: headerContainer.trailingAnchor),
+        ])
 
         backBtn.accessibilityLabel = "Back"
         backBtn.addAction(UIAction { [weak self] _ in self?.handleBack() }, for: .touchUpInside)
@@ -153,8 +198,8 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
         headerContainer.addSubview(headBar)
 
         NSLayoutConstraint.activate([
-            headBar.topAnchor.constraint(equalTo: headerContainer.safeAreaLayoutGuide.topAnchor, constant: Tokens.Space.s2),
-            headBar.bottomAnchor.constraint(equalTo: headerContainer.bottomAnchor, constant: -Tokens.Space.s3),
+            headBar.topAnchor.constraint(equalTo: headerContainer.safeAreaLayoutGuide.topAnchor, constant: Tokens.Space.s4),
+            headBar.bottomAnchor.constraint(equalTo: headerContainer.bottomAnchor, constant: -Tokens.Space.s4),
             headBar.leadingAnchor.constraint(equalTo: headerContainer.leadingAnchor, constant: Tokens.Space.s4),
             headBar.trailingAnchor.constraint(equalTo: headerContainer.trailingAnchor, constant: -Tokens.Space.s4),
             headBar.heightAnchor.constraint(greaterThanOrEqualToConstant: Tokens.Size.control),
@@ -196,8 +241,34 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) { pinBehavior.scrollViewDidEndDragging(scrollView, willDecelerate: decelerate) }
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { pinBehavior.scrollViewDidEndDecelerating(scrollView) }
 
+    @objc private func activeFieldChanged(_ note: Notification) {
+        updateKeyboardPill()
+        if keyboardHeight > 0, let field = note.object as? SunkField, field.isFirstResponder {
+            let rect = field.convert(field.bounds, to: scrollView).insetBy(dx: 0, dy: -(Tokens.Space.s4 + Tokens.Size.nav))
+            scrollView.scrollRectToVisible(rect, animated: true)
+        }
+    }
+
     @objc private func keyboardChanged(_ note: Notification) {
-        applyKeyboardInset(from: note, to: scrollView)
+        guard let endFrame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+        let frameInView = view.convert(endFrame, from: nil)
+        keyboardHeight = max(0, view.bounds.maxY - frameInView.minY)
+        kbBottomConstraint.constant = -(keyboardHeight > 0 ? keyboardHeight + Tokens.Space.s2 : Tokens.Size.dockBottom)
+        scrollView.contentInset.bottom = keyboardHeight > 0 ? (keyboardHeight + Tokens.Size.nav + Tokens.Space.s4) : 0
+        scrollView.verticalScrollIndicatorInsets.bottom = scrollView.contentInset.bottom
+        let duration = (note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? Motion.fast
+        let curveRaw = (note.userInfo?[UIResponder.keyboardAnimationCurveUserInfoKey] as? UInt) ?? 7
+        let opts = UIView.AnimationOptions(rawValue: (curveRaw << 16) | UIView.AnimationOptions.beginFromCurrentState.rawValue)
+        updateKeyboardPill()
+        if duration > 0 && !Motion.isReduced {
+            UIView.animate(withDuration: duration, delay: 0, options: opts) { self.view.layoutIfNeeded() }
+        } else {
+            view.layoutIfNeeded()
+        }
+        if keyboardHeight > 0, let field = SunkField.activeField, field.isFirstResponder {
+            let rect = field.convert(field.bounds, to: scrollView).insetBy(dx: 0, dy: -(Tokens.Space.s4 + Tokens.Size.nav))
+            scrollView.scrollRectToVisible(rect, animated: true)
+        }
     }
 
     func shouldAllowSwipeBack() -> Bool {
@@ -249,9 +320,6 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
             self.setArmUpdaters = [:]
             self.swipeHandlers = []
 
-            self.stack.addArrangedSubview(self.errorBox)
-            self.errorBox.isHidden = self.errorText.isEmpty
-
             let list = UIStackView()
             list.axis = .vertical
             list.spacing = Tokens.Space.s3
@@ -270,8 +338,11 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
         }
 
         if animated && !Motion.isReduced {
+            UIView.performWithoutAnimation {
+                rebuild()
+                self.stack.layoutIfNeeded()
+            }
             Motion.animate(Motion.standard) {
-                UIView.performWithoutAnimation { rebuild() }
                 self.scrollView.layoutIfNeeded()
             }
         } else {
@@ -296,7 +367,7 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
 
         let best = Sets.bestSet(ex.sets)
         let setCountStr = Format.plural(Sets.setCount(ex.sets), "set")
-        let detailText = best.map { "\(setCountStr)\(Format.dot)\(Format.displayWeight($0.kg, unit: unit))\(Format.times)\($0.reps ?? 0)" } ?? setCountStr
+        let detailText = best.map { "\(setCountStr)\(Format.dot)\(Format.setText(kg: $0.kg, reps: $0.reps, unit: unit))" } ?? setCountStr
         let titles = UIStackView(arrangedSubviews: [
             makeLabel(ex.name, font: Tokens.Font.t16),
             makeLabel(detailText, font: Tokens.Font.t14, color: Tokens.Color.muted, lines: 1),
@@ -407,6 +478,14 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
         for (si, set) in ex.sets.enumerated() {
             let label = si < labels.count ? labels[si] : "\(si + 1)"
             inner.addArrangedSubview(makeSetRow(set, label: label, exerciseIndex: ei))
+        }
+        let orderedFields: [SunkField] = ex.sets.flatMap { set -> [SunkField] in
+            guard let f = fields[set.id] else { return [] }
+            return [f.weight, f.reps, f.rir]
+        }
+        for i in orderedFields.indices {
+            let nextField = i + 1 < orderedFields.count ? orderedFields[i + 1] : nil
+            orderedFields[i].onNextField = nextField.map { nf in { [weak nf] in nf?.becomeFirstResponder() } }
         }
 
         // Centered + Add set — 1:1 with ExerciseCardView
@@ -645,7 +724,6 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
             let trimmed = Sets.newExercise(name).name
             self.exercises[at].name = trimmed
             if self.exercises[at].was == trimmed { self.exercises[at].was = nil }
-            self.errorText = ""
             self.render(animated: true)
         }
         present(picker, animated: true)
@@ -658,7 +736,6 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
         for set in ex.sets { texts[set.id] = SetInput(weight: "", reps: "", rir: "") }
         exercises.append(ex)
         openedExId = ex.id
-        errorText = ""
         render(animated: true)
     }
 
@@ -671,7 +748,6 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
             texts[added.id] = texts[src.id] ?? Self.text(for: src, unit: unit)
         }
         exercises[ei].sets = next
-        errorText = ""
         render(animated: true)
     }
 
@@ -685,7 +761,6 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
             if openedExId == exercises[ei].id { openedExId = nil }
             exercises.remove(at: ei)
         }
-        errorText = ""
         render(animated: true)
         ToastManager.shared.offerUndo("Set removed.") { [weak self] in
             guard let self else { return false }
@@ -704,7 +779,6 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
         let snapOpen = openedExId
         if openedExId == exercises[ei].id { openedExId = nil }
         exercises.remove(at: ei)
-        errorText = ""
         render(animated: true)
         ToastManager.shared.offerUndo("Exercise removed.") { [weak self] in
             guard let self else { return false }
@@ -716,17 +790,15 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
         }
     }
 
-    private func save() {
+    func save() {
         view.endEditing(true)
         let originalIds = Set(original.flatMap { $0.sets.map(\.id) })
-        var problem: String?
-        var invalidExId: String?
+        var wrong: [(exId: String, field: SunkField?, issue: String)] = []
         var edited: [Exercise] = []
 
         for ex in exercises {
-            let labels = Sets.setLabels(ex.sets)
             var copy = ex
-            copy.sets = ex.sets.enumerated().map { si, set in
+            copy.sets = ex.sets.map { set in
                 let typed = texts[set.id] ?? Self.text(for: set, unit: unit)
                 if originalIds.contains(set.id) && Self.same(typed, originalTexts[set.id]) { return set }
                 let isBw = LiftDetection.shared.isBodyweight(ex.name)
@@ -735,30 +807,31 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
                     parsed.kg = 0
                 }
                 if let issue = TrainingEngine.setProblem(parsed, unit: unit) {
-                    if let f = fields[set.id] {
-                        if parsed.kg == nil || !TrainingEngine.fitsKg(parsed.kg!) { f.weight.cueInvalid() }
-                        else if parsed.reps == nil || !TrainingEngine.fitsReps(parsed.reps!) { f.reps.cueInvalid() }
-                        else { f.rir.cueInvalid() }
-                    }
-                    if problem == nil {
-                        problem = "\(ex.name), set \(si < labels.count ? labels[si] : "\(si + 1)"): \(issue)"
-                        invalidExId = ex.id
-                    }
+                    let f = fields[set.id]
+                    let kgFits = parsed.kg.map(TrainingEngine.fitsKg) ?? false
+                    let repsFit = parsed.reps.map(TrainingEngine.fitsReps) ?? false
+                    let rirFits = parsed.rir.map(TrainingEngine.fitsRir) ?? false
+                    if !kgFits { wrong.append((ex.id, f?.weight, issue)) }
+                    if !repsFit { wrong.append((ex.id, f?.reps, issue)) }
+                    if !rirFits { wrong.append((ex.id, f?.rir, issue)) }
                 }
                 return parsed
             }
             edited.append(copy)
         }
 
-        if problem == nil && edited.allSatisfy({ $0.sets.isEmpty }) {
-            problem = "Keep at least one set, or delete the workout instead."
-        }
-        if let problem {
+        // Like the live workout: the box itself shows what is missing; only a typed value that can't be saved needs words.
+        if let first = wrong.first {
             Haptics.alert()
-            errorText = problem
-            if let invalidExId, openedExId != invalidExId {
-                toggleExercise(invalidExId)
-            }
+            if openedExId != first.exId { toggleExercise(first.exId) }
+            first.field?.becomeFirstResponder()
+            for w in wrong { w.field?.cueInvalid(after: cardAnimator) }
+            if first.field?.hasText ?? true { ToastManager.shared.error(first.issue) }
+            return
+        }
+        if edited.allSatisfy({ $0.sets.isEmpty }) {
+            Haptics.alert()
+            ToastManager.shared.error("Keep at least one set, or delete the workout instead.")
             return
         }
         if edited == original {
@@ -769,8 +842,7 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
         let state = TrackStore.shared.state
         let result = Metrics.editHistorySession(state.sessions, id: sessionId, exercises: edited)
         guard let before = result.before else {
-            errorText = "This workout was deleted."
-            render(animated: false)
+            ToastManager.shared.error("This workout was deleted.")
             return
         }
         var candidate = state
@@ -778,8 +850,7 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
         do {
             try validateTraining(candidate)
         } catch {
-            errorText = error.localizedDescription
-            render(animated: false)
+            ToastManager.shared.error(error.localizedDescription)
             return
         }
 

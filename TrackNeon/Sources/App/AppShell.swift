@@ -12,6 +12,13 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
             }
             await RestLive.awaitPending()
         }
+        LogNextSetIntent.performLog = {
+            await MainActor.run {
+                _ = RestTimer.logNextSet()
+                TrackStore.shared.flushSync()
+            }
+            await RestLive.awaitPending()
+        }
         return true
     }
 
@@ -110,7 +117,6 @@ final class RootTabController: UIViewController {
     private var tabVCs: [UIViewController] { [homeVC, historyVC, progressVC, rankVC] }
 
     private let contentContainer = UIView()
-    private let topFadeOverlay = TopFadeView()
     private let fadeOverlay = BottomFadeView()
     let navPill = NavPillView(items: [
         NavPillView.Item(label: "Home", icon: Tokens.symbol("house", size: Tokens.IconSize.tab, weight: .semibold)),
@@ -132,10 +138,6 @@ final class RootTabController: UIViewController {
         contentContainer.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(contentContainer)
 
-        topFadeOverlay.translatesAutoresizingMaskIntoConstraints = false
-        topFadeOverlay.isUserInteractionEnabled = false
-        view.addSubview(topFadeOverlay)
-
         fadeOverlay.translatesAutoresizingMaskIntoConstraints = false
         fadeOverlay.isUserInteractionEnabled = false
         view.addSubview(fadeOverlay)
@@ -154,11 +156,6 @@ final class RootTabController: UIViewController {
             contentContainer.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             contentContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             contentContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-
-            topFadeOverlay.topAnchor.constraint(equalTo: view.topAnchor),
-            topFadeOverlay.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            topFadeOverlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            topFadeOverlay.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: Tokens.Space.s4),
 
             fadeOverlay.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             fadeOverlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -216,6 +213,71 @@ final class RootTabController: UIViewController {
                     sheet.setPickedPhoto(img)
                 }
             }
+        } else if args.contains("-shotAddExercise20") {
+            didPresentDebugShot = true
+            let names = [
+                "Bench Press", "Overhead Press", "Incline dumbbell press", "Dumbbell lateral raise",
+                "Triceps pushdown", "Barbell row", "Lat pulldown", "Seated cable row",
+                "Face pull", "Barbell curl", "Hammer curl", "Back squat",
+                "Romanian deadlift", "Leg press", "Leg extension", "Leg curl",
+                "Calf raise", "Hip thrust", "Pull-up", "Dip"
+            ]
+            let exercises = names.map { Sets.withSets(Sets.newExercise($0)) }
+            let session = Session(id: "shot_20", splitId: "sp_20", name: "Full Body", exercises: exercises, startedAt: nowMs() - 60_000, finishedAt: nil)
+            TrackStore.shared.commit { s in var n = s; n.active = session; return n }
+            let vc = WorkoutViewController()
+            navigationController?.pushViewController(vc, animated: false)
+            DispatchQueue.main.async {
+                vc.addExercise(named: "Cable fly")
+            }
+        } else if args.contains("-shotShare3Bests") {
+            didPresentDebugShot = true
+            let now = nowMs()
+            let names = ["Bench Press", "Overhead Press", "Incline dumbbell press", "Dumbbell lateral raise", "Triceps pushdown", "Barbell row", "Lat pulldown", "Back squat"]
+            let prev = Session(
+                id: "s_3b_prev", splitId: "sp_3b", name: "Push",
+                exercises: names.map { Exercise(name: $0, sets: [
+                    TrainingSet(kg: 60, reps: 8, rir: 1, done: true),
+                    TrainingSet(kg: 60, reps: 8, rir: 1, done: true),
+                    TrainingSet(kg: 60, reps: 8, rir: 1, done: true),
+                ]) },
+                startedAt: now - 3 * 86_400_000, finishedAt: now - 3 * 86_400_000 + 3_000_000
+            )
+            let latest = Session(
+                id: "s_3b_now", splitId: "sp_3b", name: "Push",
+                exercises: names.enumerated().map { idx, n in
+                    let kg: Double = idx < 3 ? 70 : 60
+                    return Exercise(name: n, sets: [
+                        TrainingSet(kg: kg, reps: 8, rir: 1, done: true),
+                        TrainingSet(kg: kg, reps: 8, rir: 1, done: true),
+                        TrainingSet(kg: kg, reps: 8, rir: 1, done: true),
+                    ])
+                },
+                startedAt: now - 3_600_000, finishedAt: now
+            )
+            TrackStore.shared.commit { s in var n = s; n.sessions = [latest, prev]; return n }
+            let sheet = WorkoutShareSheetController(sessionId: latest.id, showPhotoRowOnDark: true)
+            present(sheet, animated: false)
+        } else if let flag = args.firstIndex(of: "-shotNewBadges"), flag + 1 < args.count {
+            // History ends at the workout whose id starts with this, so its badges are the new ones; "all" gives the latest one every badge.
+            didPresentDebugShot = true
+            let start = args[flag + 1]
+            TrackStore.shared.commit { s in
+                var n = s
+                if start == "all" {
+                    n.sessions = s.sessions.map { var bare = $0; bare.questAwards = nil; return bare }
+                    return Metrics.awardLatestQuests(n)
+                }
+                let cut = s.sessions.first { $0.id.hasPrefix(start) }?.finishedAt ?? 0
+                n.sessions = s.sessions.filter { ($0.finishedAt ?? 0) <= cut }
+                return n
+            }
+            guard let latest = TrackStore.shared.state.sessions.max(by: { ($0.finishedAt ?? 0) < ($1.finishedAt ?? 0) }) else { return }
+            navigationController?.pushViewController(CompleteViewController(sessionId: latest.id), animated: false)
+        } else if args.contains("-shotCompleteScroll") {
+            didPresentDebugShot = true
+            guard let first = TrackStore.shared.state.sessions.first else { return }
+            navigationController?.pushViewController(CompleteViewController(sessionId: first.id), animated: false)
         }
     }
     #endif
@@ -305,15 +367,23 @@ final class RootTabController: UIViewController {
 
 final class TopFadeView: UIView {
     override class var layerClass: AnyClass { CAGradientLayer.self }
-    override init(frame: CGRect) {
-        super.init(frame: frame)
+    init(color: UIColor = Tokens.Color.bg) {
+        super.init(frame: .zero)
         let g = layer as! CAGradientLayer
-        g.colors = [Tokens.Color.bg.cgColor, Tokens.Color.bg.cgColor, Tokens.Color.bg.withAlphaComponent(0).cgColor]
+        g.colors = [color.cgColor, color.cgColor, color.withAlphaComponent(0).cgColor]
         g.locations = [0, 0.7, 1]
         g.startPoint = CGPoint(x: 0.5, y: 0)
         g.endPoint = CGPoint(x: 0.5, y: 1)
     }
     required init?(coder: NSCoder) { fatalError() }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let g = layer as! CAGradientLayer
+        let h = bounds.height
+        let stop: Double = h > 0 ? max(0, min(1, Double((h - Tokens.Space.s4) / h))) : 0.7
+        g.locations = [0, NSNumber(value: stop), 1]
+    }
 }
 
 final class BottomFadeView: UIView {
@@ -419,8 +489,8 @@ private final class LaunchIntroView: UIView {
 
 /// Helper for presenting AskSheet above any active screen or sheet.
 @MainActor
-func presentAsk(from vc: UIViewController, title: String, message: String, action: String, danger: Bool = false, immediateConfirm: Bool = false, completion: @escaping (Bool) -> Void) {
-    let ask = AskSheetController(title: title, message: message, action: action, danger: danger, immediateConfirm: immediateConfirm, onAnswer: completion)
+func presentAsk(from vc: UIViewController, title: String, message: String, action: String, cancel: String = "Cancel", danger: Bool = false, immediateConfirm: Bool = false, completion: @escaping (Bool) -> Void) {
+    let ask = AskSheetController(title: title, message: message, action: action, cancel: cancel, danger: danger, immediateConfirm: immediateConfirm, onAnswer: completion)
     var presenter = vc
     while let p = presenter.presentedViewController { presenter = p }
     presenter.present(ask, animated: true)

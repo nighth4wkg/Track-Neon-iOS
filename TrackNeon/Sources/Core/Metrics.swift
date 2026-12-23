@@ -9,14 +9,49 @@ enum ActivityPeriod: String, CaseIterable {
 }
 
 struct QuestDef {
-    enum Metric { case sessions, sets, days, exercises, records, recordSessions, weeklySessions, weeklyRecordSessions, streak }
+    enum Metric {
+        case sessions, sets, days, exercises, records, recordSessions, weeklySessions, weeklyRecordSessions, streak
+
+        var unit: String {
+            switch self {
+            case .sessions: return "workouts"
+            case .sets: return "sets"
+            case .days: return "training days"
+            case .exercises: return "exercises"
+            case .records: return "records"
+            case .recordSessions: return "record workouts"
+            case .weeklySessions: return "workouts in a week"
+            case .weeklyRecordSessions: return "record workouts in a week"
+            case .streak: return "weeks in a row"
+            }
+        }
+
+        /// Short enough to follow "22 of 25" under a medal.
+        var shortUnit: String {
+            switch self {
+            case .days: return "days"
+            case .recordSessions: return "workouts"
+            case .weeklySessions, .weeklyRecordSessions: return "this week"
+            case .streak: return "weeks"
+            default: return unit
+            }
+        }
+    }
+    enum Difficulty: String { case easy = "Easy", medium = "Medium", hard = "Hard", extreme = "Extremely difficult" }
     let id: String
     let title: String
     let description: String
-    let difficulty: String
+    let difficulty: Difficulty
     let xp: Int
     let metric: Metric
     let threshold: Int
+
+    var unit: String { threshold == 1 ? String(metric.unit.dropLast()) : metric.unit }
+    /// Weekly counts on the way to a badge are this week's.
+    var progressUnit: String { unit.replacingOccurrences(of: "in a week", with: "this week") }
+
+    /// How far along this badge is; a full one stays full.
+    func count(in counts: [Metric: Int]) -> Int { min(counts[metric, default: 0], threshold) }
 }
 
 struct QuestProgressItem {
@@ -65,30 +100,30 @@ enum Metrics {
     static let dailyXPCap = dailyStartXP + xpPerSet * dailySetCap
 
     static let quests: [QuestDef] = [
-        QuestDef(id: "first-session", title: "First Step", description: "Finish 1 workout.", difficulty: "Easy", xp: 20, metric: .sessions, threshold: 1),
-        QuestDef(id: "ten-sets", title: "Set in Motion", description: "Complete 10 sets.", difficulty: "Easy", xp: 25, metric: .sets, threshold: 10),
-        QuestDef(id: "two-sessions", title: "Back for More", description: "Finish 2 workouts.", difficulty: "Easy", xp: 30, metric: .sessions, threshold: 2),
-        QuestDef(id: "three-days", title: "Three-Day Start", description: "Train on 3 days.", difficulty: "Easy", xp: 30, metric: .days, threshold: 3),
-        QuestDef(id: "first-record", title: "New Ground", description: "Break a record.", difficulty: "Easy", xp: 35, metric: .records, threshold: 1),
-        QuestDef(id: "three-in-week", title: "Weekly Rhythm", description: "3 workouts in one week.", difficulty: "Easy", xp: 40, metric: .weeklySessions, threshold: 3),
-        QuestDef(id: "five-sessions", title: "Building a Habit", description: "Finish 5 workouts.", difficulty: "Medium", xp: 50, metric: .sessions, threshold: 5),
-        QuestDef(id: "fifty-sets", title: "Quality Volume", description: "Complete 50 sets.", difficulty: "Medium", xp: 55, metric: .sets, threshold: 50),
-        QuestDef(id: "five-exercises", title: "Well Rounded", description: "Log 5 different exercises.", difficulty: "Medium", xp: 60, metric: .exercises, threshold: 5),
-        QuestDef(id: "three-records", title: "Record Collector", description: "Break 3 records.", difficulty: "Medium", xp: 65, metric: .records, threshold: 3),
-        QuestDef(id: "two-record-workouts-week", title: "Breakthrough Week", description: "2 record workouts in a week.", difficulty: "Medium", xp: 70, metric: .weeklyRecordSessions, threshold: 2),
-        QuestDef(id: "three-week-streak", title: "Three Weeks Strong", description: "Train 3 weeks in a row.", difficulty: "Medium", xp: 75, metric: .streak, threshold: 3),
-        QuestDef(id: "ten-sessions", title: "Double Digits", description: "Finish 10 workouts.", difficulty: "Medium", xp: 80, metric: .sessions, threshold: 10),
-        QuestDef(id: "twenty-sessions", title: "Committed", description: "Finish 20 workouts.", difficulty: "Hard", xp: 100, metric: .sessions, threshold: 20),
-        QuestDef(id: "two-fifty-sets", title: "Volume Builder", description: "Complete 250 sets.", difficulty: "Hard", xp: 110, metric: .sets, threshold: 250),
-        QuestDef(id: "ten-days", title: "Ten Training Days", description: "Train on 10 days.", difficulty: "Hard", xp: 120, metric: .days, threshold: 10),
-        QuestDef(id: "five-record-workouts", title: "Proven Progress", description: "Records in 5 workouts.", difficulty: "Hard", xp: 130, metric: .recordSessions, threshold: 5),
-        QuestDef(id: "six-week-streak", title: "Six Weeks Strong", description: "Train 6 weeks in a row.", difficulty: "Hard", xp: 140, metric: .streak, threshold: 6),
-        QuestDef(id: "four-in-week", title: "High-Frequency Week", description: "4 workouts in one week.", difficulty: "Hard", xp: 150, metric: .weeklySessions, threshold: 4),
-        QuestDef(id: "fifty-sessions", title: "Fifty Finished", description: "Finish 50 workouts.", difficulty: "Extremely difficult", xp: 200, metric: .sessions, threshold: 50),
-        QuestDef(id: "five-hundred-sets", title: "Deep Work", description: "Complete 500 sets.", difficulty: "Extremely difficult", xp: 225, metric: .sets, threshold: 500),
-        QuestDef(id: "twenty-five-days", title: "Training Regular", description: "Train on 25 days.", difficulty: "Extremely difficult", xp: 250, metric: .days, threshold: 25),
-        QuestDef(id: "twelve-week-streak", title: "Twelve Weeks Strong", description: "Train 12 weeks in a row.", difficulty: "Extremely difficult", xp: 300, metric: .streak, threshold: 12),
-        QuestDef(id: "hundred-sessions", title: "Century of Work", description: "Finish 100 workouts.", difficulty: "Extremely difficult", xp: 400, metric: .sessions, threshold: 100),
+        QuestDef(id: "first-session", title: "First Step", description: "Finish 1 workout", difficulty: .easy, xp: 20, metric: .sessions, threshold: 1),
+        QuestDef(id: "ten-sets", title: "Set in Motion", description: "Complete 10 sets", difficulty: .easy, xp: 25, metric: .sets, threshold: 10),
+        QuestDef(id: "two-sessions", title: "Back for More", description: "Finish 2 workouts", difficulty: .easy, xp: 30, metric: .sessions, threshold: 2),
+        QuestDef(id: "three-days", title: "Three-Day Start", description: "Train on 3 days", difficulty: .easy, xp: 30, metric: .days, threshold: 3),
+        QuestDef(id: "first-record", title: "New Ground", description: "Break a record", difficulty: .easy, xp: 35, metric: .records, threshold: 1),
+        QuestDef(id: "three-in-week", title: "Weekly Rhythm", description: "3 workouts in one week", difficulty: .easy, xp: 40, metric: .weeklySessions, threshold: 3),
+        QuestDef(id: "five-sessions", title: "Building a Habit", description: "Finish 5 workouts", difficulty: .medium, xp: 50, metric: .sessions, threshold: 5),
+        QuestDef(id: "fifty-sets", title: "Quality Volume", description: "Complete 50 sets", difficulty: .medium, xp: 55, metric: .sets, threshold: 50),
+        QuestDef(id: "five-exercises", title: "Well Rounded", description: "Log 5 different exercises", difficulty: .medium, xp: 60, metric: .exercises, threshold: 5),
+        QuestDef(id: "three-records", title: "Record Collector", description: "Break 3 records", difficulty: .medium, xp: 65, metric: .records, threshold: 3),
+        QuestDef(id: "two-record-workouts-week", title: "Breakthrough Week", description: "2 record workouts in a week", difficulty: .medium, xp: 70, metric: .weeklyRecordSessions, threshold: 2),
+        QuestDef(id: "three-week-streak", title: "Three Weeks Strong", description: "Train 3 weeks in a row", difficulty: .medium, xp: 75, metric: .streak, threshold: 3),
+        QuestDef(id: "ten-sessions", title: "Double Digits", description: "Finish 10 workouts", difficulty: .medium, xp: 80, metric: .sessions, threshold: 10),
+        QuestDef(id: "twenty-sessions", title: "Committed", description: "Finish 20 workouts", difficulty: .hard, xp: 100, metric: .sessions, threshold: 20),
+        QuestDef(id: "two-fifty-sets", title: "Volume Builder", description: "Complete 250 sets", difficulty: .hard, xp: 110, metric: .sets, threshold: 250),
+        QuestDef(id: "ten-days", title: "Ten Training Days", description: "Train on 10 days", difficulty: .hard, xp: 120, metric: .days, threshold: 10),
+        QuestDef(id: "five-record-workouts", title: "Proven Progress", description: "Records in 5 workouts", difficulty: .hard, xp: 130, metric: .recordSessions, threshold: 5),
+        QuestDef(id: "six-week-streak", title: "Six Weeks Strong", description: "Train 6 weeks in a row", difficulty: .hard, xp: 140, metric: .streak, threshold: 6),
+        QuestDef(id: "four-in-week", title: "High-Frequency Week", description: "4 workouts in one week", difficulty: .hard, xp: 150, metric: .weeklySessions, threshold: 4),
+        QuestDef(id: "fifty-sessions", title: "Fifty Finished", description: "Finish 50 workouts", difficulty: .extreme, xp: 200, metric: .sessions, threshold: 50),
+        QuestDef(id: "five-hundred-sets", title: "Deep Work", description: "Complete 500 sets", difficulty: .extreme, xp: 225, metric: .sets, threshold: 500),
+        QuestDef(id: "twenty-five-days", title: "Training Regular", description: "Train on 25 days", difficulty: .extreme, xp: 250, metric: .days, threshold: 25),
+        QuestDef(id: "twelve-week-streak", title: "Twelve Weeks Strong", description: "Train 12 weeks in a row", difficulty: .extreme, xp: 300, metric: .streak, threshold: 12),
+        QuestDef(id: "hundred-sessions", title: "Century of Work", description: "Finish 100 workouts", difficulty: .extreme, xp: 400, metric: .sessions, threshold: 100),
     ]
 
     static func questReward(_ id: String) -> Int {
@@ -296,7 +331,83 @@ enum Metrics {
         }
     }
 
-    private static func qualificationTimeline(_ sessions: [Session]) -> (history: [Session], timeline: [String: [String]], qualified: Set<String>) {
+    /// Cached history baseline for `midSetCallout` so rendering a workout with 500+ sessions
+    /// evaluates the candidate set in O(1) instead of re-scanning all history on every render.
+    struct CalloutBaseline {
+        let ranksByMuscle: [String: MuscleRank]
+
+        init(sessions: [Session], bodyweightKg: Double?, choices: [String: String] = [:]) {
+            if let bw = bodyweightKg, bw >= Limits.bodyweightMin {
+                let computed = MuscleRanks.compute(sessions, bodyweightKg: bw, choices: choices)
+                self.ranksByMuscle = Dictionary(uniqueKeysWithValues: computed.map { ($0.muscle, $0) })
+            } else {
+                self.ranksByMuscle = [:]
+            }
+        }
+    }
+
+    /// One-line mid-set callout under the active set when its target or typed values would
+    /// reach the next muscle rank tier (`MuscleRanks`).
+    /// Includes today's already-done sets in `active` so repeating the set that reached it does not fire again.
+    static func midSetCallout(
+        sessions: [Session],
+        active: Session? = nil,
+        exerciseName: String,
+        candidateKg: Double?,
+        candidateReps: Int?,
+        unit: WeightUnit,
+        bodyweightKg: Double?,
+        choices: [String: String] = [:],
+        baseline: CalloutBaseline? = nil
+    ) -> String? {
+        guard let reps = candidateReps, reps > 0 else { return nil }
+        let kg = candidateKg ?? 0
+        guard TrainingEngine.fitsKg(kg), TrainingEngine.fitsReps(reps) else { return nil }
+
+        let base = baseline ?? CalloutBaseline(sessions: sessions, bodyweightKg: bodyweightKg, choices: choices)
+
+        // Build a tiny session of today's completed sets (if any) so today's logged sets count as prior bests.
+        let todayDoneExercises: [Exercise] = (active?.exercises ?? []).compactMap { ex in
+            let done = ex.sets.filter { $0.done && TrainingEngine.validSet($0) }
+            return done.isEmpty ? nil : Exercise(id: ex.id, name: ex.name, sets: done)
+        }
+        let todaySession: Session? = todayDoneExercises.isEmpty ? nil : Session(
+            id: "callout_today", splitId: "", name: "", exercises: todayDoneExercises, startedAt: 1, finishedAt: 2
+        )
+
+        if let bw = bodyweightKg, bw >= Limits.bodyweightMin {
+            let probe = Session(
+                id: "callout_probe",
+                splitId: "",
+                name: "",
+                exercises: [Exercise(name: exerciseName, sets: [TrainingSet(kg: kg, reps: reps, rir: 0, done: true)])],
+                startedAt: 1,
+                finishedAt: 3
+            )
+            let todayRanks: [String: MuscleRank] = todaySession.map {
+                Dictionary(uniqueKeysWithValues: MuscleRanks.compute([$0], bodyweightKg: bw, choices: choices).map { ($0.muscle, $0) })
+            } ?? [:]
+            let probeRanks = MuscleRanks.compute([probe], bodyweightKg: bw, choices: choices)
+            for p in probeRanks where p.best != nil {
+                let hist = base.ranksByMuscle[p.muscle]
+                let tod = todayRanks[p.muscle]
+                let beforeBest = (tod?.best != nil && (hist?.best == nil || (tod!.rank > hist!.rank || (tod!.rank == hist!.rank && tod!.progress > hist!.progress))))
+                    ? tod : hist
+                guard let b = beforeBest, b.best != nil else { continue }
+                if p.rank > b.rank {
+                    let tier = MuscleRanks.ranks[p.rank]
+                    if kg > 0 {
+                        return "Hit \(Format.setText(kg: kg, reps: reps, unit: unit)) for \(tier) rank"
+                    }
+                    return "Hit \(Format.plural(reps, "rep")) for \(tier) rank"
+                }
+            }
+        }
+
+        return nil
+    }
+
+    private static func qualificationTimeline(_ sessions: [Session]) -> (history: [Session], timeline: [String: [String]], qualified: Set<String>, totals: [QuestDef.Metric: Int], recordSessions: Set<String>) {
         let history = sessions
             .filter { $0.finishedAt != nil && Sets.completedSets($0).contains(where: TrainingEngine.validSet) }
             .sorted { a, b in
@@ -313,6 +424,7 @@ enum Metrics {
         var recordsByWeek: [Int64: Int] = [:]
         var qualified = Set<String>()
         var timeline: [String: [String]] = [:]
+        var totals: [QuestDef.Metric: Int] = [:]
         var totalSets = 0
         var totalRecords = 0
         var streak = 0
@@ -347,27 +459,22 @@ enum Metrics {
                 recordSessions.insert(session.id)
                 recordsByWeek[week, default: 0] += 1
             }
-            let sessionCount = timeline.count + 1
-            let maxWeeklySessions = sessionsByWeek.values.max() ?? 0
-            let maxWeeklyRecords = recordsByWeek.values.max() ?? 0
-            func stat(_ metric: QuestDef.Metric) -> Int {
-                switch metric {
-                case .sessions: return sessionCount
-                case .sets: return totalSets
-                case .days: return days.count
-                case .exercises: return exercises.count
-                case .records: return totalRecords
-                case .recordSessions: return recordSessions.count
-                case .weeklySessions: return maxWeeklySessions
-                case .weeklyRecordSessions: return maxWeeklyRecords
-                case .streak: return longest
-                }
-            }
-            let earned = quests.filter { !qualified.contains($0.id) && stat($0.metric) >= $0.threshold }.map(\.id)
+            totals = [
+                .sessions: timeline.count + 1,
+                .sets: totalSets,
+                .days: days.count,
+                .exercises: exercises.count,
+                .records: totalRecords,
+                .recordSessions: recordSessions.count,
+                .weeklySessions: sessionsByWeek.values.max() ?? 0,
+                .weeklyRecordSessions: recordsByWeek.values.max() ?? 0,
+                .streak: longest,
+            ]
+            let earned = quests.filter { !qualified.contains($0.id) && totals[$0.metric, default: 0] >= $0.threshold }.map(\.id)
             for id in earned { qualified.insert(id) }
             timeline[session.id] = earned
         }
-        return (history, timeline, qualified)
+        return (history, timeline, qualified, totals, recordSessions)
     }
 
     static func prepareTraining(_ state: Training) -> Training {
@@ -418,6 +525,59 @@ enum Metrics {
         return prepared
     }
 
+    /// Awards badges already reached but never given, each to the workout that reached it (imports, merged backups).
+    static func awardMissedQuests(_ sessions: [Session]) -> [Session] {
+        let awarded = Set(sessions.flatMap { ($0.questAwards ?? []).map(\.questId) })
+        let timeline = qualificationTimeline(sessions).timeline
+        return sessions.map { s in
+            let missed = (timeline[s.id] ?? []).filter { !awarded.contains($0) }
+            guard !missed.isEmpty, let fin = s.finishedAt else { return s }
+            var copy = s
+            copy.questAwards = (s.questAwards ?? []) + missed.map { QuestAward(questId: $0, earnedAt: fin, xp: questReward($0)) }
+            return copy
+        }
+    }
+
+    /// Takes workouts out; the ones that stay keep every badge they reach on their own.
+    static func removeSessions(_ sessions: [Session], ids: Set<String>) -> [Session] {
+        awardMissedQuests(sessions.filter { !ids.contains($0.id) })
+    }
+
+    /// Undo of `removeSessions`.
+    static func returnSessions(_ sessions: [Session], removed: [Session]) -> [Session] {
+        CsvImport.addImported(existing: giveBackAwards(sessions, to: removed), imported: removed)
+    }
+
+    /// Badges that moved here when `removed` left go back with them.
+    private static func giveBackAwards(_ sessions: [Session], to removed: [Session]) -> [Session] {
+        let theirs = Set(removed.flatMap { ($0.questAwards ?? []).map(\.questId) })
+        return sessions.map { s in
+            guard let awards = s.questAwards, awards.contains(where: { theirs.contains($0.questId) }) else { return s }
+            var copy = s
+            let own = awards.filter { !theirs.contains($0.questId) }
+            copy.questAwards = own.isEmpty ? nil : own
+            return copy
+        }
+    }
+
+    /// Where each badge's count stands now: totals for life, but the running streak and this week.
+    static func questCounts(_ sessions: [Session], at now: Int64) -> [QuestDef.Metric: Int] {
+        let reached = qualificationTimeline(sessions)
+        let week = weeklySessions(reached.history, at: now)
+        var counts = reached.totals
+        counts[.streak] = weeklyStreak(reached.history, at: now)
+        counts[.weeklySessions] = week.count
+        counts[.weeklyRecordSessions] = week.filter { reached.recordSessions.contains($0.id) }.count
+        return counts
+    }
+
+    /// The open badge closest to done. One that is full gets its award with the next workout, so it is never "next".
+    static func nextQuest(_ items: [QuestProgressItem], counts: [QuestDef.Metric: Int]) -> QuestDef? {
+        func share(_ quest: QuestDef) -> Double { Double(quest.count(in: counts)) / Double(quest.threshold) }
+        return items.filter { $0.completed == nil && share($0.quest) < 1 }.map(\.quest)
+            .max { (share($0), -$0.xp) < (share($1), -$1.xp) }
+    }
+
     static func questProgress(_ sessions: [Session]) -> [QuestProgressItem] {
         var awards: [String: (sessionId: String, date: Int64, xp: Int)] = [:]
         for s in sessions {
@@ -455,12 +615,12 @@ enum Metrics {
         guard let index = sessions.firstIndex(where: { $0.id == id }) else { return (sessions, nil, -1) }
         let stabilized = stabilizeSessionRewards(sessions)
         let removed = stabilized.first { $0.id == id }
-        return (stabilized.filter { $0.id != id }, removed, index)
+        return (removeSessions(stabilized, ids: [id]), removed, index)
     }
 
     static func restoreHistorySession(_ sessions: [Session], session: Session, at index: Int) -> [Session] {
         if sessions.contains(where: { $0.id == session.id }) { return sessions }
-        var restored = sessions
+        var restored = giveBackAwards(sessions, to: [session])
         restored.insert(session, at: min(max(index, 0), restored.count))
         return restored
     }

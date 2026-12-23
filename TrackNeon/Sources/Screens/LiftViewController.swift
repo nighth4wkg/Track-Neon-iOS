@@ -179,14 +179,7 @@ final class LiftViewController: UIViewController, UIScrollViewDelegate {
             self.chartHost.addArrangedSubview(spacer(Tokens.Space.s4))
             let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
             let cStack = UIStackView(); cStack.axis = .vertical; cStack.spacing = 0
-            cStack.translatesAutoresizingMaskIntoConstraints = false
-            card.addSubview(cStack)
-            NSLayoutConstraint.activate([
-                cStack.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s4),
-                cStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s4),
-                cStack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s4),
-                cStack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
-            ])
+            card.addPadded(cStack)
 
             let factor: Double = unit == .lb ? Limits.lbPerKg : 1.0
             let dispLatest = Int((latest * factor).rounded())
@@ -227,16 +220,7 @@ final class LiftViewController: UIViewController, UIScrollViewDelegate {
             self.chartHost.addArrangedSubview(card)
         }
 
-        if animated && !Motion.isReduced && !chartHost.arrangedSubviews.isEmpty {
-            UIView.transition(with: chartHost, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction]) {
-                UIView.performWithoutAnimation {
-                    build()
-                    self.chartHost.layoutIfNeeded()
-                }
-            }
-        } else {
-            build()
-        }
+        Motion.crossFade(chartHost, animated: animated && !chartHost.arrangedSubviews.isEmpty, build: build)
     }
 
     private func spanBetween(_ from: Int64, _ to: Int64, period: ActivityPeriod) -> Int {
