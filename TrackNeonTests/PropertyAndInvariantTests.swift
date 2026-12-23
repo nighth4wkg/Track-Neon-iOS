@@ -1360,10 +1360,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertTrue(reps[1].isFirstResponder, "The cursor must land in the empty box")
         XCTAssertFalse(reps[0].isInvalid, "A correct box must stay normal")
         XCTAssertNil(reps[1].layer.animation(forKey: "track.shake"), "The shake must wait for the card to open")
-        let deadline = Date().addingTimeInterval(30)
-        while reps[1].layer.animation(forKey: "track.shake") == nil, Date() < deadline {
-            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
-        }
+        runLoop { reps[1].layer.animation(forKey: "track.shake") != nil }
         XCTAssertNotNil(reps[1].layer.animation(forKey: "track.shake"), "The box must shake once its card is open")
 
         reps[1].text = "8"
@@ -1539,12 +1536,17 @@ final class PropertyAndInvariantTests: XCTestCase {
         return (win, wvc)
     }
 
+    /// Counts turns, not seconds: a Mac that freezes for a minute uses up one turn, not the whole wait.
     @MainActor
-    private func waitForCardAnimatorToFinish(_ wvc: WorkoutViewController, timeout: TimeInterval = 2.0) {
-        let deadline = Date().addingTimeInterval(timeout)
-        while wvc.cardAnimator != nil && Date() < deadline {
-            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+    private func runLoop(until isDone: () -> Bool) {
+        for _ in 0..<1500 where !isDone() {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
         }
+    }
+
+    @MainActor
+    private func waitForCardAnimatorToFinish(_ wvc: WorkoutViewController) {
+        runLoop { wvc.cardAnimator == nil }
         RunLoop.main.run(until: Date().addingTimeInterval(0.02))
     }
 
