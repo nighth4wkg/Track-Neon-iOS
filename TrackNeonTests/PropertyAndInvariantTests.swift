@@ -1609,6 +1609,35 @@ final class PropertyAndInvariantTests: XCTestCase {
     }
 
     @MainActor
+    func testChartNumbersRideOnTheirBars() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        // Same sets every week, other weights: Sets makes every bar as tall as the highest.
+        let week: Int64 = 7 * 86_400_000
+        let sessions = [40.0, 100, 60].enumerated().map { i, kg in
+            let start = nowMs() - Int64(i) * week - 3_600_000
+            return Session(id: "s_bar\(i)", splitId: "sp", name: "Push", exercises: [Exercise(name: "Bench Press", sets: [TrainingSet(kg: kg, reps: 8, rir: 1, done: true)])], startedAt: start, finishedAt: start + 1_800_000)
+        }
+        TrackStore.shared.commit { s in var n = s; n.sessions = sessions; return n }
+
+        let page = ProgressViewController()
+        let win = realWindow(page, width: 393)
+        defer { win.isHidden = true }
+        let host = try XCTUnwrap(subviews(UIStackView.self, in: page.view).first { $0.accessibilityIdentifier == "progressChart" })
+        let seg = try XCTUnwrap(subviews(SegControl.self, in: page.view).first)
+        seg.onChange?(1)
+
+        let bars = subviews(UIView.self, in: host).filter { $0.layer.maskedCorners == [.layerMinXMinYCorner, .layerMaxXMinYCorner] }
+            .map { $0.convert($0.bounds, to: host) }
+        let leaving = host.subviews.compactMap { $0 as? UILabel }.filter { $0.text?.isEmpty == false }
+        XCTAssertGreaterThanOrEqual(bars.count, 3)
+        XCTAssertGreaterThanOrEqual(leaving.count, 6, "Three words in the head and three numbers fade out over the new chart")
+        for word in leaving {
+            XCTAssertFalse(bars.contains { $0.insetBy(dx: 0, dy: 1).intersects(word.frame) }, "A bar runs over \(word.text ?? "")")
+        }
+    }
+
+    @MainActor
     func testFinishFromTheLockScreenAlwaysAsks() throws {
         let restoreStore = beginIsolatedStore()
         defer { restoreStore() }

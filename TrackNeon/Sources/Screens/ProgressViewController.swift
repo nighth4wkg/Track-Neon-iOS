@@ -27,7 +27,7 @@ final class ProgressViewController: UIViewController {
     private var measure: Measure = .volume
     private var selectedBarIndex: Int?
     /// The chart's bars by column, and its words and dashes, for the next measure to take over from.
-    private var chartBars: [Int: (view: UIView, height: NSLayoutConstraint)] = [:]
+    private var chartBars: [Int: (view: UIView, height: NSLayoutConstraint, tip: UIView)] = [:]
     private var chartWords: [UIView] = []
     private var showAllExercises = false
     private var exerciseQuery = ""
@@ -174,7 +174,9 @@ final class ProgressViewController: UIViewController {
         guard !Motion.isReduced, !chartBars.isEmpty else { refreshChart(animated: true); return }
         let old = chartBars
         let oldHeights = old.mapValues { ($0.view.layer.presentation() ?? $0.view.layer).bounds.height }
-        let places = (chartWords + old.values.map(\.view)).map { (view: $0, frame: $0.convert($0.bounds, to: chartHost)) }
+        let places = (chartWords + old.values.map(\.view)).map {
+            (view: $0, frame: $0.convert($0.bounds, to: chartHost), alpha: CGFloat($0.layer.presentation()?.opacity ?? 1))
+        }
 
         refreshChart(animated: false)
         let bars = chartBars, words = chartWords
@@ -184,12 +186,18 @@ final class ProgressViewController: UIViewController {
 
         // An old bar leaves with the words only when no new one takes over from it.
         let leaving = places.filter { place in !old.contains { $0.value.view === place.view && bars[$0.key] != nil } }
-        for (view, frame) in leaving {
+        for (view, frame, alpha) in leaving {
             view.removeFromSuperview()
             view.translatesAutoresizingMaskIntoConstraints = true
             view.frame = frame
+            view.alpha = alpha
             chartHost.addSubview(view)
         }
+        // An old number rides on its bar, so a growing bar never runs over it.
+        func ride(on heights: [Int: CGFloat]) {
+            for (i, bar) in old { bar.tip.transform.ty = bar.height.constant - (heights[i] ?? bar.height.constant) }
+        }
+        ride(on: oldHeights)
         view.layoutIfNeeded()
 
         Motion.fade(Motion.fast) {
@@ -199,6 +207,7 @@ final class ProgressViewController: UIViewController {
         }
         Motion.animate(Motion.travel, lateFrom: 0.4) {
             for (i, bar) in bars { bar.height.constant = heights[i] ?? 0 }
+            ride(on: heights)
             self.chartHost.layoutIfNeeded()
         } late: {
             words.forEach { $0.alpha = 1 }
@@ -602,7 +611,7 @@ final class ProgressViewController: UIViewController {
                 let height = bar.heightAnchor.constraint(equalToConstant: max(Tokens.Space.s2, CGFloat(b.value / topVal) * maxBarH))
                 NSLayoutConstraint.activate([bar.widthAnchor.constraint(equalToConstant: barW), height])
                 colStack.addArrangedSubview(bar)
-                chartBars[i] = (bar, height)
+                chartBars[i] = (bar, height, tip)
                 chartWords.append(tip)
             } else {
                 let dash = UIView()
