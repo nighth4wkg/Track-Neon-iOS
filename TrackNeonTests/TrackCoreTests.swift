@@ -162,7 +162,7 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertEqual(try said(push + [("Back squat", 60, 8)]), "Your first ranks | Solid and Novice")
         XCTAssertEqual(try said(push, bodyweight: nil), "Unlock your ranks | Add your bodyweight")
         XCTAssertEqual(try said([("Plank", 0, 1)], after: push), "Core | Unranked")
-        let full = push + [("Back squat", 60, 8), ("Barbell row", 100, 8)]
+        let full: [(name: String, kg: Double, reps: Int)] = push + [("Back squat", 60, 8), ("Barbell row", 100, 8)]
         XCTAssertEqual(try said(full, after: full), "Trained today | Strong, Solid and Novice")
 
         XCTAssertNil(MuscleRanks.workoutRanks(workout("now", [("Mystery thing", 20, 8)], at: 20), sessions: [], bodyweightKg: 80))

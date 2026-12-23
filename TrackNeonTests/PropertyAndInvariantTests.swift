@@ -1512,7 +1512,7 @@ final class PropertyAndInvariantTests: XCTestCase {
                 Exercise(name: name, sets: (0..<3).map { _ in TrainingSet(kg: kg, reps: 8, rir: 1, done: true) })
             }, startedAt: start + Int64(n) * day, finishedAt: start + Int64(n) * day + 3_360_000)
         }
-        let push = [("Bench press", 85.0), ("Overhead press", 50), ("Barbell curl", 32.5)]
+        let push: [(String, Double)] = [("Bench press", 85), ("Overhead press", 50), ("Barbell curl", 32.5)]
         let before = (1...7).map { workout($0, push) }
         let states: [(name: String, sessions: [Session], bodyweight: Double?, title: String, word: String?)] = [
             ("normal", before + [workout(8, push)], 80, "Chest, shoulders, arms", nil),
