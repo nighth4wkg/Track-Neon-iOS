@@ -165,7 +165,7 @@ final class CompleteViewController: UIViewController {
         DispatchQueue.main.asyncAfter(deadline: .now() + rollDelay) { [weak self] in
             guard let self else { return }
             self.levelRoll?.setText("\(self.targetLevel)", animated: true)
-            self.xpRoll?.setText("\(self.targetXP)", animated: true)
+            self.xpRoll?.setText(Format.number(self.targetXP), animated: true)
         }
     }
 

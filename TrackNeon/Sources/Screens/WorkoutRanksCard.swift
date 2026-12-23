@@ -23,7 +23,6 @@ final class WorkoutRanksCard: GradientSurfaceView {
         titleRow.addArrangedSubview(titleLabel)
         titleRow.addArrangedSubview(wordLabel)
         titleRow.alignment = .leading
-        titleRow.spacing = Tokens.Space.s2
         let text = UIStackView(arrangedSubviews: [titleRow, lineLabel])
         text.axis = .vertical
         text.alignment = .leading
@@ -80,10 +79,14 @@ final class WorkoutRanksCard: GradientSurfaceView {
     override func layoutSubviews() {
         super.layoutSubviews()
         guard let rise = ranks.rise else { titleRow.axis = .horizontal; return }
+        let font: [NSAttributedString.Key: Any] = [.font: wordLabel.font as Any]
+        let space = " ".size(withAttributes: font).width
         // The rank goes under the title on a narrow phone. Both words count, so the swap never moves it.
-        let words = [rise.before, rise.after].map { Self.word($0).size(withAttributes: [.font: wordLabel.font as Any]).width }
-        let needed = titleLabel.intrinsicContentSize.width + titleRow.spacing + (words.max() ?? 0).rounded(.up)
-        titleRow.axis = needed > bounds.width - 2 * Tokens.Space.s4 ? .vertical : .horizontal
+        let words = [rise.before, rise.after].map { Self.word($0).size(withAttributes: font).width }
+        let needed = titleLabel.intrinsicContentSize.width + space + (words.max() ?? 0).rounded(.up)
+        let stacks = needed > bounds.width - 2 * Tokens.Space.s4
+        titleRow.axis = stacks ? .vertical : .horizontal
+        titleRow.spacing = stacks ? 0 : space
     }
 
     var hasRise: Bool { ranks.rise != nil }

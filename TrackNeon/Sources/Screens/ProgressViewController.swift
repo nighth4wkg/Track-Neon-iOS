@@ -723,7 +723,7 @@ final class XpHelpSheetController: TrackSheetController {
             rules.addRow(ListRowButton(title: title, value: val, valueColor: Tokens.Color.green))
         }
         if let latest = prog.rewards.last {
-            rules.addRow(ListRowButton(title: "Latest workout", value: "+\(latest.earned) XP", valueColor: Tokens.Color.green))
+            rules.addRow(ListRowButton(title: "Latest workout", value: "+\(Format.number(latest.earned)) XP", valueColor: Tokens.Color.green))
         }
 
         bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
