@@ -635,6 +635,9 @@ private struct TutorialFocus: Equatable {
 
 /// Passes every touch the guide doesn't keep down to the app's window.
 private final class TutorialOverlayWindow: UIWindow {
+    /// A tap on the back button must not take the keyboard away from the app's own boxes.
+    override var canBecomeKey: Bool { false }
+
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let hit = super.hitTest(point, with: event)
         return hit === rootViewController?.view ? nil : hit
