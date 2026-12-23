@@ -149,6 +149,12 @@ enum Metrics {
 
     static func localDateKey(_ ms: Int64) -> String { dayKey(ms) }
 
+    /// One day, week or month before `time`: an unfinished one is compared with where the last one stood by now.
+    static func samePoint(before time: Int64, _ unit: Calendar.Component) -> Int64 {
+        let date = Date(timeIntervalSince1970: Double(time) / 1000)
+        return Int64(Calendar.current.date(byAdding: unit, value: -1, to: date)!.timeIntervalSince1970 * 1000)
+    }
+
     /// Monday 00:00:00 local time in ms.
     static func weekStart(_ ms: Int64) -> Int64 {
         let cal = Calendar.current

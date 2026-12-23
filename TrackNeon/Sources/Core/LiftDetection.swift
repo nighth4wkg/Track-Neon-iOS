@@ -9,7 +9,6 @@ struct Lift: Equatable {
     let helps: [String]
     let also: [String]
     let at: [Double]?
-    let anyReps: Bool
     let perSide: Bool
     let machine: Bool
     let cable: Bool
@@ -70,7 +69,6 @@ private struct RawLiftsTable: Decodable {
         let helps: [String]?
         let also: [String]?
         let at: [Double]?
-        let anyReps: Bool?
         let perSide: Bool?
         let machine: Bool?
         let cable: Bool?
@@ -159,7 +157,6 @@ final class LiftDetection: @unchecked Sendable {
                 helps: raw.helps ?? [],
                 also: raw.also ?? [],
                 at: raw.at,
-                anyReps: raw.anyReps ?? false,
                 perSide: raw.perSide ?? false,
                 machine: raw.machine ?? false,
                 cable: raw.cable ?? false,

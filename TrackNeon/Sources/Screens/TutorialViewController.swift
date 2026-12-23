@@ -598,7 +598,7 @@ final class TutorialViewController: UIViewController {
         return demo
     }
 
-    /// Over 8 bench reps is too light to rank, and the last page must show a rank: then the practice set becomes 60 kg × 8.
+    /// A bench press without weight never ranks, and the last page must show a rank: then the practice set becomes 60 kg × 8.
     nonisolated static func withRankedChest(_ state: Training) -> Training {
         guard let bodyweight = state.settings.bodyweight, state.sessions.first?.exercises.first?.sets.isEmpty == false,
               !MuscleRanks.compute(state.sessions, bodyweightKg: bodyweight).contains(where: { $0.best != nil }) else { return state }

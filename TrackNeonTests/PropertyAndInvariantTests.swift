@@ -266,7 +266,7 @@ final class PropertyAndInvariantTests: XCTestCase {
             var list = (0..<n).map { i -> MuscleRank in
                 let r = rng.int(in: 0...topIdx)
                 let p = r == topIdx ? 1.0 : rng.double(in: 0.0...0.99)
-                return MuscleRank(muscle: "M\(i)", rank: r, progress: p, best: dummyBest, next: nil, overCap: nil)
+                return MuscleRank(muscle: "M\(i)", rank: r, progress: p, best: dummyBest, next: nil)
             }
             let (ov1, pt1) = MuscleRanks.overallRank(list)
             XCTAssertGreaterThanOrEqual(ov1, 0)
@@ -278,7 +278,7 @@ final class PropertyAndInvariantTests: XCTestCase {
             let bumpIdx = rng.int(in: 0...(n - 1))
             if list[bumpIdx].rank < topIdx {
                 let cur = list[bumpIdx]
-                list[bumpIdx] = MuscleRank(muscle: cur.muscle, rank: cur.rank + 1, progress: cur.progress, best: cur.best, next: nil, overCap: nil)
+                list[bumpIdx] = MuscleRank(muscle: cur.muscle, rank: cur.rank + 1, progress: cur.progress, best: cur.best, next: nil)
                 let (ov2, pt2) = MuscleRanks.overallRank(list)
                 XCTAssertGreaterThanOrEqual(Double(ov2) + pt2 + 1e-9, Double(ov1) + pt1, "Overall rank must be monotone")
             }
@@ -991,7 +991,7 @@ final class PropertyAndInvariantTests: XCTestCase {
             finishedAt: now - 82_800_000
         )
 
-        // Heavier than ever but still the same rank -> no callout (8 reps: sets above 8 are never ranked)
+        // Heavier than ever but still the same rank -> no callout
         let recordCallout = Metrics.midSetCallout(
             sessions: [prev],
             exerciseName: "Bench Press",
@@ -1875,8 +1875,8 @@ final class PropertyAndInvariantTests: XCTestCase {
         let ranked = finished(80, 8)
         XCTAssertEqual(TutorialViewController.withRankedChest(ranked), ranked, "A set that ranks stays as typed")
 
-        let tooLight = finished(40, 10)
-        XCTAssertFalse(hasRank(tooLight), "Over 8 reps doesn't rank")
-        XCTAssertTrue(hasRank(TutorialViewController.withRankedChest(tooLight)), "The last page must still show a rank")
+        let noWeight = finished(0, 10)
+        XCTAssertFalse(hasRank(noWeight), "A bench press without weight doesn't rank")
+        XCTAssertTrue(hasRank(TutorialViewController.withRankedChest(noWeight)), "The last page must still show a rank")
     }
 }

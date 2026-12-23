@@ -18,11 +18,10 @@ struct MuscleRank: Equatable {
     let progress: Double
     let best: BestRankLift?
     let next: (kg: Double, reps: Int)?
-    let overCap: Int?
 
     static func == (lhs: MuscleRank, rhs: MuscleRank) -> Bool {
         lhs.muscle == rhs.muscle && lhs.rank == rhs.rank && lhs.progress == rhs.progress &&
-        lhs.best == rhs.best && lhs.next?.kg == rhs.next?.kg && lhs.next?.reps == rhs.next?.reps && lhs.overCap == rhs.overCap
+        lhs.best == rhs.best && lhs.next?.kg == rhs.next?.kg && lhs.next?.reps == rhs.next?.reps
     }
 }
 
@@ -59,9 +58,7 @@ enum MuscleRanks {
     }
 
     static func unrankedHint(_ rank: MuscleRank) -> String? {
-        if rank.best != nil { return nil }
-        if let cap = rank.overCap { return "Log \(cap) reps or fewer" }
-        return hints[rank.muscle]
+        rank.best == nil ? hints[rank.muscle] : nil
     }
 
     static func countedNames(_ sessions: [Session], choices: [String: String] = [:]) -> [CountedName] {
@@ -115,7 +112,6 @@ enum MuscleRanks {
     static func compute(_ sessions: [Session], bodyweightKg: Double, choices: [String: String] = [:]) -> [MuscleRank] {
         let ld = LiftDetection.shared
         var best: [String: Top] = [:]
-        var overCap: [String: Int] = [:]
         let bars = barScale(bodyweightKg)
 
         struct RankedInfo {
@@ -150,11 +146,8 @@ enum MuscleRanks {
                     let sides = (!found.lift.perSide && (set.side != nil || found.load.oneSided)) ? found.load.side : 1
                     let load = (base + found.load.sign * kg * found.load.scale) * sides
                     if load <= 0 { continue }
-                    let counted = found.lift.anyReps ? min(reps, cap) : reps
-                    if counted > cap {
-                        for group in found.groups { overCap[group] = min(cap, overCap[group] ?? cap) }
-                        continue
-                    }
+                    // The one-rep-max estimate overstates longer sets, so they count as `cap` reps
+                    let counted = min(reps, cap)
                     let score = ladder(ratio: oneRepMax(kg: load, reps: counted) / bodyweightKg, at: scaledAt)
                     let kind: LoadKind = found.lift.bodyweight == nil ? .weight : (found.load.sign < 0 ? .assisted : .added)
                     for group in found.groups where score > (best[group]?.score ?? -1) {
@@ -175,7 +168,7 @@ enum MuscleRanks {
 
         return muscles.map { muscle in
             guard let top = best[muscle] else {
-                return MuscleRank(muscle: muscle, rank: 0, progress: 0, best: nil, next: nil, overCap: overCap[muscle])
+                return MuscleRank(muscle: muscle, rank: 0, progress: 0, best: nil, next: nil)
             }
             let rank = min(ranks.count - 1, Int(floor(top.score)))
             let elite = rank == ranks.count - 1
@@ -184,8 +177,7 @@ enum MuscleRanks {
                 rank: rank,
                 progress: elite ? 1 : top.score - Double(rank),
                 best: top.best,
-                next: elite ? nil : nextWeight(top, rank: rank, bodyweightKg: bodyweightKg),
-                overCap: nil
+                next: elite ? nil : nextWeight(top, rank: rank, bodyweightKg: bodyweightKg)
             )
         }
     }

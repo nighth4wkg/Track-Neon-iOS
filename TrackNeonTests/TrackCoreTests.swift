@@ -66,6 +66,23 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertEqual(backoffTarget?.kg, 36)
         XCTAssertEqual(backoffTarget?.rule, .backoff)
 
+        // Nothing left (0 RIR) without Auto back-off -> the same reps again, with weight or without; reps left -> +1
+        func nextToday(kg: Double, reps: Int, rir: Int) -> SuggestedSets.Target? {
+            let ex = Exercise(name: "Pull-up", sets: [
+                TrainingSet(kg: kg, reps: reps, rir: rir, done: true),
+                TrainingSet(kg: nil, reps: nil, rir: nil, done: false),
+            ])
+            return SuggestedSets.targetForSet(exercise: ex, index: 1, lastSessionSet: nil, step: 2.5, repGoal: 12, bodyOnly: kg == 0)
+        }
+        for (kg, reps) in [(80.0, 9), (0, 9), (0, 14)] {
+            let empty = nextToday(kg: kg, reps: reps, rir: 0)
+            XCTAssertEqual(empty?.kg, kg)
+            XCTAssertEqual(empty?.reps, reps, "\(kg) kg × \(reps) with nothing left")
+            XCTAssertEqual(empty?.rule, .same)
+            XCTAssertEqual(nextToday(kg: kg, reps: reps, rir: 1)?.reps, reps + 1, "\(kg) kg × \(reps) with 1 left")
+        }
+        XCTAssertEqual(nextToday(kg: 80, reps: 12, rir: 0)?.kg, 82.5, "Reaching the goal still adds weight")
+
         // Unilateral L/R: 1L done -> 1R matches 1L; both 1L & 1R hit goal -> 2L bumps +step
         let exSides = Exercise(name: "Machine Bicep Curl", sets: [
             TrainingSet(kg: 46, reps: 10, rir: 2, done: true, side: .left),
@@ -159,13 +176,33 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertNotNil(try core("Mystery ab thing", kg: 40, reps: 15, choices: byHand).best)
         XCTAssertNil(try core("Mystery ab thing", kg: 0, reps: 15, choices: byHand).best)
 
-        // The other muscles keep their 8-rep limit
-        let bench = Session(id: "s_bench", splitId: "sp", name: "Push", exercises: [
-            Exercise(name: "Bench press", sets: [TrainingSet(kg: 60, reps: 9, rir: 0, done: true)]),
-        ], startedAt: 1, finishedAt: 2)
-        let chest = try XCTUnwrap(MuscleRanks.compute([bench], bodyweightKg: 80).first { $0.muscle == "Chest" })
-        XCTAssertNil(chest.best)
-        XCTAssertEqual(MuscleRanks.unrankedHint(chest), "Log 8 reps or fewer")
+    }
+
+    func testLongSetsRankAsTheMostRepsThatCount() throws {
+        func rank(_ name: String, _ muscle: String, kg: Double, reps: Int) throws -> MuscleRank {
+            let done = Session(id: "s_long", splitId: "sp", name: "Long", exercises: [
+                Exercise(name: name, sets: [TrainingSet(kg: kg, reps: reps, rir: 0, done: true)]),
+            ], startedAt: 1, finishedAt: 2)
+            return try XCTUnwrap(MuscleRanks.compute([done], bodyweightKg: 80).first { $0.muscle == muscle })
+        }
+        for (name, muscle, kg, most) in [("Bench press", "Chest", 60.0, 8), ("Pull-up", "Back", 0, 12)] {
+            let capped = try rank(name, muscle, kg: kg, reps: most)
+            let long = try rank(name, muscle, kg: kg, reps: most + 7)
+            XCTAssertEqual(long.best?.reps, most + 7, name)
+            XCTAssertEqual(long.rank, capped.rank, name)
+            XCTAssertEqual(long.progress, capped.progress, name)
+            XCTAssertEqual(long.next?.reps, most, name)
+            XCTAssertLessThan(try rank(name, muscle, kg: kg, reps: most - 1).progress, capped.progress, name)
+        }
+    }
+
+    func testSamePointIsOnePeriodEarlier() {
+        func at(_ month: Int, _ day: Int) -> Int64 {
+            Int64(Calendar.current.date(from: DateComponents(year: 2026, month: month, day: day, hour: 18))!.timeIntervalSince1970 * 1000)
+        }
+        XCTAssertEqual(Metrics.samePoint(before: at(4, 10), .day), at(4, 9))
+        XCTAssertEqual(Metrics.samePoint(before: at(4, 10), .weekOfYear), at(4, 3))
+        XCTAssertEqual(Metrics.samePoint(before: at(3, 31), .month), at(2, 28), "A shorter month ends on its last day")
     }
 
     func testDailyXPCapAndLevelProgression() {
