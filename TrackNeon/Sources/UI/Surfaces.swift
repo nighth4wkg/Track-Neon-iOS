@@ -318,13 +318,14 @@ final class ControlButton: UIControl {
 /// 32pt circular X close button inside a 44pt tap target (matches .control.close).
 final class CloseButton: UIControl {
     private let circle = GradientSurfaceView(kind: .control, circular: true)
-    private let xView = UIImageView(image: Tokens.symbol("xmark", size: Tokens.IconSize.close, weight: .bold))
+    private let xView: UIImageView
 
     override var isHighlighted: Bool {
         didSet { showPress(isHighlighted) }
     }
 
-    init(accessibilityLabel: String = "Close") {
+    init(accessibilityLabel: String = "Close", icon: String = "xmark") {
+        xView = UIImageView(image: Tokens.symbol(icon, size: Tokens.IconSize.close, weight: .bold))
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         isAccessibilityElement = true

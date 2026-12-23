@@ -1468,8 +1468,8 @@ final class PropertyAndInvariantTests: XCTestCase {
 
     @MainActor
     func testRiseBuzzEndsWithTheBoom() throws {
-        let pattern = try Haptics.risePattern(from: 0.25, hits: [0.75, 2, 3.25], tail: 0.5)
-        XCTAssertEqual(pattern.duration, 3.75, accuracy: 0.05, "The buzz must last until the boom has died away")
+        let pattern = try Haptics.risePattern(hits: [0.75, 2, 3.25], tail: 1)
+        XCTAssertEqual(pattern.duration, 4.25, accuracy: 0.05, "The buzz must last until the boom has died away")
     }
 
     /// Reads the page's own pixels: the rank word can climb while the body stays Novice blue.

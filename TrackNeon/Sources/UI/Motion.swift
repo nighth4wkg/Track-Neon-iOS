@@ -225,14 +225,14 @@ enum Haptics {
 
     private static var engine: CHHapticEngine?
 
-    /// One hum that swells into every hit, each stronger than the last, and ends in a boom that dies away over `tail`.
-    static func rise(from start: TimeInterval, hits: [TimeInterval], tail: TimeInterval) {
+    /// One hum that grows from nothing to full strength, a beat of silence, then a boom on the last hit that dies away over `tail`.
+    static func rise(hits: [TimeInterval], tail: TimeInterval) {
         guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else { return }
         do {
             let engine = try CHHapticEngine()
             engine.playsHapticsOnly = true
             try engine.start()
-            try engine.makePlayer(with: risePattern(from: start, hits: hits, tail: tail)).start(atTime: CHHapticTimeImmediate)
+            try engine.makePlayer(with: risePattern(hits: hits, tail: tail)).start(atTime: CHHapticTimeImmediate)
             self.engine = engine // it goes quiet if nothing holds it
         } catch {
             engine = nil // only the feel is lost
@@ -244,23 +244,23 @@ enum Haptics {
         engine = nil
     }
 
-    static func risePattern(from start: TimeInterval, hits: [TimeInterval], tail: TimeInterval) throws -> CHHapticPattern {
+    static func risePattern(hits: [TimeInterval], tail: TimeInterval) throws -> CHHapticPattern {
         func feel(_ intensity: Float, _ sharpness: Float) -> [CHHapticEventParameter] {
             [CHHapticEventParameter(parameterID: .hapticIntensity, value: intensity),
              CHHapticEventParameter(parameterID: .hapticSharpness, value: sharpness)]
         }
-        let boom = hits.last ?? start
-        var events = hits.map { CHHapticEvent(eventType: .hapticTransient, parameters: feel(1, 0.5), relativeTime: $0) }
-        events.append(CHHapticEvent(eventType: .hapticContinuous, parameters: feel(0.6, 0.3), relativeTime: start, duration: boom - start))
-        events.append(CHHapticEvent(eventType: .hapticContinuous, parameters: feel(1, 0.1), relativeTime: boom, duration: tail))
-        // The curve scales everything above: a whisper at the start, full strength at the last hit, then gone.
-        var levels = [CHHapticParameterCurve.ControlPoint(relativeTime: start, value: 0.2)]
-        for (i, hit) in hits.enumerated() {
-            let share = Float(i + 1) / Float(hits.count)
-            levels.append(CHHapticParameterCurve.ControlPoint(relativeTime: hit, value: 0.2 + 0.8 * share * share))
+        func curve(_ id: CHHapticDynamicParameter.ID, _ points: [(TimeInterval, Float)]) -> CHHapticParameterCurve {
+            CHHapticParameterCurve(parameterID: id, controlPoints: points.map { .init(relativeTime: $0.0, value: $0.1) }, relativeTime: 0)
         }
-        levels.append(CHHapticParameterCurve.ControlPoint(relativeTime: boom + tail, value: 0))
-        let curve = CHHapticParameterCurve(parameterID: .hapticIntensityControl, controlPoints: levels, relativeTime: 0)
-        return try CHHapticPattern(events: events, parameterCurves: [curve])
+        let boom = hits.last ?? 0
+        let peak = boom - Motion.fast / 2 // the silence after it makes the boom land harder
+        let end = boom + tail
+        var events = hits.map { CHHapticEvent(eventType: .hapticTransient, parameters: feel(1, 0.5), relativeTime: $0) }
+        events.append(CHHapticEvent(eventType: .hapticContinuous, parameters: feel(1, 0.3), relativeTime: 0, duration: peak))
+        events.append(CHHapticEvent(eventType: .hapticContinuous, parameters: feel(1, 0.1), relativeTime: boom, duration: tail))
+        return try CHHapticPattern(events: events, parameterCurves: [
+            curve(.hapticIntensityControl, [(0, 0), (peak, 1), (boom + tail / 2, 1), (end, 0)]),
+            curve(.hapticSharpnessControl, [(0, 0), (peak, 0.5), (boom, 0)]), // the hum also gets keener as it grows
+        ])
     }
 }

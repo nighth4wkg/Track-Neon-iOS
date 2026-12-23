@@ -11,6 +11,13 @@ final class TrackNavigationController: UINavigationController, UINavigationContr
     private var interactionController: UIPercentDrivenInteractiveTransition?
     private lazy var fullPan = UIPanGestureRecognizer(target: self, action: #selector(handleBackPan(_:)))
     private let topFadeOverlay = TopFadeView()
+    private var slidesBack = false
+
+    /// `setViewControllers` with the slide of a back button, for pages that are no longer in the stack.
+    func slideBack(to pages: [UIViewController]) {
+        slidesBack = pages.last !== topViewController // the same page makes no slide to turn around
+        setViewControllers(pages, animated: true)
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -92,7 +99,8 @@ final class TrackNavigationController: UINavigationController, UINavigationContr
 
     func navigationController(_ navigationController: UINavigationController, animationControllerFor operation: UINavigationController.Operation, from fromVC: UIViewController, to toVC: UIViewController) -> UIViewControllerAnimatedTransitioning? {
         ToastManager.shared.onScreenChanged()
-        return SlideTransitionAnimator(isPush: operation == .push)
+        defer { slidesBack = false }
+        return SlideTransitionAnimator(isPush: operation == .push && !slidesBack)
     }
 
     func navigationController(_ navigationController: UINavigationController, interactionControllerFor animationController: UIViewControllerAnimatedTransitioning) -> UIViewControllerInteractiveTransitioning? {
