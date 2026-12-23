@@ -462,6 +462,49 @@ final class TourAndMotionTests: XCTestCase {
         XCTAssertTrue(many.staticTexts["Badges"].exists, "Show all opens the Badges page")
     }
 
+    /// Every place where one thing turns into another, opened and closed at normal speed for the film.
+    func testMorphsOnFilm() throws {
+        continueAfterFailure = false
+        let app = launchDemo()
+
+        // 1. Home's card into the workout page: back button, then a swipe back
+        tap(app.buttons["Start workout"].firstMatch)
+        XCTAssertTrue(app.buttons["Finish"].exists, "The card opens the workout")
+        tap(app.buttons["Keep for later"].firstMatch)
+        tap(app.buttons["Continue workout"])
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.12))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.12)))
+        XCTAssertTrue(app.buttons["Continue workout"].waitForExistence(timeout: 2.0), "Swiping back returns Home")
+        usleep(700_000)
+
+        // 2. A short pop-up into a tall one, and a tall one into a short one
+        tap(app.buttons["Continue workout"])
+        tap(app.buttons["Bench Press options"])
+        tap(app.buttons["Setup note"])
+        closeTopSheet(app)
+        tap(app.staticTexts["Push"].firstMatch)
+        tap(app.buttons["Rename workout"])
+        closeTopSheet(app)
+        tap(app.buttons["Keep for later"].firstMatch)
+
+        // 3. The arrange arrows into the tick
+        tap(app.buttons["Arrange splits"])
+        tap(app.buttons["Done arranging splits"])
+
+        // 4. The bars into another measure
+        tap(app.buttons["Progress"])
+        for measure in ["Sets", "Time", "Workouts", "Volume"] {
+            tap(app.buttons[measure].firstMatch)
+        }
+
+        // 5. A medal into its page
+        tap(app.buttons["Badges"])
+        tap(app.buttons["Twelve Weeks Strong"])
+        closeTopSheet(app)
+        closeTopSheet(app)
+        XCTAssertTrue(app.buttons["Badges"].isHittable, "Everything has closed again")
+    }
+
     /// The screens no other test opens, so the picture set shows the whole app.
     func testRemainingScreensShots() throws {
         continueAfterFailure = false
