@@ -370,7 +370,7 @@ final class RankViewController: UIViewController {
             for r in names {
                 let btn = ListRowButton(title: r.name, trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.chevron, weight: .semibold), minHeight: Tokens.Size.row)
                 btn.addAction(UIAction { [weak self, weak sheet] _ in
-                    sheet?.dismissQuickly { self?.openCountsForSheet(r) }
+                    sheet?.turnInto { self?.openCountsForSheet(r) }
                 }, for: .touchUpInside)
                 card.addRow(btn)
             }
@@ -381,7 +381,7 @@ final class RankViewController: UIViewController {
         if rank.best != nil {
             let shareBtn = PillButton(style: .primary, title: "Share \(rank.muscle)", icon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small, weight: .bold), wide: true)
             shareBtn.addAction(UIAction { [weak self, weak sheet] _ in
-                sheet?.dismissQuickly { self?.openShare(muscle: rank.muscle) }
+                sheet?.turnInto { self?.openShare(muscle: rank.muscle) }
             }, for: .touchUpInside)
             sheet.footContainer.addArrangedSubview(shareBtn)
         }
@@ -395,7 +395,7 @@ final class RankViewController: UIViewController {
         for r in rows {
             let btn = ListRowButton(title: r.name, trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.chevron, weight: .semibold), minHeight: Tokens.Size.row)
             btn.addAction(UIAction { [weak self, weak sheet] _ in
-                sheet?.dismissQuickly { self?.openCountsForSheet(r) }
+                sheet?.turnInto { self?.openCountsForSheet(r) }
             }, for: .touchUpInside)
             card.addRow(btn)
         }

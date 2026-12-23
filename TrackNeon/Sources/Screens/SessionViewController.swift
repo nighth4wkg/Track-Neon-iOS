@@ -352,7 +352,7 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
         card.addRow(edit)
         let share = ListRowButton(title: "Share workout", trailingIcon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small))
         share.addAction(UIAction { [weak self, weak sheet] _ in
-            sheet?.dismissQuickly {
+            sheet?.turnInto {
                 guard let self else { return }
                 self.present(WorkoutShareSheetController(sessionId: self.sessionId), animated: true)
             }
@@ -360,7 +360,7 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
         card.addRow(share)
         let del = ListRowButton(title: "Delete workout", danger: true, trailingIcon: Tokens.symbol("trash", size: Tokens.IconSize.small))
         del.addAction(UIAction { [weak self, weak sheet] _ in
-            sheet?.dismissQuickly { self?.confirmDelete() }
+            sheet?.turnInto { self?.confirmDelete() }
         }, for: .touchUpInside)
         card.addRow(del)
         sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))

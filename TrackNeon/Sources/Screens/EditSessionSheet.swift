@@ -704,7 +704,7 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
         let card = CardGroupView(inSheet: true)
         let rename = ListRowButton(title: "Rename exercise", trailingIcon: Tokens.symbol("pencil", size: Tokens.IconSize.small))
         rename.addAction(UIAction { [weak self, weak sheet] _ in
-            sheet?.dismissQuickly { self?.openRename(ex) }
+            sheet?.turnInto { self?.openRename(ex) }
         }, for: .touchUpInside)
         card.addRow(rename)
 

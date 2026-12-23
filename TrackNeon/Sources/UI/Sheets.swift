@@ -272,7 +272,18 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
         }
     }
 
-    /// Snappy dismiss for menu sheets chaining immediately into another sheet (avoids 500ms dead wait).
+    /// Closes into the sheet that `openNext` presents: the card stays and changes into it.
+    func turnInto(_ openNext: @escaping () -> Void) {
+        let page = presentingViewController
+        guard let handoff = SheetHandoff(self) else { dismissQuickly(completion: openNext); return }
+        presentationController?.containerView?.isHidden = true // the handoff stands in for it from here
+        dismiss(animated: false) {
+            openNext()
+            if !(page?.presentedViewController is TrackSheetController) { handoff.leave() }
+        }
+    }
+
+    /// Snappy dismiss for a menu row that acts on the page (avoids a 500ms wait).
     func dismissQuickly(completion: (() -> Void)? = nil) {
         dismissDurationOverride = Motion.isReduced ? 0 : Motion.fast
         dismiss(animated: true, completion: completion)
@@ -402,16 +413,18 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
 
 private final class TrackSheetPresentationController: UIPresentationController {
     private let dimView = UIView()
+    private(set) var handoff: SheetHandoff?
 
     override func presentationTransitionWillBegin() {
         guard let container = containerView else { return }
         dimView.backgroundColor = Tokens.Color.scrim
-        dimView.alpha = 0
         dimView.frame = container.bounds
         dimView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         let tap = UITapGestureRecognizer(target: self, action: #selector(dimTapped))
         dimView.addGestureRecognizer(tap)
         container.insertSubview(dimView, at: 0)
+        handoff = SheetHandoff.take(into: container)
+        dimView.alpha = handoff == nil ? 0 : 1 // already dimmed for the sheet before it
 
         presentedViewController.transitionCoordinator?.animate(alongsideTransition: { _ in
             self.dimView.alpha = 1
@@ -461,6 +474,13 @@ private final class SheetTransitionAnimator: NSObject, UIViewControllerAnimatedT
             vc.view.frame = container.bounds
             container.addSubview(vc.view)
             vc.view.layoutIfNeeded()
+            if let handoff = (vc.presentationController as? TrackSheetPresentationController)?.handoff {
+                handoff.morph(into: vc) {
+                    ToastManager.shared.updateSheetTop(vc.surface.frame.minY)
+                    ctx.completeTransition(!ctx.transitionWasCancelled)
+                }
+                return
+            }
             let h = vc.surface.bounds.height + Tokens.Drag.offscreen
             let flight = vc.heroSource?.alpha == 1 ? HeroFlight(vc, in: container) : nil
             let words = flight == nil ? [] : vc.wordsAroundHero

@@ -462,7 +462,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
             trailingView: isCustom ? greenCheck() : nil
         )
         customRow.addAction(UIAction { [weak self, weak sheet] _ in
-            sheet?.dismissQuickly { self?.openCustomRestSheet() }
+            sheet?.turnInto { self?.openCustomRestSheet() }
         }, for: .touchUpInside)
         card.addRow(customRow)
 
@@ -668,7 +668,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
 
         let repRow = ListRowButton(title: "Replace", subtitle: "Everything here goes", danger: true, trailingIcon: Tokens.symbol("arrow.up.to.line", size: Tokens.IconSize.small))
         repRow.addAction(UIAction { [weak self, weak sheet] _ in
-            sheet?.dismissQuickly {
+            sheet?.turnInto {
                 guard let self else { return }
                 presentAsk(from: self, title: "Replace everything?", message: "Your current splits and workouts will be replaced by this backup.", action: "Replace", danger: true) { [weak self] yes in
                     guard yes else { return }

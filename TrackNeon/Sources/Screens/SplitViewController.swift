@@ -548,7 +548,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
         if !live {
             let delRow = ListRowButton(title: "Delete split", danger: true, trailingIcon: Tokens.symbol("trash", size: Tokens.IconSize.small))
             delRow.addAction(UIAction { [weak self, weak sheet] _ in
-                sheet?.dismissQuickly { self?.confirmDeleteSplit(split) }
+                sheet?.turnInto { self?.confirmDeleteSplit(split) }
             }, for: .touchUpInside)
             card.addRow(delRow)
         }

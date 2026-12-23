@@ -52,3 +52,65 @@ final class HeroFlight {
         flyer.removeFromSuperview()
     }
 }
+
+/// Holds a closing sheet's card on screen until the next sheet takes it over and becomes it.
+@MainActor
+final class SheetHandoff {
+    private static var waiting: SheetHandoff?
+
+    /// Stands in for the closed sheet: the dimmed page with its card.
+    private let cover = UIView()
+    private let card = GradientSurfaceView(kind: .sheet, radius: Tokens.Radius.sheet)
+    private let words: UIView
+
+    init?(_ sheet: TrackSheetController) {
+        guard !Motion.isReduced, let window = sheet.view.window,
+              let words = sheet.surface.snapshotView(afterScreenUpdates: false) else { return nil }
+        self.words = words
+        cover.frame = window.bounds
+        cover.backgroundColor = Tokens.Color.scrim
+        card.frame = sheet.surface.convert(sheet.surface.bounds, to: window)
+        card.layer.maskedCorners = sheet.surface.layer.maskedCorners
+        card.addSubview(words)
+        cover.addSubview(card)
+        window.addSubview(cover)
+        Self.waiting = self
+    }
+
+    static func take(into container: UIView) -> SheetHandoff? {
+        guard let handoff = waiting else { return nil }
+        waiting = nil
+        container.addSubview(handoff.card)
+        handoff.cover.removeFromSuperview()
+        return handoff
+    }
+
+    func morph(into sheet: TrackSheetController, completion: @escaping () -> Void) {
+        let surface = sheet.surface
+        let end = surface.frame
+        let climb = card.frame.minY - end.minY
+        surface.transform = CGAffineTransform(translationX: 0, y: climb)
+        surface.alpha = 0
+        Motion.animate(Motion.paced(climb), lateFrom: 0.3) {
+            surface.transform = .identity
+            self.card.frame = end
+            self.words.alpha = 0
+        } late: {
+            surface.alpha = 1
+        } completion: {
+            self.card.removeFromSuperview()
+            completion()
+        }
+    }
+
+    /// No sheet came: the card slides away as it would have.
+    func leave() {
+        Self.waiting = nil
+        Motion.animate(Motion.fast) {
+            self.card.transform = CGAffineTransform(translationX: 0, y: self.card.bounds.height + Tokens.Drag.offscreen)
+            self.cover.backgroundColor = .clear
+        } completion: {
+            self.cover.removeFromSuperview()
+        }
+    }
+}

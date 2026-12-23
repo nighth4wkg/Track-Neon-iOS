@@ -19,7 +19,7 @@ extension WorkoutViewController {
 
         let renRow = ListRowButton(title: "Rename workout", trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small))
         renRow.addAction(UIAction { [weak self, weak sheet] _ in
-            sheet?.dismissQuickly { self?.openRenameSheet() }
+            sheet?.turnInto { self?.openRenameSheet() }
         }, for: .touchUpInside)
         card1.addRow(renRow)
 
@@ -151,7 +151,7 @@ extension WorkoutViewController {
 
         let swapRow = ListRowButton(title: "Swap exercise", trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small))
         swapRow.addAction(UIAction { [weak self, weak sheet] _ in
-            sheet?.dismissQuickly {
+            sheet?.turnInto {
                 if let current = liveExercise() { self?.openSwapPicker(current) }
             }
         }, for: .touchUpInside)
@@ -169,7 +169,7 @@ extension WorkoutViewController {
         noteRow.valueLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         noteRow.valueLabel.lineBreakMode = .byTruncatingTail
         noteRow.addAction(UIAction { [weak self, weak sheet] _ in
-            sheet?.dismissQuickly {
+            sheet?.turnInto {
                 if let current = liveExercise() { self?.openSetupNoteSheet(current) }
             }
         }, for: .touchUpInside)
