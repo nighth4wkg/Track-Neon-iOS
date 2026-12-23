@@ -1421,6 +1421,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         let session = Session(id: "s_body", splitId: "sp", name: "Push", exercises: [
             Exercise(name: "Bench press", sets: [TrainingSet(kg: 90, reps: 8, rir: 1, done: true)]),
             Exercise(name: "Romanian deadlift", sets: [TrainingSet(kg: 105, reps: 8, rir: 1, done: true)]),
+            Exercise(name: "Cable crunch", sets: [TrainingSet(kg: 40, reps: 8, rir: 1, done: true)]),
         ], startedAt: now - 3_600_000, finishedAt: now)
 
         // CI uploads this folder with the tour's pictures
@@ -1466,6 +1467,12 @@ final class PropertyAndInvariantTests: XCTestCase {
                 XCTAssertFalse(after.first === front, "Back view must swap the body")
             }
         }
+    }
+
+    @MainActor
+    func testRiseBuzzEndsWithTheBoom() throws {
+        let pattern = try Haptics.risePattern(from: 0.25, hits: [0.75, 2, 3.25], tail: 0.5)
+        XCTAssertEqual(pattern.duration, 3.75, accuracy: 0.05, "The buzz must last until the boom has died away")
     }
 
     /// Reads the page's own pixels: the rank word can climb while the body stays Novice blue.

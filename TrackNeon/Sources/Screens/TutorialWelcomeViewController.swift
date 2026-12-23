@@ -149,9 +149,14 @@ final class TutorialWelcomeViewController: UIViewController {
         guard !hasPlayed else { return }
         hasPlayed = true
         guard !Motion.isReduced else { return }
-        for i in Self.stepBack.indices {
-            after(Motion.travel * (0.5 + 2.5 * Double(i))) { $0.climb(i) }
-        }
+        let climbs = Self.stepBack.indices.map { Motion.travel * (0.5 + 2.5 * Double($0)) }
+        Haptics.rise(from: climbs[0], hits: climbs.map { $0 + Motion.travel }, tail: Motion.travel)
+        for (i, delay) in climbs.enumerated() { after(delay) { $0.climb(i) } }
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        Haptics.stopRise()
     }
 
     // MARK: - The climb
@@ -194,7 +199,6 @@ final class TutorialWelcomeViewController: UIViewController {
             Motion.animate(Motion.travel) { self.figure.transform = .identity }
         })
         guard rank == Self.top else { return }
-        Haptics.win()
         BadgeLabel.burstConfetti(from: words[rank], in: view)
         Motion.fade(Motion.fast) { self.floorFade.alpha = 0 } // the feet are in by now
         after(Motion.travel * 2) { $0.runLight(Motion.travel * 1.5, alpha: Self.sheen) }
