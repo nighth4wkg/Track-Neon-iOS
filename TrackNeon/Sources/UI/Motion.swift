@@ -32,6 +32,7 @@ enum Motion {
     static let hold: TimeInterval     = 0.50
     static let shakeOffset: CGFloat   = 8
     static let popKey = "track.pop"
+    static let shakeKey = "transform.translation.x"
 
     static let controlPoint1 = CGPoint(x: 0.32, y: 0.72)
     static let controlPoint2 = CGPoint(x: 0.0, y: 1.0)
@@ -144,7 +145,7 @@ enum Motion {
     static func shake(_ view: UIView) {
         guard !isReduced else { return }
         let shares: [CGFloat] = [0, -1, 1, -0.75, 0.75, -0.375, 0.375, 0]
-        keyframes(view.layer, "transform.translation.x", values: shares.map { $0 * shakeOffset }, duration: shake, timings: [CAMediaTimingFunction(name: .linear)])
+        keyframes(view.layer, shakeKey, values: shares.map { $0 * shakeOffset }, duration: shake, timings: [CAMediaTimingFunction(name: .linear)])
     }
 
     /// Moves one layer property from `from` to the value the layer already has.

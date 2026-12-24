@@ -18,6 +18,8 @@ enum ShareCardRenderer {
     private static let scale = ShareCanvas.scale
     private static let pad = ShareCanvas.pad
     private static let washAlpha: CGFloat = 0.45
+    private static let barHeight = 8 * scale
+    private static let barNameGap = 7 * scale
     private static let quiet = UIColor.white.withAlphaComponent(ShareCanvas.quietAlpha)
     private static let hairline = UIColor.white.withAlphaComponent(0.12)
     private static let emptyBar = UIColor.white.withAlphaComponent(0.15)
@@ -71,39 +73,59 @@ enum ShareCardRenderer {
     private static func drawRank(_ share: RankShare, shape: ShareShape) {
         let story = shape == .story
         let edge = story ? ShareCanvas.storySafe : pad
+        let bottom = shape.size.height - edge
         let width = shape.size.width - 2 * pad
         let color = Tokens.Color.rank[share.rank]
 
         let title = ShareCanvas.text(share.title, size: 12 * scale, weight: .semibold, color: quiet, track: ShareCanvas.capsTrack)
         let markHeight = TrackMarkView.markPath(side: ShareCanvas.markSize).bounds.height
-        ShareCanvas.drawMark(in: shape.size, top: edge)
-        title.draw(at: CGPoint(x: pad, y: edge + (markHeight - title.size().height) / 2))
-        var y = edge + markHeight + 16 * scale
-
         let word = ShareCanvas.text(MuscleRanks.ranks[share.rank], size: 60 * scale, weight: .semibold, color: color, track: -0.03)
+        let line = ShareCanvas.column([(ShareCanvas.text(share.line, size: 15 * scale, digits: true, color: quiet), 0)], width: width)
+
+        ShareCanvas.drawMark(in: shape.size, top: edge)
+        var y = edge + markHeight + 16 * scale
+        var titleY = edge + (markHeight - title.size().height) / 2
+        // One muscle can't fill a story: its card sits at the foot, like Share workout's.
+        if story, case .lift(let exercise, let facts) = share.body {
+            let foot = liftBlock(exercise, facts, width: width)
+            foot.draw(CGPoint(x: pad, y: bottom - foot.size.height))
+            y = bottom - foot.size.height - 24 * scale - ladderHeight(names: true) - 18 * scale - line.size.height - 2 * scale - ceil(word.size().height)
+            titleY = y - ceil(title.size().height)
+        }
+        title.draw(at: CGPoint(x: pad, y: titleY))
+
         // Big letters carry side bearing; nudge left so they line up with the small text.
         word.draw(at: CGPoint(x: pad - 3 * scale, y: y))
         y += ceil(word.size().height) + 2 * scale
 
-        let line = ShareCanvas.column([(ShareCanvas.text(share.line, size: 15 * scale, digits: true, color: quiet), 0)], width: width)
         line.draw(CGPoint(x: pad, y: y))
         y += line.size.height + 18 * scale
 
-        y += drawLadder(rank: share.rank, part: share.progress, names: story, y: y, width: width)
+        drawLadder(rank: share.rank, part: share.progress, names: story, y: y, width: width)
+        y += ladderHeight(names: story)
 
-        let bottom = shape.size.height - edge
         switch share.body {
         case .muscles(let rows) where story:
             drawRows(rows, top: y + 14 * scale, bottom: bottom, width: width)
         case .muscles(let rows):
             let grid = factGrid(rows.map { ($0.muscle, $0.word, $0.rank) }, columns: 3, width: width)
             grid.draw(CGPoint(x: pad, y: bottom - grid.size.height))
+        case .lift where story: break
         case .lift(let exercise, let facts):
-            let name = ShareCanvas.column([(ShareCanvas.text(exercise, size: 15 * scale, color: quiet), 0)], width: width)
-            let grid = factGrid(facts.map { ($0.label, $0.value, nil) }, columns: 2, width: width)
-            name.draw(CGPoint(x: pad, y: bottom - name.size.height))
-            grid.draw(CGPoint(x: pad, y: bottom - name.size.height - 8 * scale - grid.size.height))
+            let foot = liftBlock(exercise, facts, width: width)
+            foot.draw(CGPoint(x: pad, y: bottom - foot.size.height))
         }
+    }
+
+    /// Best and next goal, with the lift's name under them.
+    private static func liftBlock(_ exercise: String, _ facts: [RankShare.Fact], width: CGFloat) -> ShareCanvas.Block {
+        let grid = factGrid(facts.map { ($0.label, $0.value, nil) }, columns: 2, width: width)
+        let name = ShareCanvas.column([(ShareCanvas.text(exercise, size: 15 * scale, color: quiet), 0)], width: width)
+        let nameY = grid.size.height + 8 * scale
+        return (CGSize(width: width, height: nameY + name.size.height), { o in
+            grid.draw(o)
+            name.draw(CGPoint(x: o.x, y: o.y + nameY))
+        })
     }
 
     private static func rankColor(_ rank: Int?) -> UIColor { rank.map { Tokens.Color.rank[$0] } ?? quiet }
@@ -119,12 +141,15 @@ enum ShareCardRenderer {
         })
     }
 
-    private static func drawLadder(rank: Int, part: Double, names: Bool, y: CGFloat, width: CGFloat) -> CGFloat {
+    private static func ladderHeight(names: Bool) -> CGFloat {
+        names ? barHeight + barNameGap + ceil(ShareCanvas.text(MuscleRanks.ranks[0], size: 12 * scale, weight: .semibold, color: quiet).size().height) : barHeight
+    }
+
+    private static func drawLadder(rank: Int, part: Double, names: Bool, y: CGFloat, width: CGFloat) {
         let count = MuscleRanks.ranks.count
-        let height: CGFloat = 8 * scale
+        let height = barHeight
         let gap: CGFloat = 4 * scale
         let step = (width - CGFloat(count - 1) * gap) / CGFloat(count)
-        var used = height
         for (i, name) in MuscleRanks.ranks.enumerated() {
             let bar = CGRect(x: pad + CGFloat(i) * (step + gap), y: y, width: step, height: height)
             emptyBar.setFill()
@@ -138,10 +163,8 @@ enum ShareCardRenderer {
             guard names else { continue }
             let label = ShareCanvas.text(name, size: 12 * scale, weight: .semibold, color: i == rank ? Tokens.Color.rank[i] : quiet)
             let box = label.size()
-            label.draw(at: CGPoint(x: bar.midX - box.width / 2, y: bar.maxY + 7 * scale))
-            used = height + 7 * scale + ceil(box.height)
+            label.draw(at: CGPoint(x: bar.midX - box.width / 2, y: bar.maxY + barNameGap))
         }
-        return used
     }
 
     /// One line per muscle, spread evenly over the room; a long lift name wraps and its row grows.

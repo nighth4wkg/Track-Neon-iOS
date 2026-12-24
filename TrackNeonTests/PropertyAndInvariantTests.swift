@@ -1391,9 +1391,9 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertTrue(reps[1].isInvalid, "The empty box must turn red")
         XCTAssertTrue(reps[1].isFirstResponder, "The cursor must land in the empty box")
         XCTAssertFalse(reps[0].isInvalid, "A correct box must stay normal")
-        XCTAssertNil(reps[1].layer.animation(forKey: "track.shake"), "The shake must wait for the card to open")
-        runLoop { reps[1].layer.animation(forKey: "track.shake") != nil }
-        XCTAssertNotNil(reps[1].layer.animation(forKey: "track.shake"), "The box must shake once its card is open")
+        XCTAssertNil(reps[1].layer.animation(forKey: Motion.shakeKey), "The shake must wait for the card to open")
+        runLoop { reps[1].layer.animation(forKey: Motion.shakeKey) != nil }
+        XCTAssertNotNil(reps[1].layer.animation(forKey: Motion.shakeKey), "The box must shake once its card is open")
 
         reps[1].text = "8"
         reps[1].sendActions(for: .editingChanged)
