@@ -34,6 +34,24 @@ final class TourAndMotionTests: XCTestCase {
         usleep(700_000)
     }
 
+    /// Swipes a row left, takes its picture, swipes it back, and says where its bin was.
+    private func swipedBin(_ app: XCUIApplication, row: String, bin: String, shot: String, file: StaticString = #filePath, line: UInt = #line) -> CGFloat {
+        let text = app.descendants(matching: .any)[row].firstMatch
+        XCTAssertTrue(text.waitForExistence(timeout: 2.5), "No row \(row)", file: file, line: line)
+        let y = text.frame.midY / app.frame.height
+        let left = app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: y))
+        let right = app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: y))
+        right.press(forDuration: 0.05, thenDragTo: left)
+        let button = app.buttons[bin].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 2.0), "A swipe must show the bin", file: file, line: line)
+        usleep(700_000)
+        snap(shot)
+        let x = button.frame.midX
+        left.press(forDuration: 0.05, thenDragTo: right)
+        usleep(700_000)
+        return x
+    }
+
     private func launchDemo(extraArgs: [String] = []) -> XCUIApplication {
         let bundle = Bundle(for: TourAndMotionTests.self)
         let repoFixture = URL(fileURLWithPath: #filePath)
@@ -509,6 +527,13 @@ final class TourAndMotionTests: XCTestCase {
     func testRemainingScreensShots() throws {
         continueAfterFailure = false
         let app = launchDemo()
+
+        // Bins: a swiped row trades its arrow for a bin on the same spot, on every page
+        let homeBin = swipedBin(app, row: "Legs", bin: "Delete Legs", shot: "bin-home")
+        tap(app.buttons["Legs"].firstMatch)
+        let splitBin = swipedBin(app, row: "Back squat", bin: "Remove Back squat", shot: "bin-split")
+        XCTAssertEqual(homeBin, splitBin, accuracy: 1, "The bin sits on one spot on Home and on a split")
+        tap(app.buttons["Back"].firstMatch)
 
         // 1. Home: arranging splits, and the other two ways to add one
         tap(app.buttons["Arrange splits"])
