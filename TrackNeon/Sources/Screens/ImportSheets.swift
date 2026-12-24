@@ -135,7 +135,7 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
             if !matched.isEmpty {
                 bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
                 let card = CardGroupView(inSheet: true)
-                let row = ListRowButton(title: "Matched\(Format.dot)\(Format.number(matched.count))", trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small))
+                let row = ListRowButton(title: "Matched\(Format.dot)\(Format.number(matched.count))", trailingIcon: Tokens.rowArrow)
                 row.addAction(UIAction { [weak self] _ in self?.openMatchedSheet(matched) }, for: .touchUpInside)
                 card.addRow(row)
                 bodyStack.addArrangedSubview(card)
@@ -259,7 +259,7 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
             title: item.name,
             value: mapped.map { "→ \($0)" } ?? "Own",
             valueColor: mapped != nil ? Tokens.Color.green : Tokens.Color.muted,
-            trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small)
+            trailingIcon: Tokens.rowArrow
         )
         row.addAction(UIAction { [weak self] _ in self?.openNameMatcher(item, onChanged: onChanged) }, for: .touchUpInside)
         return row

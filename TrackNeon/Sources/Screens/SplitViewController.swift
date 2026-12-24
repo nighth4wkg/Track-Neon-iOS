@@ -252,7 +252,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                         self?.confirmRemoveExercise(ex)
                     }, for: .touchUpInside)
 
-                    let topRow = UIStackView(arrangedSubviews: [tile, titles, trashBtn])
+                    let topRow = UIStackView(arrangedSubviews: [tile, titles])
                     topRow.axis = .horizontal
                     topRow.alignment = .center
                     topRow.spacing = Tokens.Space.s3
@@ -260,15 +260,11 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                     let headTap = UIControl()
                     headTap.translatesAutoresizingMaskIntoConstraints = false
                     topRow.isUserInteractionEnabled = false
-                    // Keep trashBtn tappable above headTap
                     let topWrap = UIView()
                     topWrap.translatesAutoresizingMaskIntoConstraints = false
                     topWrap.addSubview(headTap)
                     topWrap.addSubview(topRow)
                     topRow.translatesAutoresizingMaskIntoConstraints = false
-                    trashBtn.removeFromSuperview()
-                    topWrap.addSubview(trashBtn)
-                    trashBtn.translatesAutoresizingMaskIntoConstraints = false
                     NSLayoutConstraint.activate([
                         headTap.topAnchor.constraint(equalTo: topWrap.topAnchor),
                         headTap.bottomAnchor.constraint(equalTo: topWrap.bottomAnchor),
@@ -277,9 +273,6 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                         topRow.topAnchor.constraint(equalTo: topWrap.topAnchor),
                         topRow.bottomAnchor.constraint(equalTo: topWrap.bottomAnchor),
                         topRow.leadingAnchor.constraint(equalTo: topWrap.leadingAnchor),
-                        topRow.trailingAnchor.constraint(equalTo: trashBtn.leadingAnchor, constant: -Tokens.Space.s2),
-                        trashBtn.centerYAnchor.constraint(equalTo: topWrap.centerYAnchor),
-                        trashBtn.trailingAnchor.constraint(equalTo: topWrap.trailingAnchor),
                     ])
 
                     if !live {
@@ -295,9 +288,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                                 self.render()
                             }
                         }, for: .touchUpInside)
-                        exArmUpdaters[ex.id] = { [weak trashBtn] on in
-                            trashBtn?.isHidden = !on
-                        }
+                        exArmUpdaters[ex.id] = { [weak trashBtn] on in Motion.swap(nil, for: trashBtn, on: on) }
                         let handler = SwipeArmHandler(
                             view: card,
                             armed: { [weak self] in self?.armedExId == ex.id },
@@ -398,12 +389,18 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                     }
 
                     card.addSubview(cardStack)
+                    card.addSubview(trashBtn)
+                    trashBtn.translatesAutoresizingMaskIntoConstraints = false
                     NSLayoutConstraint.activate([
                         card.heightAnchor.constraint(greaterThanOrEqualToConstant: Tokens.Size.control + 2 * Tokens.Space.s3),
                         cardStack.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s3),
                         cardStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s3),
                         cardStack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s4),
                         cardStack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
+                        topRow.trailingAnchor.constraint(equalTo: trashBtn.leadingAnchor, constant: -Tokens.Space.s2),
+                        trashBtn.centerYAnchor.constraint(equalTo: topWrap.centerYAnchor),
+                        // On the same spot as the arrow at the end of other rows.
+                        trashBtn.centerXAnchor.constraint(equalTo: topWrap.trailingAnchor, constant: -Tokens.IconSize.small / 2),
                     ])
                     listStack.addArrangedSubview(card)
                 }
@@ -535,15 +532,6 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
             }
         }, for: .touchUpInside)
         card.addRow(shareRow)
-
-        let copyRow = ListRowButton(title: "Copy split", subtitle: "Copy text to paste in New split", trailingIcon: Tokens.symbol("doc.on.doc", size: Tokens.IconSize.small))
-        copyRow.addAction(UIAction { [weak sheet] _ in
-            UIPasteboard.general.string = Backup.encodeSplit(split)
-            Haptics.tap()
-            sheet?.dismiss(animated: true)
-            ToastManager.shared.toast("Split copied.")
-        }, for: .touchUpInside)
-        card.addRow(copyRow)
 
         if !live {
             let delRow = ListRowButton(title: "Delete split", danger: true, trailingIcon: Tokens.symbol("trash", size: Tokens.IconSize.small))

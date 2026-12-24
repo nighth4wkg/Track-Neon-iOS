@@ -325,8 +325,8 @@ final class PropertyAndInvariantTests: XCTestCase {
         for size in sizes {
             let bwSeg = SegControl(options: ["Hide", "Show"], selected: 0, compact: true)
             let bwRow = ListRowButton(title: "Bodyweight", trailingView: bwSeg, minHeight: Tokens.Size.row)
-            let sheet = ShareSheetController(title: "Share rank", subtitle: "Overall", extraRow: bwRow, extraSeg: bwSeg) { _ in
-                ShareCardSpec(accent: Tokens.Color.green, blocks: [])
+            let sheet = ShareSheetController(title: "Share rank", subtitle: "Overall", extraRow: bwRow, extraSeg: bwSeg) {
+                ShareCard.month(.init(top: "NOVEMBER 2026", label: "VOLUME", volume: "0", unit: "kg", facts: []))
             }
             sheet.view.frame = CGRect(origin: .zero, size: size)
             sheet.view.setNeedsLayout()
@@ -978,9 +978,9 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertNil(RestTimer.nextLoggableSet(in: TrackStore.shared.state), "No Log button target when all sets are done")
     }
 
-    // MARK: - Batch Item 6: Split options exposes both Share split and Copy split
+    // MARK: - Batch Item 6: Split options has one way to send a split: Share split (Copy is inside it)
     @MainActor
-    func testBatch6_ShareSplitSheetAndCopyRow() throws {
+    func testBatch6_ShareSplitIsTheOneWayToSendIt() throws {
         let restoreStore = beginIsolatedStore()
         defer { restoreStore() }
 
@@ -1007,7 +1007,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         }
         let titles = rowTitles(in: presented.bodyStack)
         XCTAssertTrue(titles.contains("Share split"), "Split options must include Share split")
-        XCTAssertTrue(titles.contains("Copy split"), "Split options must keep Copy split")
+        XCTAssertFalse(titles.contains("Copy split"), "Share split already has Copy inside")
     }
 
     // MARK: - Batch Item 7: Mid-set callout fires for the next rank only

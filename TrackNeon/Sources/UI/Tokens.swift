@@ -265,6 +265,8 @@ enum Tokens {
         static let t20Num     = scaled(.monospacedDigitSystemFont(ofSize: 20, weight: .bold), style: .title3, max: 26)
     }
 
+    static var rowArrow: UIImage? { symbol("chevron.right", size: IconSize.small) }
+
     static func symbol(_ name: String, size: CGFloat = IconSize.regular, weight: UIImage.SymbolWeight = .medium) -> UIImage? {
         let cfg = UIImage.SymbolConfiguration(pointSize: size, weight: weight)
         return UIImage(systemName: name, withConfiguration: cfg)

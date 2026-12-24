@@ -126,7 +126,7 @@ final class CompleteViewController: UIViewController {
                     DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak badge] in
                         guard let badge else { return }
                         badge.alpha = 1
-                        BadgeLabel.animateLevelUp(badge)
+                        Motion.levelUp(badge)
                     }
                 }
                 if let card = newBadgesCard, let idx = sections.firstIndex(of: card) {
@@ -137,7 +137,7 @@ final class CompleteViewController: UIViewController {
                             medal.alpha = 1
                             Motion.popIn(medal)
                             guard let self, let host = self.view.window, i == (self.newMedals.count - 1) / 2 else { return }
-                            BadgeLabel.burstConfetti(from: medal, in: host)
+                            Motion.confetti(from: medal, in: host)
                         }
                     }
                 }
@@ -149,14 +149,14 @@ final class CompleteViewController: UIViewController {
                         guard let self, let src, let host = self.view.window else { return }
                         Motion.popIn(src)
                         guard self.newMedals.isEmpty, !hasRise else { return } // one burst per workout
-                        BadgeLabel.burstConfetti(from: src, in: host)
+                        Motion.confetti(from: src, in: host)
                     }
                 }
                 // Once the ring has settled
                 DispatchQueue.main.asyncAfter(deadline: .now() + Motion.standard + Motion.hold) { [weak self] in
                     guard let self, let host = self.view.window, let word = self.ranksCard?.playRise() else { return }
                     guard self.newMedals.isEmpty else { return }
-                    BadgeLabel.burstConfetti(from: word, in: host)
+                    Motion.confetti(from: word, in: host)
                 }
             }
         }

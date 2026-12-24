@@ -28,10 +28,6 @@ enum Motion {
     static var fast: TimeInterval     { isReduced ? 0 : 0.25 * scale }
     static var standard: TimeInterval { isReduced ? 0 : 0.25 * scale }
     static var travel: TimeInterval   { isReduced ? 0 : 0.50 * scale }
-    /// What Apple's symbol change takes at speed 1, timed on an iPhone recording.
-    private static let symbolChange: TimeInterval = 0.75
-    /// Makes that change end with everything else that moves.
-    static var symbolSpeed: Double    { symbolChange / (0.25 * scale) }
     static let shake: TimeInterval    = 0.38
     static let hold: TimeInterval     = 0.50
     static let shakeOffset: CGFloat   = 8
@@ -137,14 +133,46 @@ enum Motion {
         view.layer.add(group, forKey: popKey)
     }
 
+    /// A row's bin or cross pops up where its arrow or button fades out, and back. Rows redraw often: only a real change moves.
+    static func swap(_ old: UIView?, for new: UIView?, on: Bool) {
+        guard let new, new.isHidden == on else { return }
+        new.isHidden = !on
+        if on { popIn(new) }
+        fade(fast) { old?.alpha = on ? 0 : 1 }
+    }
+
     static func shake(_ view: UIView) {
         guard !isReduced else { return }
         let shares: [CGFloat] = [0, -1, 1, -0.75, 0.75, -0.375, 0.375, 0]
-        let anim = CAKeyframeAnimation(keyPath: "transform.translation.x")
-        anim.values = shares.map { $0 * shakeOffset }
-        anim.duration = shake
-        anim.timingFunction = CAMediaTimingFunction(name: .linear)
-        view.layer.add(anim, forKey: "track.shake")
+        keyframes(view.layer, "transform.translation.x", values: shares.map { $0 * shakeOffset }, duration: shake, timings: [CAMediaTimingFunction(name: .linear)])
+    }
+
+    /// Moves one layer property from `from` to the value the layer already has.
+    static func tween(_ layer: CALayer, _ keyPath: String, from: Any?, duration: TimeInterval = standard, linear: Bool = false) {
+        guard !isReduced else { return }
+        let anim = CABasicAnimation(keyPath: keyPath)
+        anim.fromValue = from
+        anim.duration = duration
+        anim.timingFunction = linear ? CAMediaTimingFunction(name: .linear) : caTiming
+        layer.add(anim, forKey: keyPath)
+    }
+
+    /// One timing for the whole move, or one for each step.
+    static func keyframes(_ layer: CALayer, _ keyPath: String, values: [CGFloat], keyTimes: [NSNumber]? = nil, duration: TimeInterval, timings: [CAMediaTimingFunction]) {
+        let anim = CAKeyframeAnimation(keyPath: keyPath)
+        anim.values = values
+        anim.keyTimes = keyTimes
+        anim.duration = duration
+        if timings.count == 1 { anim.timingFunction = timings[0] } else { anim.timingFunctions = timings }
+        layer.add(anim, forKey: keyPath)
+    }
+
+    /// Runs `changes` in step with the keyboard, on its own time and curve.
+    static func withKeyboard(_ note: Notification, changes: @escaping () -> Void) {
+        let duration = (note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? fast
+        guard duration > 0, !isReduced else { changes(); return }
+        let curve = (note.userInfo?[UIResponder.keyboardAnimationCurveUserInfoKey] as? UInt) ?? 7
+        UIView.animate(withDuration: duration, delay: 0, options: [UIView.AnimationOptions(rawValue: curve << 16), .beginFromCurrentState], animations: changes)
     }
 
     /// GPU FLIP list glider: snapshots keyed views (`accessibilityIdentifier`) before `changes`,
@@ -227,6 +255,66 @@ enum Motion {
             let fadeAnim = UIViewPropertyAnimator(duration: standard, timingParameters: fadeTiming)
             fadeAnim.addAnimations { v.alpha = 1 }
             fadeAnim.startAnimation(afterDelay: delay)
+        }
+    }
+
+    /// Springy pop-in for the green ring badge + upward double-rise for its inner UP arrow.
+    static func levelUp(_ badge: UIView) {
+        guard !isReduced else { return }
+        let curve = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+
+        keyframes(badge.layer, "transform.scale", values: [0.25, 1.18, 0.94, 1.03, 1.0], keyTimes: [0, 0.42, 0.68, 0.86, 1.0], duration: 0.56 * scale, timings: [curve])
+        if let arrow = badge.subviews.first {
+            keyframes(arrow.layer, "transform.translation.y", values: [10, -3, 1, -2, 0], keyTimes: [0, 0.42, 0.64, 0.82, 1.0], duration: 0.68 * scale, timings: [curve])
+        }
+    }
+
+    /// Minimalist metallic gold confetti burst (GPU CAEmitterLayer, auto-removed after 0.9s).
+    static func confetti(from source: UIView, in host: UIView) {
+        guard !isReduced else { return }
+        let origin = source.convert(CGPoint(x: source.bounds.midX, y: source.bounds.midY), to: host)
+        let emitter = CAEmitterLayer()
+        emitter.emitterPosition = origin
+        emitter.emitterSize = CGSize(width: max(40, source.bounds.width * 0.6), height: 4)
+        emitter.emitterShape = .line
+        emitter.beginTime = CACurrentMediaTime()
+
+        let dotImage = UIGraphicsImageRenderer(size: CGSize(width: 6, height: 6)).image { ctx in
+            UIColor.white.setFill()
+            ctx.cgContext.fillEllipse(in: CGRect(x: 0, y: 0, width: 6, height: 6))
+        }.cgImage
+
+        let palette: [UIColor] = [
+            Tokens.Color.gold,
+            Tokens.Color.goldWarm,
+            Tokens.Color.goldBright,
+        ]
+        // Few dots, and the same "random" ones each time, can all lean one way: each gold gets its own share of the fan.
+        let share = CGFloat.pi * 0.85 / CGFloat(palette.count)
+        emitter.emitterCells = palette.enumerated().map { i, color in
+            let cell = CAEmitterCell()
+            cell.contents = dotImage
+            cell.color = color.cgColor
+            cell.birthRate = 22
+            cell.lifetime = 0.72
+            cell.lifetimeRange = 0.2
+            cell.velocity = 115
+            cell.velocityRange = 45
+            cell.emissionLongitude = share * (CGFloat(i) - CGFloat(palette.count - 1) / 2) // 0 is straight up from a line
+            cell.emissionRange = share
+            cell.yAcceleration = 260
+            cell.scale = 0.65
+            cell.scaleRange = 0.3
+            cell.alphaSpeed = -1.35
+            return cell
+        }
+
+        host.layer.addSublayer(emitter)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14 * scale) {
+            emitter.birthRate = 0
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.05 * scale) {
+            emitter.removeFromSuperlayer()
         }
     }
 }

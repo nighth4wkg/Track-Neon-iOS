@@ -332,8 +332,7 @@ final class ExerciseCardView: UIView {
         setupNoteBtn.isHidden = trimmedNote.isEmpty
         moreBtn.accessibilityLabel = "\(ex.name) options"
         removeExBtn.accessibilityLabel = "Remove \(ex.name)"
-        moreBtn.isHidden = cfg.armedHeader
-        removeExBtn.isHidden = !cfg.armedHeader
+        Motion.swap(moreBtn, for: removeExBtn, on: cfg.armedHeader)
         colHeader.setUnit(cfg.unit)
 
         // ONLY build/update set rows when this card is expanded (keeps Start/Continue workout instant!)
@@ -703,7 +702,7 @@ final class SetRowView: UIStackView {
         }
         rirField.accessibilityLabel = "Reps in reserve, set \(label)"
 
-        deleteBtn.isHidden = !armed
+        Motion.swap(nil, for: deleteBtn, on: armed)
         doneBtn.isHidden = armed || !set.done
         undoneBtn.isHidden = armed || set.done
         deleteBtn.accessibilityLabel = "Delete set \(label)"
@@ -718,7 +717,7 @@ final class SetRowView: UIStackView {
             prDetailLabel.text = "\(Format.displayWeight(kg, unit: unit)) \(unit.rawValue) beats \(Format.displayWeight(pr, unit: unit)) \(unit.rawValue)"
             prRow.isHidden = false
             if justCompleted && wasHidden, let host = window {
-                BadgeLabel.burstConfetti(from: prRow, in: host)
+                Motion.confetti(from: prRow, in: host)
             }
         } else {
             prRow.isHidden = true

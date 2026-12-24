@@ -237,7 +237,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         let bwRow = ListRowButton(
             title: "Bodyweight",
             value: bwStr.isEmpty ? "Not set" : "\(bwStr) \(settings.unit.rawValue)",
-            trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small),
+            trailingIcon: Tokens.rowArrow,
             minHeight: Tokens.Size.rowControl
         )
         bwRow.addAction(UIAction { [weak self] _ in
@@ -253,7 +253,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
 
         let wkCard = CardGroupView()
         self.workoutCard = wkCard
-        let rRow = ListRowButton(title: "Rest timer", value: "\(Format.duration(Double(settings.restSeconds))) min", trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small), minHeight: Tokens.Size.rowControl)
+        let rRow = ListRowButton(title: "Rest timer", value: "\(Format.duration(Double(settings.restSeconds))) min", trailingIcon: Tokens.rowArrow, minHeight: Tokens.Size.rowControl)
         rRow.addAction(UIAction { [weak self] _ in self?.openRestSheet() }, for: .touchUpInside)
         self.restRow = rRow
         wkCard.addRow(rRow)
@@ -347,7 +347,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         contentStack.addArrangedSubview(spacer(Tokens.Space.s3))
 
         let impCard = CardGroupView()
-        let csvRow = ListRowButton(title: "Import history", trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small), minHeight: Tokens.Size.rowControl)
+        let csvRow = ListRowButton(title: "Import history", trailingIcon: Tokens.rowArrow, minHeight: Tokens.Size.rowControl)
         csvRow.addAction(UIAction { [weak self] _ in
             self?.present(CsvImportSheetController(onExportBackup: { [weak self] in self?.exportBackup() }), animated: true)
         }, for: .touchUpInside)
@@ -392,20 +392,20 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         contentStack.addArrangedSubview(spacer(Tokens.Space.s3))
         let card = CardGroupView()
 
-        let privRow = ListRowButton(title: "Privacy", trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small), minHeight: Tokens.Size.rowControl)
+        let privRow = ListRowButton(title: "Privacy", trailingIcon: Tokens.rowArrow, minHeight: Tokens.Size.rowControl)
         privRow.addAction(UIAction { [weak self] _ in
             self?.navigationController?.pushViewController(PrivacyViewController(), animated: true)
         }, for: .touchUpInside)
         card.addRow(privRow)
 
-        let tutRow = ListRowButton(title: "Tutorial", trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small), minHeight: Tokens.Size.rowControl)
+        let tutRow = ListRowButton(title: "Tutorial", trailingIcon: Tokens.rowArrow, minHeight: Tokens.Size.rowControl)
         tutRow.addAction(UIAction { [weak self] _ in
             self?.present(TutorialViewController(), animated: true)
         }, for: .touchUpInside)
         card.addRow(tutRow)
 
         let motionName = Motion.speeds.first(where: { $0.scale == Motion.scale })?.name ?? "Default"
-        let motionRow = ListRowButton(title: "Motion", value: motionName, trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small), minHeight: Tokens.Size.rowControl)
+        let motionRow = ListRowButton(title: "Motion", value: motionName, trailingIcon: Tokens.rowArrow, minHeight: Tokens.Size.rowControl)
         motionRow.addAction(UIAction { [weak self] _ in self?.openMotionSheet() }, for: .touchUpInside)
         card.addRow(motionRow)
 
@@ -458,7 +458,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         let customRow = ListRowButton(
             title: "Custom",
             value: isCustom ? "\(Format.duration(Double(current))) min" : nil,
-            trailingIcon: isCustom ? nil : Tokens.symbol("chevron.right", size: Tokens.IconSize.small),
+            trailingIcon: isCustom ? nil : Tokens.rowArrow,
             trailingView: isCustom ? greenCheck() : nil
         )
         customRow.addAction(UIAction { [weak self, weak sheet] _ in

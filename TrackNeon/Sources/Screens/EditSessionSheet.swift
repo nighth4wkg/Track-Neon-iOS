@@ -259,15 +259,8 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
         kbBottomConstraint.constant = -(keyboardHeight > 0 ? keyboardHeight + Tokens.Space.s2 : Tokens.Size.dockBottom)
         scrollView.contentInset.bottom = keyboardHeight > 0 ? (keyboardHeight + Tokens.Size.nav + Tokens.Space.s4) : 0
         scrollView.verticalScrollIndicatorInsets.bottom = scrollView.contentInset.bottom
-        let duration = (note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? Motion.fast
-        let curveRaw = (note.userInfo?[UIResponder.keyboardAnimationCurveUserInfoKey] as? UInt) ?? 7
-        let opts = UIView.AnimationOptions(rawValue: (curveRaw << 16) | UIView.AnimationOptions.beginFromCurrentState.rawValue)
         updateKeyboardPill()
-        if duration > 0 && !Motion.isReduced {
-            UIView.animate(withDuration: duration, delay: 0, options: opts) { self.view.layoutIfNeeded() }
-        } else {
-            view.layoutIfNeeded()
-        }
+        Motion.withKeyboard(note) { self.view.layoutIfNeeded() }
         if keyboardHeight > 0, let field = SunkField.activeField, field.isFirstResponder {
             let rect = field.convert(field.bounds, to: scrollView).insetBy(dx: 0, dy: -(Tokens.Space.s4 + Tokens.Size.nav))
             scrollView.scrollRectToVisible(rect, animated: true)
@@ -466,11 +459,7 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
         inner.addArrangedSubview(headRow)
         inner.setCustomSpacing(Tokens.Space.s3, after: headRow)
 
-        headerArmUpdaters[ex.id] = { [weak moreBtn, weak remExBtn] on in
-            moreBtn?.isHidden = on
-            remExBtn?.isHidden = !on
-            if on, let remExBtn { Motion.popIn(remExBtn) }
-        }
+        headerArmUpdaters[ex.id] = { [weak moreBtn, weak remExBtn] on in Motion.swap(moreBtn, for: remExBtn, on: on) }
         swipeHandlers.append(SwipeArmHandler(view: headRow, allowHold: false, armed: { [weak self] in self?.armedHeaderExId == ex.id }, setArmed: { [weak self] on in
             self?.setArmedHeader(on ? ex.id : nil)
         }))
@@ -666,11 +655,7 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
         rirField.widthAnchor.constraint(equalTo: wField.widthAnchor).isActive = true
         fields[setId] = (wField, rField, rirField)
 
-        setArmUpdaters[setId] = { [weak checkBtn, weak removeBtn] on in
-            checkBtn?.isHidden = on
-            removeBtn?.isHidden = !on
-            if on, let removeBtn { Motion.popIn(removeBtn) }
-        }
+        setArmUpdaters[setId] = { [weak checkBtn, weak removeBtn] on in Motion.swap(checkBtn, for: removeBtn, on: on) }
 
         swipeHandlers.append(SwipeArmHandler(view: row, armed: { [weak self] in self?.armedSetId == setId }, setArmed: { [weak self] on in
             self?.setArmedSet(on ? setId : nil)

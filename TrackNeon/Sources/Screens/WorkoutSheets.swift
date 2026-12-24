@@ -7,7 +7,7 @@ extension WorkoutViewController {
         let sheet = TrackSheetController(title: workout.name)
         let card1 = CardGroupView(inSheet: true)
 
-        let arrRow = ListRowButton(title: "Arrange exercises", trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small))
+        let arrRow = ListRowButton(title: "Arrange exercises", trailingIcon: Tokens.rowArrow)
         arrRow.isEnabled = workout.exercises.count >= 2
         arrRow.addAction(UIAction { [weak self, weak sheet] _ in
             sheet?.dismiss(animated: true)
@@ -17,7 +17,7 @@ extension WorkoutViewController {
         }, for: .touchUpInside)
         card1.addRow(arrRow)
 
-        let renRow = ListRowButton(title: "Rename workout", trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small))
+        let renRow = ListRowButton(title: "Rename workout", trailingIcon: Tokens.rowArrow)
         renRow.addAction(UIAction { [weak self, weak sheet] _ in
             sheet?.turnInto { self?.openRenameSheet() }
         }, for: .touchUpInside)
@@ -149,7 +149,7 @@ extension WorkoutViewController {
             TrackStore.shared.state.active?.exercises.first(where: { $0.id == ex.id })
         }
 
-        let swapRow = ListRowButton(title: "Swap exercise", trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small))
+        let swapRow = ListRowButton(title: "Swap exercise", trailingIcon: Tokens.rowArrow)
         swapRow.addAction(UIAction { [weak self, weak sheet] _ in
             sheet?.turnInto {
                 if let current = liveExercise() { self?.openSwapPicker(current) }
@@ -164,7 +164,7 @@ extension WorkoutViewController {
             title: "Setup note",
             value: currentNote.isEmpty ? "Add" : currentNote,
             valueColor: Tokens.Color.muted,
-            trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small)
+            trailingIcon: Tokens.rowArrow
         )
         noteRow.valueLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         noteRow.valueLabel.lineBreakMode = .byTruncatingTail

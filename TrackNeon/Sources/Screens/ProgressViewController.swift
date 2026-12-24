@@ -284,7 +284,7 @@ final class ProgressViewController: UIViewController {
                     subAttr.append(NSAttributedString(string: Format.dot, attributes: [.font: Tokens.Font.t14, .foregroundColor: Tokens.Color.muted]))
                     subAttr.append(NSAttributedString(string: "New best", attributes: [.font: Tokens.Font.t14, .foregroundColor: Tokens.Color.green]))
                 }
-                let row = ListRowButton(title: item.name, subtitle: " ", value: bestStr, valueColor: Tokens.Color.text, trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small))
+                let row = ListRowButton(title: item.name, subtitle: " ", value: bestStr, valueColor: Tokens.Color.text, trailingIcon: Tokens.rowArrow)
                 row.subtitleLabel.attributedText = subAttr
                 row.addAction(UIAction { [weak self] _ in
                     self?.navigationController?.pushViewController(LiftViewController(exerciseName: item.name), animated: true)

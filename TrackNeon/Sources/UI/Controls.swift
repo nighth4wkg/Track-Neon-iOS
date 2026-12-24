@@ -464,20 +464,14 @@ final class RingView: UIView {
         let clamped = min(1, max(0, v))
         let from = fillLayer.presentation()?.strokeEnd ?? fillLayer.strokeEnd
         fillLayer.isHidden = clamped <= 0 && from <= 0
-        if animated && !Motion.isReduced && abs(clamped - from) > 0.001 {
-            let anim = CABasicAnimation(keyPath: "strokeEnd")
-            anim.fromValue = from
-            anim.toValue = clamped
-            anim.duration = duration ?? Motion.standard
-            anim.timingFunction = linear ? CAMediaTimingFunction(name: .linear) : Motion.caTiming
-            fillLayer.add(anim, forKey: "stroke")
-        } else {
-            fillLayer.removeAnimation(forKey: "stroke")
-        }
+        fillLayer.removeAnimation(forKey: "strokeEnd")
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         fillLayer.strokeEnd = clamped
         CATransaction.commit()
+        if animated && abs(clamped - from) > 0.001 {
+            Motion.tween(fillLayer, "strokeEnd", from: from, duration: duration ?? Motion.standard, linear: linear)
+        }
     }
 
     private func updateProgress(animated: Bool) {

@@ -554,17 +554,8 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         restBottomConstraint.constant = -restPillBottomPad
         scrollView.contentInset.bottom = keyboardHeight > 0 ? (keyboardHeight + Tokens.Size.nav + Tokens.Space.s4) : 0
         scrollView.verticalScrollIndicatorInsets.bottom = scrollView.contentInset.bottom
-        let duration = (note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? Motion.fast
-        let curveRaw = (note.userInfo?[UIResponder.keyboardAnimationCurveUserInfoKey] as? UInt) ?? 7
-        let opts = UIView.AnimationOptions(rawValue: (curveRaw << 16) | UIView.AnimationOptions.beginFromCurrentState.rawValue)
         updateRestUI(animateLayout: false)
-        if duration > 0 && !Motion.isReduced {
-            UIView.animate(withDuration: duration, delay: 0, options: opts) {
-                self.view.layoutIfNeeded()
-            }
-        } else {
-            view.layoutIfNeeded()
-        }
+        Motion.withKeyboard(note) { self.view.layoutIfNeeded() }
         if keyboardHeight > 0, let field = SunkField.activeField, field.isFirstResponder {
             let rect = field.convert(field.bounds, to: scrollView).insetBy(dx: 0, dy: -(Tokens.Space.s4 + Tokens.Size.nav))
             scrollView.scrollRectToVisible(rect, animated: true)

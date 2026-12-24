@@ -353,24 +353,12 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
         surface.layer.maskedCorners = floating
             ? [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
             : [.layerMinXMinYCorner, .layerMaxXMinYCorner]
-        let duration = (note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? Motion.fast
-        let curveRaw = (note.userInfo?[UIResponder.keyboardAnimationCurveUserInfoKey] as? UInt) ?? 7
-        let opts = UIView.AnimationOptions(rawValue: (curveRaw << 16) | UIView.AnimationOptions.beginFromCurrentState.rawValue)
-        if duration > 0 && !Motion.isReduced {
-            UIView.animate(withDuration: duration, delay: 0, options: opts) {
-                self.view.layoutIfNeeded()
-                if floating {
-                    self.scrollFocusedIntoView(animated: false)
-                } else if self.bodyFitsWithoutScrolling && self.scrollView.contentOffset.y != 0 {
-                    self.scrollView.setContentOffset(.zero, animated: false)
-                }
-            }
-        } else {
-            view.layoutIfNeeded()
+        Motion.withKeyboard(note) {
+            self.view.layoutIfNeeded()
             if floating {
-                scrollFocusedIntoView(animated: false)
-            } else if bodyFitsWithoutScrolling && scrollView.contentOffset.y != 0 {
-                scrollView.setContentOffset(.zero, animated: false)
+                self.scrollFocusedIntoView(animated: false)
+            } else if self.bodyFitsWithoutScrolling && self.scrollView.contentOffset.y != 0 {
+                self.scrollView.setContentOffset(.zero, animated: false)
             }
         }
     }
@@ -762,16 +750,16 @@ extension UIView {
     }
 }
 
-/// The small arrow at the end of a tappable card row.
+/// The arrow at the end of every row that opens something.
 func makeChevron() -> UIImageView {
-    let chev = UIImageView(image: Tokens.symbol("chevron.right", size: Tokens.IconSize.chevron, weight: .semibold))
-    chev.tintColor = Tokens.Color.placeholder
+    let chev = UIImageView(image: Tokens.rowArrow)
+    chev.tintColor = Tokens.Color.muted
     chev.contentMode = .scaleAspectFit
     chev.setContentHuggingPriority(.required, for: .horizontal)
     chev.setContentCompressionResistancePriority(.required, for: .horizontal)
     NSLayoutConstraint.activate([
-        chev.widthAnchor.constraint(equalToConstant: Tokens.IconSize.chevron),
-        chev.heightAnchor.constraint(equalToConstant: Tokens.IconSize.chevron),
+        chev.widthAnchor.constraint(equalToConstant: Tokens.IconSize.small),
+        chev.heightAnchor.constraint(equalToConstant: Tokens.IconSize.small),
     ])
     return chev
 }

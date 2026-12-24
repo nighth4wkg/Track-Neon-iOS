@@ -102,10 +102,10 @@ final class PromoDemoController: UIViewController {
         dot.isUserInteractionEnabled = false
         dot.transform = CGAffineTransform(scaleX: 0.55, y: 0.55)
         win.addSubview(dot)
-        UIView.animate(withDuration: 0.36, delay: 0, options: [.curveEaseOut]) {
+        Motion.animate(Motion.travel) {
             dot.transform = CGAffineTransform(scaleX: 1.55, y: 1.55)
             dot.alpha = 0
-        } completion: { _ in
+        } completion: {
             dot.removeFromSuperview()
         }
     }

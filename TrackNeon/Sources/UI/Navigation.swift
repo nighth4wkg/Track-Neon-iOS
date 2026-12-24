@@ -174,9 +174,7 @@ private final class SlideTransitionAnimator: NSObject, UIViewControllerAnimatedT
         topView.layer.shadowOffset = Tokens.Shadow.edgeOffset
         topView.layer.shadowPath = UIBezierPath(rect: topView.bounds).cgPath
 
-        let duration = transitionDuration(using: ctx)
-        let animator = UIViewPropertyAnimator(duration: duration, timingParameters: Motion.timing)
-        animator.addAnimations {
+        Motion.animate(transitionDuration(using: ctx)) {
             if self.isPush {
                 toVC.view.frame = finalFrame
                 fromVC.view.frame = finalFrame.offsetBy(dx: -w * Tokens.Size.backDepth, dy: 0)
@@ -186,8 +184,7 @@ private final class SlideTransitionAnimator: NSObject, UIViewControllerAnimatedT
                 toVC.view.frame = finalFrame
                 shade.alpha = 0
             }
-        }
-        animator.addCompletion { _ in
+        } completion: {
             shade.removeFromSuperview()
             topView.layer.shadowOpacity = 0
             topView.layer.shadowPath = nil
@@ -198,7 +195,6 @@ private final class SlideTransitionAnimator: NSObject, UIViewControllerAnimatedT
             }
             ctx.completeTransition(!ctx.transitionWasCancelled)
         }
-        animator.startAnimation()
     }
 }
 

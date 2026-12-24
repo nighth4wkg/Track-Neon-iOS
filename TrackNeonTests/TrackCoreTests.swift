@@ -866,25 +866,8 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertTrue(lines.topLifts[0].isPR)
         XCTAssertEqual(lines.topLifts[1].name, "Row")
         XCTAssertFalse(lines.topLifts[1].isPR)
-        XCTAssertEqual(WorkoutShareRenderer.photo(lines, photo: nil, layout: .topLifts).size, WorkoutShareRenderer.size)
-        XCTAssertGreaterThan(WorkoutShareRenderer.sticker(lines, dark: false, layout: .topLifts).size.width, 0)
         XCTAssertEqual(Format.hoursMinutes(110), "1h 50m")
         XCTAssertEqual(Format.hoursMinutes(120), "2h")
-    }
-
-    func testWorkoutStickerIsTightAndSeeThrough() {
-        let lines = WorkoutShare.Lines(top: "PUSH · DEC 4 · 52m", label: "VOLUME", volume: "8,420", unit: "kg", bottom: "6 exercises · 16 sets · 2 PRs")
-        XCTAssertEqual(WorkoutShareRenderer.photo(lines, photo: nil).size, WorkoutShareRenderer.size)
-        let img = WorkoutShareRenderer.sticker(lines, dark: false)
-        XCTAssertGreaterThan(img.size.width, img.size.height)
-        guard let cg = img.cgImage else { return XCTFail("sticker has no bitmap") }
-        // Draw only the top-left pixel into a known RGBA buffer and read its alpha.
-        var px = [UInt8](repeating: 0, count: 4)
-        px.withUnsafeMutableBytes { buf in
-            let ctx = CGContext(data: buf.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-            ctx?.draw(cg, in: CGRect(x: 0, y: -CGFloat(cg.height - 1), width: CGFloat(cg.width), height: CGFloat(cg.height)))
-        }
-        XCTAssertEqual(px[3], 0)
     }
 
     func testSharedSplitRoundTripAndValidation() throws {
@@ -1025,8 +1008,8 @@ final class TrackCoreTests: XCTestCase {
     func testShareSheetLayoutInvariants() {
         let bwSeg = SegControl(options: ["Hide", "Show"], selected: 0, compact: true)
         let bwRow = ListRowButton(title: "Bodyweight", trailingView: bwSeg, minHeight: Tokens.Size.row)
-        let sheet = ShareSheetController(title: "Share rank", subtitle: "Overall", extraRow: bwRow, extraSeg: bwSeg) { _ in
-            ShareCardSpec(accent: Tokens.Color.green, blocks: [])
+        let sheet = ShareSheetController(title: "Share rank", subtitle: "Overall", extraRow: bwRow, extraSeg: bwSeg) {
+            ShareCard.month(.init(top: "NOVEMBER 2026", label: "VOLUME", volume: "0", unit: "kg", facts: []))
         }
         sheet.view.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
         sheet.view.setNeedsLayout()
