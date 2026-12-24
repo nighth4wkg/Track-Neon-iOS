@@ -627,11 +627,18 @@ final class TourAndMotionTests: XCTestCase {
             XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 6.0), "Tutorial must say: \(words)")
             usleep(600_000)
             snap(shot)
-            for _ in 0..<3 where !done() {
+            // `for … where` asks again after a yes; on a slow Mac that outlasted the 90 s rest, and Skip was gone.
+            var moved = done()
+            for _ in 0..<3 {
+                if moved { break }
                 if el.exists { el.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
-                for _ in 0..<12 where !done() { usleep(250_000) }
+                for _ in 0..<12 {
+                    moved = done()
+                    if moved { break }
+                    usleep(250_000)
+                }
             }
-            XCTAssertTrue(done(), "Tutorial must move on after: \(words)")
+            XCTAssertTrue(moved, "Tutorial must move on after: \(words)")
         }
 
         /// The tutorial's own back button must lead from one step's words to the step that says `words`.
