@@ -12,6 +12,13 @@ final class TrackNavigationController: UINavigationController, UINavigationContr
     private lazy var fullPan = UIPanGestureRecognizer(target: self, action: #selector(handleBackPan(_:)))
     private let topFadeOverlay = TopFadeView()
     private var slidesBack = false
+    private var lift: CardLift?
+
+    /// A push that grows out of the tapped card, or slides when the card wasn't wholly in sight.
+    func push(_ page: UIViewController, from lift: CardLift?) {
+        self.lift = lift
+        pushViewController(page, animated: true)
+    }
 
     /// `setViewControllers` with the slide of a back button, for pages that are no longer in the stack.
     func slideBack(to pages: [UIViewController]) {
@@ -99,7 +106,18 @@ final class TrackNavigationController: UINavigationController, UINavigationContr
 
     func navigationController(_ navigationController: UINavigationController, animationControllerFor operation: UINavigationController.Operation, from fromVC: UIViewController, to toVC: UIViewController) -> UIViewControllerAnimatedTransitioning? {
         ToastManager.shared.onScreenChanged()
-        defer { slidesBack = false }
+        defer {
+            slidesBack = false
+            lift = nil
+        }
+        if operation == .push, let lift, let tabs = fromVC as? RootTabController {
+            return CardTransitionAnimator(tabs: tabs, lift: lift)
+        }
+        // A swiped page slides with the finger; the back button returns a running workout to its card.
+        if operation == .pop, interactionController == nil, fromVC is WorkoutViewController,
+           TrackStore.shared.state.active != nil, let tabs = toVC as? RootTabController {
+            return CardTransitionAnimator(tabs: tabs, lift: nil)
+        }
         return SlideTransitionAnimator(isPush: operation == .push && !slidesBack)
     }
 
@@ -181,6 +199,83 @@ private final class SlideTransitionAnimator: NSObject, UIViewControllerAnimatedT
             ctx.completeTransition(!ctx.transitionWasCancelled)
         }
         animator.startAnimation()
+    }
+}
+
+/// Home's card opens like a window onto the workout page, and closes back into the card.
+private final class CardTransitionAnimator: NSObject, UIViewControllerAnimatedTransitioning {
+    private let tabs: RootTabController
+    private let lift: CardLift? // nil on the way back
+
+    init(tabs: RootTabController, lift: CardLift?) {
+        self.tabs = tabs
+        self.lift = lift
+    }
+
+    func transitionDuration(using transitionContext: UIViewControllerContextTransitioning?) -> TimeInterval {
+        Motion.travel
+    }
+
+    func animateTransition(using ctx: UIViewControllerContextTransitioning) {
+        guard let fromVC = ctx.viewController(forKey: .from),
+              let toVC = ctx.viewController(forKey: .to),
+              let page = lift == nil ? fromVC.view : toVC.view else {
+            ctx.completeTransition(false)
+            return
+        }
+        let container = ctx.containerView
+        let full = ctx.finalFrame(for: toVC)
+        toVC.view.frame = full
+        // On screen before its first layout, which reads the safe area and scrolls to the current set.
+        container.insertSubview(toVC.view, at: lift == nil ? 0 : container.subviews.count)
+        toVC.view.layoutIfNeeded()
+
+        let card = tabs.workoutCard
+        guard let small = lift.map({ container.convert($0.frame, from: nil) }) ?? Morph.place(of: card, in: container) else {
+            SlideTransitionAnimator(isPush: false).animateTransition(using: ctx)
+            return
+        }
+
+        let shade = UIView(frame: full)
+        shade.backgroundColor = Tokens.Color.scrim
+        let paper = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
+        // The page keeps its place and is uncovered, so its layout never changes on the way.
+        let hole = UIView()
+        hole.backgroundColor = .black
+        hole.layer.cornerCurve = .continuous
+        [shade, paper, page].forEach(container.addSubview)
+        page.mask = hole
+
+        func show(open: Bool) {
+            paper.frame = open ? full : small
+            hole.frame = page.convert(paper.frame, from: container)
+            hole.layer.cornerRadius = open ? 0 : Tokens.Radius.card
+            shade.alpha = open ? Tokens.Size.backShade : 0
+        }
+        show(open: lift == nil)
+        paper.layoutIfNeeded()
+        if let words = lift?.words {
+            paper.addSubview(words)
+            page.alpha = 0
+            card?.alpha = 0
+            Motion.fade(Motion.fast) { words.alpha = 0 }
+        } else {
+            Motion.fade(Motion.standard) { page.alpha = 0 }
+        }
+
+        let opening = lift != nil
+        Motion.animate(Motion.travel, lateFrom: opening ? 0.2 : 0.3) {
+            show(open: opening)
+        } late: {
+            if opening { page.alpha = 1 } else { paper.alpha = 0 } // the real card is right under it
+        } completion: {
+            page.mask = nil
+            page.alpha = 1
+            card?.alpha = 1
+            shade.removeFromSuperview()
+            paper.removeFromSuperview()
+            ctx.completeTransition(!ctx.transitionWasCancelled)
+        }
     }
 }
 

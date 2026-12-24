@@ -26,6 +26,9 @@ final class ProgressViewController: UIViewController {
     private var period: ActivityPeriod = .week
     private var measure: Measure = .volume
     private var selectedBarIndex: Int?
+    /// The chart's bars by column, and its words and dashes, for the next measure to take over from.
+    private var chartBars: [Int: (view: UIView, height: NSLayoutConstraint, tip: UIView)] = [:]
+    private var chartWords: [UIView] = []
     private var showAllExercises = false
     private var exerciseQuery = ""
 
@@ -51,7 +54,7 @@ final class ProgressViewController: UIViewController {
         measureSeg.onChange = { [weak self] idx in
             self?.measure = Measure(rawValue: idx) ?? .volume
             self?.selectedBarIndex = nil
-            self?.refreshChart(animated: true)
+            self?.morphChart()
         }
 
         chartHost.axis = .vertical
@@ -154,6 +157,8 @@ final class ProgressViewController: UIViewController {
 
     private func refreshChart(animated: Bool) {
         let data = TrackStore.shared.state
+        chartBars = [:]
+        chartWords = []
         let content: UIView = data.sessions.isEmpty
             ? makeFirstChartCard()
             : makeChartCard(sessions: data.sessions, unit: data.settings.unit, now: nowMs())
@@ -162,6 +167,51 @@ final class ProgressViewController: UIViewController {
             self.chartHost.addArrangedSubview(content)
         }
         Motion.crossFade(chartHost, animated: animated && !chartHost.arrangedSubviews.isEmpty, build: swap)
+    }
+
+    /// Same days, another measure: each bar grows or shrinks to its new height while the words fade over.
+    private func morphChart() {
+        guard !Motion.isReduced, !chartBars.isEmpty else { refreshChart(animated: true); return }
+        let old = chartBars
+        let oldHeights = old.mapValues { ($0.view.layer.presentation() ?? $0.view.layer).bounds.height }
+        let places = (chartWords + old.values.map(\.view)).map {
+            (view: $0, frame: $0.convert($0.bounds, to: chartHost), alpha: CGFloat($0.layer.presentation()?.opacity ?? 1))
+        }
+
+        refreshChart(animated: false)
+        let bars = chartBars, words = chartWords
+        let heights = bars.mapValues { $0.height.constant }
+        for (i, bar) in bars { bar.height.constant = oldHeights[i] ?? 0 }
+        words.forEach { $0.alpha = 0 }
+
+        // An old bar leaves with the words only when no new one takes over from it.
+        let leaving = places.filter { place in !old.contains { $0.value.view === place.view && bars[$0.key] != nil } }
+        for (view, frame, alpha) in leaving {
+            view.removeFromSuperview()
+            view.translatesAutoresizingMaskIntoConstraints = true
+            view.frame = frame
+            view.alpha = alpha
+            chartHost.addSubview(view)
+        }
+        // An old number rides on its bar, so a growing bar never runs over it.
+        func ride(on heights: [Int: CGFloat]) {
+            for (i, bar) in old { bar.tip.transform.ty = bar.height.constant - (heights[i] ?? bar.height.constant) }
+        }
+        ride(on: oldHeights)
+        view.layoutIfNeeded()
+
+        Motion.fade(Motion.fast) {
+            leaving.forEach { $0.view.alpha = 0 }
+        } completion: {
+            leaving.forEach { $0.view.removeFromSuperview() }
+        }
+        Motion.animate(Motion.travel, lateFrom: 0.4) {
+            for (i, bar) in bars { bar.height.constant = heights[i] ?? 0 }
+            ride(on: heights)
+            self.chartHost.layoutIfNeeded()
+        } late: {
+            words.forEach { $0.alpha = 1 }
+        }
     }
 
     private func refreshExercisesList(animated: Bool = false, glide: Bool = false) {
@@ -281,14 +331,15 @@ final class ProgressViewController: UIViewController {
                 let quest = item.quest
                 let isNext = quest.id == next?.id
                 let reward = "\(quest.xp) XP"
+                let medal = MedalView(quest: quest, earned: false, size: Tokens.Size.medalSmall)
                 let row = ListRowButton(
                     title: quest.title, eyebrow: isNext ? "Next" : nil, subtitle: quest.description,
-                    leadingView: MedalView(quest: quest, earned: false, size: Tokens.Size.medalSmall), value: reward
+                    leadingView: medal, value: reward
                 )
                 row.accessibilityLabel = isNext ? "Next badge, \(quest.title)" : quest.title
                 row.accessibilityValue = "\(quest.description), \(reward)"
                 row.addAction(UIAction { [weak self] _ in
-                    self?.present(BadgeSheetController(item, count: quest.count(in: counts)), animated: true)
+                    self?.present(BadgeSheetController(item, count: quest.count(in: counts), from: medal), animated: true)
                 }, for: .touchUpInside)
                 firstBadges.addRow(row)
             }
@@ -516,6 +567,7 @@ final class ProgressViewController: UIViewController {
         cStack.addArrangedSubview(topRow)
         cStack.addArrangedSubview(spacer(Tokens.Space.s1))
         cStack.addArrangedSubview(valRow)
+        chartWords += [subLbl, valLbl, deltaLbl]
 
         // Grounded flat-bottom single bars with direct value labels above each bar
         let topVal = max(1.0, bars.map(\.value).max() ?? 1.0)
@@ -556,12 +608,11 @@ final class ProgressViewController: UIViewController {
                 colStack.addArrangedSubview(tip)
 
                 let bar = makeBar(isHi ? Tokens.Color.green : Tokens.Color.previous)
-                let h = max(Tokens.Space.s2, CGFloat(b.value / topVal) * maxBarH)
-                NSLayoutConstraint.activate([
-                    bar.widthAnchor.constraint(equalToConstant: barW),
-                    bar.heightAnchor.constraint(equalToConstant: h),
-                ])
+                let height = bar.heightAnchor.constraint(equalToConstant: max(Tokens.Space.s2, CGFloat(b.value / topVal) * maxBarH))
+                NSLayoutConstraint.activate([bar.widthAnchor.constraint(equalToConstant: barW), height])
                 colStack.addArrangedSubview(bar)
+                chartBars[i] = (bar, height, tip)
+                chartWords.append(tip)
             } else {
                 let dash = UIView()
                 dash.backgroundColor = Tokens.Color.line
@@ -572,6 +623,7 @@ final class ProgressViewController: UIViewController {
                     dash.heightAnchor.constraint(equalToConstant: Tokens.Space.tight),
                 ])
                 colStack.addArrangedSubview(dash)
+                chartWords.append(dash)
             }
             chartRow.addArrangedSubview(col)
 

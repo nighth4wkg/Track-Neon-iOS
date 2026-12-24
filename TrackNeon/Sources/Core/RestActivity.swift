@@ -10,8 +10,20 @@ struct RestAttributes: ActivityAttributes {
         /// Sets logged and planned in the workout; optional so activities started by older builds still decode.
         var setsDone: Int?
         var setsPlanned: Int?
-        /// Next unticked set target (e.g. "80 kg × 8") for Lock-Screen Log button; nil hides the button.
+        /// Next unticked set target (e.g. "80 kg × 8") for the Log button; nil when it has no numbers yet or no set is left.
         var nextSetLabel: String?
+
+        var canLog: Bool { nextSetLabel?.isEmpty == false }
+        var isFinished: Bool {
+            guard let setsDone, let setsPlanned, setsPlanned > 0 else { return false }
+            return setsDone >= setsPlanned
+        }
     }
     var workout: String
+}
+
+/// Links from the Live Activity into the app.
+enum WorkoutLink {
+    static let open = URL(string: "track://workout")
+    static let finish = URL(string: "track://finish")
 }

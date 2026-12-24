@@ -79,6 +79,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
                 ToastManager.shared.error(err)
             }
             tabs?.presentTutorialIfNeeded()
+            if let url = connectionOptions.urlContexts.first?.url { Self.follow(url, in: nav) }
         }
 
         if !Self.isAutomatedLaunch {
@@ -93,6 +94,23 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
                 _ = LiftDetection.shared.detectLift(name)
             }
         }
+    }
+
+    func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        guard let url = URLContexts.first?.url, let nav = Self.navController else { return }
+        Self.follow(url, in: nav)
+    }
+
+    /// Opens the workout from the Live Activity. An open pop-up stays, so nothing typed in it is lost.
+    static func follow(_ url: URL, in nav: UINavigationController) {
+        guard url == WorkoutLink.open || url == WorkoutLink.finish, nav.presentedViewController == nil,
+              TrackStore.shared.state.active != nil, !TrackStore.shared.isDemoMode else { return }
+        let page = nav.topViewController as? WorkoutViewController ?? WorkoutViewController()
+        if nav.topViewController !== page {
+            nav.setViewControllers([nav.viewControllers[0], page], animated: false)
+            nav.view.layoutIfNeeded()
+        }
+        if url == WorkoutLink.finish { page.finishTapped(alwaysAsk: true) }
     }
 
     func sceneDidBecomeActive(_ scene: UIScene) {
@@ -126,6 +144,8 @@ final class RootTabController: UIViewController {
     ])
 
     private(set) var selectedIndex = 0
+    /// Home's big card, while Home is the open tab.
+    var workoutCard: UIView? { selectedIndex == 0 ? homeVC.workoutCard : nil }
     private var currentVC: UIViewController?
     private var transitionToken = 0
     private var activeFade: UIViewPropertyAnimator?

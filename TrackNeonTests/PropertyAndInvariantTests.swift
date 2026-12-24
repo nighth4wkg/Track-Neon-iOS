@@ -1580,6 +1580,134 @@ final class PropertyAndInvariantTests: XCTestCase {
     }
 
     @MainActor
+    func testPopUpTurnsIntoTheNextOne() throws {
+        let page = UIViewController()
+        let win = realWindow(page, width: 393)
+        defer { win.isHidden = true }
+        func wait() { RunLoop.main.run(until: Date().addingTimeInterval(1)) }
+        let before = win.subviews.count
+
+        let first = TrackSheetController(title: "First")
+        var closes = 0
+        first.onDismissed = { closes += 1 }
+        page.present(first, animated: false)
+        wait()
+
+        let second = TrackSheetController(title: "Second")
+        first.turnInto { page.present(second, animated: true) }
+        wait()
+        XCTAssertTrue(page.presentedViewController === second)
+        XCTAssertEqual(closes, 1)
+        XCTAssertEqual(second.surface.alpha, 1)
+        XCTAssertEqual(second.surface.transform, .identity)
+        XCTAssertEqual(subviews(GradientSurfaceView.self, in: win).filter { $0.bounds.width == second.surface.bounds.width && $0 !== second.surface }.count, 0, "The first card must be gone")
+
+        second.turnInto {}
+        wait()
+        XCTAssertNil(page.presentedViewController)
+        XCTAssertEqual(win.subviews.count, before, "With no next pop-up nothing may stay over the page")
+    }
+
+    @MainActor
+    func testChartNumbersRideOnTheirBars() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        // Same sets every week, other weights: Sets makes every bar as tall as the highest.
+        let week: Int64 = 7 * 86_400_000
+        let sessions = [40.0, 100, 60].enumerated().map { i, kg in
+            let start = nowMs() - Int64(i) * week - 3_600_000
+            return Session(id: "s_bar\(i)", splitId: "sp", name: "Push", exercises: [Exercise(name: "Bench Press", sets: [TrainingSet(kg: kg, reps: 8, rir: 1, done: true)])], startedAt: start, finishedAt: start + 1_800_000)
+        }
+        TrackStore.shared.commit { s in var n = s; n.sessions = sessions; return n }
+
+        let page = ProgressViewController()
+        let win = realWindow(page, width: 393)
+        defer { win.isHidden = true }
+        let host = try XCTUnwrap(subviews(UIStackView.self, in: page.view).first { $0.accessibilityIdentifier == "progressChart" })
+        let seg = try XCTUnwrap(subviews(SegControl.self, in: page.view).first)
+        seg.onChange?(1)
+
+        let bars = subviews(UIView.self, in: host).filter { $0.layer.maskedCorners == [.layerMinXMinYCorner, .layerMaxXMinYCorner] }
+            .map { $0.convert($0.bounds, to: host) }
+        let leaving = host.subviews.compactMap { $0 as? UILabel }.filter { $0.text?.isEmpty == false }
+        XCTAssertGreaterThanOrEqual(bars.count, 3)
+        XCTAssertGreaterThanOrEqual(leaving.count, 6, "Three words in the head and three numbers fade out over the new chart")
+        for word in leaving {
+            XCTAssertFalse(bars.contains { $0.insetBy(dx: 0, dy: 1).intersects(word.frame) }, "A bar runs over \(word.text ?? "")")
+        }
+    }
+
+    @MainActor
+    func testFinishFromTheLockScreenAlwaysAsks() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        let done = [TrainingSet(kg: 80, reps: 8, rir: 1, done: true)]
+        let active = Session(id: "s_link", splitId: "sp", name: "Push", exercises: [Exercise(name: "Bench Press", sets: done)], startedAt: nowMs() - 60_000, finishedAt: nil)
+        TrackStore.shared.commit { s in var n = s; n.active = active; return n }
+
+        let nav = TrackNavigationController(rootViewController: UIViewController())
+        let win = realWindow(nav, width: 393)
+        defer { win.isHidden = true }
+        SceneDelegate.follow(try XCTUnwrap(WorkoutLink.finish), in: nav)
+        XCTAssertTrue(nav.topViewController is WorkoutViewController)
+        XCTAssertNotNil(nav.presentedViewController, "It asks first")
+        XCTAssertEqual(TrackStore.shared.state.active?.id, "s_link", "Nothing ends without a yes")
+    }
+
+    @MainActor
+    func testWorkoutOpensFromHomesCardAndGoesBackToIt() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        let active = Session(id: "s_card", splitId: "sp", name: "Push", exercises: [Exercise(name: "Bench Press", sets: [TrainingSet()])], startedAt: nowMs() - 60_000, finishedAt: nil)
+        TrackStore.shared.commit { s in var n = s; n.active = active; return n }
+
+        let tabs = RootTabController()
+        let nav = TrackNavigationController(rootViewController: tabs)
+        let win = realWindow(nav, width: 393)
+        defer { win.isHidden = true }
+        func wait() { RunLoop.main.run(until: Date().addingTimeInterval(1)) }
+        wait()
+        /// Where the workout page's scroll view and Finish button have settled.
+        func places() throws -> [CGFloat] {
+            let page = try XCTUnwrap(nav.topViewController?.view)
+            let scroll = try XCTUnwrap(subviews(UIScrollView.self, in: page).first)
+            let finish = try XCTUnwrap(subviews(PillButton.self, in: page).first { $0.title == "Finish" })
+            return [scroll.contentOffset.y, scroll.contentInset.top, finish.convert(finish.bounds, to: nil).minY]
+        }
+        nav.pushViewController(WorkoutViewController(), animated: true)
+        wait()
+        let slid = try places()
+        nav.popToRootViewController(animated: false)
+        wait()
+        let lift = try XCTUnwrap(CardLift(tabs.workoutCard), "Home's card is in sight")
+        nav.push(WorkoutViewController(), from: lift)
+        wait()
+        let page = try XCTUnwrap(nav.topViewController as? WorkoutViewController)
+        XCTAssertEqual(try places(), slid, "The page lands where a plain slide puts it")
+        XCTAssertNil(page.view.mask)
+        XCTAssertEqual(page.view.alpha, 1)
+        XCTAssertEqual(page.view.convert(page.view.bounds, to: nil), win.bounds)
+
+        nav.popViewController(animated: true)
+        wait()
+        XCTAssertTrue(nav.topViewController === tabs)
+        XCTAssertNil(page.view.window)
+        XCTAssertEqual(tabs.workoutCard?.alpha, 1)
+    }
+
+    func testLockScreenCardOffersTheRightNextStep() {
+        let now = Date()
+        var state = RestAttributes.ContentState(startedAt: now, until: now, setsDone: 1, setsPlanned: 2, nextSetLabel: "80 kg × 8")
+        XCTAssertTrue(state.canLog)
+        state.nextSetLabel = nil
+        XCTAssertFalse(state.isFinished, "A set without numbers is still a set to do")
+        state.setsDone = 2
+        XCTAssertTrue(state.isFinished)
+        state.setsPlanned = 0
+        XCTAssertFalse(state.isFinished)
+    }
+
+    @MainActor
     func testRiseBuzzEndsWithTheBoom() throws {
         let pattern = try Haptics.risePattern(hits: [0.75, 2, 3.25], tail: 1)
         XCTAssertEqual(pattern.duration, 4.25, accuracy: 0.05, "The buzz must last until the boom has died away")

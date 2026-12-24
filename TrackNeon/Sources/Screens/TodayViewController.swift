@@ -17,6 +17,16 @@ final class TodayViewController: UIViewController {
     private var discardUpdater: ((Bool) -> Void)?
     private var swipeHandlers: [SwipeArmHandler] = []
     private var reorderController: StackReorderController?
+    /// Kept between renders, so its arrows can turn into the tick.
+    private lazy var arrangeBtn: ControlButton = {
+        let btn = ControlButton(icon: arrangeIcon)
+        btn.accessibilityIdentifier = "arrangeSplits"
+        btn.addAction(UIAction { [weak self] _ in self?.toggleArranging() }, for: .touchUpInside)
+        return btn
+    }()
+    private(set) weak var workoutCard: UIView?
+    /// Each split row's chevron, or its grip while arranging.
+    private var rowMarks: [UIView] = []
     private weak var durationLabel: UILabel?
     private weak var upNextDetailsStack: UIStackView?
     private weak var upNextNameLabel: UILabel?
@@ -97,6 +107,7 @@ final class TodayViewController: UIViewController {
         swipeHandlers = []
         splitArmUpdaters = [:]
         splitDotUpdaters = [:]
+        rowMarks = []
         discardUpdater = nil
         durationLabel = nil
         upNextDetailsStack = nil
@@ -173,21 +184,13 @@ final class TodayViewController: UIViewController {
             pair.axis = .horizontal
             pair.spacing = Tokens.Space.s1
             if data.splits.count > 1 {
-                let arrBtn = ControlButton(icon: Tokens.symbol(arranging ? "checkmark" : "arrow.up.arrow.down", size: Tokens.IconSize.medium))
-                arrBtn.accessibilityLabel = arranging ? "Done arranging splits" : "Arrange splits"
-                arrBtn.addAction(UIAction { [weak self] _ in
-                    guard let self else { return }
-                    self.arranging.toggle()
-                    self.armedSplitId = nil
-                    Motion.glideList(in: self.scrollView, views: { self.stack.arrangedSubviews }) {
-                        self.render()
-                    }
-                }, for: .touchUpInside)
-                pair.addArrangedSubview(arrBtn)
+                arrangeBtn.accessibilityLabel = arranging ? "Done arranging splits" : "Arrange splits"
+                pair.addArrangedSubview(arrangeBtn)
             }
             if !arranging {
                 let plusBtn = ControlButton(icon: Tokens.symbol("plus", size: Tokens.IconSize.medium))
                 plusBtn.accessibilityLabel = "New split"
+                plusBtn.accessibilityIdentifier = "newSplit" // fades back in after arranging
                 plusBtn.addAction(UIAction { [weak self] _ in self?.openNewSplit() }, for: .touchUpInside)
                 pair.addArrangedSubview(plusBtn)
             }
@@ -217,6 +220,7 @@ final class TodayViewController: UIViewController {
                         rc?.handlePan(row: r, gr: gr)
                     }
                     row.accessibilityIdentifier = "split.\(split.id)"
+                    rowMarks.append(row.gripButton)
                     listStack.addArrangedSubview(row)
                 }
             } else {
@@ -235,8 +239,23 @@ final class TodayViewController: UIViewController {
         }
     }
 
+    private var arrangeIcon: UIImage? {
+        Tokens.symbol(arranging ? "checkmark" : "arrow.up.arrow.down", size: Tokens.IconSize.medium)
+    }
+
+    private func toggleArranging() {
+        arranging.toggle()
+        armedSplitId = nil
+        Motion.glideList(in: scrollView, views: { stack.arrangedSubviews }) { render() }
+        if let icon = arrangeIcon { arrangeBtn.changeSymbol(to: icon) }
+        let marks = rowMarks
+        marks.forEach { $0.alpha = 0 }
+        Motion.fade(Motion.fast) { marks.forEach { $0.alpha = 1 } }
+    }
+
     private func makeUpNextCard(data: Training, nextSplit: Split?, weekDone: Int, goal: Int) -> UIView {
         let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
+        workoutCard = card
         let cardStack = UIStackView()
         cardStack.axis = .vertical
         cardStack.spacing = Tokens.Space.s4
@@ -306,7 +325,7 @@ final class TodayViewController: UIViewController {
             let btnBox = UIView()
             let contBtn = PillButton(style: .primary, title: "Continue workout", icon: Tokens.symbol("play.fill", size: Tokens.IconSize.small))
             contBtn.addAction(UIAction { [weak self] _ in
-                self?.navigationController?.pushViewController(WorkoutViewController(), animated: true)
+                self?.openWorkout(from: CardLift(self?.workoutCard))
             }, for: .touchUpInside)
             let discBtn = PillButton(style: .discard, title: "Discard workout", icon: Tokens.symbol("trash", size: Tokens.IconSize.small, weight: .bold))
             discBtn.addAction(UIAction { [weak self] _ in self?.confirmDiscard() }, for: .touchUpInside)
@@ -501,6 +520,8 @@ final class TodayViewController: UIViewController {
             chev.heightAnchor.constraint(equalToConstant: Tokens.IconSize.small),
         ])
 
+        rowMarks.append(chev)
+
         let trailingGroup = UIStackView(arrangedSubviews: [dot, chev])
         trailingGroup.axis = .horizontal
         trailingGroup.alignment = .center
@@ -587,11 +608,16 @@ final class TodayViewController: UIViewController {
     private func startWorkout(_ split: Split) {
         do {
             let next = try TrainingEngine.startSession(TrackStore.shared.state, split: split)
+            let lift = CardLift(workoutCard) // before the commit changes the card
             TrackStore.shared.commit { _ in next }
-            navigationController?.pushViewController(WorkoutViewController(), animated: true)
+            openWorkout(from: lift)
         } catch {
             ToastManager.shared.error(error.localizedDescription)
         }
+    }
+
+    private func openWorkout(from lift: CardLift?) {
+        (navigationController as? TrackNavigationController)?.push(WorkoutViewController(), from: lift)
     }
 
     private func confirmDiscard() {

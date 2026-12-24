@@ -26,8 +26,8 @@ final class AchievementsSheetController: TrackSheetController {
         let ordered: [QuestProgressItem] = earned.reversed() + items.filter { $0.completed == nil }
         let cells = ordered.map { item -> BadgeCell in
             let count = item.quest.count(in: counts)
-            return BadgeCell(item, count: count) { [weak self] in
-                self?.present(BadgeSheetController(item, count: count), animated: true)
+            return BadgeCell(item, count: count) { [weak self] medal in
+                self?.present(BadgeSheetController(item, count: count, from: medal), animated: true)
             }
         }
         let grid = UIStackView()
@@ -66,14 +66,16 @@ final class AchievementsSheetController: TrackSheetController {
 }
 
 /// One badge up close: its rule, when it was earned or how far along it is, and its reward.
+/// It grows out of the medal that was tapped.
 final class BadgeSheetController: TrackSheetController {
     private let item: QuestProgressItem
     private let count: Int
 
-    init(_ item: QuestProgressItem, count: Int) {
+    init(_ item: QuestProgressItem, count: Int, from medal: MedalView) {
         self.item = item
         self.count = count
         super.init(title: item.quest.title, subtitle: item.quest.description)
+        heroSource = medal
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -81,11 +83,13 @@ final class BadgeSheetController: TrackSheetController {
     override func viewDidLoad() {
         super.viewDidLoad()
         let quest = item.quest
-        let hero = UIStackView(arrangedSubviews: [MedalView(quest: quest, earned: item.completed != nil, size: Tokens.Size.medalHero)])
-        hero.axis = .vertical
-        hero.alignment = .center
+        let medal = MedalView(quest: quest, earned: item.completed != nil, size: Tokens.Size.medalHero)
+        hero = medal
+        let medalRow = UIStackView(arrangedSubviews: [medal])
+        medalRow.axis = .vertical
+        medalRow.alignment = .center
         bodyStack.addArrangedSubview(spacer(Tokens.Space.s4))
-        bodyStack.addArrangedSubview(hero)
+        bodyStack.addArrangedSubview(medalRow)
         bodyStack.addArrangedSubview(spacer(Tokens.Space.s4))
 
         let status: UIView
@@ -118,7 +122,7 @@ final class BadgeCell: UIControl {
         didSet { showPress(isHighlighted) }
     }
 
-    init(_ item: QuestProgressItem, count: Int, onTap: @escaping () -> Void) {
+    init(_ item: QuestProgressItem, count: Int, onTap: @escaping (MedalView) -> Void) {
         let quest = item.quest
         let earned = item.completed != nil
         medal = MedalView(quest: quest, earned: earned, size: Tokens.Size.medal)
@@ -128,7 +132,7 @@ final class BadgeCell: UIControl {
         accessibilityLabel = quest.title
         accessibilityValue = item.completed.map { "\(quest.description), earned \(Format.shortDayYear($0.date))" }
             ?? "\(count) of \(quest.threshold) \(quest.progressUnit)"
-        addAction(UIAction { _ in onTap() }, for: .touchUpInside)
+        addAction(UIAction { [medal] _ in onTap(medal) }, for: .touchUpInside)
 
         let caption = makeLabel(
             Self.caption(quest, count: earned ? 0 : count),

@@ -37,7 +37,10 @@ private enum WidgetMotion {
     static let step = 0.05
     static let settle = Animation.spring(duration: 0.3, bounce: 0)
     static let spring = Animation.spring(duration: 0.17, bounce: 0.2)
-    static var lead: AnyTransition { .opacity.combined(with: .move(edge: .bottom)).animation(settle) }
+    /// The rest's ring and time leave before the tick and "Go" arrive.
+    static let leave = Animation.easeOut(duration: 0.1)
+    static var ring: AnyTransition { .asymmetric(insertion: .opacity.animation(settle), removal: .scale(scale: 0.6).combined(with: .opacity).animation(leave)) }
+    static var time: AnyTransition { .asymmetric(insertion: .opacity.combined(with: .move(edge: .bottom)).animation(settle), removal: .opacity.animation(leave)) }
     static func pop(after steps: Int) -> AnyTransition {
         AnyTransition.scale(scale: 0.6).combined(with: .opacity).animation(spring.delay(step * Double(steps)))
     }
@@ -82,15 +85,12 @@ struct RestLiveWidget: Widget {
                         trailingReadout(state: context.state, resting: resting, timerSize: WidgetMetrics.timerFont, goSize: WidgetMetrics.goFont)
                     }
 
-                    if resting {
-                        controlsRow(nextSetLabel: context.state.nextSetLabel)
-                    } else if let nextLabel = context.state.nextSetLabel, !nextLabel.isEmpty {
-                        logSetButton(label: nextLabel, primary: true)
-                    }
+                    controlsRow(context.state, resting: resting)
                 }
                 .padding(.horizontal, WidgetMetrics.padH)
                 .padding(.vertical, WidgetMetrics.padV)
             }
+            .widgetURL(link(context.state, resting: resting))
             .activityBackgroundTint(WidgetPalette.bg)
             .activitySystemActionForegroundColor(WidgetPalette.green)
         } dynamicIsland: { context in
@@ -127,15 +127,9 @@ struct RestLiveWidget: Widget {
                         .frame(maxHeight: .infinity)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    if resting {
-                        controlsRow(nextSetLabel: context.state.nextSetLabel)
-                            .padding(.horizontal, 4)
-                            .padding(.top, 8)
-                    } else if let nextLabel = context.state.nextSetLabel, !nextLabel.isEmpty {
-                        logSetButton(label: nextLabel, primary: true)
-                            .padding(.horizontal, 4)
-                            .padding(.top, 8)
-                    }
+                    controlsRow(context.state, resting: resting)
+                        .padding(.horizontal, 4)
+                        .padding(.top, 8)
                 }
             } compactLeading: {
                 if resting {
@@ -206,7 +200,7 @@ struct RestLiveWidget: Widget {
                 .progressViewStyle(.circular)
                 .tint(WidgetPalette.green)
                 .frame(width: ringSize, height: ringSize)
-                .transition(WidgetMotion.lead)
+                .transition(WidgetMotion.ring)
             } else {
                 Image(systemName: "checkmark")
                     .font(.system(size: checkSize, weight: .bold))
@@ -216,21 +210,22 @@ struct RestLiveWidget: Widget {
         }
     }
 
-    @ViewBuilder
     private func trailingReadout(state: RestAttributes.ContentState, resting: Bool, timerSize: CGFloat, goSize: CGFloat) -> some View {
-        if resting {
-            Text(timerInterval: remainingRange(state), countsDown: true)
-                .font(.system(size: timerSize, weight: .bold).monospacedDigit())
-                .foregroundStyle(WidgetPalette.text)
-                .multilineTextAlignment(.trailing)
-                .lineLimit(1)
-                .contentTransition(.numericText(countsDown: true))
-                .transition(WidgetMotion.lead)
-        } else {
-            Text("Go")
-                .font(.system(size: goSize, weight: .bold))
-                .foregroundStyle(WidgetPalette.green)
-                .transition(WidgetMotion.pop(after: 1))
+        ZStack(alignment: .trailing) {
+            if resting {
+                Text(timerInterval: remainingRange(state), countsDown: true)
+                    .font(.system(size: timerSize, weight: .bold).monospacedDigit())
+                    .foregroundStyle(WidgetPalette.text)
+                    .multilineTextAlignment(.trailing)
+                    .lineLimit(1)
+                    .contentTransition(.numericText(countsDown: true))
+                    .transition(WidgetMotion.time)
+            } else {
+                Text("Go")
+                    .font(.system(size: goSize, weight: .bold))
+                    .foregroundStyle(WidgetPalette.green)
+                    .transition(WidgetMotion.pop(after: 2))
+            }
         }
     }
 
@@ -255,31 +250,43 @@ struct RestLiveWidget: Widget {
         return now...max(now, state.until)
     }
 
-    private func controlsRow(nextSetLabel: String?) -> some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 8) {
+    /// Always one row, so the card keeps its height: when the rest ends, Skip grows over the other two into the next step.
+    private func controlsRow(_ state: RestAttributes.ContentState, resting: Bool) -> some View {
+        HStack(spacing: 8) {
+            if resting {
                 Button(intent: RestIntent(seconds: -RestIntent.step)) {
                     raisedPill("−\(RestIntent.step)s", primary: false)
                 }
+                .transition(.opacity.animation(WidgetMotion.leave))
                 Button(intent: RestIntent(seconds: RestIntent.step)) {
                     raisedPill("+\(RestIntent.step)s", primary: false)
                 }
-                Button(intent: RestIntent(seconds: 0)) {
-                    raisedPill("Skip", primary: nextSetLabel == nil)
+                .transition(.opacity.animation(WidgetMotion.leave))
+            }
+            if resting || state.canLog {
+                mainButton(state, resting: resting)
+            } else if let url = link(state, resting: resting) {
+                Link(destination: url) {
+                    raisedPill(state.isFinished ? "Finish workout" : "Open workout", primary: true)
                 }
             }
-            if let label = nextSetLabel, !label.isEmpty {
-                logSetButton(label: label, primary: true)
-            }
         }
         .buttonStyle(.plain)
+        .animation(WidgetMotion.settle, value: resting)
     }
 
-    private func logSetButton(label: String, primary: Bool) -> some View {
-        Button(intent: LogNextSetIntent()) {
-            raisedPill("Log \(label)", primary: primary)
-        }
-        .buttonStyle(.plain)
+    /// Skip and Log are the same button to SwiftUI, so one becomes the other instead of being swapped.
+    private func mainButton(_ state: RestAttributes.ContentState, resting: Bool) -> some View {
+        let pill = raisedPill(resting ? "Skip" : "Log \(state.nextSetLabel ?? "")", primary: !resting)
+        return resting
+            ? Button(intent: RestIntent(seconds: 0)) { pill }
+            : Button(intent: LogNextSetIntent()) { pill }
+    }
+
+    /// Where a tap on the card goes when there is no set to log: the app's Finish question, or the workout.
+    private func link(_ state: RestAttributes.ContentState, resting: Bool) -> URL? {
+        guard !resting, !state.canLog else { return nil }
+        return state.isFinished ? WorkoutLink.finish : WorkoutLink.open
     }
 
     private func raisedPill(_ title: String, primary: Bool) -> some View {

@@ -33,6 +33,10 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
     weak var activeField: UIView?
     var onDismissed: (() -> Void)?
 
+    /// The sheet's big picture and the small one on the page it was opened from: set both and one flies into the other.
+    var hero: UIImageView?
+    weak var heroSource: UIImageView?
+
     private var bodyFitsWithoutScrolling: Bool {
         bodyStack.bounds.height <= scrollView.bounds.height - scrollView.adjustedContentInset.bottom + 0.5
     }
@@ -247,8 +251,14 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
         if isBeingDismissed {
             let parentTop = (presentingViewController as? TrackSheetController)?.surface.frame.minY
             ToastManager.shared.updateSheetTop(parentTop, animated: true)
+            heroSource?.alpha = 1
             onDismissed?()
         }
+    }
+
+    /// Everything a flying picture would cross on its way.
+    fileprivate var wordsAroundHero: [UIView] {
+        [titleLabel, subtitleLabel, closeButton] + bodyStack.arrangedSubviews.filter { hero?.isDescendant(of: $0) != true }
     }
 
     /// A sheet holding typed edits says so; X, dim tap and drag down then ask before closing.
@@ -262,7 +272,18 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
         }
     }
 
-    /// Snappy dismiss for menu sheets chaining immediately into another sheet (avoids 500ms dead wait).
+    /// Closes into the sheet that `openNext` presents: the card stays and changes into it.
+    func turnInto(_ openNext: @escaping () -> Void) {
+        let page = presentingViewController
+        guard let handoff = SheetHandoff(self) else { dismissQuickly(completion: openNext); return }
+        presentationController?.containerView?.isHidden = true // the handoff stands in for it from here
+        dismiss(animated: false) {
+            openNext()
+            if !(page?.presentedViewController is TrackSheetController) { handoff.leave() }
+        }
+    }
+
+    /// Snappy dismiss for a menu row that acts on the page (avoids a 500ms wait).
     func dismissQuickly(completion: (() -> Void)? = nil) {
         dismissDurationOverride = Motion.isReduced ? 0 : Motion.fast
         dismiss(animated: true, completion: completion)
@@ -392,16 +413,18 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
 
 private final class TrackSheetPresentationController: UIPresentationController {
     private let dimView = UIView()
+    private(set) var handoff: SheetHandoff?
 
     override func presentationTransitionWillBegin() {
         guard let container = containerView else { return }
         dimView.backgroundColor = Tokens.Color.scrim
-        dimView.alpha = 0
         dimView.frame = container.bounds
         dimView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         let tap = UITapGestureRecognizer(target: self, action: #selector(dimTapped))
         dimView.addGestureRecognizer(tap)
         container.insertSubview(dimView, at: 0)
+        handoff = SheetHandoff.take(into: container)
+        dimView.alpha = handoff == nil ? 0 : 1 // already dimmed for the sheet before it
 
         presentedViewController.transitionCoordinator?.animate(alongsideTransition: { _ in
             self.dimView.alpha = 1
@@ -451,19 +474,42 @@ private final class SheetTransitionAnimator: NSObject, UIViewControllerAnimatedT
             vc.view.frame = container.bounds
             container.addSubview(vc.view)
             vc.view.layoutIfNeeded()
+            if let handoff = (vc.presentationController as? TrackSheetPresentationController)?.handoff {
+                handoff.morph(into: vc) {
+                    ToastManager.shared.updateSheetTop(vc.surface.frame.minY)
+                    ctx.completeTransition(!ctx.transitionWasCancelled)
+                }
+                return
+            }
             let h = vc.surface.bounds.height + Tokens.Drag.offscreen
+            let flight = vc.heroSource?.alpha == 1 ? HeroFlight(vc, in: container) : nil
+            let words = flight == nil ? [] : vc.wordsAroundHero
+            words.forEach { $0.alpha = 0 }
+            flight?.goHome()
             vc.surface.transform = CGAffineTransform(translationX: 0, y: h)
-            Motion.animate(duration) {
+            Motion.animate(duration, lateFrom: 0.7) {
                 vc.surface.transform = .identity
+                flight?.goToSheet()
+            } late: {
+                words.forEach { $0.alpha = 1 }
             } completion: {
+                flight?.land()
                 ToastManager.shared.updateSheetTop(vc.surface.frame.minY)
                 ctx.completeTransition(!ctx.transitionWasCancelled)
             }
         } else {
             let h = vc.surface.bounds.height + Tokens.Drag.offscreen
+            let flight = HeroFlight(vc, in: container)
+            if flight != nil {
+                let words = vc.wordsAroundHero
+                Motion.fade(min(duration, Motion.fast / 2)) { words.forEach { $0.alpha = 0 } }
+            }
             Motion.animate(duration) {
                 vc.surface.transform = CGAffineTransform(translationX: 0, y: h)
+                flight?.goHome()
             } completion: {
+                vc.heroSource?.alpha = 1
+                flight?.land()
                 vc.view.removeFromSuperview()
                 ctx.completeTransition(!ctx.transitionWasCancelled)
             }
