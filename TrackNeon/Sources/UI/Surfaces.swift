@@ -306,7 +306,7 @@ final class ControlButton: UIControl {
     /// The old symbol shrinks away and the new one pops up in its place.
     func changeSymbol(to image: UIImage) {
         guard !Motion.isReduced else { setIcon(image); return }
-        iconView.setSymbolImage(image, contentTransition: .replace)
+        iconView.setSymbolImage(image, contentTransition: .replace, options: .speed(Motion.symbolSpeed))
     }
 
     private func updateColors() {

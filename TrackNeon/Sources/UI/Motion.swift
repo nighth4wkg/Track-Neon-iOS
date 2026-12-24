@@ -28,6 +28,10 @@ enum Motion {
     static var fast: TimeInterval     { isReduced ? 0 : 0.25 * scale }
     static var standard: TimeInterval { isReduced ? 0 : 0.25 * scale }
     static var travel: TimeInterval   { isReduced ? 0 : 0.50 * scale }
+    /// What Apple's symbol change takes at speed 1, timed on an iPhone recording.
+    private static let symbolChange: TimeInterval = 0.75
+    /// Makes that change end with everything else that moves.
+    static var symbolSpeed: Double    { symbolChange / (0.25 * scale) }
     static let shake: TimeInterval    = 0.38
     static let hold: TimeInterval     = 0.50
     static let shakeOffset: CGFloat   = 8

@@ -1063,6 +1063,15 @@ final class TrackCoreTests: XCTestCase {
     }
 
     @MainActor
+    func testGripSitsWhereTheRowArrowWas() {
+        let row = ArrangeRowView(id: "e1", name: "Bench", detail: "3 sets")
+        row.widthAnchor.constraint(equalToConstant: 361).isActive = true
+        row.layoutIfNeeded()
+        let grip = row.gripButton.convert(row.gripButton.bounds, to: row)
+        XCTAssertEqual(row.bounds.maxX - grip.midX, Tokens.Space.s4 + Tokens.IconSize.small / 2, accuracy: 0.5)
+    }
+
+    @MainActor
     func testReorderExternalDragPreservesInitialLiftOnShortList() {
         let stack = UIStackView()
         stack.axis = .vertical

@@ -588,7 +588,7 @@ final class TodayViewController: UIViewController {
             rowBtn.leadingAnchor.constraint(equalTo: card.leadingAnchor),
             rowBtn.trailingAnchor.constraint(equalTo: card.trailingAnchor),
             trash.centerYAnchor.constraint(equalTo: card.centerYAnchor),
-            trash.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s2),
+            trash.centerXAnchor.constraint(equalTo: chev.centerXAnchor),
         ])
 
         splitDotUpdaters[split.id] = { [weak dot] active, animated in

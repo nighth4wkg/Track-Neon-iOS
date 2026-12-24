@@ -568,7 +568,7 @@ final class HistoryViewController: UIViewController {
             row.leadingAnchor.constraint(equalTo: btn.leadingAnchor, constant: Tokens.Space.s4),
             row.trailingAnchor.constraint(equalTo: btn.trailingAnchor, constant: -Tokens.Space.s4),
             trash.centerYAnchor.constraint(equalTo: card.centerYAnchor),
-            trash.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s2),
+            trash.centerXAnchor.constraint(equalTo: chev.centerXAnchor),
         ])
         btn.addAction(UIAction { [weak self] _ in
             guard let self else { return }
