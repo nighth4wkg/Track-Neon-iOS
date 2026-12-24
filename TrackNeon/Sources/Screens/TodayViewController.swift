@@ -80,6 +80,14 @@ final class TodayViewController: UIViewController {
         super.viewWillAppear(animated)
         if isDirty {
             isDirty = false
+            if let tc = transitionCoordinator, TrackStore.shared.state.active != nil, durationLabel != nil {
+                startClockIfNeeded()
+                tc.animate(alongsideTransition: nil) { [weak self] _ in
+                    self?.render()
+                    self?.startClockIfNeeded()
+                }
+                return
+            }
             render()
         }
         startClockIfNeeded()
@@ -89,6 +97,14 @@ final class TodayViewController: UIViewController {
         super.viewWillDisappear(animated)
         clockTimer?.invalidate()
         clockTimer = nil
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        if isDirty {
+            isDirty = false
+            render()
+        }
     }
 
     deinit {

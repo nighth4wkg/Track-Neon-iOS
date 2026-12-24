@@ -279,11 +279,18 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
         guard let handoff = SheetHandoff(self) else { dismissQuickly(completion: openNext); return }
         presentationController?.containerView?.isHidden = true // the handoff stands in for it from here
         transitioningDelegate = nil
+        var ran = false
+        let finish = {
+            guard !ran else { return }
+            ran = true
+            openNext()
+            if !(page?.presentedViewController is TrackSheetController) { handoff.leave() }
+        }
         UIView.performWithoutAnimation {
-            dismiss(animated: false) {
-                openNext()
-                if !(page?.presentedViewController is TrackSheetController) { handoff.leave() }
-            }
+            dismiss(animated: false) { finish() }
+        }
+        if page?.presentedViewController == nil {
+            finish()
         }
     }
 
