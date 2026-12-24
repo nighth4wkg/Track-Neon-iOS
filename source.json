@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.204",
+          "buildVersion": "204",
+          "date": "2026-12-24T06:30:52Z",
+          "localizedDescription": "Smooth morphs: badges, pop-ups, Progress bars and the Home card grow into what you open, and one steady row on the Lock Screen",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.204/TrackNeon.ipa",
+          "size": 2016780,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.201",
           "buildVersion": "201",
           "date": "2026-12-23T14:05:25Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Add parseCsvOffMain helper in ImportSheets",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.131/TrackNeon.ipa",
           "size": 1840899,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.127",
-          "buildVersion": "127",
-          "date": "2026-12-15T04:41:03Z",
-          "localizedDescription": "Fix ExerciseCardView.Config test labels in PropertyAndInvariantTests",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.127/TrackNeon.ipa",
-          "size": 1833238,
           "minOSVersion": "26.0"
         }
       ],
