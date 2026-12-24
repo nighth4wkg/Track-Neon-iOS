@@ -238,44 +238,50 @@ private final class CardTransitionAnimator: NSObject, UIViewControllerAnimatedTr
 
         let shade = UIView(frame: full)
         shade.backgroundColor = Tokens.Color.scrim
-        let paper = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
-        // The page keeps its place and is uncovered, so its layout never changes on the way.
-        let hole = UIView()
-        hole.backgroundColor = .black
-        hole.layer.cornerCurve = .continuous
-        [shade, paper, page].forEach(container.addSubview)
-        page.mask = hole
+        // Single GPU-clipped card shell: zero UIView.mask off-screen render pass.
+        let shell = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
+        shell.clipsToBounds = true
+        shell.layer.cornerCurve = .continuous
+        container.addSubview(shade)
+        container.addSubview(shell)
+        shell.addSubview(page)
 
         func show(open: Bool) {
-            paper.frame = open ? full : small
-            hole.frame = page.convert(paper.frame, from: container)
-            hole.layer.cornerRadius = open ? 0 : Tokens.Radius.card
+            let box = open ? full : small
+            shell.frame = box
+            shell.layer.cornerRadius = open ? 0 : Tokens.Radius.card
+            page.frame = CGRect(x: full.minX - box.minX, y: full.minY - box.minY, width: full.width, height: full.height)
             shade.alpha = open ? Tokens.Size.backShade : 0
         }
         show(open: lift == nil)
-        paper.layoutIfNeeded()
+        shell.layoutIfNeeded()
         if let words = lift?.words {
-            paper.addSubview(words)
+            shell.addSubview(words)
             page.alpha = 0
             card?.alpha = 0
-            Motion.fade(Motion.fast) { words.alpha = 0 }
+            Motion.fade(Motion.fast * 0.65) { words.alpha = 0 }
         } else {
-            Motion.fade(Motion.standard) { page.alpha = 0 }
+            Motion.fade(Motion.standard * 0.8) { page.alpha = 0 }
         }
 
         let opening = lift != nil
         let endProbe = MorphProbe.begin(opening ? "home-card-open" : "home-card-close", in: container)
-        Motion.animate(Motion.travel, lateFrom: opening ? 0.2 : 0.3) {
+        Motion.animate(Motion.travel, lateFrom: opening ? 0.12 : 0.35) {
             show(open: opening)
         } late: {
-            if opening { page.alpha = 1 } else { paper.alpha = 0 } // the real card is right under it
+            if opening { page.alpha = 1 } else { shell.alpha = 0 } // the real card is right under it
         } completion: {
             endProbe()
-            page.mask = nil
+            if opening {
+                container.addSubview(page)
+                page.frame = full
+            } else {
+                page.removeFromSuperview()
+            }
             page.alpha = 1
             card?.alpha = 1
             shade.removeFromSuperview()
-            paper.removeFromSuperview()
+            shell.removeFromSuperview()
             ctx.completeTransition(!ctx.transitionWasCancelled)
         }
     }

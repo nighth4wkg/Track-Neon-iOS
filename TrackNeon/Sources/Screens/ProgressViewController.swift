@@ -29,6 +29,9 @@ final class ProgressViewController: UIViewController {
     /// The chart's bars by column, and its words and dashes, for the next measure to take over from.
     private var chartBars: [Int: (view: UIView, height: NSLayoutConstraint, tip: UIView)] = [:]
     private var chartWords: [UIView] = []
+    private var chartBarAnimator: UIViewPropertyAnimator?
+    private var chartFadeAnimator: UIViewPropertyAnimator?
+    private var chartLeavingViews: [UIView] = []
     private var showAllExercises = false
     private var exerciseQuery = ""
 
@@ -169,20 +172,43 @@ final class ProgressViewController: UIViewController {
         Motion.crossFade(chartHost, animated: animated && !chartHost.arrangedSubviews.isEmpty, build: swap)
     }
 
-    /// Same days, another measure: each bar grows or shrinks to its new height while the words fade over.
+    /// Same days, another measure: each bar grows or shrinks on the GPU (transform only, zero Auto Layout
+    /// inside the animation) while words fade over. Interruptible mid-flight on rapid taps.
     private func morphChart() {
         MorphProbe.markTap("progress-bars")
         guard !Motion.isReduced, !chartBars.isEmpty else { refreshChart(animated: true); return }
+
+        // Interrupt any in-flight morph cleanly so rapid tab taps never stack animations or drop frames.
+        chartBarAnimator?.stopAnimation(true)
+        chartBarAnimator = nil
+        chartFadeAnimator?.stopAnimation(true)
+        chartFadeAnimator = nil
+        chartLeavingViews.forEach { $0.removeFromSuperview() }
+        chartLeavingViews.removeAll()
+
         let old = chartBars
-        let oldHeights = old.mapValues { ($0.view.layer.presentation() ?? $0.view.layer).bounds.height }
+        let oldHeights = old.mapValues { ($0.view.layer.presentation() ?? $0.view.layer).frame.height }
         let places = (chartWords + old.values.map(\.view)).map {
-            (view: $0, frame: $0.convert($0.bounds, to: chartHost), alpha: CGFloat($0.layer.presentation()?.opacity ?? 1))
+            let layer = $0.layer.presentation() ?? $0.layer
+            let rect = $0.superview?.convert(layer.frame, to: chartHost) ?? $0.convert($0.bounds, to: chartHost)
+            return (view: $0, frame: rect, alpha: CGFloat(layer.opacity))
         }
 
         refreshChart(animated: false)
         let bars = chartBars, words = chartWords
-        let heights = bars.mapValues { $0.height.constant }
-        for (i, bar) in bars { bar.height.constant = oldHeights[i] ?? 0 }
+        let endHeights = bars.mapValues { $0.height.constant }
+        chartHost.layoutIfNeeded()
+
+        // Start each bar at its previous height using a bottom-anchored GPU scaleY + translateY transform
+        // (zero constraint mutation or layoutIfNeeded inside the animation block).
+        for (i, bar) in bars {
+            let endH = max(1, endHeights[i] ?? bar.view.bounds.height)
+            let startH = oldHeights[i] ?? 0
+            let scaleY = max(0.001, startH / endH)
+            let dy = (endH - startH) / 2
+            bar.view.transform = CGAffineTransform(translationX: 0, y: dy).scaledBy(x: 1, y: scaleY)
+            bar.tip.transform = CGAffineTransform(translationX: 0, y: endH - startH)
+        }
         words.forEach { $0.alpha = 0 }
 
         // An old bar leaves with the words only when no new one takes over from it.
@@ -190,31 +216,35 @@ final class ProgressViewController: UIViewController {
         for (view, frame, alpha) in leaving {
             view.removeFromSuperview()
             view.translatesAutoresizingMaskIntoConstraints = true
+            view.transform = .identity
             view.frame = frame
             view.alpha = alpha
             chartHost.addSubview(view)
         }
-        // An old number rides on its bar, so a growing bar never runs over it.
-        func ride(on heights: [Int: CGFloat]) {
-            for (i, bar) in old { bar.tip.transform.ty = bar.height.constant - (heights[i] ?? bar.height.constant) }
-        }
-        ride(on: oldHeights)
-        view.layoutIfNeeded()
+        chartLeavingViews = leaving.map(\.view)
 
-        Motion.fade(Motion.fast) {
-            leaving.forEach { $0.view.alpha = 0 }
-        } completion: {
-            leaving.forEach { $0.view.removeFromSuperview() }
-        }
         let endProbe = MorphProbe.begin("progress-bars", in: chartHost)
-        Motion.animate(Motion.travel, lateFrom: 0.4) {
-            for (i, bar) in bars { bar.height.constant = heights[i] ?? 0 }
-            ride(on: heights)
-            self.chartHost.layoutIfNeeded()
+        chartFadeAnimator = Motion.fade(Motion.fast) {
+            leaving.forEach { $0.view.alpha = 0 }
+        } completion: { [weak self] in
+            leaving.forEach { $0.view.removeFromSuperview() }
+            self?.chartLeavingViews.removeAll { v in leaving.contains { $0.view === v } }
+        }
+        chartBarAnimator = Motion.animate(Motion.travel, lateFrom: 0.35) {
+            for (i, bar) in bars {
+                bar.view.transform = .identity
+                bar.tip.transform = .identity
+                if let oldBar = old[i] {
+                    let startH = oldHeights[i] ?? oldBar.height.constant
+                    let endH = endHeights[i] ?? startH
+                    oldBar.tip.transform = CGAffineTransform(translationX: 0, y: startH - endH)
+                }
+            }
         } late: {
             words.forEach { $0.alpha = 1 }
-        } completion: {
+        } completion: { [weak self] in
             endProbe()
+            self?.chartBarAnimator = nil
         }
     }
 

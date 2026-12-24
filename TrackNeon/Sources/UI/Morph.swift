@@ -88,17 +88,28 @@ final class SheetHandoff {
     func morph(into sheet: TrackSheetController, completion: @escaping () -> Void) {
         let surface = sheet.surface
         let end = surface.frame
-        let climb = card.frame.minY - end.minY
-        surface.transform = CGAffineTransform(translationX: 0, y: climb)
-        surface.alpha = 0
-        Motion.animate(Motion.paced(climb), lateFrom: 0.3) {
-            surface.transform = .identity
-            self.card.frame = end
+        let start = card.frame
+        let climb = start.minY - end.minY
+        let incoming = surface.subviews
+        incoming.forEach { $0.alpha = 0 }
+
+        // Single-surface morph: animate the real sheet surface from the old card's exact frame
+        // instead of cross-fading two stacked GradientSurfaceViews on top of each other.
+        words.removeFromSuperview()
+        words.frame = CGRect(origin: .zero, size: start.size)
+        surface.addSubview(words)
+        card.removeFromSuperview()
+
+        surface.frame = start
+        surface.alpha = 1
+        Motion.animate(Motion.paced(climb), lateFrom: 0.25) {
+            surface.frame = end
             self.words.alpha = 0
         } late: {
-            surface.alpha = 1
+            incoming.forEach { $0.alpha = 1 }
         } completion: {
-            self.card.removeFromSuperview()
+            self.words.removeFromSuperview()
+            incoming.forEach { $0.alpha = 1 }
             completion()
         }
     }

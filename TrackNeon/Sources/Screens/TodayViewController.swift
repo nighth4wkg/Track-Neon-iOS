@@ -34,6 +34,7 @@ final class TodayViewController: UIViewController {
     private weak var upNextLastLabel: UILabel?
     private var upNextAnimToken = 0
     private var isDirty = false
+    private var suppressNextRender = false
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -64,6 +65,11 @@ final class TodayViewController: UIViewController {
         observerId = TrackStore.shared.observe([.splits, .sessions, .active, .settings]) { [weak self] _ in
             guard let self else { return }
             if TrackStore.shared.state.active != nil { self.userPickedSplitId = nil }
+            if self.suppressNextRender {
+                self.suppressNextRender = false
+                self.isDirty = true
+                return
+            }
             if self.view.window == nil { self.isDirty = true; return }
             self.render()
         }
@@ -613,9 +619,11 @@ final class TodayViewController: UIViewController {
         do {
             let next = try TrainingEngine.startSession(TrackStore.shared.state, split: split)
             let lift = CardLift(workoutCard) // before the commit changes the card
+            suppressNextRender = true
             TrackStore.shared.commit { _ in next }
             openWorkout(from: lift)
         } catch {
+            suppressNextRender = false
             ToastManager.shared.error(error.localizedDescription)
         }
     }

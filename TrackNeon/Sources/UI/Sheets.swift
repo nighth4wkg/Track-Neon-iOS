@@ -278,9 +278,12 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
         let page = presentingViewController
         guard let handoff = SheetHandoff(self) else { dismissQuickly(completion: openNext); return }
         presentationController?.containerView?.isHidden = true // the handoff stands in for it from here
-        dismiss(animated: false) {
-            openNext()
-            if !(page?.presentedViewController is TrackSheetController) { handoff.leave() }
+        transitioningDelegate = nil
+        UIView.performWithoutAnimation {
+            dismiss(animated: false) {
+                openNext()
+                if !(page?.presentedViewController is TrackSheetController) { handoff.leave() }
+            }
         }
     }
 
@@ -491,7 +494,7 @@ private final class SheetTransitionAnimator: NSObject, UIViewControllerAnimatedT
             flight?.goHome()
             vc.surface.transform = CGAffineTransform(translationX: 0, y: h)
             let endProbe = flight != nil ? MorphProbe.begin("badge-open", in: container) : nil
-            Motion.animate(duration, lateFrom: 0.7) {
+            Motion.animate(duration, lateFrom: 0.25) {
                 vc.surface.transform = .identity
                 flight?.goToSheet()
             } late: {
