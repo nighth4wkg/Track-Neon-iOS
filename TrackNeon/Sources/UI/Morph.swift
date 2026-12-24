@@ -102,9 +102,10 @@ final class SheetHandoff {
 
         surface.frame = start
         surface.alpha = 1
-        Motion.animate(Motion.paced(climb), lateFrom: 0.25) {
+        let duration = Motion.paced(climb), swap = Motion.fast / 2
+        Motion.fade(swap) { self.words.alpha = 0 }
+        Motion.animate(duration, lateFrom: swap / duration) { // the new words wait for the old ones to go
             surface.frame = end
-            self.words.alpha = 0
         } late: {
             incoming.forEach { $0.alpha = 1 }
         } completion: {

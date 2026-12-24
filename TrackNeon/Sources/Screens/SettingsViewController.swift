@@ -528,7 +528,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         sheet.bodyStack.addArrangedSubview(errLbl)
         sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s4))
         sheet.bodyStack.addArrangedSubview(saveBtn)
-        present(sheet, animated: true)
+        topMostPresenter.present(sheet, animated: true)
     }
 
     private func openMotionSheet() {

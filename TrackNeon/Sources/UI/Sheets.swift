@@ -32,6 +32,15 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
     private var dismissDurationOverride: TimeInterval?
     weak var activeField: UIView?
     var onDismissed: (() -> Void)?
+    /// It lives on unseen under the sheet it turned into, and closes together with it.
+    private var hasTurned = false
+
+    /// What this sheet opened over, past any sheet that turned into it.
+    private var page: UIViewController? {
+        var below = presentingViewController
+        while let sheet = below as? TrackSheetController, sheet.hasTurned { below = sheet.presentingViewController }
+        return below
+    }
 
     /// The sheet's big picture and the small one on the page it was opened from: set both and one flies into the other.
     var hero: UIImageView?
@@ -233,7 +242,7 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
             && bodyFitsWithoutScrolling && scrollView.contentOffset.y != 0 {
             scrollView.setContentOffset(.zero, animated: false)
         }
-        if !isBeingDismissed && presentingViewController != nil && surface.bounds.height > 0 {
+        if !isBeingDismissed && !hasTurned && presentingViewController != nil && surface.bounds.height > 0 {
             ToastManager.shared.updateSheetTop(surface.frame.minY, animated: true)
         }
     }
@@ -241,7 +250,7 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         if isBeingDismissed {
-            let parentTop = (presentingViewController as? TrackSheetController)?.surface.frame.minY
+            let parentTop = (page as? TrackSheetController)?.surface.frame.minY
             ToastManager.shared.updateSheetTop(parentTop, animated: true)
         }
     }
@@ -249,7 +258,7 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         if isBeingDismissed {
-            let parentTop = (presentingViewController as? TrackSheetController)?.surface.frame.minY
+            let parentTop = (page as? TrackSheetController)?.surface.frame.minY
             ToastManager.shared.updateSheetTop(parentTop, animated: true)
             heroSource?.alpha = 1
             onDismissed?()
@@ -272,23 +281,30 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
         }
     }
 
-    /// Closes into the sheet that `openNext` presents: the card stays and changes into it.
+    /// Becomes the sheet that `openNext` presents from `topMostPresenter`: the card stays and changes into it.
     func turnInto(_ openNext: @escaping () -> Void) {
         MorphProbe.markTap("sheet-handoff")
-        let page = presentingViewController
         guard let handoff = SheetHandoff(self) else { dismissQuickly(completion: openNext); return }
-        presentationController?.containerView?.isHidden = true // the handoff stands in for it from here
-        transitioningDelegate = nil
-        var ran = false
-        let finish = {
-            guard !ran else { return }
-            ran = true
-            openNext()
-            if !(page?.presentedViewController is TrackSheetController) { handoff.leave() }
+        // UIKit holds on to a closed sheet for a moment, so this one stays below instead of making the next one wait.
+        hasTurned = true
+        NotificationCenter.default.removeObserver(self)
+        presentationController?.containerView?.isHidden = true
+        onDismissed?()
+        onDismissed = nil
+        openNext()
+        if presentedViewController == nil {
+            handoff.leave()
+            dismiss(animated: false)
         }
-        dismiss(animated: false) { finish() }
-        // The sheet is already gone here, but UIKit may hold its completion back for a moment.
-        if page?.presentedViewController == nil { finish() }
+    }
+
+    override func dismiss(animated flag: Bool, completion: (() -> Void)? = nil) {
+        // Closing the page's whole stack takes the sheets that turned into this one along.
+        if hasTurned || (presentedViewController == nil && page !== presentingViewController) {
+            page?.dismiss(animated: flag, completion: completion)
+        } else {
+            super.dismiss(animated: flag, completion: completion)
+        }
     }
 
     /// Snappy dismiss for a menu row that acts on the page (avoids a 500ms wait).
@@ -498,7 +514,7 @@ private final class SheetTransitionAnimator: NSObject, UIViewControllerAnimatedT
             flight?.goHome()
             vc.surface.transform = CGAffineTransform(translationX: 0, y: h)
             let endProbe = flight != nil ? MorphProbe.begin("badge-open", in: container) : nil
-            Motion.animate(duration, lateFrom: 0.25) {
+            Motion.animate(duration, lateFrom: 0.5) {
                 vc.surface.transform = .identity
                 flight?.goToSheet()
             } late: {
@@ -514,7 +530,7 @@ private final class SheetTransitionAnimator: NSObject, UIViewControllerAnimatedT
             let flight = HeroFlight(vc, in: container)
             if flight != nil {
                 let words = vc.wordsAroundHero
-                Motion.fade(min(duration, Motion.fast / 2)) { words.forEach { $0.alpha = 0 } }
+                Motion.fade(min(duration, Motion.fast / 4)) { words.forEach { $0.alpha = 0 } }
             }
             let endProbe = flight != nil ? MorphProbe.begin("badge-close", in: container) : nil
             Motion.animate(duration) {

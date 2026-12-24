@@ -111,7 +111,7 @@ extension WorkoutViewController {
         sheet.bodyStack.addArrangedSubview(errLbl)
         sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s4))
         sheet.bodyStack.addArrangedSubview(saveBtn)
-        present(sheet, animated: true)
+        topMostPresenter.present(sheet, animated: true)
     }
 
     func openWhySheet(ex: Exercise, label: String, last: TrainingSet, target: SuggestedSets.Target, step: Double, repsOnly: Bool, unit: WeightUnit) {
@@ -297,7 +297,7 @@ extension WorkoutViewController {
             sheet.bodyStack.addArrangedSubview(clearBtn)
         }
 
-        present(sheet, animated: true) { field.becomeFirstResponder() }
+        topMostPresenter.present(sheet, animated: true) { field.becomeFirstResponder() }
     }
 
     private func openSwapPicker(_ target: Exercise) {
@@ -329,7 +329,7 @@ extension WorkoutViewController {
                 self?.performSwap(target: target, newName: newName, inSplit: inSplit)
             }
         )
-        present(picker, animated: true)
+        topMostPresenter.present(picker, animated: true)
     }
 
     func performSwap(target: Exercise, newName: String, inSplit: Bool, confirm: Bool = true) {

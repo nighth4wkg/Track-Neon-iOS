@@ -500,7 +500,7 @@ final class RankViewController: UIViewController {
         }
         sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
         sheet.bodyStack.addArrangedSubview(card)
-        present(sheet, animated: true)
+        topMostPresenter.present(sheet, animated: true)
     }
 
     private func openShare(muscle: String?) {
@@ -553,6 +553,6 @@ final class RankViewController: UIViewController {
             }
         }
         shareSheet = sheet
-        present(sheet, animated: true)
+        topMostPresenter.present(sheet, animated: true)
     }
 }

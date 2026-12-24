@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 
 # Separate Macs work side by side; a release waits for all of them.
+# Intel Macs: half as fast as macos-15, but GitHub has them to spare when those run out.
 # When GitHub had no Mac for one: `gh run rerun <run> --failed` repeats only that one.
 permissions:
   contents: read
@@ -13,7 +14,7 @@ permissions:
 jobs:
   tests-and-ipa:
     name: Tests and app file
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -99,16 +100,22 @@ jobs:
   tour:
     name: Screens (${{ matrix.film }})
     if: contains(github.event.head_commit.message, '[tour]') || github.event_name == 'workflow_dispatch'
-    runs-on: macos-15
+    runs-on: macos-15-intel
     strategy:
       fail-fast: false
       matrix:
-        # The first Mac runs the tests named below, the second every other one, so a new test is never left out.
+        # The last Mac runs every test the others don't name, so a new test is never left out.
         include:
           - film: tour-1
-            pick: only
+            tests: testTutorialTour testEditWorkoutErrorShot
           - film: tour-2
-            pick: skip
+            tests: testDemoTourScreenshots testKeyboardSheetsShots
+          - film: tour-3
+            tests: testRemainingScreensShots testSlopGuideShots testGymUxBatchShots
+          - film: tour-4
+            tests: rest
+    env:
+      NAMED: testTutorialTour testEditWorkoutErrorShot testDemoTourScreenshots testKeyboardSheetsShots testRemainingScreensShots testSlopGuideShots testGymUxBatchShots
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -117,17 +124,18 @@ jobs:
         uses: ./.github/actions/setup-mac
 
       - name: Run UI Screenshot Tour (iPhone 16)
-        timeout-minutes: 30
+        timeout-minutes: 45
         env:
-          PICK: ${{ matrix.pick }}
+          TESTS: ${{ matrix.tests }}
         run: |
           SIM=$(xcrun simctl list devices available | grep "iPhone 16 (" | tail -1 | sed -E 's/.*\(([0-9A-F-]+)\).*/\1/')
           PICKED=()
-          for t in testTutorialTour testDemoTourScreenshots testKeyboardSheetsShots testEditWorkoutErrorShot; do
-            PICKED+=("-$PICK-testing:TrackNeonUITests/TourAndMotionTests/$t")
-          done
-          # "skip" runs the whole target except these four
-          if [ "$PICK" = skip ]; then PICKED+=("-only-testing:TrackNeonUITests"); fi
+          if [ "$TESTS" = rest ]; then
+            PICKED+=("-only-testing:TrackNeonUITests")
+            for t in $NAMED; do PICKED+=("-skip-testing:TrackNeonUITests/TourAndMotionTests/$t"); done
+          else
+            for t in $TESTS; do PICKED+=("-only-testing:TrackNeonUITests/TourAndMotionTests/$t"); done
+          fi
           mkdir -p /tmp/track-neon-shots
           # Film the whole tour, so motion can be checked too. Job control (set -m) lets the recorder get its stop signal.
           xcrun simctl bootstatus "$SIM" -b
