@@ -20,6 +20,12 @@ final class TrackNavigationController: UINavigationController, UINavigationContr
         pushViewController(page, animated: true)
     }
 
+    @discardableResult
+    override func popViewController(animated: Bool) -> UIViewController? {
+        MorphProbe.markTap("home-card-close")
+        return super.popViewController(animated: animated)
+    }
+
     /// `setViewControllers` with the slide of a back button, for pages that are no longer in the stack.
     func slideBack(to pages: [UIViewController]) {
         slidesBack = pages.last !== topViewController // the same page makes no slide to turn around
@@ -259,9 +265,9 @@ private final class CardTransitionAnimator: NSObject, UIViewControllerAnimatedTr
             shell.addSubview(words)
             page.alpha = 0
             card?.alpha = 0
-            Motion.fade(Motion.fast * 0.65) { words.alpha = 0 }
+            Motion.fade(Motion.fast / 2) { words.alpha = 0 }
         } else {
-            Motion.fade(Motion.standard * 0.8) { page.alpha = 0 }
+            Motion.fade(Motion.standard) { page.alpha = 0 }
         }
 
         let opening = lift != nil

@@ -50,7 +50,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
     private var sessionsRevision: Int = 0
     private var cachedSessionsRevision: Int = -1
     private var cachedHintContext: SuggestedSets.HintContext? = nil
-    private var cachedRecords: [String: Double] = [:]
+    private var cachedRecords: [String: Double]?
     private var cachedWeightSteps: [String: Double] = [:]
     private var cachedCalloutKey: String = ""
     private var cachedCalloutBaseline: Metrics.CalloutBaseline? = nil
@@ -651,10 +651,9 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             cachedSessionsRevision = sessionsRevision
             cachedHintContext = SuggestedSets.HintContext(sessions: data.sessions, splitId: workout.splitId)
             cachedWeightSteps = [:]
-            if !deferHeavyCaches {
-                cachedRecords = Dictionary(uniqueKeysWithValues: Metrics.personalRecords(data.sessions).map { (LiftDetection.shared.exerciseKey($0.name), $0.kg) })
-            }
-        } else if !deferHeavyCaches && cachedRecords.isEmpty && !data.sessions.isEmpty {
+            cachedRecords = nil
+        }
+        if !deferHeavyCaches && cachedRecords == nil {
             cachedRecords = Dictionary(uniqueKeysWithValues: Metrics.personalRecords(data.sessions).map { (LiftDetection.shared.exerciseKey($0.name), $0.kg) })
         }
 
@@ -670,7 +669,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         }
 
         let hintCtx = cachedHintContext!
-        let records = cachedRecords
+        let records = cachedRecords ?? [:]
         let calloutBaseline = cachedCalloutBaseline
 
         func lastExercise(for ex: Exercise) -> Exercise? {

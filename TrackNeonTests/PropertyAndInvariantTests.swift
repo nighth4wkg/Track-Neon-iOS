@@ -1594,9 +1594,13 @@ final class PropertyAndInvariantTests: XCTestCase {
         wait()
 
         let second = TrackSheetController(title: "Second")
-        first.turnInto { page.present(second, animated: true) }
+        var closesBeforeNext = 0
+        first.turnInto { closesBeforeNext = closes; page.present(second, animated: true) }
+        XCTAssertTrue(page.presentedViewController === second, "The next pop-up starts in the same tap")
+        XCTAssertEqual(closesBeforeNext, 1, "The first has closed before the next one opens")
         wait()
         XCTAssertTrue(page.presentedViewController === second)
+        XCTAssertEqual(second.topFade.alpha, 0, "Nothing is dimmed before it scrolls")
         XCTAssertEqual(closes, 1)
         XCTAssertEqual(second.surface.alpha, 1)
         XCTAssertEqual(second.surface.transform, .identity)
@@ -1688,7 +1692,15 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertEqual(page.view.alpha, 1)
         XCTAssertEqual(page.view.convert(page.view.bounds, to: nil), win.bounds)
 
+        TrackStore.shared.commit { s in
+            var n = s
+            n.active?.exercises[0].sets[0] = TrainingSet(kg: 80, reps: 8, rir: 1, done: true)
+            return n
+        }
         nav.popViewController(animated: true)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        let card = try XCTUnwrap(tabs.workoutCard)
+        XCTAssertTrue(subviews(UILabel.self, in: card).contains { $0.text == "1 of 1 set done" }, "The card is right while the page still shrinks into it")
         wait()
         XCTAssertTrue(nav.topViewController === tabs)
         XCTAssertNil(page.view.window)

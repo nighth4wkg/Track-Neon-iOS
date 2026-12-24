@@ -90,7 +90,7 @@ final class SheetHandoff {
         let end = surface.frame
         let start = card.frame
         let climb = start.minY - end.minY
-        let incoming = surface.subviews
+        let incoming = surface.subviews.filter { $0.alpha > 0 } // the top fade shows only once the sheet scrolls
         incoming.forEach { $0.alpha = 0 }
 
         // Single-surface morph: animate the real sheet surface from the old card's exact frame

@@ -289,9 +289,8 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
         UIView.performWithoutAnimation {
             dismiss(animated: false) { finish() }
         }
-        if page?.presentedViewController == nil {
-            finish()
-        }
+        // The sheet is already gone here, but UIKit may hold its completion back for a moment.
+        if page?.presentedViewController == nil { finish() }
     }
 
     /// Snappy dismiss for a menu row that acts on the page (avoids a 500ms wait).

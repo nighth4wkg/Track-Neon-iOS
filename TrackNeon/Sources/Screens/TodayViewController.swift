@@ -28,6 +28,8 @@ final class TodayViewController: UIViewController {
     /// Each split row's chevron, or its grip while arranging.
     private var rowMarks: [UIView] = []
     private weak var durationLabel: UILabel?
+    private weak var activeNameLabel: UILabel?
+    private weak var setsDoneLabel: UILabel?
     private weak var upNextDetailsStack: UIStackView?
     private weak var upNextNameLabel: UILabel?
     private weak var upNextDetailLabel: UILabel?
@@ -80,23 +82,18 @@ final class TodayViewController: UIViewController {
         super.viewWillAppear(animated)
         if isDirty {
             isDirty = false
-            if let tc = transitionCoordinator, TrackStore.shared.state.active != nil, durationLabel != nil {
-                startClockIfNeeded()
-                tc.animate(alongsideTransition: nil) { [weak self] _ in
-                    self?.render()
-                    self?.startClockIfNeeded()
+            // Back from the workout: only its card changed, so the rest of Home waits until the move is over.
+            if let transitionCoordinator, let active = TrackStore.shared.state.active, durationLabel != nil {
+                activeNameLabel?.text = active.name
+                setsDoneLabel?.text = setsDoneText(active)
+                transitionCoordinator.animate(alongsideTransition: nil) { [weak self] context in
+                    if context.isCancelled { self?.isDirty = true } else { self?.render() }
                 }
-                return
+            } else {
+                render()
             }
-            render()
         }
         startClockIfNeeded()
-    }
-
-    override func viewWillDisappear(_ animated: Bool) {
-        super.viewWillDisappear(animated)
-        clockTimer?.invalidate()
-        clockTimer = nil
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -105,6 +102,8 @@ final class TodayViewController: UIViewController {
             isDirty = false
             render()
         }
+        clockTimer?.invalidate() // after render, which may start it
+        clockTimer = nil
     }
 
     deinit {
@@ -132,6 +131,8 @@ final class TodayViewController: UIViewController {
         rowMarks = []
         discardUpdater = nil
         durationLabel = nil
+        activeNameLabel = nil
+        setsDoneLabel = nil
         upNextDetailsStack = nil
         upNextNameLabel = nil
         upNextDetailLabel = nil
@@ -277,6 +278,11 @@ final class TodayViewController: UIViewController {
         Motion.fade(Motion.fast) { marks.forEach { $0.alpha = 1 } } completion: { doneProbe() }
     }
 
+    private func setsDoneText(_ active: Session) -> String {
+        let done = active.exercises.reduce(0) { $0 + Sets.doneCount($1.sets) }
+        return "\(done) of \(Format.plural(Sets.plannedCount(active.exercises), "set")) done"
+    }
+
     private func makeUpNextCard(data: Training, nextSplit: Split?, weekDone: Int, goal: Int) -> UIView {
         let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
         workoutCard = card
@@ -317,13 +323,15 @@ final class TodayViewController: UIViewController {
 
         if let active = data.active {
             info.addArrangedSubview(makeLabel("In progress", font: Tokens.Font.t14, color: Tokens.Color.muted))
-            info.addArrangedSubview(makeLabel(active.name, font: Tokens.Font.t20))
+            let nameLbl = makeLabel(active.name, font: Tokens.Font.t20)
+            self.activeNameLabel = nameLbl
+            info.addArrangedSubview(nameLbl)
             let dur = makeLabel(Format.duration(max(0, Double(nowMs() - active.startedAt) / 1000)), font: Tokens.Font.t14Num, color: Tokens.Color.muted)
             self.durationLabel = dur
             info.addArrangedSubview(dur)
-            let doneSets = active.exercises.reduce(0) { $0 + Sets.doneCount($1.sets) }
-            let planned = Sets.plannedCount(active.exercises)
-            info.addArrangedSubview(makeLabel("\(doneSets) of \(Format.plural(planned, "set")) done", font: Tokens.Font.t14Num, color: Tokens.Color.muted))
+            let setsLbl = makeLabel(setsDoneText(active), font: Tokens.Font.t14Num, color: Tokens.Color.muted)
+            self.setsDoneLabel = setsLbl
+            info.addArrangedSubview(setsLbl)
         } else if let split = nextSplit {
             info.addArrangedSubview(makeLabel("Up next", font: Tokens.Font.t14, color: Tokens.Color.muted))
             let nameLbl = makeLabel(split.name, font: Tokens.Font.t20)
@@ -639,7 +647,6 @@ final class TodayViewController: UIViewController {
             TrackStore.shared.commit { _ in next }
             openWorkout(from: lift)
         } catch {
-            suppressNextRender = false
             ToastManager.shared.error(error.localizedDescription)
         }
     }
