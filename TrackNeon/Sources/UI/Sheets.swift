@@ -286,9 +286,7 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
             openNext()
             if !(page?.presentedViewController is TrackSheetController) { handoff.leave() }
         }
-        UIView.performWithoutAnimation {
-            dismiss(animated: false) { finish() }
-        }
+        dismiss(animated: false) { finish() }
         // The sheet is already gone here, but UIKit may hold its completion back for a moment.
         if page?.presentedViewController == nil { finish() }
     }

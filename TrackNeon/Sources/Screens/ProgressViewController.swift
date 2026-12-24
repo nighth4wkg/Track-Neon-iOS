@@ -32,6 +32,7 @@ final class ProgressViewController: UIViewController {
     private var chartBarAnimator: UIViewPropertyAnimator?
     private var chartFadeAnimator: UIViewPropertyAnimator?
     private var chartLeavingViews: [UIView] = []
+    private var endChartProbe: (() -> Void)?
     private var showAllExercises = false
     private var exerciseQuery = ""
 
@@ -179,6 +180,8 @@ final class ProgressViewController: UIViewController {
         guard !Motion.isReduced, !chartBars.isEmpty else { refreshChart(animated: true); return }
 
         // Interrupt any in-flight morph cleanly so rapid tab taps never stack animations or drop frames.
+        endChartProbe?() // a stopped animation never reports its end
+        endChartProbe = nil
         chartBarAnimator?.stopAnimation(true)
         chartBarAnimator = nil
         chartFadeAnimator?.stopAnimation(true)
@@ -223,7 +226,7 @@ final class ProgressViewController: UIViewController {
         }
         chartLeavingViews = leaving.map(\.view)
 
-        let endProbe = MorphProbe.begin("progress-bars", in: chartHost)
+        endChartProbe = MorphProbe.begin("progress-bars", in: chartHost)
         chartFadeAnimator = Motion.fade(Motion.fast) {
             leaving.forEach { $0.view.alpha = 0 }
         } completion: { [weak self] in
@@ -243,7 +246,8 @@ final class ProgressViewController: UIViewController {
         } late: {
             words.forEach { $0.alpha = 1 }
         } completion: { [weak self] in
-            endProbe()
+            self?.endChartProbe?()
+            self?.endChartProbe = nil
             self?.chartBarAnimator = nil
         }
     }
