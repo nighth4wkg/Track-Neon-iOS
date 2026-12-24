@@ -32,7 +32,6 @@ final class ProgressViewController: UIViewController {
     private var chartBarAnimator: UIViewPropertyAnimator?
     private var chartFadeAnimator: UIViewPropertyAnimator?
     private var chartLeavingViews: [UIView] = []
-    private var endChartProbe: (() -> Void)?
     private var showAllExercises = false
     private var exerciseQuery = ""
 
@@ -176,12 +175,9 @@ final class ProgressViewController: UIViewController {
     /// Same days, another measure: each bar grows or shrinks on the GPU (transform only, zero Auto Layout
     /// inside the animation) while words fade over. Interruptible mid-flight on rapid taps.
     private func morphChart() {
-        MorphProbe.markTap("progress-bars")
         guard !Motion.isReduced, !chartBars.isEmpty else { refreshChart(animated: true); return }
 
         // Interrupt any in-flight morph cleanly so rapid tab taps never stack animations or drop frames.
-        endChartProbe?() // a stopped animation never reports its end
-        endChartProbe = nil
         chartBarAnimator?.stopAnimation(true)
         chartBarAnimator = nil
         chartFadeAnimator?.stopAnimation(true)
@@ -226,7 +222,6 @@ final class ProgressViewController: UIViewController {
         }
         chartLeavingViews = leaving.map(\.view)
 
-        endChartProbe = MorphProbe.begin("progress-bars", in: chartHost)
         chartFadeAnimator = Motion.fade(Motion.fast) {
             leaving.forEach { $0.view.alpha = 0 }
         } completion: { [weak self] in
@@ -246,8 +241,6 @@ final class ProgressViewController: UIViewController {
         } late: {
             words.forEach { $0.alpha = 1 }
         } completion: { [weak self] in
-            self?.endChartProbe?()
-            self?.endChartProbe = nil
             self?.chartBarAnimator = nil
         }
     }

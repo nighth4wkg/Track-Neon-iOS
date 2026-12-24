@@ -283,7 +283,6 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
 
     /// Becomes the sheet that `openNext` presents from `topMostPresenter`: the card stays and changes into it.
     func turnInto(_ openNext: @escaping () -> Void) {
-        MorphProbe.markTap("sheet-handoff")
         guard let handoff = SheetHandoff(self) else { dismissQuickly(completion: openNext); return }
         // UIKit holds on to a closed sheet for a moment, so this one stays below instead of making the next one wait.
         hasTurned = true
@@ -499,9 +498,7 @@ private final class SheetTransitionAnimator: NSObject, UIViewControllerAnimatedT
             container.addSubview(vc.view)
             vc.view.layoutIfNeeded()
             if let handoff = (vc.presentationController as? TrackSheetPresentationController)?.handoff {
-                let endProbe = MorphProbe.begin("sheet-handoff", in: container)
                 handoff.morph(into: vc) {
-                    endProbe()
                     ToastManager.shared.updateSheetTop(vc.surface.frame.minY)
                     ctx.completeTransition(!ctx.transitionWasCancelled)
                 }
@@ -513,14 +510,12 @@ private final class SheetTransitionAnimator: NSObject, UIViewControllerAnimatedT
             words.forEach { $0.alpha = 0 }
             flight?.goHome()
             vc.surface.transform = CGAffineTransform(translationX: 0, y: h)
-            let endProbe = flight != nil ? MorphProbe.begin("badge-open", in: container) : nil
             Motion.animate(duration, lateFrom: 0.5) {
                 vc.surface.transform = .identity
                 flight?.goToSheet()
             } late: {
                 words.forEach { $0.alpha = 1 }
             } completion: {
-                endProbe?()
                 flight?.land()
                 ToastManager.shared.updateSheetTop(vc.surface.frame.minY)
                 ctx.completeTransition(!ctx.transitionWasCancelled)
@@ -532,12 +527,10 @@ private final class SheetTransitionAnimator: NSObject, UIViewControllerAnimatedT
                 let words = vc.wordsAroundHero
                 Motion.fade(min(duration, Motion.fast / 4)) { words.forEach { $0.alpha = 0 } }
             }
-            let endProbe = flight != nil ? MorphProbe.begin("badge-close", in: container) : nil
             Motion.animate(duration) {
                 vc.surface.transform = CGAffineTransform(translationX: 0, y: h)
                 flight?.goHome()
             } completion: {
-                endProbe?()
                 vc.heroSource?.alpha = 1
                 flight?.land()
                 vc.view.removeFromSuperview()
