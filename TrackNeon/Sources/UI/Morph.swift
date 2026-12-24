@@ -128,3 +128,117 @@ struct CardLift {
         self.frame = frame
     }
 }
+
+/// Lightweight on-device frame profiler for morph animations.
+/// Measures real tap-to-start stall, tap-to-first-frame latency, and missed vsyncs at the phone's native Hz.
+@MainActor
+final class MorphProbe {
+    struct Sample {
+        let name: String
+        let hz: Int
+        let tapToStartMs: Double
+        let tapToFirstFrameMs: Double
+        let frames: Int
+        let missed: Int
+        let worstMs: Double
+        let totalMs: Double
+    }
+
+    private(set) static var samples: [Sample] = []
+    private static var pendingTap: [String: CFTimeInterval] = [:]
+
+    private let name: String
+    private let hz: Int
+    private let tapTime: CFTimeInterval
+    private let startTime: CFTimeInterval
+    private var link: CADisplayLink?
+    private var firstFrameTime: CFTimeInterval?
+    private var lastFrameTime: CFTimeInterval?
+    private var frames = 0
+    private var missed = 0
+    private var worstMs: Double = 0
+    private var finished = false
+
+    static func markTap(_ name: String) {
+        pendingTap[name] = CACurrentMediaTime()
+    }
+
+    static func begin(_ name: String, in view: UIView?) -> () -> Void {
+        let now = CACurrentMediaTime()
+        let tap = pendingTap.removeValue(forKey: name) ?? now
+        let hz = view?.window?.screen.maximumFramesPerSecond ?? UIScreen.main.maximumFramesPerSecond
+        let probe = MorphProbe(name: name, hz: max(60, hz), tapTime: tap, startTime: now)
+        probe.start()
+        return { [probe] in probe.finish() }
+    }
+
+    static func reset() {
+        samples.removeAll()
+        pendingTap.removeAll()
+    }
+
+    static func reportMarkdown() -> String {
+        guard !samples.isEmpty else { return "No morphs recorded yet. Trigger each morph first, then tap Copy morph timings." }
+        var lines = [
+            "| Morph | Hz | Tap→Anim | Tap→Frame1 | Frames | Missed | Worst | Total |",
+            "| --- | --- | --- | --- | --- | --- | --- | --- |",
+        ]
+        for s in samples {
+            lines.append(String(
+                format: "| %@ | %d | %.1f ms | %.1f ms | %d | %d | %.1f ms | %.0f ms |",
+                s.name, s.hz, s.tapToStartMs, s.tapToFirstFrameMs, s.frames, s.missed, s.worstMs, s.totalMs
+            ))
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    private init(name: String, hz: Int, tapTime: CFTimeInterval, startTime: CFTimeInterval) {
+        self.name = name
+        self.hz = hz
+        self.tapTime = tapTime
+        self.startTime = startTime
+    }
+
+    private func start() {
+        let dl = CADisplayLink(target: self, selector: #selector(tick(_:)))
+        let rate = Float(hz)
+        dl.preferredFrameRateRange = CAFrameRateRange(minimum: rate, maximum: rate, preferred: rate)
+        dl.add(to: .main, forMode: .common)
+        link = dl
+    }
+
+    @objc private func tick(_ dl: CADisplayLink) {
+        let now = CACurrentMediaTime()
+        if firstFrameTime == nil { firstFrameTime = now }
+        if let prev = lastFrameTime {
+            let dtMs = (now - prev) * 1000.0
+            let budgetMs = 1000.0 / Double(hz)
+            if dtMs > worstMs { worstMs = dtMs }
+            if dtMs > budgetMs * 1.5 {
+                missed += max(1, Int((dtMs / budgetMs).rounded()) - 1)
+            }
+        }
+        lastFrameTime = now
+        frames += 1
+    }
+
+    private func finish() {
+        guard !finished else { return }
+        finished = true
+        link?.invalidate()
+        link = nil
+        let end = CACurrentMediaTime()
+        let first = firstFrameTime ?? end
+        Self.samples.append(Sample(
+            name: name,
+            hz: hz,
+            tapToStartMs: max(0, (startTime - tapTime) * 1000.0),
+            tapToFirstFrameMs: max(0, (first - tapTime) * 1000.0),
+            frames: frames,
+            missed: missed,
+            worstMs: worstMs,
+            totalMs: max(0, (end - tapTime) * 1000.0)
+        ))
+        if Self.samples.count > 40 { Self.samples.removeFirst(Self.samples.count - 40) }
+    }
+}

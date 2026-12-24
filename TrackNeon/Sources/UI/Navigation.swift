@@ -264,11 +264,13 @@ private final class CardTransitionAnimator: NSObject, UIViewControllerAnimatedTr
         }
 
         let opening = lift != nil
+        let endProbe = MorphProbe.begin(opening ? "home-card-open" : "home-card-close", in: container)
         Motion.animate(Motion.travel, lateFrom: opening ? 0.2 : 0.3) {
             show(open: opening)
         } late: {
             if opening { page.alpha = 1 } else { paper.alpha = 0 } // the real card is right under it
         } completion: {
+            endProbe()
             page.mask = nil
             page.alpha = 1
             card?.alpha = 1

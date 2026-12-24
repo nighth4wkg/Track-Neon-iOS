@@ -171,6 +171,7 @@ final class ProgressViewController: UIViewController {
 
     /// Same days, another measure: each bar grows or shrinks to its new height while the words fade over.
     private func morphChart() {
+        MorphProbe.markTap("progress-bars")
         guard !Motion.isReduced, !chartBars.isEmpty else { refreshChart(animated: true); return }
         let old = chartBars
         let oldHeights = old.mapValues { ($0.view.layer.presentation() ?? $0.view.layer).bounds.height }
@@ -205,12 +206,15 @@ final class ProgressViewController: UIViewController {
         } completion: {
             leaving.forEach { $0.view.removeFromSuperview() }
         }
+        let endProbe = MorphProbe.begin("progress-bars", in: chartHost)
         Motion.animate(Motion.travel, lateFrom: 0.4) {
             for (i, bar) in bars { bar.height.constant = heights[i] ?? 0 }
             ride(on: heights)
             self.chartHost.layoutIfNeeded()
         } late: {
             words.forEach { $0.alpha = 1 }
+        } completion: {
+            endProbe()
         }
     }
 

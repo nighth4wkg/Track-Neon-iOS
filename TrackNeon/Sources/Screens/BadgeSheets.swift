@@ -76,6 +76,7 @@ final class BadgeSheetController: TrackSheetController {
         self.count = count
         super.init(title: item.quest.title, subtitle: item.quest.description)
         heroSource = medal
+        MorphProbe.markTap("badge-open")
     }
 
     required init?(coder: NSCoder) { fatalError() }

@@ -432,6 +432,16 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
             }
         }, for: .touchUpInside)
         contactCard.addRow(contactRow)
+        let probeRow = ListRowButton(title: "Copy morph timings", subtitle: "\(MorphProbe.samples.count) recorded", value: "Copy", minHeight: Tokens.Size.rowControl)
+        probeRow.addAction(UIAction { [weak probeRow] _ in
+            UIPasteboard.general.string = MorphProbe.reportMarkdown()
+            Haptics.tap()
+            probeRow?.valueLabel.text = "Copied"
+            DispatchQueue.main.asyncAfter(deadline: .now() + Tokens.Size.copyResetDelay) { [weak probeRow] in
+                probeRow?.valueLabel.text = "Copy"
+            }
+        }, for: .touchUpInside)
+        contactCard.addRow(probeRow)
         contentStack.addArrangedSubview(contactCard)
     }
 

@@ -244,13 +244,15 @@ final class TodayViewController: UIViewController {
     }
 
     private func toggleArranging() {
+        MorphProbe.markTap("arrange-icon")
         arranging.toggle()
         armedSplitId = nil
+        let doneProbe = MorphProbe.begin("arrange-icon", in: view)
         Motion.glideList(in: scrollView, views: { stack.arrangedSubviews }) { render() }
         if let icon = arrangeIcon { arrangeBtn.changeSymbol(to: icon) }
         let marks = rowMarks
         marks.forEach { $0.alpha = 0 }
-        Motion.fade(Motion.fast) { marks.forEach { $0.alpha = 1 } }
+        Motion.fade(Motion.fast) { marks.forEach { $0.alpha = 1 } } completion: { doneProbe() }
     }
 
     private func makeUpNextCard(data: Training, nextSplit: Split?, weekDone: Int, goal: Int) -> UIView {
@@ -325,6 +327,7 @@ final class TodayViewController: UIViewController {
             let btnBox = UIView()
             let contBtn = PillButton(style: .primary, title: "Continue workout", icon: Tokens.symbol("play.fill", size: Tokens.IconSize.small))
             contBtn.addAction(UIAction { [weak self] _ in
+                MorphProbe.markTap("home-card-open")
                 self?.openWorkout(from: CardLift(self?.workoutCard))
             }, for: .touchUpInside)
             let discBtn = PillButton(style: .discard, title: "Discard workout", icon: Tokens.symbol("trash", size: Tokens.IconSize.small, weight: .bold))
@@ -606,6 +609,7 @@ final class TodayViewController: UIViewController {
     }
 
     private func startWorkout(_ split: Split) {
+        MorphProbe.markTap("home-card-open")
         do {
             let next = try TrainingEngine.startSession(TrackStore.shared.state, split: split)
             let lift = CardLift(workoutCard) // before the commit changes the card
