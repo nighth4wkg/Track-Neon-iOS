@@ -729,7 +729,7 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
             if self.exercises[at].was == trimmed { self.exercises[at].was = nil }
             self.render(animated: true)
         }
-        present(picker, animated: true)
+        topMostPresenter.present(picker, animated: true)
     }
 
     private func addExercise(_ name: String) {

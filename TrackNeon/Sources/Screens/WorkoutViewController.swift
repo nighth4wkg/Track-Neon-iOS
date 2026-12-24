@@ -50,10 +50,11 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
     private var sessionsRevision: Int = 0
     private var cachedSessionsRevision: Int = -1
     private var cachedHintContext: SuggestedSets.HintContext? = nil
-    private var cachedRecords: [String: Double] = [:]
+    private var cachedRecords: [String: Double]?
     private var cachedWeightSteps: [String: Double] = [:]
     private var cachedCalloutKey: String = ""
     private var cachedCalloutBaseline: Metrics.CalloutBaseline? = nil
+    private var deferHeavyCaches = true
 
     // Floating Jump button (wrapped in holder so press-alpha never fights fade-out)
     private let jumpHolder = UIView()
@@ -105,6 +106,13 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         syncRestFrom()
         render(animated: false)
         startTimer()
+        if deferHeavyCaches {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.deferHeavyCaches, !self.isExiting else { return }
+                self.deferHeavyCaches = false
+                self.render(animated: false)
+            }
+        }
     }
 
     override func viewDidLayoutSubviews() {
@@ -642,13 +650,16 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         if cachedSessionsRevision != sessionsRevision || cachedHintContext == nil {
             cachedSessionsRevision = sessionsRevision
             cachedHintContext = SuggestedSets.HintContext(sessions: data.sessions, splitId: workout.splitId)
-            cachedRecords = Dictionary(uniqueKeysWithValues: Metrics.personalRecords(data.sessions).map { (LiftDetection.shared.exerciseKey($0.name), $0.kg) })
             cachedWeightSteps = [:]
+            cachedRecords = nil
+        }
+        if !deferHeavyCaches && cachedRecords == nil {
+            cachedRecords = Dictionary(uniqueKeysWithValues: Metrics.personalRecords(data.sessions).map { (LiftDetection.shared.exerciseKey($0.name), $0.kg) })
         }
 
         let liftsKey = (data.settings.lifts ?? [:]).sorted(by: { $0.key < $1.key }).map { "\($0.key)=\($0.value)" }.joined(separator: ",")
         let calloutKey = "\(sessionsRevision)|\(data.settings.bodyweight ?? -1)|\(liftsKey)"
-        if cachedCalloutKey != calloutKey || cachedCalloutBaseline == nil {
+        if !deferHeavyCaches && (cachedCalloutKey != calloutKey || cachedCalloutBaseline == nil) {
             cachedCalloutKey = calloutKey
             cachedCalloutBaseline = Metrics.CalloutBaseline(
                 sessions: data.sessions,
@@ -658,8 +669,8 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         }
 
         let hintCtx = cachedHintContext!
-        let records = cachedRecords
-        let calloutBaseline = cachedCalloutBaseline!
+        let records = cachedRecords ?? [:]
+        let calloutBaseline = cachedCalloutBaseline
 
         func lastExercise(for ex: Exercise) -> Exercise? {
             hintCtx.lastExercise(for: ex)
@@ -770,7 +781,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             let setupNote = data.settings.notes?[LiftDetection.shared.exerciseKey(ex.name)] ?? data.settings.notes?[LiftDetection.shared.nameKey(ex.name)]
 
             var callout: String?
-            if isExpanded, let nextIdx = ex.sets.firstIndex(where: { !$0.done }) {
+            if isExpanded, let baseline = calloutBaseline, let nextIdx = ex.sets.firstIndex(where: { !$0.done }) {
                 let nextSet = ex.sets[nextIdx]
                 let hint = suggested(for: ex, at: nextIdx)
                 let candKg = nextSet.kg ?? hint?.kg
@@ -784,7 +795,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                     unit: unit,
                     bodyweightKg: data.settings.bodyweight,
                     choices: data.settings.lifts ?? [:],
-                    baseline: calloutBaseline
+                    baseline: baseline
                 )
             }
 

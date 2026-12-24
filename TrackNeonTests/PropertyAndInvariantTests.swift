@@ -1594,18 +1594,43 @@ final class PropertyAndInvariantTests: XCTestCase {
         wait()
 
         let second = TrackSheetController(title: "Second")
-        first.turnInto { page.present(second, animated: true) }
+        var closesBeforeNext = 0
+        first.turnInto { closesBeforeNext = closes; page.topMostPresenter.present(second, animated: true) }
+        XCTAssertTrue(page.topMostPresenter === second, "The next pop-up starts in the same tap")
+        XCTAssertEqual(closesBeforeNext, 1, "The first has closed before the next one opens")
         wait()
-        XCTAssertTrue(page.presentedViewController === second)
+        XCTAssertTrue(page.topMostPresenter === second)
+        for view in sequence(first: second.surface as UIView, next: { $0.superview }) { XCTAssertFalse(view.isHidden, "The next pop-up shows") }
+        XCTAssertEqual(first.presentationController?.containerView?.isHidden, true, "The first one doesn't")
+        XCTAssertEqual(second.topFade.alpha, 0, "Nothing is dimmed before it scrolls")
         XCTAssertEqual(closes, 1)
         XCTAssertEqual(second.surface.alpha, 1)
         XCTAssertEqual(second.surface.transform, .identity)
-        XCTAssertEqual(subviews(GradientSurfaceView.self, in: win).filter { $0.bounds.width == second.surface.bounds.width && $0 !== second.surface }.count, 0, "The first card must be gone")
+        XCTAssertEqual(subviews(GradientSurfaceView.self, in: win).filter { $0.bounds.width == second.surface.bounds.width && $0 !== second.surface && $0 !== first.surface }.count, 0, "The flying card must be gone")
 
         second.turnInto {}
         wait()
         XCTAssertNil(page.presentedViewController)
         XCTAssertEqual(win.subviews.count, before, "With no next pop-up nothing may stay over the page")
+
+        // Two changes in a row, then closed as its X does: all of them go, and the page can open another at once.
+        let sheets = ["A", "B", "C"].map { TrackSheetController(title: $0) }
+        var gone: [Int] = []
+        for (i, sheet) in sheets.enumerated() { sheet.onDismissed = { gone.append(i) } }
+        page.present(sheets[0], animated: false)
+        wait()
+        sheets[0].turnInto { page.topMostPresenter.present(sheets[1], animated: true) }
+        wait()
+        sheets[1].turnInto { page.topMostPresenter.present(sheets[2], animated: true) }
+        wait()
+        let last = TrackSheetController(title: "Last")
+        sheets[2].dismiss(animated: true) { page.present(last, animated: false) }
+        wait()
+        XCTAssertEqual(gone, [0, 1, 2], "Each pop-up closes once, in order")
+        XCTAssertTrue(page.presentedViewController === last, "The page is free as soon as the last one has closed")
+        last.dismiss(animated: false)
+        wait()
+        XCTAssertEqual(win.subviews.count, before)
     }
 
     @MainActor
@@ -1688,7 +1713,15 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertEqual(page.view.alpha, 1)
         XCTAssertEqual(page.view.convert(page.view.bounds, to: nil), win.bounds)
 
+        TrackStore.shared.commit { s in
+            var n = s
+            n.active?.exercises[0].sets[0] = TrainingSet(kg: 80, reps: 8, rir: 1, done: true)
+            return n
+        }
         nav.popViewController(animated: true)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        let card = try XCTUnwrap(tabs.workoutCard)
+        XCTAssertTrue(subviews(UILabel.self, in: card).contains { $0.text == "1 of 1 set done" }, "The card is right while the page still shrinks into it")
         wait()
         XCTAssertTrue(nav.topViewController === tabs)
         XCTAssertNil(page.view.window)

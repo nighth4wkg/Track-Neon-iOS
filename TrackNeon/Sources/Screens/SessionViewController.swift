@@ -354,7 +354,7 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
         share.addAction(UIAction { [weak self, weak sheet] _ in
             sheet?.turnInto {
                 guard let self else { return }
-                self.present(WorkoutShareSheetController(sessionId: self.sessionId), animated: true)
+                self.topMostPresenter.present(WorkoutShareSheetController(sessionId: self.sessionId), animated: true)
             }
         }, for: .touchUpInside)
         card.addRow(share)
