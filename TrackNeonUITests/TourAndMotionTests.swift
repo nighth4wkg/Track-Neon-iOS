@@ -722,7 +722,7 @@ final class TourAndMotionTests: XCTestCase {
 
         let letsGo = app.buttons["Let’s go"]
         step("Tap Rank to see your muscles", "tut-10-progress", tap: app.buttons["Rank"]) { letsGo.exists }
-        back(from: "Every muscle earns a rank", to: "Tap Rank to see your muscles", "tut-11-back")
+        back(from: "Tap Let’s go", to: "Tap Rank to see your muscles", "tut-11-back")
         step("Tap Rank to see your muscles", "tut-11-rank-again", tap: app.buttons["Rank"]) { letsGo.exists }
         explains("Every muscle earns a rank", "tut-11-rank", then: "Tap Let’s go")
         step("Tap Let’s go", "tut-12-lets-go", tap: letsGo) { !letsGo.exists }
