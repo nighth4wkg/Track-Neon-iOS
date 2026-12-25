@@ -148,6 +148,8 @@ struct Session: Codable, Equatable, Identifiable {
     var from: ImportApp?
     /// A past workout done again: it never changes the split. Only on the workout under way.
     var repeats: Bool?
+    /// When the last set was ticked, so a workout left open doesn't count the hours after it. Only on the workout under way.
+    var lastLoggedAt: Int64?
 
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
@@ -164,10 +166,11 @@ struct Session: Codable, Equatable, Identifiable {
         try c.encodeIfPresent(notes, forKey: .notes)
         try c.encodeIfPresent(from, forKey: .from)
         try c.encodeIfPresent(repeats, forKey: .repeats)
+        try c.encodeIfPresent(lastLoggedAt, forKey: .lastLoggedAt)
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, splitId, name, exercises, startedAt, finishedAt, xpEarned, xpBase, xpBonus, questAwards, notes, from, repeats
+        case id, splitId, name, exercises, startedAt, finishedAt, xpEarned, xpBase, xpBonus, questAwards, notes, from, repeats, lastLoggedAt
     }
 }
 

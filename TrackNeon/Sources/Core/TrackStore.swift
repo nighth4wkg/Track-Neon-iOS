@@ -310,7 +310,7 @@ final class TrackStore {
 
     func commit(_ update: (Training) -> Training) {
         let current = state
-        var updated = update(current)
+        var updated = TrainingEngine.stampLogged(update(current), after: current)
         updated.editedAt = nowMs()
         let finished = current.active != nil && updated.active == nil && updated.sessions.first?.id == current.active?.id
         let synced: Training

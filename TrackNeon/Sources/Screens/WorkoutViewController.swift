@@ -1277,7 +1277,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                 action: "Finish",
                 cancel: "Keep going"
             ) { [weak self] yes in
-                if yes { self?.commitFinish() }
+                if yes { self?.askAboutSplit() }
             }
         case .finish where alwaysAsk:
             presentAsk(
@@ -1287,10 +1287,25 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                 action: "Finish",
                 cancel: "Keep going"
             ) { [weak self] yes in
-                if yes { self?.commitFinish() }
+                if yes { self?.askAboutSplit() }
             }
         case .finish:
-            commitFinish()
+            askAboutSplit()
+        }
+    }
+
+    /// Exercises added or removed today may be meant for every time, or only for today.
+    private func askAboutSplit() {
+        guard TrainingEngine.splitListChanged(TrackStore.shared.state), let active = TrackStore.shared.state.active else { return commitFinish() }
+        presentAsk(
+            from: self,
+            title: "Update \(active.name) too?",
+            message: "You added or removed exercises. Past workouts and notes stay.",
+            action: "Update split",
+            cancel: "Only this workout"
+        ) { [weak self] yes in
+            if !yes { TrackStore.shared.commit(TrainingEngine.keepSplitList) }
+            self?.commitFinish()
         }
     }
 

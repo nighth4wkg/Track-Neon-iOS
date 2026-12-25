@@ -195,6 +195,102 @@ final class DataRulesTests: XCTestCase {
         XCTAssertNil(try TrainingEngine.finishSession(again).sessions[0].repeats, "Only the running workout needs to know")
     }
 
+    // MARK: - Exercises added or removed today
+
+    /// Back day with leg press removed and calf raise added while training.
+    private func changedDay() throws -> Training {
+        var state = backDay()
+        state.splits[0].exercises.append(Exercise(id: "press", name: "Leg press", sets: [TrainingSet()]))
+        state = try TrainingEngine.startSession(state, split: state.splits[0], now: start)
+        XCTAssertFalse(TrainingEngine.splitListChanged(state))
+        state.active!.exercises.removeAll { $0.id == "press" }
+        state.active!.exercises.append(Exercise(id: "calf", name: "Calf raise", sets: [TrainingSet()]))
+        return state
+    }
+
+    func testOnlyThisWorkoutKeepsTheSplitsList() throws {
+        var state = try changedDay()
+        state.active!.exercises[0].sets.append(TrainingSet())
+        XCTAssertTrue(TrainingEngine.splitListChanged(state))
+        let kept = TrainingEngine.keepSplitList(state)
+        XCTAssertEqual(kept.splits[0].exercises.map(\.name), [back, "Leg press"])
+        XCTAssertEqual(kept.splits[0].exercises[0].sets.count, state.active!.exercises[0].sets.count, "A set count still carries over")
+        XCTAssertEqual(TrainingEngine.syncRoutine(kept).splits, kept.splits, "Finishing leaves it alone")
+        XCTAssertEqual(TrainingEngine.syncRoutine(state).splits[0].exercises.map(\.name), [back, "Calf raise"], "Update split")
+    }
+
+    func testASwapOrANewOrderAsksNothing() throws {
+        var state = try TrainingEngine.startSession(backDay(), split: backDay().splits[0], now: start)
+        state.active!.exercises[0].sets[0] = TrainingSet(kg: 60, reps: 12, rir: 1, done: true)
+        state = swapped(state, to: sldl)
+        XCTAssertGreaterThan(state.active!.exercises.count, 1, "The done set stays under its own name")
+        XCTAssertFalse(TrainingEngine.splitListChanged(state))
+    }
+
+    func testARemovedLiftKeepsItsHistory() throws {
+        var state = backDay()
+        state.splits[0].exercises = [Exercise(id: "press", name: "Leg press", sets: [TrainingSet()])]
+        state.splits[0].exercises.append(Exercise(id: "again", name: back, sets: [TrainingSet()]))
+        let next = try TrainingEngine.startSession(state, split: state.splits[0])
+        XCTAssertEqual(last(next, at: 1), 60, "Added back later, it knows last time")
+    }
+
+    // MARK: - A workout left open
+
+    private let hour: Int64 = 3_600_000
+
+    /// A workout begun at `start`, with its one set ticked `ticked` ms later.
+    private func leftOpen(ticked: Int64?) throws -> Training {
+        let began = try TrainingEngine.startSession(backDay(), split: backDay().splits[0], now: start)
+        guard let ticked else { return began }
+        var state = began
+        state.active!.exercises[0].sets[0] = TrainingSet(kg: 60, reps: 12, rir: 1, done: true)
+        return TrainingEngine.stampLogged(state, after: began, now: start + ticked)
+    }
+
+    func testAForgottenWorkoutEndsAtItsLastSet() throws {
+        let state = try leftOpen(ticked: hour)
+        XCTAssertNil(TrainingEngine.finishForgotten(state, now: start + 5 * hour - 1))
+        let saved = try XCTUnwrap(TrainingEngine.finishForgotten(state, now: start + 14 * hour))
+        XCTAssertNil(saved.active)
+        XCTAssertEqual(saved.sessions[0].finishedAt, start + hour)
+        XCTAssertNil(saved.sessions[0].lastLoggedAt, "Only the running workout needs to know")
+    }
+
+    func testALongWorkoutStillGoingStaysOpen() throws {
+        let state = try leftOpen(ticked: 5 * hour)
+        XCTAssertNil(TrainingEngine.finishForgotten(state, now: start + 6 * hour - 1))
+        XCTAssertNotNil(TrainingEngine.finishForgotten(state, now: start + 6 * hour))
+    }
+
+    func testAForgottenWorkoutWithNoSetStaysOpen() throws {
+        var state = try leftOpen(ticked: nil)
+        state.editedAt = start
+        XCTAssertNil(TrainingEngine.finishForgotten(state, now: start + 14 * hour))
+    }
+
+    func testAWorkoutBegunBeforeTheUpdateEndsAtItsLastChange() throws {
+        var state = try leftOpen(ticked: hour)
+        state.active!.lastLoggedAt = nil
+        state.editedAt = start + 2 * hour
+        XCTAssertEqual(TrainingEngine.finishForgotten(state, now: start + 14 * hour)?.sessions[0].finishedAt, start + 2 * hour)
+    }
+
+    func testFinishingSoonAfterTheLastSetEndsNow() throws {
+        let state = try leftOpen(ticked: hour)
+        XCTAssertEqual(try TrainingEngine.finishSession(state, now: start + hour + 60_000).sessions[0].finishedAt, start + hour + 60_000)
+        XCTAssertEqual(try TrainingEngine.finishSession(state, now: start + 4 * hour).sessions[0].finishedAt, start + hour, "Finish tapped hours late")
+    }
+
+    func testTheLastSetsTimeSurvivesARestart() throws {
+        let state = try leftOpen(ticked: hour)
+        let back = try JSONDecoder().decode(Training.self, from: JSONEncoder().encode(state))
+        XCTAssertEqual(back.active?.lastLoggedAt, start + hour)
+        var unticked = state
+        unticked.active!.exercises[0].sets[0].done = false
+        XCTAssertEqual(TrainingEngine.stampLogged(unticked, after: state, now: start + 9 * hour).active?.lastLoggedAt, start + hour)
+    }
+
     // MARK: - On an assisted lift the weight is help, so less of it is better
 
     private let assisted = "Assisted pull-up"

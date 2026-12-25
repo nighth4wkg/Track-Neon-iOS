@@ -1,6 +1,30 @@
 import Foundation
 import UserNotifications
 
+/// Asks, hours in, about a workout that is still open. Waits only while the app is away; permission comes with the rest alert.
+@MainActor
+enum WorkoutAlert {
+    private static let id = "track.neon.workout"
+
+    static func schedule() {
+        guard !TrackStore.shared.isDemoMode, let active = TrackStore.shared.state.active else { return }
+        let seconds = Double(active.startedAt + TrainingEngine.remindAfterMs - nowMs()) / 1000
+        guard seconds > 0 else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Still training?"
+        content.body = "\(active.name) is still open. If you’ve stopped, Track saves your logged sets."
+        content.sound = .default
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false)
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+    }
+
+    static func cancel() {
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [id])
+        center.removeDeliveredNotifications(withIdentifiers: [id])
+    }
+}
+
 /// Schedules a time-sensitive local notification when the rest timer finishes so it alerts even when locked.
 @MainActor
 enum RestAlert {
