@@ -2,6 +2,8 @@ import XCTest
 
 final class TourAndMotionTests: XCTestCase {
     private let shotDir = URL(fileURLWithPath: "/tmp/track-neon-shots")
+    /// For what must appear. A slow Mac needs more than 2 s to show a typed word; waiting ends as soon as it is there.
+    private let patience: TimeInterval = 10
 
     override func setUpWithError() throws {
         continueAfterFailure = true
@@ -17,8 +19,8 @@ final class TourAndMotionTests: XCTestCase {
         try? shot.pngRepresentation.write(to: shotDir.appendingPathComponent("\(name).png"))
     }
 
-    private func tap(_ el: XCUIElement, wait: TimeInterval = 2.5, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(el.waitForExistence(timeout: wait), "Expected element to exist: \(el)", file: file, line: line)
+    private func tap(_ el: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(el.waitForExistence(timeout: patience), "Expected element to exist: \(el)", file: file, line: line)
         if el.exists {
             el.tap()
             usleep(700_000)
@@ -37,13 +39,13 @@ final class TourAndMotionTests: XCTestCase {
     /// Swipes a row left, takes its picture, swipes it back, and says where its bin was.
     private func swipedBin(_ app: XCUIApplication, row: String, bin: String, shot: String, file: StaticString = #filePath, line: UInt = #line) -> CGFloat {
         let text = app.descendants(matching: .any)[row].firstMatch
-        XCTAssertTrue(text.waitForExistence(timeout: 2.5), "No row \(row)", file: file, line: line)
+        XCTAssertTrue(text.waitForExistence(timeout: patience), "No row \(row)", file: file, line: line)
         let y = text.frame.midY / app.frame.height
         let left = app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: y))
         let right = app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: y))
         right.press(forDuration: 0.05, thenDragTo: left)
         let button = app.buttons[bin].firstMatch
-        XCTAssertTrue(button.waitForExistence(timeout: 2.0), "A swipe must show the bin", file: file, line: line)
+        XCTAssertTrue(button.waitForExistence(timeout: patience), "A swipe must show the bin", file: file, line: line)
         usleep(700_000)
         snap(shot)
         let x = button.frame.midX
@@ -201,7 +203,7 @@ final class TourAndMotionTests: XCTestCase {
 
         let repsField = app.textFields["Reps, set 1"]
         tap(repsField)
-        XCTAssertTrue(app.buttons["Next"].waitForExistence(timeout: 2.0), "Next button must appear above keypad in Edit Workout")
+        XCTAssertTrue(app.buttons["Next"].waitForExistence(timeout: patience), "Next button must appear above keypad in Edit Workout")
         XCTAssertTrue(app.buttons["Done"].exists, "Done button must appear above keypad in Edit Workout")
         snap("batch-edit-kb-bar")
 
@@ -213,7 +215,7 @@ final class TourAndMotionTests: XCTestCase {
         try XCTUnwrap(other, "Second exercise must be visible").tap()
         usleep(700_000)
         tap(app.buttons["Save"])
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 2.0), "Save must put the cursor in the empty box")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: patience), "Save must put the cursor in the empty box")
         usleep(900_000)
         XCTAssertTrue(repsField.isHittable, "The empty box must be on screen")
         XCTAssertLessThan(repsField.frame.maxY, app.keyboards.firstMatch.frame.minY, "The empty box must sit above the keyboard")
@@ -226,7 +228,7 @@ final class TourAndMotionTests: XCTestCase {
         continueAfterFailure = false
         let app = launchDemo(extraArgs: ["-shotImportDone"])
 
-        XCTAssertTrue(app.staticTexts["Unlock your ranks"].waitForExistence(timeout: 3.0), "Imported sheet without bodyweight must show Unlock your ranks")
+        XCTAssertTrue(app.staticTexts["Unlock your ranks"].waitForExistence(timeout: patience), "Imported sheet without bodyweight must show Unlock your ranks")
         snap("import-done-no-bw")
 
         let bwField = app.textFields["Bodyweight in kg"]
@@ -236,21 +238,21 @@ final class TourAndMotionTests: XCTestCase {
         let saveBtn = app.buttons["Save"]
         XCTAssertFalse(app.staticTexts["Not valid. 20 to 400 kg"].exists, "Typing '7' must not flash low-weight error")
         XCTAssertTrue(bwField.isHittable, "Bodyweight field must remain visible after typing '7'")
-        XCTAssertTrue(saveBtn.waitForExistence(timeout: 2.0) && saveBtn.isHittable, "Save button must remain visible after typing '7'")
+        XCTAssertTrue(saveBtn.waitForExistence(timeout: patience) && saveBtn.isHittable, "Save button must remain visible after typing '7'")
         XCTAssertLessThanOrEqual(saveBtn.frame.maxY, app.keyboards.firstMatch.frame.minY, "Save button must sit completely above the keyboard")
         snap("import-done-after-7")
 
         bwField.typeText("6")
         usleep(400_000)
         XCTAssertTrue(bwField.isHittable, "Bodyweight field must remain visible with keyboard open")
-        XCTAssertTrue(saveBtn.waitForExistence(timeout: 2.0) && saveBtn.isHittable, "Save button must remain visible with keyboard open")
+        XCTAssertTrue(saveBtn.waitForExistence(timeout: patience) && saveBtn.isHittable, "Save button must remain visible with keyboard open")
         XCTAssertLessThanOrEqual(saveBtn.frame.maxY, app.keyboards.firstMatch.frame.minY, "Save button must sit completely above the keyboard")
         snap("import-done-typing-bw")
 
         tap(saveBtn)
 
-        XCTAssertTrue(app.staticTexts["Your rank"].waitForExistence(timeout: 3.0), "Imported sheet must reveal Your rank after saving bodyweight")
-        XCTAssertTrue(app.buttons["See your Rank"].waitForExistence(timeout: 2.0), "See your Rank button must appear after saving bodyweight")
+        XCTAssertTrue(app.staticTexts["Your rank"].waitForExistence(timeout: patience), "Imported sheet must reveal Your rank after saving bodyweight")
+        XCTAssertTrue(app.buttons["See your Rank"].waitForExistence(timeout: patience), "See your Rank button must appear after saving bodyweight")
         XCTAssertEqual(app.keyboards.count, 0, "Keyboard must be dismissed after saving bodyweight")
         snap("import-done-with-rank")
     }
@@ -287,7 +289,7 @@ final class TourAndMotionTests: XCTestCase {
         tap(app.buttons["Bench Press options"])
         tap(app.buttons["Setup note"])
         let noteField = app.textFields["Seat 4 · Wrist cuff · 1s pause"]
-        XCTAssertTrue(noteField.waitForExistence(timeout: 2.0))
+        XCTAssertTrue(noteField.waitForExistence(timeout: patience))
         if app.keyboards.count == 0 { tap(noteField) }
         usleep(400_000)
         XCTAssertTrue(noteField.isHittable, "Setup note field must be visible above keyboard")
@@ -300,7 +302,7 @@ final class TourAndMotionTests: XCTestCase {
         let save = app.buttons[button].firstMatch
         let before = [field.frame, save.frame]
         field.typeText(text)
-        XCTAssertTrue(app.staticTexts["Not valid. \(problem)"].waitForExistence(timeout: 2.0), "The line must say: \(problem)", file: file, line: line)
+        XCTAssertTrue(app.staticTexts["Not valid. \(problem)"].waitForExistence(timeout: patience), "The line must say: \(problem)", file: file, line: line)
         usleep(400_000)
         XCTAssertEqual([field.frame, save.frame], before, "Nothing may move", file: file, line: line)
         XCTAssertGreaterThan(save.frame.minY - field.frame.maxY, 7, "The button keeps clear of the box", file: file, line: line)
@@ -334,7 +336,7 @@ final class TourAndMotionTests: XCTestCase {
         clear(splitName)
         let place = splitName.frame
         splitName.typeText("Pull")
-        XCTAssertTrue(app.staticTexts["Not valid. Name already in use"].waitForExistence(timeout: 2.0))
+        XCTAssertTrue(app.staticTexts["Not valid. Name already in use"].waitForExistence(timeout: patience))
         XCTAssertEqual(splitName.frame, place, "Nothing may move")
         snap("wrong-split-name")
         clear(splitName)
@@ -345,7 +347,7 @@ final class TourAndMotionTests: XCTestCase {
         // 3. The Last time card opens that workout
         if app.buttons["Done"].firstMatch.exists { tap(app.buttons["Done"].firstMatch) }
         tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Last time'")).firstMatch)
-        XCTAssertTrue(app.buttons["Workout options"].waitForExistence(timeout: 2.0), "The card opens the saved workout")
+        XCTAssertTrue(app.buttons["Workout options"].waitForExistence(timeout: patience), "The card opens the saved workout")
         snap("split-last-time")
         tap(app.buttons["Back to split"])
 
@@ -382,7 +384,7 @@ final class TourAndMotionTests: XCTestCase {
         tap(app.buttons["History"])
         tap(app.buttons["Previous month"])
         tap(app.buttons.matching(NSPredicate(format: "label ENDSWITH ' recap'")).firstMatch)
-        XCTAssertTrue(app.staticTexts["Time"].waitForExistence(timeout: 2.0))
+        XCTAssertTrue(app.staticTexts["Time"].waitForExistence(timeout: patience))
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS ', 25'")).firstMatch.exists)
         snap("recap-thai-phone")
     }
@@ -393,14 +395,14 @@ final class TourAndMotionTests: XCTestCase {
 
         // 1. A plain rep record (demo suggests 75 kg × 10 > prior 75 × 9) shows no callout
         tap(app.buttons["Start workout"].firstMatch)
-        XCTAssertTrue(app.buttons["Mark set 1 done"].firstMatch.waitForExistence(timeout: 3.0))
+        XCTAssertTrue(app.buttons["Mark set 1 done"].firstMatch.waitForExistence(timeout: patience))
         XCTAssertFalse(app.staticTexts["midSetCallout"].exists, "Only a new rank may show a callout")
         snap("batch-midset-callout")
 
         // 2. Finish early confirmation sheet after ticking 1 set
         tap(app.buttons["Mark set 1 done"].firstMatch)
         tap(app.buttons["Finish"].firstMatch)
-        XCTAssertTrue(app.staticTexts["Finish with 1 of 15 sets?"].waitForExistence(timeout: 2.0), "Finish early prompt must show logged/planned set count")
+        XCTAssertTrue(app.staticTexts["Finish with 1 of 15 sets?"].waitForExistence(timeout: patience), "Finish early prompt must show logged/planned set count")
         XCTAssertTrue(app.buttons["Keep going"].exists, "Finish early prompt must include Keep going button")
         snap("batch-finish-early")
         tap(app.buttons["Keep going"])
@@ -411,10 +413,10 @@ final class TourAndMotionTests: XCTestCase {
         continueAfterFailure = false
         let app = launchDemo(extraArgs: ["-shotAddExercise20"])
         let addedTitle = app.staticTexts["Cable fly"]
-        XCTAssertTrue(addedTitle.waitForExistence(timeout: 3.0), "Added 21st exercise must exist")
+        XCTAssertTrue(addedTitle.waitForExistence(timeout: patience), "Added 21st exercise must exist")
         XCTAssertTrue(addedTitle.isHittable, "Added 21st exercise must be scrolled into view")
         let setDoneBtn = app.buttons["Mark set 1 done"].firstMatch
-        XCTAssertTrue(setDoneBtn.waitForExistence(timeout: 2.0) && setDoneBtn.isHittable, "Added 21st exercise must be open with set 1 visible")
+        XCTAssertTrue(setDoneBtn.waitForExistence(timeout: patience) && setDoneBtn.isHittable, "Added 21st exercise must be open with set 1 visible")
         snap("batch-add-exercise-20")
 
         // Scrolled up, then slightly scrolled: status bar cover and title-bar fade
@@ -432,7 +434,7 @@ final class TourAndMotionTests: XCTestCase {
 
         // 1. Share picture with 3 new bests ("8 exercises · 24 sets · 3 new bests")
         let appShare = launchDemo(extraArgs: ["-shotShare3Bests"])
-        XCTAssertTrue(appShare.buttons["Share"].waitForExistence(timeout: 3.0))
+        XCTAssertTrue(appShare.buttons["Share"].waitForExistence(timeout: patience))
         usleep(400_000)
         snap("slop-share-3-bests")
         appShare.terminate()
@@ -478,13 +480,13 @@ final class TourAndMotionTests: XCTestCase {
     func testCompleteShareDarkAndPhotoShots() throws {
         continueAfterFailure = false
         let appDark = launchDemo(extraArgs: ["-shotCompleteShare"])
-        XCTAssertTrue(appDark.buttons["Photos"].waitForExistence(timeout: 3.0), "Photo row must be visible on Dark when opened from Complete")
+        XCTAssertTrue(appDark.buttons["Photos"].waitForExistence(timeout: patience), "Photo row must be visible on Dark when opened from Complete")
         XCTAssertFalse(appDark.staticTexts["Ink"].exists, "Ink row must stay hidden on Dark")
         snap("complete-share-dark")
         appDark.terminate()
 
         let appPhoto = launchDemo(extraArgs: ["-shotCompleteSharePhoto"])
-        XCTAssertTrue(appPhoto.buttons["Remove photo"].waitForExistence(timeout: 3.0), "Remove photo button must appear once a photo is picked")
+        XCTAssertTrue(appPhoto.buttons["Remove photo"].waitForExistence(timeout: patience), "Remove photo button must appear once a photo is picked")
         XCTAssertFalse(appPhoto.staticTexts["Ink"].exists, "Ink row must stay hidden when a photo is picked")
         snap("complete-share-photo")
     }
@@ -496,14 +498,14 @@ final class TourAndMotionTests: XCTestCase {
             app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
         }
         let normal = launchDemo(extraArgs: ["-shotNewBadges", "b89dc62f"])
-        XCTAssertTrue(card(normal, "Chest, shoulders").waitForExistence(timeout: 3.0))
+        XCTAssertTrue(card(normal, "Chest, shoulders").waitForExistence(timeout: patience))
         sleep(2)
         snap("finish-normal")
         XCTAssertTrue(card(normal, "Best set").isHittable)
         normal.terminate()
 
         let up = launchDemo(extraArgs: ["-shotNewBadges", "13c322a0"])
-        XCTAssertTrue(card(up, "Chest is").waitForExistence(timeout: 3.0))
+        XCTAssertTrue(card(up, "Chest is").waitForExistence(timeout: patience))
         sleep(2)
         snap("finish-rank-up")
         XCTAssertTrue(card(up, "5 new bests").isHittable)
@@ -514,7 +516,7 @@ final class TourAndMotionTests: XCTestCase {
         continueAfterFailure = false
         let one = launchDemo(extraArgs: ["-shotNewBadges", "efa63def"])
         let row = one.buttons["New badge, Quality Volume"]
-        XCTAssertTrue(row.waitForExistence(timeout: 3.0))
+        XCTAssertTrue(row.waitForExistence(timeout: patience))
         sleep(1)
         snap("badge-new-1")
         tap(row)
@@ -523,7 +525,7 @@ final class TourAndMotionTests: XCTestCase {
         one.terminate()
 
         let two = launchDemo(extraArgs: ["-shotNewBadges", "5d170c83"])
-        XCTAssertTrue(two.buttons["Building a Habit"].waitForExistence(timeout: 3.0))
+        XCTAssertTrue(two.buttons["Building a Habit"].waitForExistence(timeout: patience))
         sleep(1)
         snap("badge-new-2")
         tap(two.buttons["Continue"])
@@ -537,7 +539,7 @@ final class TourAndMotionTests: XCTestCase {
         two.terminate()
 
         let three = launchDemo(extraArgs: ["-shotNewBadges", "1849fff5"])
-        XCTAssertTrue(three.buttons["High-Frequency Week"].waitForExistence(timeout: 3.0))
+        XCTAssertTrue(three.buttons["High-Frequency Week"].waitForExistence(timeout: patience))
         sleep(1)
         snap("badge-new-3")
         three.swipeUp()   // the status bar cover
@@ -547,7 +549,7 @@ final class TourAndMotionTests: XCTestCase {
 
         let many = launchDemo(extraArgs: ["-shotNewBadges", "all"])
         let showAll = many.buttons.matching(NSPredicate(format: "label ENDSWITH 'new badges'")).firstMatch
-        XCTAssertTrue(showAll.waitForExistence(timeout: 3.0))
+        XCTAssertTrue(showAll.waitForExistence(timeout: patience))
         sleep(1)
         snap("badge-new-many")
         tap(showAll)
@@ -569,7 +571,7 @@ final class TourAndMotionTests: XCTestCase {
         tap(app.buttons["Continue workout"])
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.12))
             .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.12)))
-        XCTAssertTrue(app.buttons["Continue workout"].waitForExistence(timeout: 2.0), "Swiping back returns Home")
+        XCTAssertTrue(app.buttons["Continue workout"].waitForExistence(timeout: patience), "Swiping back returns Home")
         usleep(700_000)
 
         // 3. A short pop-up into a tall one, and a tall one into a short one
@@ -632,7 +634,7 @@ final class TourAndMotionTests: XCTestCase {
         for set in [1, 2, 3, 1] {
             tap(app.buttons["Mark set \(set) done"].firstMatch)
         }
-        XCTAssertTrue(app.buttons["Skip"].waitForExistence(timeout: 2.0), "A ticked set starts the rest")
+        XCTAssertTrue(app.buttons["Skip"].waitForExistence(timeout: patience), "A ticked set starts the rest")
         snap("workout-rest")
         tap(app.buttons["Keep for later"].firstMatch)
         snap("home-running")
@@ -706,7 +708,7 @@ final class TourAndMotionTests: XCTestCase {
         app.swipeUp()
         snap("62b-empty-home-end")
         tap(app.buttons["Push"])
-        XCTAssertTrue(app.buttons["Split options"].waitForExistence(timeout: 2.0), "Picking a ready-made split opens it")
+        XCTAssertTrue(app.buttons["Split options"].waitForExistence(timeout: patience), "Picking a ready-made split opens it")
         snap("66-first-split")
     }
 
@@ -722,7 +724,7 @@ final class TourAndMotionTests: XCTestCase {
 
         /// Waits for a step's words, takes its picture, then acts until the app answers.
         func step(_ words: String, _ shot: String, tap el: XCUIElement, until done: () -> Bool) {
-            XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 6.0), "Tutorial must say: \(words)")
+            XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: patience), "Tutorial must say: \(words)")
             usleep(600_000)
             snap(shot)
             // `for … where` asks again after a yes; on a slow Mac that outlasted the 90 s rest, and Skip was gone.
@@ -741,9 +743,9 @@ final class TourAndMotionTests: XCTestCase {
 
         /// The tutorial's own back button must lead from one step's words to the step that says `words`.
         func back(from now: String, to words: String, _ shot: String) {
-            XCTAssertTrue(app.staticTexts[now].waitForExistence(timeout: 10.0), "Tutorial must say: \(now)")
+            XCTAssertTrue(app.staticTexts[now].waitForExistence(timeout: patience), "Tutorial must say: \(now)")
             tap(app.buttons["Previous step"])
-            XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 10.0), "Back must lead to: \(words)")
+            XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: patience), "Back must lead to: \(words)")
             usleep(600_000)
             snap(shot)
         }
@@ -753,10 +755,10 @@ final class TourAndMotionTests: XCTestCase {
             let next = app.staticTexts[action]
             XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 6.0) || next.exists, "Tutorial must say: \(words)")
             snap(shot)
-            XCTAssertTrue(next.waitForExistence(timeout: 8.0), "Tutorial must then say: \(action)")
+            XCTAssertTrue(next.waitForExistence(timeout: patience), "Tutorial must then say: \(action)")
         }
 
-        XCTAssertTrue(app.staticTexts["Welcome to Track"].waitForExistence(timeout: 5.0), "The tutorial must open")
+        XCTAssertTrue(app.staticTexts["Welcome to Track"].waitForExistence(timeout: patience), "The tutorial must open")
         for i in 1...4 {
             snap("tut-0-welcome-\(i)")
             sleep(1)
@@ -776,8 +778,8 @@ final class TourAndMotionTests: XCTestCase {
         step("Start the workout", "tut-3-start-again", tap: app.buttons["Start workout"].firstMatch) { weight.exists }
 
         let next = app.buttons["Next"]
-        XCTAssertTrue(app.staticTexts["Type your weight, then Next"].waitForExistence(timeout: 6.0))
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3.0), "The weight box must be ready to type in")
+        XCTAssertTrue(app.staticTexts["Type your weight, then Next"].waitForExistence(timeout: patience))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: patience), "The weight box must be ready to type in")
         app.typeText("60")
         step("Type your weight, then Next", "tut-3-weight", tap: next) { app.staticTexts["Your reps, then Next"].exists }
         back(from: "Your reps, then Next", to: "Type your weight, then Next", "tut-4-back")
@@ -821,7 +823,7 @@ final class TourAndMotionTests: XCTestCase {
         snap("tut-9-badge-open")
         closeTopSheet(app)
         step("Tap Continue", "tut-9-continue", tap: onward) { !onward.exists }
-        XCTAssertTrue(app.staticTexts["Tap Rank to see your muscles"].waitForExistence(timeout: 6.0))
+        XCTAssertTrue(app.staticTexts["Tap Rank to see your muscles"].waitForExistence(timeout: patience))
         back(from: "Tap Rank to see your muscles", to: "Tap Continue", "tut-10-back")
         step("Tap Continue", "tut-10-continue-again", tap: onward) { !onward.exists }
 
@@ -834,6 +836,6 @@ final class TourAndMotionTests: XCTestCase {
 
         // The practice data must be gone: this user still has no splits
         tap(app.buttons["Back"].firstMatch)
-        XCTAssertTrue(app.staticTexts["Ready-made splits"].waitForExistence(timeout: 3.0), "The tutorial must not leave its practice data behind")
+        XCTAssertTrue(app.staticTexts["Ready-made splits"].waitForExistence(timeout: patience), "The tutorial must not leave its practice data behind")
     }
 }

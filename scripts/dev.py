@@ -167,6 +167,8 @@ def cmd_precheck() -> int:
             for label in re.findall(r'\.(?:buttons|staticTexts|textFields)\["([^"\\]+)"\]', code):
                 if f'"{label}"' not in data and not any(p.fullmatch(label) for p in patterns):
                     errors.append(f'{rel}:{n}: "{label}" is not a label the app has')
+            if re.search(r"XCTAssertTrue\([^|]*waitForExistence\(timeout: [\d.]+\)[^|]*$", code):
+                errors.append(f"{rel}:{n}: a slow Mac can miss a wait of its own; use waitForExistence(timeout: patience)")
 
     # 3. Tests share one way to save and restore the store, and one way to wait
     raw_save_rx = re.compile(r"let\s+savedState\s*=\s*TrackStore\.shared\.state\b")
