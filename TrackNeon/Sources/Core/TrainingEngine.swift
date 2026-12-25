@@ -150,33 +150,48 @@ enum TrainingEngine {
         return done
     }
 
-    static func latestSplitSession(_ sessions: [Session], splitId: String) -> Session? {
+    /// A split's finished workouts, newest first.
+    private static func splitSessions(_ sessions: [Session], splitId: String) -> [Session] {
         sessions
             .filter { $0.splitId == splitId && $0.finishedAt != nil }
             .sorted { a, b in
                 if a.finishedAt! != b.finishedAt! { return a.finishedAt! > b.finishedAt! }
                 return a.id > b.id
             }
-            .first
+    }
+
+    static func latestSplitSession(_ sessions: [Session], splitId: String) -> Session? {
+        splitSessions(sessions, splitId: splitId).first
+    }
+
+    /// Each lift as it was last done in this split, by exercise key. Looks past days it was skipped or swapped out.
+    static func lastByLift(_ sessions: [Session], splitId: String) -> [String: [Exercise]] {
+        var last: [String: [Exercise]] = [:]
+        for session in splitSessions(sessions, splitId: splitId) {
+            let lifts = Dictionary(grouping: session.exercises) { LiftDetection.shared.exerciseKey($0.name) }
+            last.merge(lifts) { newer, _ in newer }
+        }
+        return last
+    }
+
+    /// The name decides. A swapped-in lift is saved in the other lift's place, so the id only tells two places of one lift apart.
+    static func lastTime(of ex: Exercise, in lifts: [String: [Exercise]], occurrence: Int = 0) -> Exercise? {
+        let same = lifts[LiftDetection.shared.exerciseKey(ex.name)] ?? []
+        return same.first { $0.id == ex.id } ?? (occurrence < same.count ? same[occurrence] : nil)
     }
 
     static func startSession(_ state: Training, split: Split, now: Int64 = nowMs(), carryOverProvided: Bool = false) throws -> Training {
         if state.active != nil { throw TrackError.message("Finish or discard your workout first.") }
         if split.exercises.isEmpty { throw TrackError.message("Add at least one exercise before starting.") }
 
-        let previous = latestSplitSession(state.sessions, splitId: split.id)
-        let prevById = Dictionary(uniqueKeysWithValues: (previous?.exercises ?? []).map { ($0.id, $0) })
-        var prevByName: [String: [Exercise]] = [:]
-        for ex in previous?.exercises ?? [] {
-            prevByName[LiftDetection.shared.exerciseKey(ex.name), default: []].append(ex)
-        }
-
+        let lifts = lastByLift(state.sessions, splitId: split.id)
+        let slots = state.splits.first { $0.id == split.id }?.exercises ?? []
         var occurrences: [String: Int] = [:]
         let exercises: [Exercise] = split.exercises.map { ex in
             let k = LiftDetection.shared.exerciseKey(ex.name)
             let occ = occurrences[k, default: 0]
             occurrences[k] = occ + 1
-            let last = prevById[ex.id] ?? (prevByName[k].flatMap { occ < $0.count ? $0[occ] : nil })
+            let last = lastTime(of: ex, in: lifts, occurrence: occ)
             let sets: [TrainingSet] = ex.sets.enumerated().map { idx, routineSet in
                 let prevSet = last.flatMap { idx < $0.sets.count ? $0.sets[idx] : nil }
                 // Blank only where last time's set gives a suggestion; a first time keeps the routine numbers.
@@ -207,7 +222,9 @@ enum TrainingEngine {
                     side: routineSet.side
                 )
             }
-            return Exercise(id: ex.id, name: ex.name, sets: sets)
+            // Repeating a day with a swap: still only for that day, the split keeps its own lift.
+            let own = slots.first { $0.id == ex.id && LiftDetection.shared.exerciseKey($0.name) != k }?.name
+            return Exercise(id: ex.id, name: ex.name, was: own, sets: sets)
         }
 
         var next = state

@@ -206,13 +206,9 @@ extension WorkoutViewController {
                     return n
                 }
                 let curState = TrackStore.shared.state
-                let prevKg = curState.active.flatMap { act in
-                    TrainingEngine.latestSplitSession(curState.sessions, splitId: act.splitId)?
-                        .exercises.first(where: { $0.id == ex.id || LiftDetection.shared.exerciseKey($0.name) == exKey })?
-                        .sets.compactMap(\.kg).last
-                }
-                let curKg = liveExercise()?.sets.compactMap(\.kg).last ?? prevKg
-                let updatedStep = curState.settings.pickedStep(for: ex.name) ?? SuggestedSets.weightStep(sessions: curState.sessions, active: curState.active, name: ex.name, unit: unit, currentKg: curKg)
+                guard let active = curState.active, let current = liveExercise() else { return }
+                let updatedStep = SuggestedSets.HintContext(sessions: curState.sessions, splitId: active.splitId)
+                    .step(for: current, sessions: curState.sessions, active: active, settings: curState.settings)
                 let autoNow = curState.settings.pickedStep(for: ex.name) == nil
                 stepRow?.valueLabel.text = "\(autoNow ? "Auto\(Format.dot)" : "")\(Format.displayWeight(updatedStep, unit: unit)) \(unit.rawValue)"
             }, for: .touchUpInside)

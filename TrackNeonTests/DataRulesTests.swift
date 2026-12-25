@@ -87,4 +87,98 @@ final class DataRulesTests: XCTestCase {
         XCTAssertEqual(recap.minutes, 120)
         XCTAssertEqual(Format.fileDay(ms), "2025-06-10")
     }
+
+    // MARK: - A lift swapped in for one day
+
+    private let back = "45-degree back extension", sldl = "Cable SLDL"
+
+    /// One lift in the split and one workout of it at 60 kg, two sets.
+    private func backDay(suggest: Bool = true) -> Training {
+        var state = Training.initial
+        state.settings.suggest = suggest
+        state.splits = [Split(id: "legs", name: "Legs", exercises: [Exercise(id: "slot", name: back, sets: [TrainingSet(), TrainingSet()])])]
+        return trained(state, kg: 60, reps: 12, day: 0)
+    }
+
+    /// Starts the split, lets `change` touch the workout, does every set and finishes, the way the app saves it.
+    private func trained(_ state: Training, kg: Double, reps: Int, day: Int64, change: (Training) -> Training = { $0 }) -> Training {
+        let began = start + day * 86_400_000
+        var state = change(try! TrainingEngine.startSession(state, split: state.splits[0], now: began))
+        var active = state.active!
+        for at in active.exercises.indices {
+            active.exercises[at].sets = active.exercises[at].sets.map {
+                $0.done ? $0 : TrainingSet(id: $0.id, kg: kg, reps: reps, rir: 1, done: true, side: $0.side)
+            }
+        }
+        state.active = active
+        var done = try! TrainingEngine.finishSession(state, now: began + 3_600_000)
+        done.active = active
+        done = TrainingEngine.syncRoutine(done)
+        done.active = nil
+        return done
+    }
+
+    private func swapped(_ state: Training, to name: String) -> Training {
+        let ex = state.active!.exercises.last!
+        return try! TrainingEngine.swapActiveExercise(state, id: ex.id, name: name, was: ex.was ?? ex.name)
+    }
+
+    /// What the card shows as Last for the exercise at `at`, in a workout started now.
+    private func last(_ state: Training, at: Int = 0) -> Double? {
+        SuggestedSets.HintContext(sessions: state.sessions, splitId: "legs").lastSet(for: state.active!.exercises[at], at: 0)?.kg
+    }
+
+    func testALiftSwappedInForOneDayLeavesTheOthersNumbersAlone() throws {
+        let state = trained(backDay(), kg: 125, reps: 4, day: 3) { swapped($0, to: sldl) }
+        XCTAssertEqual(state.splits[0].exercises.map(\.name), [back], "Today only")
+        let next = try TrainingEngine.startSession(state, split: state.splits[0], now: start + 7 * 86_400_000)
+        XCTAssertEqual(last(next), 60)
+        let target = SuggestedSets.HintContext(sessions: next.sessions, splitId: "legs")
+            .target(for: next.active!.exercises[0], at: 0, sessions: next.sessions, active: next.active!, settings: next.settings)
+        XCTAssertLessThan(try XCTUnwrap(target).kg, 70, "The suggestion builds on back extension")
+        XCTAssertEqual(last(swapped(next, to: sldl)), 125, "Swapped in again, it has its own last time")
+    }
+
+    func testStartingNumbersComeFromTheLiftItself() throws {
+        // Suggestions off: the boxes start filled in with last time's numbers.
+        var state = trained(backDay(suggest: false), kg: 125, reps: 4, day: 3) { swapped($0, to: sldl) }
+        XCTAssertEqual(try TrainingEngine.startSession(state, split: state.splits[0]).active?.exercises[0].sets[0].kg, 60)
+
+        // Swapped after one set: that set is back extension's last time.
+        state = trained(backDay(suggest: false), kg: 125, reps: 4, day: 3) { began in
+            var began = began
+            began.active!.exercises[0].sets[0] = TrainingSet(kg: 65, reps: 10, rir: 1, done: true)
+            return swapped(began, to: sldl)
+        }
+        XCTAssertEqual(try TrainingEngine.startSession(state, split: state.splits[0]).active?.exercises[0].sets[0].kg, 65)
+    }
+
+    func testALiftSwappedForGoodDoesNotInheritTheOldOnesNumbers() throws {
+        var state = backDay()
+        state.splits[0].exercises[0].name = sldl
+        XCTAssertNil(last(try TrainingEngine.startSession(state, split: state.splits[0])))
+    }
+
+    func testTheSameLiftInTwoPlacesKeepsItsOwnNumbers() throws {
+        var state = Training.initial
+        state.splits = [Split(id: "legs", name: "Legs", exercises: ["heavy", "light"].map { Exercise(id: $0, name: back, sets: [TrainingSet()]) })]
+        state = trained(state, kg: 40, reps: 12, day: 0) { began in
+            var began = began
+            began.active!.exercises[0].sets[0] = TrainingSet(kg: 80, reps: 6, rir: 1, done: true)
+            return began
+        }
+        state.splits[0].exercises.reverse()
+        let next = try TrainingEngine.startSession(state, split: state.splits[0])
+        XCTAssertEqual([last(next, at: 0), last(next, at: 1)], [40, 80])
+    }
+
+    func testRepeatingADayWithASwapKeepsTheSplit() throws {
+        var state = trained(backDay(), kg: 125, reps: 4, day: 3) { swapped($0, to: sldl) }
+        let day = state.sessions[0]
+        let again = try TrainingEngine.startSession(state, split: Split(id: day.splitId, name: day.name, exercises: day.exercises), carryOverProvided: true)
+        XCTAssertEqual(last(again), 125)
+        state = again
+        state = TrainingEngine.syncRoutine(state)
+        XCTAssertEqual(state.splits[0].exercises.map(\.name), [back])
+    }
 }

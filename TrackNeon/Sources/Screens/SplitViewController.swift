@@ -148,6 +148,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
         let editing = editingMode && !live
         let unit = data.settings.unit
         let lastSession = TrainingEngine.latestSplitSession(data.sessions, splitId: splitId)
+        let lastByLift = TrainingEngine.lastByLift(data.sessions, splitId: splitId)
 
         titleBar.setTitle(split.name, subtitle: "\(Format.plural(split.exercises.count, "exercise"))\(Format.dot)\(Format.plural(Sets.plannedCount(split.exercises), "set"))")
         moreBtn.isHidden = editing
@@ -200,7 +201,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                 }
                 self.reorderController = rc
                 for ex in split.exercises {
-                    let top = topSetText(ex, last: lastSession, unit: unit)
+                    let top = topSetText(ex, last: lastByLift, unit: unit)
                     let detail = "\(Format.plural(Sets.setCount(ex.sets), "set"))\(Format.dot)\(top)"
                     let trash = ControlButton(icon: Tokens.symbol("trash", size: Tokens.IconSize.medium), flat: true, color: Tokens.Color.red)
                     trash.accessibilityLabel = "Remove \(ex.name)"
@@ -231,7 +232,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                         numLbl.centerYAnchor.constraint(equalTo: tile.centerYAnchor),
                     ])
 
-                    let top = topSetText(ex, last: lastSession, unit: unit)
+                    let top = topSetText(ex, last: lastByLift, unit: unit)
                     let sidesSuffix = Sets.usesSides(ex) ? "\(Format.dot)\(Sets.sidesMode(ex) == .left ? "L/R" : "R/L")" : ""
                     let titles = UIStackView(arrangedSubviews: [
                         makeLabel(ex.name, font: Tokens.Font.t16),
@@ -463,8 +464,8 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
         }
     }
 
-    private func topSetText(_ ex: Exercise, last: Session?, unit: WeightUnit) -> String {
-        let sets = last?.exercises.first(where: { $0.id == ex.id || LiftDetection.shared.exerciseKey($0.name) == LiftDetection.shared.exerciseKey(ex.name) })?.sets ?? []
+    private func topSetText(_ ex: Exercise, last: [String: [Exercise]], unit: WeightUnit) -> String {
+        let sets = TrainingEngine.lastTime(of: ex, in: last)?.sets ?? []
         guard let best = Sets.bestSet(sets) else { return "New" }
         return Format.setText(kg: best.kg, reps: best.reps, unit: unit)
     }

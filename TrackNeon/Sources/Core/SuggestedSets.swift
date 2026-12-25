@@ -235,12 +235,12 @@ enum SuggestedSets {
     /// Single source of truth for grey set hints and Lock-Screen "Log set" numbers.
     /// Both `WorkoutViewController` and `RestTimer.nextLoggableSet` read from this so they can never disagree.
     struct HintContext {
-        let previousSession: Session?
+        let lastByLift: [String: [Exercise]]
         let newestByKey: [String: Exercise]
         let loggedBody: Set<String>
 
         init(sessions: [Session], splitId: String) {
-            self.previousSession = TrainingEngine.latestSplitSession(sessions, splitId: splitId)
+            self.lastByLift = TrainingEngine.lastByLift(sessions, splitId: splitId)
             self.loggedBody = SuggestedSets.loggedBodyOnly(sessions)
             var newest: [String: Exercise] = [:]
             for s in sessions {
@@ -254,9 +254,7 @@ enum SuggestedSets {
 
         func lastExercise(for ex: Exercise) -> Exercise? {
             if ex.was != nil { return newestByKey[LiftDetection.shared.exerciseKey(ex.name)] }
-            return previousSession?.exercises.first {
-                $0.id == ex.id || LiftDetection.shared.exerciseKey($0.name) == LiftDetection.shared.exerciseKey(ex.name)
-            }
+            return TrainingEngine.lastTime(of: ex, in: lastByLift)
         }
 
         func lastSet(for ex: Exercise, at idx: Int) -> TrainingSet? {
