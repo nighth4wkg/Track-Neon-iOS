@@ -398,18 +398,6 @@ final class TrackStore {
         }
     }
 
-    /// Must stay `nonisolated` so Swift 6 does not attach a `@MainActor` executor assertion to the `ioQueue` closure.
-    nonisolated static func makeSaveWorkItem(snapshot: Training, fileURL: URL, legacyFileURL: URL) -> DispatchWorkItem {
-        let dir = fileURL.deletingLastPathComponent()
-        return makeSplitSaveWorkItem(
-            snapshot: snapshot,
-            liveURL: fileURL,
-            sessionsURL: dir.appendingPathComponent("track-neon-sessions.lzfse"),
-            writeSessions: true,
-            legacyURLs: [legacyFileURL]
-        )
-    }
-
     nonisolated private static func persistSplit(
         snapshot: Training,
         liveURL: URL,
@@ -443,7 +431,8 @@ final class TrackStore {
         }
     }
 
-    nonisolated private static func makeSplitSaveWorkItem(
+    /// Must stay `nonisolated` so Swift 6 does not attach a `@MainActor` executor assertion to the `ioQueue` closure.
+    nonisolated static func makeSplitSaveWorkItem(
         snapshot: Training,
         liveURL: URL,
         sessionsURL: URL,
@@ -497,10 +486,6 @@ final class TrackStore {
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
         return try? enc.encode(state)
-    }
-
-    func unreadableData() -> Data? {
-        try? Data(contentsOf: unreadableURL)
     }
 
     func unreadableFiles() -> [(name: String, data: Data)] {

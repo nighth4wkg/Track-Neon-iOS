@@ -314,12 +314,22 @@ final class PropertyAndInvariantTests: XCTestCase {
             let rc = StackReorderController(stack: stack) { _, _ in }
             rc.beginExternalDrag(row: rows[pickedIdx], fingerWindowY: 450, initialLift: lift)
             XCTAssertEqual(rows[pickedIdx].transform.ty, lift, accuracy: 0.5, "Row must start glued at initialLift=\(lift) for count=\(count)")
+
+            // Halfway back to its own slot: always inside the list, so the row moves exactly as far as the finger
+            rc.updateExternalDrag(fingerWindowY: 450 - lift / 2)
+            XCTAssertEqual(rows[pickedIdx].transform.ty, lift / 2, accuracy: 0.5, "Row must move with the finger, initialLift=\(lift) count=\(count)")
+            if pickedIdx > 0 {
+                let above = -rows[0].bounds.height / 2
+                rc.updateExternalDrag(fingerWindowY: 450 - lift + above)
+                XCTAssertEqual(rows[pickedIdx].transform.ty, above, accuracy: 0.5, "Row must also move above its own slot, initialLift=\(lift) count=\(count)")
+            }
+            rc.endExternalDrag(onSettled: nil)
         }
     }
 
     // MARK: - Invariant 8: ShareSheet layout across all iPhone widths (375 SE, 393 Pro, 430 Pro Max)
     @MainActor
-    func testProperty_ShareSheetLayoutAcrossAllPhoneWidths() {
+    func testProperty_ShareSheetLayoutAcrossAllPhoneWidths() throws {
         let sizes: [CGSize] = [
             CGSize(width: 375, height: 667), // iPhone SE
             CGSize(width: 393, height: 852), // iPhone 15/16 Pro
@@ -350,15 +360,22 @@ final class PropertyAndInvariantTests: XCTestCase {
                 sheet.view.layoutIfNeeded()
 
                 XCTAssertEqual(sheet.bgSeg.bounds.height, expectedCompactH, accuracy: 0.5)
+                XCTAssertEqual(bwSeg.bounds.height, expectedCompactH, accuracy: 0.5)
                 XCTAssertEqual(bwSeg.bounds.width, sheet.bgSeg.bounds.width, accuracy: 0.5)
                 let settingsMaxY = sheet.settingsHost.convert(sheet.settingsHost.bounds, to: sheet.surface).maxY
                 let footMinY = sheet.footContainer.convert(sheet.footContainer.bounds, to: sheet.surface).minY
                 XCTAssertLessThanOrEqual(settingsMaxY, footMinY + 0.5, "Settings overlapped footer at \(size) step \(step)")
-                if step >= 1, let photoRow = (sheet.photoRowWrap as? UIStackView)?.arrangedSubviews.compactMap({ $0 as? ListRowButton }).first {
+                if step >= 1 {
+                    XCTAssertFalse(sheet.photoRowWrap.isHidden)
+                    let photoRow = try XCTUnwrap((sheet.photoRowWrap as? UIStackView)?.arrangedSubviews.compactMap { $0 as? ListRowButton }.first)
                     XCTAssertLessThanOrEqual(photoRow.titleLabel.bounds.height, 26, "Photo wrapped at \(size) step \(step)")
                 }
             }
         }
+
+        // The Photos pill beside the switches is as tall as they are
+        let pill = PillButton(style: .secondary, title: "Photos", compact: true)
+        XCTAssertEqual(pill.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height, expectedCompactH, accuracy: 0.5)
     }
 
     // MARK: - Regression: ExerciseCardView must never get stuck with alpha == 0 after offscreen or interrupted toggle

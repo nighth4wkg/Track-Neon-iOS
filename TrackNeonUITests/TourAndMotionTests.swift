@@ -52,6 +52,13 @@ final class TourAndMotionTests: XCTestCase {
         return x
     }
 
+    private func dragSmall(_ app: XCUIApplication) {
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+        start.press(forDuration: 0.05, thenDragTo: end)
+        usleep(350_000)
+    }
+
     private func launchDemo(extraArgs: [String] = []) -> XCUIApplication {
         let bundle = Bundle(for: TourAndMotionTests.self)
         let repoFixture = URL(fileURLWithPath: #filePath)
@@ -194,6 +201,10 @@ final class TourAndMotionTests: XCTestCase {
 
         let repsField = app.textFields["Reps, set 1"]
         tap(repsField)
+        XCTAssertTrue(app.buttons["Next"].waitForExistence(timeout: 2.0), "Next button must appear above keypad in Edit Workout")
+        XCTAssertTrue(app.buttons["Done"].exists, "Done button must appear above keypad in Edit Workout")
+        snap("batch-edit-kb-bar")
+
         repsField.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4))
         tap(app.buttons["Done"].firstMatch)
 
@@ -394,22 +405,6 @@ final class TourAndMotionTests: XCTestCase {
         snap("batch-finish-early")
         tap(app.buttons["Keep going"])
         tap(app.buttons["Keep for later"].firstMatch)
-
-        // 3. Edit Workout floating Next / Done keyboard bar
-        tap(app.buttons["History"])
-        let firstSession = app.staticTexts["Legs"].firstMatch
-        if !firstSession.waitForExistence(timeout: 2.0) || !firstSession.isHittable {
-            app.swipeUp()
-            usleep(500_000)
-        }
-        tap(firstSession)
-        tap(app.buttons["Workout options"])
-        tap(app.buttons["Edit workout"])
-        tap(app.textFields["Reps, set 1"])
-        usleep(400_000)
-        XCTAssertTrue(app.buttons["Next"].waitForExistence(timeout: 2.0), "Next button must appear above keypad in Edit Workout")
-        XCTAssertTrue(app.buttons["Done"].exists, "Done button must appear above keypad in Edit Workout")
-        snap("batch-edit-kb-bar")
     }
 
     func testAddExercise20Shot() throws {
@@ -421,6 +416,15 @@ final class TourAndMotionTests: XCTestCase {
         let setDoneBtn = app.buttons["Mark set 1 done"].firstMatch
         XCTAssertTrue(setDoneBtn.waitForExistence(timeout: 2.0) && setDoneBtn.isHittable, "Added 21st exercise must be open with set 1 visible")
         snap("batch-add-exercise-20")
+
+        // Scrolled up, then slightly scrolled: status bar cover and title-bar fade
+        app.swipeUp()
+        usleep(400_000)
+        snap("slop-scroll-workout")
+        app.swipeDown()
+        usleep(300_000)
+        dragSmall(app)
+        snap("slop-fade-workout")
     }
 
     func testSlopGuideShots() throws {
@@ -435,12 +439,6 @@ final class TourAndMotionTests: XCTestCase {
 
         // 2. Scrolled status bar + title-bar fade on Settings, Privacy, Exercise (Lift)
         let app = launchDemo()
-        let dragSmall = { (a: XCUIApplication) in
-            let start = a.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55))
-            let end = a.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
-            start.press(forDuration: 0.05, thenDragTo: end)
-            usleep(350_000)
-        }
 
         // Settings scrolled up (header hidden) & slightly scrolled (title bar fade)
         tap(app.buttons["Settings"])
@@ -475,26 +473,6 @@ final class TourAndMotionTests: XCTestCase {
         usleep(300_000)
         dragSmall(app)
         snap("slop-fade-lift")
-        app.terminate()
-
-        // 3. Workout scrolled up & slightly scrolled (20+ exercises so scroll range is deep)
-        let appW = launchDemo(extraArgs: ["-shotAddExercise20"])
-        XCTAssertTrue(appW.staticTexts["Cable fly"].waitForExistence(timeout: 3.0))
-        appW.swipeUp()
-        usleep(400_000)
-        snap("slop-scroll-workout")
-        appW.swipeDown()
-        usleep(300_000)
-        dragSmall(appW)
-        snap("slop-fade-workout")
-        appW.terminate()
-
-        // 4. Workout complete scrolled up (status bar cover)
-        let appC = launchDemo(extraArgs: ["-shotNewBadges", "1849fff5"])
-        XCTAssertTrue(appC.buttons["High-Frequency Week"].waitForExistence(timeout: 3.0))
-        appC.swipeUp()
-        usleep(400_000)
-        snap("slop-scroll-complete")
     }
 
     func testCompleteShareDarkAndPhotoShots() throws {
@@ -562,6 +540,9 @@ final class TourAndMotionTests: XCTestCase {
         XCTAssertTrue(three.buttons["High-Frequency Week"].waitForExistence(timeout: 3.0))
         sleep(1)
         snap("badge-new-3")
+        three.swipeUp()   // the status bar cover
+        usleep(400_000)
+        snap("slop-scroll-complete")
         three.terminate()
 
         let many = launchDemo(extraArgs: ["-shotNewBadges", "all"])
