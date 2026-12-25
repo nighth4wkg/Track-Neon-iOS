@@ -637,19 +637,7 @@ final class TodayViewController: UIViewController {
             TrackStore.shared.commit { s in
                 var next = s; next.active = nil; next.restUntil = nil; return next
             }
-            ToastManager.shared.offerUndo("Workout discarded.") {
-                guard TrackStore.shared.state.active == nil else { return false }
-                let now = nowMs()
-                let validRest: Int64? = (keptRest ?? 0) > now ? keptRest : nil
-                TrackStore.shared.commit { s in var n = s; n.active = active; n.restUntil = validRest; return n }
-                if let until = validRest {
-                    let from = RestTimer.fromMs(untilMs: until, restSeconds: TrackStore.shared.state.settings.restSeconds, now: now)
-                    let sets = (done: Sets.loggedCount(active.exercises), planned: Sets.plannedCount(active.exercises))
-                    RestAlert.schedule(untilMs: until)
-                    RestLive.show(fromMs: from, untilMs: until, workout: active.name, sets: sets)
-                }
-                return true
-            }
+            ToastManager.shared.offerUndo("Workout discarded.") { RestTimer.bringBack(active, rest: keptRest) }
         }
     }
 

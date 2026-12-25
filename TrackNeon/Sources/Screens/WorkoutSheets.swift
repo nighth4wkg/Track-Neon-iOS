@@ -45,19 +45,7 @@ extension WorkoutViewController {
                 ToastManager.shared.setBottomBarHeight(Tokens.Size.nav)
                 self.dismiss(animated: true)
                 self.navigationController?.popToRootViewController(animated: true)
-                ToastManager.shared.offerUndo("Workout discarded.") {
-                    guard TrackStore.shared.state.active == nil else { return false }
-                    let now = nowMs()
-                    let validRest: Int64? = (keptRest ?? 0) > now ? keptRest : nil
-                    TrackStore.shared.commit { s in var n = s; n.active = kept; n.restUntil = validRest; return n }
-                    if let until = validRest {
-                        let from = RestTimer.fromMs(untilMs: until, restSeconds: TrackStore.shared.state.settings.restSeconds, now: now)
-                        let sets = (done: Sets.loggedCount(kept.exercises), planned: Sets.plannedCount(kept.exercises))
-                        RestAlert.schedule(untilMs: until)
-                        RestLive.show(fromMs: from, untilMs: until, workout: kept.name, sets: sets)
-                    }
-                    return true
-                }
+                ToastManager.shared.offerUndo("Workout discarded.") { RestTimer.bringBack(kept, rest: keptRest) }
             }
         }, for: .touchUpInside)
         card2.addRow(discRow)

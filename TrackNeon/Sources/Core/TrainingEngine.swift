@@ -59,13 +59,7 @@ enum SplitTemplates {
         Split(
             id: newId(),
             name: template.name,
-            exercises: template.exercises.map { name in
-                var ex = Sets.newExercise(name)
-                while ex.sets.count < 3 {
-                    ex.sets.append(TrainingSet())
-                }
-                return ex
-            }
+            exercises: template.exercises.map { Sets.withSets(Sets.newExercise($0)) }
         )
     }
 }
@@ -199,12 +193,11 @@ enum TrainingEngine {
                     return TrainingSet(id: newId(), kg: nil, reps: nil, rir: nil, done: false, side: routineSet.side)
                 }
                 if carryOverProvided {
-                    let saved = validSet(routineSet) ? routineSet : nil
                     return TrainingSet(
                         id: newId(),
-                        kg: saved?.kg ?? routineSet.kg,
-                        reps: saved?.reps ?? routineSet.reps,
-                        rir: saved?.rir,
+                        kg: routineSet.kg,
+                        reps: routineSet.reps,
+                        rir: validSet(routineSet) ? routineSet.rir : nil,
                         done: false,
                         side: routineSet.side
                     )

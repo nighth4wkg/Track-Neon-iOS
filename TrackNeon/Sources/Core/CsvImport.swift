@@ -95,9 +95,7 @@ enum CsvImport {
         if t.allSatisfy(\.isNumber) { return Double(t).flatMap(realDuration) }
         guard let m = durationRegex.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)) else { return nil }
         func group(_ idx: Int) -> Double {
-            let r = m.range(at: idx)
-            guard r.location != NSNotFound, let sr = Range(r, in: t) else { return 0 }
-            return Double(t[sr]) ?? 0
+            Range(m.range(at: idx), in: t).flatMap { Double(t[$0]) } ?? 0
         }
         return realDuration(group(1) * 3600 + group(2) * 60 + group(3))
     }
@@ -133,26 +131,20 @@ enum CsvImport {
             return Int64(date.timeIntervalSince1970 * 1000)
         }
 
+        func part(_ m: NSTextCheckingResult, _ i: Int) -> Int {
+            Range(m.range(at: i), in: t).flatMap { Int(t[$0]) } ?? 0
+        }
+
         // ISO: 2024-03-01 18:30(:00)
         if let m = isoDateRegex.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)) {
-            func g(_ i: Int) -> Int {
-                let r = m.range(at: i)
-                guard r.location != NSNotFound, let sr = Range(r, in: t) else { return 0 }
-                return Int(t[sr]) ?? 0
-            }
-            return buildDate(y: g(1), m: g(2), d: g(3), h: g(4), min: g(5), s: g(6))
+            return buildDate(y: part(m, 1), m: part(m, 2), d: part(m, 3), h: part(m, 4), min: part(m, 5), s: part(m, 6))
         }
 
         // English named: 1 Mar 2024, 18:30
         if let m = namedDateRegex.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)) {
             let mr = Range(m.range(at: 2), in: t)!
             if let monthIdx = englishMonths.firstIndex(of: String(t[mr]).lowercased()) {
-                func g(_ i: Int) -> Int {
-                    let r = m.range(at: i)
-                    guard r.location != NSNotFound, let sr = Range(r, in: t) else { return 0 }
-                    return Int(t[sr]) ?? 0
-                }
-                return buildDate(y: g(3), m: monthIdx + 1, d: g(1), h: g(4), min: g(5), s: g(6))
+                return buildDate(y: part(m, 3), m: monthIdx + 1, d: part(m, 1), h: part(m, 4), min: part(m, 5), s: part(m, 6))
             }
         }
 

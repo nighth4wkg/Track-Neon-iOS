@@ -398,6 +398,8 @@ final class TrackStore {
         }
     }
 
+    nonisolated private static let notSaved = "Not saved on this device."
+
     nonisolated private static func persistSplit(
         snapshot: Training,
         liveURL: URL,
@@ -444,18 +446,21 @@ final class TrackStore {
             do {
                 try persistSplit(snapshot: snapshot, liveURL: liveURL, sessionsURL: sessionsURL, writeSessions: writeSessions, legacyURLs: legacyURLs)
                 Task { @MainActor in
-                    if TrackStore.shared.storageError == "Not saved on this device." {
+                    if TrackStore.shared.storageError == notSaved {
                         TrackStore.shared.storageError = nil
                     }
                     onSuccess?(writeSessions)
                 }
             } catch {
-                Task { @MainActor in
-                    let msg = "Not saved on this device."
-                    TrackStore.shared.storageError = msg
-                    ToastManager.shared.error(msg)
-                }
+                reportNotSaved()
             }
+        }
+    }
+
+    nonisolated private static func reportNotSaved() {
+        Task { @MainActor in
+            TrackStore.shared.storageError = notSaved
+            ToastManager.shared.error(notSaved)
         }
     }
 
@@ -472,11 +477,7 @@ final class TrackStore {
                 try persistSplit(snapshot: snapshot, liveURL: liveURL, sessionsURL: sessionsURL, writeSessions: writeSessions, legacyURLs: legacyURLs)
                 return true
             } catch {
-                Task { @MainActor in
-                    let msg = "Not saved on this device."
-                    TrackStore.shared.storageError = msg
-                    ToastManager.shared.error(msg)
-                }
+                reportNotSaved()
                 return false
             }
         }

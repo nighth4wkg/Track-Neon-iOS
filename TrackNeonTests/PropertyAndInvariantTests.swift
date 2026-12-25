@@ -265,7 +265,7 @@ final class PropertyAndInvariantTests: XCTestCase {
     func testProperty_OverallRankBoundsAndMonotonicity() {
         var rng = SeededRNG(seed: 606)
         let topIdx = MuscleRanks.ranks.count - 1
-        let dummyBest = BestRankLift(exercise: "Bench press", lift: "Bench press", kg: 80, reps: 8, kind: .weight)
+        let dummyBest = BestRankLift(exercise: "Bench press", kg: 80, reps: 8, kind: .weight)
 
         for _ in 0..<150 {
             let n = rng.int(in: 1...5)

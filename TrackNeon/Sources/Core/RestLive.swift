@@ -66,15 +66,11 @@ enum RestLive {
         lastSyncedNextSetLabel = next?.label
         lastSyncedSignature = signature(done: doneCount, planned: plannedCount, next: next)
         enqueue {
-            let now = Date()
             for a in liveActivities {
-                var state = a.content.state
-                state.startedAt = now
-                state.until = now
-                state.resting = false
-                state.nextSetLabel = next?.label
-                state.nextExercise = next?.exercise
-                await a.update(ActivityContent(state: state, staleDate: nil))
+                await stopCounting(a) {
+                    $0.nextSetLabel = next?.label
+                    $0.nextExercise = next?.exercise
+                }
             }
         }
     }
@@ -154,14 +150,7 @@ enum RestLive {
         } else {
             // No active rest in store: ensure no Live Activity is still stuck in `resting: true`
             enqueue {
-                let nowDate = Date()
-                for a in liveActivities where a.content.state.resting {
-                    var state = a.content.state
-                    state.startedAt = nowDate
-                    state.until = nowDate
-                    state.resting = false
-                    await a.update(ActivityContent(state: state, staleDate: nil))
-                }
+                for a in liveActivities where a.content.state.resting { await stopCounting(a) }
             }
         }
     }
@@ -217,14 +206,7 @@ enum RestLive {
             Haptics.win()
             if state.active != nil {
                 enqueue {
-                    let now = Date()
-                    for a in liveActivities {
-                        var st = a.content.state
-                        st.startedAt = now
-                        st.until = now
-                        st.resting = false
-                        await a.update(ActivityContent(state: st, staleDate: nil))
-                    }
+                    for a in liveActivities { await stopCounting(a) }
                 }
             } else {
                 enqueue {
@@ -238,6 +220,18 @@ enum RestLive {
             await awaitPending()
             endBgTask(matching: myBgId)
         }
+    }
+
+    /// The card says Go from now on.
+    nonisolated private static func stopCounting(
+        _ card: Activity<RestAttributes>, also change: (inout RestAttributes.ContentState) -> Void = { _ in }
+    ) async {
+        var state = card.content.state
+        state.startedAt = Date()
+        state.until = state.startedAt
+        state.resting = false
+        change(&state)
+        await card.update(ActivityContent(state: state, staleDate: nil))
     }
 
     nonisolated private static var liveActivities: [Activity<RestAttributes>] {
@@ -296,6 +290,21 @@ enum RestTimer {
         RestLive.show(fromMs: nextFrom, untilMs: nextUntil, workout: workoutName)
         TrackStore.shared.commit { s in var n = s; n.restUntil = nextUntil; return n }
         return (nextFrom, nextUntil)
+    }
+
+    /// Undo of a discarded workout, with what is left of its rest. False when another one has begun since.
+    static func bringBack(_ workout: Session, rest: Int64?) -> Bool {
+        guard TrackStore.shared.state.active == nil else { return false }
+        let now = nowMs()
+        let until = rest.flatMap { $0 > now ? $0 : nil }
+        TrackStore.shared.commit { s in var n = s; n.active = workout; n.restUntil = until; return n }
+        if let until {
+            let from = fromMs(untilMs: until, restSeconds: TrackStore.shared.state.settings.restSeconds, now: now)
+            let sets = (done: Sets.loggedCount(workout.exercises), planned: Sets.plannedCount(workout.exercises))
+            RestAlert.schedule(untilMs: until)
+            RestLive.show(fromMs: from, untilMs: until, workout: workout.name, sets: sets)
+        }
+        return true
     }
 
     struct NextSetTarget: Equatable {

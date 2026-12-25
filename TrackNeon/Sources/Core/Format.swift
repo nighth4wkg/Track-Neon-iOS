@@ -15,76 +15,24 @@ enum Format {
         return f
     }()
 
-    private static let longDayFormatter: DateFormatter = {
+    private static func dates(_ format: String) -> DateFormatter {
         let f = DateFormatter()
         f.locale = enDisplayLocale
-        f.dateFormat = "EEEE, MMM d"
+        f.dateFormat = format
         return f
-    }()
+    }
 
-    private static let shortMonthFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = enDisplayLocale
-        f.dateFormat = "MMM"
-        return f
-    }()
-
-    private static let monthYearFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = enDisplayLocale
-        f.dateFormat = "MMMM yyyy"
-        return f
-    }()
-
-    private static let shortMonthYearFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = enDisplayLocale
-        f.dateFormat = "MMM yyyy"
-        return f
-    }()
-
-    private static let fullMonthFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = enDisplayLocale
-        f.dateFormat = "MMMM"
-        return f
-    }()
-
-    private static let shortDayFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = enDisplayLocale
-        f.dateFormat = "MMM d"
-        return f
-    }()
-
-    private static let yearFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = enDisplayLocale
-        f.dateFormat = "yyyy"
-        return f
-    }()
-
-    private static let shortDayYearFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = enDisplayLocale
-        f.dateFormat = "MMM d, yyyy"
-        return f
-    }()
-
+    private static let longDayFormatter = dates("EEEE, MMM d")
+    private static let shortMonthFormatter = dates("MMM")
+    private static let monthYearFormatter = dates("MMMM yyyy")
+    private static let shortMonthYearFormatter = dates("MMM yyyy")
+    private static let fullMonthFormatter = dates("MMMM")
+    private static let shortDayFormatter = dates("MMM d")
+    private static let yearFormatter = dates("yyyy")
+    private static let shortDayYearFormatter = dates("MMM d, yyyy")
     /// Always the Western year, whatever calendar the phone uses.
-    private static let fileDayFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = enDisplayLocale
-        f.dateFormat = "yyyy-MM-dd"
-        return f
-    }()
-
-    private static let monthTwoYearFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = enDisplayLocale
-        f.dateFormat = "MMM yy"
-        return f
-    }()
+    private static let fileDayFormatter = dates("yyyy-MM-dd")
+    private static let monthTwoYearFormatter = dates("MMM yy")
 
     static func displayWeight(_ kg: Double?, unit: WeightUnit) -> String {
         guard let kg else { return "" }

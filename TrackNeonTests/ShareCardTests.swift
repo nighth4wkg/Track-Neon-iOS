@@ -143,7 +143,7 @@ final class ShareCardTests: XCTestCase {
     }
 
     func testRankRowsPutTheBestFirstAndUnrankedLast() {
-        func best(_ name: String) -> BestRankLift { BestRankLift(exercise: name, lift: name, kg: 80, reps: 5, kind: .weight) }
+        func best(_ name: String) -> BestRankLift { BestRankLift(exercise: name, kg: 80, reps: 5, kind: .weight) }
         let rows = RankShare.rows([
             MuscleRank(muscle: "Core", rank: 0, progress: 0, best: nil, next: nil),
             MuscleRank(muscle: "Chest", rank: 2, progress: 0.1, best: best("Bench press"), next: nil),

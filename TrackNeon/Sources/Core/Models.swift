@@ -10,7 +10,6 @@ enum Limits {
     static let sets: Int = 100
     static let exercises: Int = 200
     static let splits: Int = 100
-    static let sessions: Int = 5000
     /// Far above anything one workout or badge can earn; a bigger number is a broken file.
     static let xp: Int = 100_000
     static let bodyweightMin: Double = 20
@@ -204,15 +203,7 @@ struct Settings: Codable, Equatable {
         unit: .kg,
         weeklyGoal: 3,
         restSeconds: 90,
-        theme: "dark",
-        bodyweight: nil,
-        logSets: nil,
-        lifts: nil,
-        suggest: nil,
-        adapt: nil,
-        repGoal: nil,
-        steps: nil,
-        notes: nil
+        theme: "dark"
     )
 }
 
@@ -226,16 +217,7 @@ struct Training: Codable, Equatable {
     var restUntil: Int64?
     var editedAt: Int64?
 
-    static let initial = Training(
-        version: 1,
-        splits: [],
-        sessions: [],
-        questVersion: 1,
-        active: nil,
-        settings: .default,
-        restUntil: nil,
-        editedAt: nil
-    )
+    static let initial = Training()
 
     init(version: Int = 1, splits: [Split] = [], sessions: [Session] = [], questVersion: Int = 1, active: Session? = nil, settings: Settings = .default, restUntil: Int64? = nil, editedAt: Int64? = nil) {
         self.version = version

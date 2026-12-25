@@ -39,12 +39,6 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
         Task { @MainActor in RestLive.syncOnActive() }
         completionHandler()
     }
-
-    func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
-        let config = UISceneConfiguration(name: "Default Configuration", sessionRole: connectingSceneSession.role)
-        config.delegateClass = SceneDelegate.self
-        return config
-    }
 }
 
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
@@ -380,9 +374,7 @@ final class RootTabController: UIViewController {
 
         // Clean up any stale child VCs left from interrupted transitions
         for child in children where child !== prev && child !== next {
-            child.willMove(toParent: nil)
-            child.view.removeFromSuperview()
-            child.removeFromParent()
+            remove(child)
         }
 
         if next.parent !== self {
@@ -409,19 +401,19 @@ final class RootTabController: UIViewController {
                 guard let self, self.transitionToken == token else { return }
                 self.activeFade = nil
                 if prev !== self.currentVC {
-                    prev.willMove(toParent: nil)
-                    prev.view.removeFromSuperview()
-                    prev.removeFromParent()
+                    self.remove(prev)
                 }
             }
         } else {
             next.view.alpha = 1
-            if let prev, prev !== next {
-                prev.willMove(toParent: nil)
-                prev.view.removeFromSuperview()
-                prev.removeFromParent()
-            }
+            if let prev, prev !== next { remove(prev) }
         }
+    }
+
+    private func remove(_ child: UIViewController) {
+        child.willMove(toParent: nil)
+        child.view.removeFromSuperview()
+        child.removeFromParent()
     }
 }
 
