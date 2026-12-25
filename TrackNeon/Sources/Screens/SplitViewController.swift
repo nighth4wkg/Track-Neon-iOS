@@ -181,7 +181,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                 self.updateSplit { var s = $0; s.name = name; return s }
             }, for: .editingDidEnd)
             stack.addArrangedSubview(field)
-            stack.addArrangedSubview(spacer(Tokens.Space.s4))
+            stack.addArrangedSubview(spacer(Tokens.Space.s6))
         }
 
         if split.exercises.isEmpty {

@@ -89,6 +89,13 @@ class SunkWellView: UIView {
     }
 }
 
+extension UIControl {
+    /// Traits set by hand don't follow `isEnabled`, so VoiceOver would offer a greyed-out button as usable.
+    func sayWhetherEnabled() {
+        if isEnabled { accessibilityTraits.remove(.notEnabled) } else { accessibilityTraits.insert(.notEnabled) }
+    }
+}
+
 /// Full-width or compact pill button with raised gradient and 0.97 press dip.
 final class PillButton: UIControl {
     enum Style { case primary, secondary, discard, primaryCompact }
@@ -121,7 +128,7 @@ final class PillButton: UIControl {
     }
 
     override var isEnabled: Bool {
-        didSet { applyStyle() }
+        didSet { applyStyle(); sayWhetherEnabled() }
     }
 
     override var isHighlighted: Bool {
@@ -247,7 +254,7 @@ final class ControlButton: UIControl {
     }
 
     override var isEnabled: Bool {
-        didSet { updateColors() }
+        didSet { updateColors(); sayWhetherEnabled() }
     }
 
     override var isHighlighted: Bool {

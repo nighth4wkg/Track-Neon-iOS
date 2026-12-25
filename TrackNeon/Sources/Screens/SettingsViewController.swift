@@ -530,7 +530,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
 
         sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
         sheet.bodyStack.addArrangedSubview(grid)
-        sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s4))
+        sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s6))
         sheet.bodyStack.addArrangedSubview(saveBtn)
         topMostPresenter.present(sheet, animated: true)
     }

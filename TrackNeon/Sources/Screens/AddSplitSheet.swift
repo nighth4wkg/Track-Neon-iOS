@@ -132,6 +132,7 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
 
         newContainer.addArrangedSubview(spacer(Tokens.Space.s3))
         newContainer.addArrangedSubview(nameField)
+        newContainer.addArrangedSubview(spacer(Tokens.Space.s2))
 
         templatesSection.axis = .vertical
         templatesSection.spacing = 0
@@ -142,6 +143,7 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
         templatesSection.addArrangedSubview(Self.makeTemplatesCard(SplitTemplates.all, inSheet: true) { [weak self] split in
             self?.create(split)
         })
+        templatesSection.addArrangedSubview(spacer(Tokens.Space.s2))
         newContainer.addArrangedSubview(templatesSection)
     }
 
@@ -279,7 +281,7 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
 
         pasteContainer.addArrangedSubview(spacer(Tokens.Space.s3))
         pasteContainer.addArrangedSubview(well)
-        pasteContainer.addArrangedSubview(spacer(Tokens.Space.s2))
+        pasteContainer.addArrangedSubview(spacer(Tokens.Space.s4))
     }
 
     func textViewDidChange(_ textView: UITextView) {

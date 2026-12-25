@@ -639,6 +639,7 @@ final class ListRowButton: UIControl {
     override var isEnabled: Bool {
         didSet {
             titleLabel.textColor = isEnabled ? (isDanger ? Tokens.Color.red : Tokens.Color.text) : Tokens.Color.muted
+            sayWhetherEnabled()
         }
     }
     private let isDanger: Bool

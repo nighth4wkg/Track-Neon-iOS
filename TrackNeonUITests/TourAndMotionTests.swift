@@ -292,6 +292,7 @@ final class TourAndMotionTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Not valid. \(problem)"].waitForExistence(timeout: 2.0), "The line must say: \(problem)", file: file, line: line)
         usleep(400_000)
         XCTAssertEqual([field.frame, save.frame], before, "Nothing may move", file: file, line: line)
+        XCTAssertGreaterThan(save.frame.minY - field.frame.maxY, 7, "The button keeps clear of the box", file: file, line: line)
         XCTAssertFalse(save.isEnabled, "A wrong value can't be saved", file: file, line: line)
         snap(shot)
     }
@@ -301,7 +302,8 @@ final class TourAndMotionTests: XCTestCase {
     }
 
     func testWrongValueShots() throws {
-        continueAfterFailure = false
+        // Six forms in one go: a fault in one must not hide the others.
+        continueAfterFailure = true
         let app = launchDemo()
 
         // 1. Add split: a name in use; the Paste tab starts clean
