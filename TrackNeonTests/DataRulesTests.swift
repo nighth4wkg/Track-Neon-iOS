@@ -270,4 +270,20 @@ final class DataRulesTests: XCTestCase {
         XCTAssertEqual(Metrics.filterHistorySessions(days, query: "", from: first, to: second).count, 2)
         XCTAssertEqual(Metrics.filterHistorySessions(days, query: "", from: second, to: first).count, 2)
     }
+
+    /// Clocks in São Paulo went forward at midnight on Sunday 20 October 2013, so that day began at 01:00.
+    func testAWeekStaysWholeWhereClocksChangeAtMidnight() {
+        let zone = NSTimeZone.default
+        defer { NSTimeZone.default = zone }
+        NSTimeZone.default = TimeZone(identifier: "America/Sao_Paulo")!
+        func noon(_ day: Int) -> Int64 {
+            Int64(Calendar.current.date(from: DateComponents(year: 2013, month: 10, day: day, hour: 12))!.timeIntervalSince1970 * 1000)
+        }
+        let days = [9, 15, 20].map { day in
+            Session(id: "d\(day)", splitId: "legs", name: "Pull", exercises: [], startedAt: noon(day) - 1000, finishedAt: noon(day))
+        }
+        XCTAssertEqual(Metrics.weekStart(noon(20)), Metrics.weekStart(noon(15)))
+        XCTAssertEqual(Metrics.weeklyStreak(days, at: noon(20)), 2)
+        XCTAssertEqual(Metrics.weeklySessions(days, at: noon(20)).count, 2)
+    }
 }

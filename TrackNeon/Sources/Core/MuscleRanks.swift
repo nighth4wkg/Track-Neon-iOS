@@ -189,7 +189,7 @@ enum MuscleRanks {
                     cache[ex.name] = info
                     found = info
                 } else {
-                    cache[ex.name] = nil
+                    cache[ex.name] = .some(nil)
                     found = nil
                 }
                 guard let found else { continue }
