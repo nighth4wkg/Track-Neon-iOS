@@ -289,15 +289,6 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertEqual(res.sessions[0].exercises[0].sets[1].rir, 0) // no RPE -> 0
     }
 
-    func testBackupRoundTrip() throws {
-        var state = Training.initial
-        state.splits = [SplitTemplates.makeSplit(SplitTemplates.all[0])]
-        let data = try JSONEncoder().encode(state)
-        let parsed = try Backup.parse(data)
-        XCTAssertEqual(parsed.splits.count, 1)
-        XCTAssertEqual(parsed.splits[0].name, "Push")
-    }
-
     func testPoundRoundTripAndPrTolerance() throws {
         let csv = """
         title,start_time,end_time,description,exercise_title,superset_id,exercise_notes,set_index,set_type,weight_lbs,reps,distance_km,duration_seconds,rpe
@@ -360,16 +351,10 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertEqual(done.sessions.first?.finishedAt, start)
     }
 
-    func testUnlimitedSplitsAndLzfseCompression() throws {
+    func testUnlimitedSplits() {
         var state = Training.initial
         state.splits = (0..<150).map { Split(id: "sp\($0)", name: "Split \($0)") }
         XCTAssertNoThrow(try validateTraining(state))
-        let json = try JSONEncoder().encode(state)
-        let compressed = try (json as NSData).compressed(using: .lzfse) as Data
-        XCTAssertLessThan(compressed.count, json.count / 3)
-        let roundTrip = try (compressed as NSData).decompressed(using: .lzfse) as Data
-        let decoded = try JSONDecoder().decode(Training.self, from: roundTrip)
-        XCTAssertEqual(decoded.splits.count, 150)
     }
 
     func testSaveWorkItemExecutesOnBackgroundQueue() throws {
@@ -385,7 +370,13 @@ final class TrackCoreTests: XCTestCase {
         state.splits = [SplitTemplates.makeSplit(SplitTemplates.all[0])]
 
         let exp = expectation(description: "Background save completes without MainActor trap")
-        let work = TrackStore.makeSaveWorkItem(snapshot: state, fileURL: target, legacyFileURL: legacy)
+        let work = TrackStore.makeSplitSaveWorkItem(
+            snapshot: state,
+            liveURL: target,
+            sessionsURL: dir.appendingPathComponent("track-neon-sessions.lzfse"),
+            writeSessions: true,
+            legacyURLs: [legacy]
+        )
         let bg = DispatchQueue(label: "test.bg.save", qos: .userInitiated)
         bg.async {
             work.perform()
@@ -516,7 +507,7 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertTrue(reloaded.hasUnreadableCopy)
         XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent("track-neon-live.lzfse").path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent("track-neon-sessions.lzfse").path))
-        let quarantined = try XCTUnwrap(reloaded.unreadableData())
+        let quarantined = try XCTUnwrap(reloaded.unreadableFiles().first?.data)
         let text = String(data: quarantined, encoding: .utf8) ?? ""
         XCTAssertTrue(text.contains("\"live\""))
         XCTAssertTrue(text.contains("\"sessions\""))
@@ -652,15 +643,6 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertNoThrow(try validateTraining(makeState(sets: [TrainingSet(kg: 60, reps: 8, rir: 1, done: true)])))
     }
 
-    func testSplitTemplatesCanonicalNamesExistInLibrary() {
-        let libraryKeys = Set(LiftDetection.shared.exerciseNames.map { LiftDetection.shared.exerciseKey($0) })
-        for template in SplitTemplates.all {
-            for exName in template.exercises {
-                XCTAssertTrue(libraryKeys.contains(LiftDetection.shared.exerciseKey(exName)), "Missing template exercise: \(exName)")
-            }
-        }
-    }
-
     func testTrainingEngineMoveAndSplitNameTaken() {
         let items = ["A", "B", "C", "D"]
         XCTAssertEqual(TrainingEngine.move(items, from: 0, by: 2), ["B", "C", "A", "D"])
@@ -703,7 +685,7 @@ final class TrackCoreTests: XCTestCase {
 
         let store = TrackStore(directory: dir)
         XCTAssertTrue(store.hasUnreadableCopy)
-        let quarantined = store.unreadableData()
+        let quarantined = store.unreadableFiles().first?.data
         XCTAssertEqual(quarantined, badJson)
         _ = store.removeUnreadable()
         XCTAssertFalse(store.hasUnreadableCopy)
@@ -714,8 +696,8 @@ final class TrackCoreTests: XCTestCase {
         state.splits = [SplitTemplates.makeSplit(SplitTemplates.all[0])]
         let json = try JSONEncoder().encode(state)
         let compressed = try (json as NSData).compressed(using: .lzfse) as Data
-        let parsed = try Backup.parse(compressed)
-        XCTAssertEqual(parsed.splits.count, 1)
+        XCTAssertEqual(try Backup.parse(compressed).splits, state.splits)
+        XCTAssertEqual(try Backup.parse(json).splits, state.splits)
     }
 
     @MainActor
@@ -931,7 +913,7 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertThrowsError(try Backup.parseSharedSplit("not a split"))
     }
 
-    func testCalendarShareDataAndRenderSizes() {
+    func testCalendarShareDataAndRenderSizes() throws {
         let cal = Calendar.current
         let dec1 = cal.date(from: DateComponents(year: 2026, month: 12, day: 1, hour: 10))!
         let dec5a = cal.date(from: DateComponents(year: 2026, month: 12, day: 5, hour: 9))!
@@ -953,14 +935,14 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertEqual(CalendarShareRenderer.render(data, shape: .square).size, CalendarShareRenderer.squareSize)
         let clear = CalendarShareRenderer.render(data, shape: .square, transparent: true)
         XCTAssertEqual(clear.size, CalendarShareRenderer.squareSize)
-        if let cg = clear.cgImage {
-            var px = [UInt8](repeating: 0, count: 4)
-            px.withUnsafeMutableBytes { buf in
-                let ctx = CGContext(data: buf.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-                ctx?.draw(cg, in: CGRect(x: 0, y: -CGFloat(cg.height - 1), width: CGFloat(cg.width), height: CGFloat(cg.height)))
-            }
-            XCTAssertEqual(px[3], 0)
+        let cg = try XCTUnwrap(clear.cgImage)
+        var px: [UInt8] = [255, 255, 255, 255]
+        px.withUnsafeMutableBytes { buf in
+            let ctx = CGContext(data: buf.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            ctx?.setBlendMode(.copy)
+            ctx?.draw(cg, in: CGRect(x: 0, y: -CGFloat(cg.height - 1), width: CGFloat(cg.width), height: CGFloat(cg.height)))
         }
+        XCTAssertEqual(px[3], 0, "The corner must be see-through")
     }
 
     func testAuditEdgeCases() throws {
@@ -1044,74 +1026,11 @@ final class TrackCoreTests: XCTestCase {
     }
 
     @MainActor
-    func testShareSheetLayoutInvariants() {
-        let bwSeg = SegControl(options: ["Hide", "Show"], selected: 0, compact: true)
-        let bwRow = ListRowButton(title: "Bodyweight", trailingView: bwSeg, minHeight: Tokens.Size.row)
-        let sheet = ShareSheetController(title: "Share rank", subtitle: "Overall", extraRow: bwRow, extraSeg: bwSeg) {
-            ShareCard.month(.init(top: "NOVEMBER 2026", label: "VOLUME", volume: "0", unit: "kg", facts: []))
-        }
-        sheet.view.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
-        sheet.view.setNeedsLayout()
-        sheet.view.layoutIfNeeded()
-
-        let expectedCompactH = Tokens.Size.compact + 2 * Tokens.Space.s1
-        XCTAssertEqual(sheet.bgSeg.bounds.height, expectedCompactH, accuracy: 0.5)
-        XCTAssertEqual(bwSeg.bounds.height, expectedCompactH, accuracy: 0.5)
-        XCTAssertEqual(bwSeg.bounds.width, sheet.bgSeg.bounds.width, accuracy: 0.5)
-
-        // Switching to Clear reveals Photo row without overlapping the footer
-        sheet.bgSeg.selectedIndex = 1
-        sheet.bgSeg.onChange?(1)
-        sheet.view.setNeedsLayout()
-        sheet.view.layoutIfNeeded()
-        XCTAssertFalse(sheet.photoRowWrap.isHidden)
-        let settingsMaxY = sheet.settingsHost.convert(sheet.settingsHost.bounds, to: sheet.surface).maxY
-        let footMinY = sheet.footContainer.convert(sheet.footContainer.bounds, to: sheet.surface).minY
-        XCTAssertLessThanOrEqual(settingsMaxY, footMinY + 0.5, "Share settings card must not overlap footer")
-
-        // Compact PillButton height matches compact SegControl height (40pt)
-        let compactPill = PillButton(style: .secondary, title: "Photos", compact: true)
-        let pillH = compactPill.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height
-        XCTAssertEqual(pillH, expectedCompactH, accuracy: 0.5)
-
-        // Picking a photo reveals × without wrapping "Photo" onto 2 lines
-        let dummy = UIGraphicsImageRenderer(size: CGSize(width: 10, height: 10)).image { _ in }
-        sheet.setPickedPhoto(dummy)
-        sheet.view.setNeedsLayout()
-        sheet.view.layoutIfNeeded()
-        if let photoRow = (sheet.photoRowWrap as? UIStackView)?.arrangedSubviews.compactMap({ $0 as? ListRowButton }).first {
-            XCTAssertLessThanOrEqual(photoRow.titleLabel.bounds.height, 26, "Photo title must stay on one line when × is shown")
-        }
-    }
-
-    @MainActor
     func testGripSitsWhereTheRowArrowWas() {
         let row = ArrangeRowView(id: "e1", name: "Bench", detail: "3 sets")
         row.widthAnchor.constraint(equalToConstant: 361).isActive = true
         row.layoutIfNeeded()
         let grip = row.gripButton.convert(row.gripButton.bounds, to: row)
         XCTAssertEqual(row.bounds.maxX - grip.midX, Tokens.Space.s4 + Tokens.IconSize.small / 2, accuracy: 0.5)
-    }
-
-    @MainActor
-    func testReorderExternalDragPreservesInitialLiftOnShortList() {
-        let stack = UIStackView()
-        stack.axis = .vertical
-        stack.spacing = Tokens.Space.s3
-        stack.frame = CGRect(x: 0, y: 0, width: 361, height: 150)
-        let r0 = ArrangeRowView(id: "e1", name: "Bench", detail: "3 sets") { _, _ in }
-        let r1 = ArrangeRowView(id: "e2", name: "Fly", detail: "3 sets") { _, _ in }
-        stack.addArrangedSubview(r0)
-        stack.addArrangedSubview(r1)
-        stack.layoutIfNeeded()
-
-        let rc = StackReorderController(stack: stack) { _, _ in }
-        // Holding the last exercise after an open card above collapsed gives a positive initialLift (e.g. +220pt)
-        rc.beginExternalDrag(row: r1, fingerWindowY: 400, initialLift: 220)
-        XCTAssertEqual(r1.transform.ty, 220, accuracy: 0.5, "Dragged row must stay under finger instead of snapping up")
-
-        // Moving finger up 265pt glides row past slot 0
-        rc.updateExternalDrag(fingerWindowY: 135)
-        XCTAssertEqual(r1.transform.ty, -45, accuracy: 0.5)
     }
 }

@@ -314,12 +314,22 @@ final class PropertyAndInvariantTests: XCTestCase {
             let rc = StackReorderController(stack: stack) { _, _ in }
             rc.beginExternalDrag(row: rows[pickedIdx], fingerWindowY: 450, initialLift: lift)
             XCTAssertEqual(rows[pickedIdx].transform.ty, lift, accuracy: 0.5, "Row must start glued at initialLift=\(lift) for count=\(count)")
+
+            // Halfway back to its own slot: always inside the list, so the row moves exactly as far as the finger
+            rc.updateExternalDrag(fingerWindowY: 450 - lift / 2)
+            XCTAssertEqual(rows[pickedIdx].transform.ty, lift / 2, accuracy: 0.5, "Row must move with the finger, initialLift=\(lift) count=\(count)")
+            if pickedIdx > 0 {
+                let above = -rows[0].bounds.height / 2
+                rc.updateExternalDrag(fingerWindowY: 450 - lift + above)
+                XCTAssertEqual(rows[pickedIdx].transform.ty, above, accuracy: 0.5, "Row must also move above its own slot, initialLift=\(lift) count=\(count)")
+            }
+            rc.endExternalDrag(onSettled: nil)
         }
     }
 
     // MARK: - Invariant 8: ShareSheet layout across all iPhone widths (375 SE, 393 Pro, 430 Pro Max)
     @MainActor
-    func testProperty_ShareSheetLayoutAcrossAllPhoneWidths() {
+    func testProperty_ShareSheetLayoutAcrossAllPhoneWidths() throws {
         let sizes: [CGSize] = [
             CGSize(width: 375, height: 667), // iPhone SE
             CGSize(width: 393, height: 852), // iPhone 15/16 Pro
@@ -350,15 +360,22 @@ final class PropertyAndInvariantTests: XCTestCase {
                 sheet.view.layoutIfNeeded()
 
                 XCTAssertEqual(sheet.bgSeg.bounds.height, expectedCompactH, accuracy: 0.5)
+                XCTAssertEqual(bwSeg.bounds.height, expectedCompactH, accuracy: 0.5)
                 XCTAssertEqual(bwSeg.bounds.width, sheet.bgSeg.bounds.width, accuracy: 0.5)
                 let settingsMaxY = sheet.settingsHost.convert(sheet.settingsHost.bounds, to: sheet.surface).maxY
                 let footMinY = sheet.footContainer.convert(sheet.footContainer.bounds, to: sheet.surface).minY
                 XCTAssertLessThanOrEqual(settingsMaxY, footMinY + 0.5, "Settings overlapped footer at \(size) step \(step)")
-                if step >= 1, let photoRow = (sheet.photoRowWrap as? UIStackView)?.arrangedSubviews.compactMap({ $0 as? ListRowButton }).first {
+                if step >= 1 {
+                    XCTAssertFalse(sheet.photoRowWrap.isHidden)
+                    let photoRow = try XCTUnwrap((sheet.photoRowWrap as? UIStackView)?.arrangedSubviews.compactMap { $0 as? ListRowButton }.first)
                     XCTAssertLessThanOrEqual(photoRow.titleLabel.bounds.height, 26, "Photo wrapped at \(size) step \(step)")
                 }
             }
         }
+
+        // The Photos pill beside the switches is as tall as they are
+        let pill = PillButton(style: .secondary, title: "Photos", compact: true)
+        XCTAssertEqual(pill.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height, expectedCompactH, accuracy: 0.5)
     }
 
     // MARK: - Regression: ExerciseCardView must never get stuck with alpha == 0 after offscreen or interrupted toggle
@@ -1662,7 +1679,7 @@ final class PropertyAndInvariantTests: XCTestCase {
             }
             defer { pages.forEach { $0.2.isHidden = true } }
             // Past the entrance, the hold and the swap to the new rank
-            RunLoop.main.run(until: Date().addingTimeInterval(2))
+            runLoop(seconds: 2)
 
             for (width, page, win) in pages {
                 let at = "\(state.name) at \(Int(width))"
@@ -1704,7 +1721,7 @@ final class PropertyAndInvariantTests: XCTestCase {
                 row.sendActions(for: .touchUpInside)
                 XCTAssertTrue(page.presentedViewController is TrackSheetController, "The card asks for the bodyweight")
                 TrackStore.shared.commit { s in var n = s; n.settings.bodyweight = 80; return n }
-                RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+                runLoop(seconds: 0.5)
                 XCTAssertEqual(row.accessibilityLabel, "Your first ranks", "The entered bodyweight shows its ranks at once")
             }
         }
@@ -1916,7 +1933,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         }
 
         XCTAssertEqual(try chestRank("start"), 1, "The body starts as Novice")
-        RunLoop.main.run(until: Date().addingTimeInterval(Motion.travel * 10))
+        runLoop(seconds: Motion.travel * 10)
         XCTAssertEqual(try chestRank("end"), MuscleRanks.ranks.count - 1, "The body must reach Elite's colour, not only the word")
     }
 
@@ -1944,8 +1961,8 @@ final class PropertyAndInvariantTests: XCTestCase {
 
     /// Counts turns, not seconds: a Mac that freezes for a minute uses up one turn, not the whole wait.
     @MainActor
-    private func runLoop(until isDone: () -> Bool) {
-        for _ in 0..<1500 where !isDone() {
+    private func runLoop(seconds: TimeInterval = 30, until isDone: () -> Bool = { false }) {
+        for _ in 0..<Int(seconds / 0.02) where !isDone() {
             RunLoop.main.run(until: Date().addingTimeInterval(0.02))
         }
     }
@@ -1953,7 +1970,7 @@ final class PropertyAndInvariantTests: XCTestCase {
     /// A second, then until no page or pop-up is on its way: on a Mac that freezes the second alone is gone too early.
     @MainActor
     private func settle(_ win: UIWindow) {
-        RunLoop.main.run(until: Date().addingTimeInterval(1))
+        runLoop(seconds: 1)
         runLoop {
             guard let root = win.rootViewController else { return true }
             return sequence(first: root, next: { $0.presentedViewController })

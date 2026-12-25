@@ -12,31 +12,37 @@ permissions:
   contents: read
 
 jobs:
+  # Seconds on Linux, so a mistake a script can see never costs five Macs.
+  check:
+    name: Quick checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Precheck
+        run: python3 scripts/dev.py precheck
+      - name: Lint
+        run: python3 scripts/dev.py lint
+
   tests-and-ipa:
     name: Tests and app file
+    needs: check
     runs-on: macos-15-intel
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Set up the Mac
         uses: ./.github/actions/setup-mac
 
-      - name: Lint
-        run: python3 scripts/dev.py lint
-
       - name: Run Unit Tests
         run: |
-          SIM=$(xcrun simctl list devices available | grep "iPhone 16 (" | tail -1 | sed -E 's/.*\(([0-9A-F-]+)\).*/\1/')
-          echo "Using simulator: $SIM"
           xcodebuild test \
             -project TrackNeon.xcodeproj \
             -scheme TrackNeon \
             -destination "platform=iOS Simulator,id=$SIM" \
             -only-testing:TrackNeonTests \
-            CODE_SIGNING_ALLOWED=NO
+            COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO
 
       # Targeted screenshot proof for a single visible fix: "[shot:testName]" in commit body.
       - name: Run Targeted UI Screenshot Test (iPhone 16)
@@ -54,14 +60,13 @@ jobs:
             echo "ERROR: [shot:...] tag found but test name could not be parsed."
             exit 1
           fi
-          SIM=$(xcrun simctl list devices available | grep "iPhone 16 (" | tail -1 | sed -E 's/.*\(([0-9A-F-]+)\).*/\1/')
           mkdir -p /tmp/track-neon-shots
           xcodebuild test \
             -project TrackNeon.xcodeproj \
             -scheme TrackNeon \
             -destination "platform=iOS Simulator,id=$SIM" \
             "-only-testing:TrackNeonUITests/TourAndMotionTests/$SHOT_TEST" \
-            CODE_SIGNING_ALLOWED=NO
+            COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO
           ls -la /tmp/track-neon-shots || true
 
       - name: Build Unsigned IPA (for SideStore)
@@ -99,6 +104,7 @@ jobs:
   # Every push still builds and runs the unit tests, which cover what each change adds or fixes.
   tour:
     name: Screens (${{ matrix.film }})
+    needs: check
     if: contains(github.event.head_commit.message, '[tour]') || github.event_name == 'workflow_dispatch'
     runs-on: macos-15-intel
     strategy:
@@ -128,7 +134,6 @@ jobs:
         env:
           TESTS: ${{ matrix.tests }}
         run: |
-          SIM=$(xcrun simctl list devices available | grep "iPhone 16 (" | tail -1 | sed -E 's/.*\(([0-9A-F-]+)\).*/\1/')
           PICKED=()
           if [ "$TESTS" = rest ]; then
             PICKED+=("-only-testing:TrackNeonUITests")
@@ -136,19 +141,27 @@ jobs:
           else
             for t in $TESTS; do PICKED+=("-only-testing:TrackNeonUITests/TourAndMotionTests/$t"); done
           fi
+          PICKED+=(-project TrackNeon.xcodeproj -scheme TrackNeon -destination "platform=iOS Simulator,id=$SIM" -destination-timeout 300 CODE_SIGNING_ALLOWED=NO)
           mkdir -p /tmp/track-neon-shots
-          # Film the whole tour, so motion can be checked too. Job control (set -m) lets the recorder get its stop signal.
+          # Build first, simulator after: compiling started within 101 s with it off, 595 s when it had just started and
+          # 821 s when both ran at once. xcodebuild needs up to 102 s to find a fresh one, and gives up after 30 unless told.
+          xcodebuild build-for-testing "${PICKED[@]}" COMPILER_INDEX_STORE_ENABLE=NO
           xcrun simctl bootstatus "$SIM" -b
+          # Booted may not mean ready: one Mac timed out on "AX loaded" here. Start once it is half idle twice in a row.
+          CALM=0
+          for _ in $(seq 30); do
+            IDLE=$(top -l 2 -n 0 -s 8 | awk '/CPU usage/ { idle = $7 } END { print int(idle) }')
+            echo "Simulator settling: this Mac is $IDLE% idle"
+            if [ "$IDLE" -ge 50 ]; then CALM=$((CALM + 1)); else CALM=0; fi
+            if [ "$CALM" -eq 2 ]; then break; fi
+          done
+          if [ "$CALM" -lt 2 ]; then echo "::warning::The simulator never settled, starting anyway"; fi
+          # Film the whole tour, so motion can be checked too. Job control (set -m) lets the recorder get its stop signal.
           set -m
           xcrun simctl io "$SIM" recordVideo --codec h264 --force "/tmp/track-neon-shots/${{ matrix.film }}.mp4" &
           REC=$!
           RESULT=0
-          xcodebuild test \
-            -project TrackNeon.xcodeproj \
-            -scheme TrackNeon \
-            -destination "platform=iOS Simulator,id=$SIM" \
-            "${PICKED[@]}" \
-            CODE_SIGNING_ALLOWED=NO || RESULT=$?
+          xcodebuild test-without-building "${PICKED[@]}" || RESULT=$?
           kill -INT "$REC" || true
           wait "$REC" || true
           ls -la /tmp/track-neon-shots || true
@@ -164,7 +177,7 @@ jobs:
 
   release:
     name: Release
-    needs: [tests-and-ipa, tour]
+    needs: [check, tests-and-ipa, tour]
     # A push without a tour skips that job, which must not stop the release; a failed or stopped job must.
     if: github.ref == 'refs/heads/main' && !failure() && !cancelled()
     runs-on: ubuntu-latest
@@ -191,6 +204,8 @@ jobs:
           SIZE=$(stat -c%s build/TrackNeon.ipa)
           DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
           MSG=$(git log -1 --pretty=%s)
+          # main may have moved while the Macs worked; without this the push at the end is refused.
+          git pull --ff-only origin main
 
           gh release create "$TAG" build/TrackNeon.ipa \
             --title "Track 1.0.${BUILD}" \
@@ -211,7 +226,8 @@ jobs:
               "minOSVersion": "26.0"
           }
           versions = [v for v in data["apps"][0].get("versions", []) if v.get("buildVersion") != build]
-          versions.insert(0, entry)
+          # Newest build first, also when an older one finishes last: the phone offers the first one.
+          versions = sorted([entry, *versions], key=lambda v: int(v["buildVersion"]), reverse=True)
           data["apps"][0]["versions"] = versions[:10]
           with open("source.json", "w", encoding="utf-8") as f:
               json.dump(data, f, indent=2)
