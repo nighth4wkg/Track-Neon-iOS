@@ -115,13 +115,13 @@ jobs:
           - film: tour-1
             tests: testTutorialTour testEditWorkoutErrorShot
           - film: tour-2
-            tests: testDemoTourScreenshots testKeyboardSheetsShots testWrongValueShots
+            tests: testDemoTourScreenshots testKeyboardSheetsShots
           - film: tour-3
             tests: testRemainingScreensShots testSlopGuideShots testGymUxBatchShots
           - film: tour-4
             tests: rest
     env:
-      NAMED: testTutorialTour testEditWorkoutErrorShot testDemoTourScreenshots testKeyboardSheetsShots testWrongValueShots testRemainingScreensShots testSlopGuideShots testGymUxBatchShots
+      NAMED: testTutorialTour testEditWorkoutErrorShot testDemoTourScreenshots testKeyboardSheetsShots testRemainingScreensShots testSlopGuideShots testGymUxBatchShots
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -147,6 +147,15 @@ jobs:
           # 821 s when both ran at once. xcodebuild needs up to 102 s to find a fresh one, and gives up after 30 unless told.
           xcodebuild build-for-testing "${PICKED[@]}" COMPILER_INDEX_STORE_ENABLE=NO
           xcrun simctl bootstatus "$SIM" -b
+          # Booted may not mean ready: one Mac timed out on "AX loaded" here. Start once it is half idle twice in a row.
+          CALM=0
+          for _ in $(seq 30); do
+            IDLE=$(top -l 2 -n 0 -s 8 | awk '/CPU usage/ { idle = $7 } END { print int(idle) }')
+            echo "Simulator settling: this Mac is $IDLE% idle"
+            if [ "$IDLE" -ge 50 ]; then CALM=$((CALM + 1)); else CALM=0; fi
+            if [ "$CALM" -eq 2 ]; then break; fi
+          done
+          if [ "$CALM" -lt 2 ]; then echo "::warning::The simulator never settled, starting anyway"; fi
           # Film the whole tour, so motion can be checked too. Job control (set -m) lets the recorder get its stop signal.
           set -m
           xcrun simctl io "$SIM" recordVideo --codec h264 --force "/tmp/track-neon-shots/${{ matrix.film }}.mp4" &
