@@ -224,7 +224,7 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
             ])
 
             var sub = Format.plural(Sets.setCount(ex.sets), "set")
-            if let best = Sets.bestSet(ex.sets) { sub += "\(Format.dot)\(Format.setText(kg: best.kg, reps: best.reps, unit: unit))" }
+            if let best = Sets.bestSet(ex.sets, of: ex.name) { sub += "\(Format.dot)\(Format.setText(kg: best.kg, reps: best.reps, unit: unit))" }
             let chev = UIImageView(image: Tokens.symbol("chevron.down", size: Tokens.IconSize.medium))
             chev.tintColor = Tokens.Color.muted
             chev.transform = isOpen ? CGAffineTransform(rotationAngle: .pi) : .identity

@@ -181,4 +181,93 @@ final class DataRulesTests: XCTestCase {
         state = TrainingEngine.syncRoutine(state)
         XCTAssertEqual(state.splits[0].exercises.map(\.name), [back])
     }
+    func testRepeatingAnOldDayLeavesTheSplitAlone() throws {
+        var state = backDay()
+        let old = state.sessions[0]
+        state.splits[0].name = "Lower body"
+        state.splits[0].exercises[0].sets.append(TrainingSet())
+        state.splits[0].exercises.append(Exercise(id: "new", name: "Leg press", sets: [TrainingSet()]))
+        let split = state.splits[0]
+
+        var again = try TrainingEngine.startSession(state, split: Split(id: old.splitId, name: old.name, exercises: old.exercises), carryOverProvided: true)
+        XCTAssertEqual(TrainingEngine.syncRoutine(again).splits[0], split)
+        again.active!.exercises[0].sets[0] = TrainingSet(kg: 60, reps: 12, rir: 1, done: true)
+        XCTAssertNil(try TrainingEngine.finishSession(again).sessions[0].repeats, "Only the running workout needs to know")
+    }
+
+    // MARK: - On an assisted lift the weight is help, so less of it is better
+
+    private let assisted = "Assisted pull-up"
+
+    private func pullUps(_ id: String, help: Double, reps: Int = 8, day: Int64) -> Session {
+        let began = start + day * 86_400_000
+        return Session(id: id, splitId: "legs", name: "Pull", exercises: [
+            Exercise(id: "e" + id, name: assisted, sets: [TrainingSet(kg: help, reps: reps, rir: 1, done: true)]),
+        ], startedAt: began, finishedAt: began + 3_600_000)
+    }
+
+    func testLessHelpIsTheNewBest() throws {
+        let easier = [pullUps("a", help: 30, day: 0), pullUps("b", help: 40, day: 1)]
+        XCTAssertEqual(Metrics.freshBestIds(easier, session: easier[1]), [])
+        XCTAssertEqual(Metrics.improvements(easier).count, 0)
+        XCTAssertEqual(Metrics.personalRecords(easier).map(\.kg), [30])
+
+        let harder = [pullUps("a", help: 30, day: 0), pullUps("b", help: 20, day: 1)]
+        XCTAssertEqual(Metrics.freshBestIds(harder, session: harder[1]), ["eb"])
+        XCTAssertEqual(Metrics.improvements(harder).map(\.after.kg), [20])
+    }
+
+    func testHelpIsNeverTheHeaviestLiftOfTheMonth() throws {
+        var day = pullUps("a", help: 90, day: 0)
+        day.exercises.append(Exercise(id: "bench", name: "Bench press", sets: [TrainingSet(kg: 60, reps: 8, rir: 1, done: true)]))
+        let when = Calendar.current.dateComponents([.year, .month], from: Date(timeIntervalSince1970: Double(day.finishedAt!) / 1000))
+        let recap = try XCTUnwrap(MonthRecap.compute([day], year: when.year!, month: when.month!))
+        XCTAssertEqual(recap.lift?.exercise, "Bench press")
+        XCTAssertEqual(WorkoutShare.lines([day], session: day, unit: .kg).topLifts.first?.name, "Bench press")
+    }
+
+    func testSuggestionsTakeHelpAway() throws {
+        func target(help: Double, reps: Int, rir: Int = 1, doneToday: Bool = false) -> SuggestedSets.Target? {
+            var state = Training.initial
+            state.settings.adapt = true
+            state.settings.steps = [LiftDetection.shared.exerciseKey(assisted): 5]
+            if !doneToday { state.sessions = [pullUps("a", help: help, reps: reps, day: 0)] }
+            var ex = Exercise(id: "ea", name: assisted, sets: [TrainingSet()])
+            if doneToday { ex.sets.insert(TrainingSet(kg: help, reps: reps, rir: rir, done: true), at: 0) }
+            let active = Session(id: "now", splitId: "legs", name: "Pull", exercises: [ex], startedAt: start)
+            return SuggestedSets.HintContext(sessions: state.sessions, splitId: "legs")
+                .target(for: ex, at: doneToday ? 1 : 0, sessions: state.sessions, active: active, settings: state.settings)
+        }
+        XCTAssertEqual(target(help: 30, reps: 12)?.kg, 25, "Reached the goal last time: less help")
+        XCTAssertEqual(target(help: 30, reps: 12, doneToday: true)?.kg, 25, "Reached it today: less help")
+        XCTAssertEqual(target(help: 30, reps: 5, rir: 0, doneToday: true)?.kg, 35, "A rough set: more help")
+        XCTAssertEqual(target(help: 3, reps: 12)?.kg, 0, "Never below none")
+        for today in [false, true] {
+            XCTAssertEqual(target(help: 0, reps: 12, doneToday: today)?.reps, 13, "No help left to take away: one more rep")
+        }
+    }
+
+    func testAddingABackupBringsMusclesAndStepsPickedThere() throws {
+        var here = Training.initial, backup = Training.initial
+        here.settings.lifts = ["mine": "Chest"]
+        backup.settings.lifts = ["mine": "Back", "theirs": "Biceps"]
+        here.settings.steps = ["mine": 5]
+        backup.settings.steps = ["mine": 1, "theirs": 2]
+        let merged = try Backup.addFromBackup(here: here, backup: backup)
+        XCTAssertEqual(merged.settings.lifts, ["mine": "Chest", "theirs": "Biceps"])
+        XCTAssertEqual(merged.settings.steps, ["mine": 5, "theirs": 2])
+    }
+    func testBodyOnlyGoesByTheLiftHoweverItIsSpelled() {
+        let day = trained(backDay(), kg: 0, reps: 12, day: 1) { self.swapped($0, to: "Cable crunch") }
+        let hints = SuggestedSets.HintContext(sessions: day.sessions, splitId: "legs")
+        XCTAssertTrue(hints.isRepsOnly("Cable crunch"))
+        XCTAssertTrue(hints.isRepsOnly("Cablecrunch"))
+    }
+
+    func testHistoryDatesWorkInEitherOrder() {
+        let days = [pullUps("a", help: 30, day: 0), pullUps("b", help: 30, day: 1), pullUps("c", help: 30, day: 5)]
+        let first = Metrics.dayKey(days[0].finishedAt!), second = Metrics.dayKey(days[1].finishedAt!)
+        XCTAssertEqual(Metrics.filterHistorySessions(days, query: "", from: first, to: second).count, 2)
+        XCTAssertEqual(Metrics.filterHistorySessions(days, query: "", from: second, to: first).count, 2)
+    }
 }

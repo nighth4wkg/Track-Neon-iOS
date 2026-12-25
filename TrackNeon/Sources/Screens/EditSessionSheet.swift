@@ -361,7 +361,7 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
         tile.configure(number: ei + 1, progress: 0, isCurrent: false)
         tile.isUserInteractionEnabled = false
 
-        let best = Sets.bestSet(ex.sets)
+        let best = Sets.bestSet(ex.sets, of: ex.name)
         let setCountStr = Format.plural(Sets.setCount(ex.sets), "set")
         let detailText = best.map { "\(setCountStr)\(Format.dot)\(Format.setText(kg: $0.kg, reps: $0.reps, unit: unit))" } ?? setCountStr
         let titles = UIStackView(arrangedSubviews: [

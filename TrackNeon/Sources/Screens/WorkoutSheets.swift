@@ -116,10 +116,11 @@ extension WorkoutViewController {
         let card = CardGroupView(inSheet: true)
         let repGoal = TrackStore.shared.state.settings.resolvedRepGoal
         let kgStr = { (n: Double) in "\(Format.displayWeight(n, unit: unit)) \(unit.rawValue)" }
+        let assisted = LiftDetection.shared.isAssisted(ex.name)
         let ruleText: String
         switch target.rule {
-        case .weight: ruleText = "Hit \(repGoal) reps: +\(kgStr(step)), \(SuggestedSets.resetReps(for: repGoal)) reps"
-        case .backoff: ruleText = "Rough set (0 RIR < \(repGoal)): −\(kgStr(step))"
+        case .weight: ruleText = "Hit \(repGoal) reps: \(assisted ? "−" : "+")\(kgStr(step)), \(SuggestedSets.resetReps(for: repGoal)) reps"
+        case .backoff: ruleText = "Rough set (0 RIR < \(repGoal)): \(assisted ? "+" : "−")\(kgStr(step))"
         case .matchSide: ruleText = "Match other side"
         case .rep: ruleText = "Below \(repGoal) reps: +1 rep"
         case .same: ruleText = target.reps < Limits.reps ? "0 RIR: same reps again" : "At max reps: same again"

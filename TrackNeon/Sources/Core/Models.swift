@@ -146,6 +146,8 @@ struct Session: Codable, Equatable, Identifiable {
     var questAwards: [QuestAward]?
     var notes: String?
     var from: ImportApp?
+    /// A past workout done again: it never changes the split. Only on the workout under way.
+    var repeats: Bool?
 
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
@@ -161,10 +163,11 @@ struct Session: Codable, Equatable, Identifiable {
         try c.encodeIfPresent(questAwards, forKey: .questAwards)
         try c.encodeIfPresent(notes, forKey: .notes)
         try c.encodeIfPresent(from, forKey: .from)
+        try c.encodeIfPresent(repeats, forKey: .repeats)
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, splitId, name, exercises, startedAt, finishedAt, xpEarned, xpBase, xpBonus, questAwards, notes, from
+        case id, splitId, name, exercises, startedAt, finishedAt, xpEarned, xpBase, xpBonus, questAwards, notes, from, repeats
     }
 }
 

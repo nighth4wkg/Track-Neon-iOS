@@ -460,7 +460,7 @@ final class ExerciseCardView: UIView {
                 isNext: isNext,
                 unit: cfg.unit,
                 autoLog: cfg.autoLog,
-                prKg: cfg.prKg,
+                prKg: cfg.prKg.flatMap { Sets.load(set.kg, of: cfg.exercise.name) > Sets.load($0, of: cfg.exercise.name) + 1e-3 ? $0 : nil },
                 hint: hint,
                 lastText: lastText,
                 lastObj: lastObj,
@@ -725,7 +725,7 @@ final class SetRowView: UIStackView {
             Motion.popIn(doneBtn)
         }
 
-        if set.done, let kg = set.kg, let pr = prKg, kg > pr + 1e-3 {
+        if set.done, let kg = set.kg, let pr = prKg {
             let wasHidden = prRow.isHidden
             prDetailLabel.text = "\(Format.displayWeight(kg, unit: unit)) \(unit.rawValue) beats \(Format.displayWeight(pr, unit: unit)) \(unit.rawValue)"
             prRow.isHidden = false

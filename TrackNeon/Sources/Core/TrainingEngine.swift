@@ -234,7 +234,8 @@ enum TrainingEngine {
             name: split.name,
             exercises: exercises,
             startedAt: now,
-            finishedAt: nil
+            finishedAt: nil,
+            repeats: carryOverProvided ? true : nil
         )
         next.restUntil = nil
         return next
@@ -255,6 +256,7 @@ enum TrainingEngine {
         var finished = active
         finished.finishedAt = finishedAt
         finished.exercises = cleanedExercises
+        finished.repeats = nil
 
         var next = state
         next.sessions.insert(finished, at: 0)
@@ -264,7 +266,7 @@ enum TrainingEngine {
     }
 
     static func syncRoutine(_ state: Training) -> Training {
-        guard let active = state.active,
+        guard let active = state.active, active.repeats != true,
               let routineIdx = state.splits.firstIndex(where: { $0.id == active.splitId }) else { return state }
         let routine = state.splits[routineIdx]
         let swapped = Set(active.exercises.compactMap(\.keptFrom))

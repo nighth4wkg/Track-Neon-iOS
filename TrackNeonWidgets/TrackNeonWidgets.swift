@@ -280,7 +280,7 @@ struct RestLiveWidget: Widget {
         let pill = raisedPill(resting ? "Skip" : "Log \(state.nextSetLabel ?? "")", primary: !resting)
         return resting
             ? Button(intent: RestIntent(seconds: 0)) { pill }
-            : Button(intent: LogNextSetIntent()) { pill }
+            : Button(intent: LogNextSetIntent(exercise: state.nextExercise)) { pill }
     }
 
     /// Where a tap on the card goes when there is no set to log: the app's Finish question, or the workout.

@@ -66,6 +66,8 @@ struct Evidence {
     let rir: Int
     let date: Int64
     let sessionId: String
+
+    var load: Double { Sets.load(kg, of: exercise) }
 }
 
 struct Improvement {
@@ -284,9 +286,10 @@ enum Metrics {
                 for set in ex.sets where set.done && TrainingEngine.validSet(set) && set.kg != nil {
                     let was = records[key]
                     let newer = was == nil || at >= was!.at
+                    let beaten = was.map { Sets.load(set.kg, of: ex.name) > Sets.load($0.kg, of: ex.name) } ?? true
                     records[key] = (
                         name: newer ? ex.name : was!.name,
-                        kg: max(was?.kg ?? 0, set.kg!),
+                        kg: beaten ? set.kg! : was!.kg,
                         at: newer ? at : was!.at
                     )
                 }
@@ -315,7 +318,7 @@ enum Metrics {
                     let repKey = "\(key)\u{0}\(set.kg!)"
                     let weightKey = "\(key)\u{0}\(set.reps!)"
                     if repsMap[repKey] == nil || repsMap[repKey]!.reps < set.reps! { repsMap[repKey] = ev }
-                    if weightsMap[weightKey] == nil || weightsMap[weightKey]!.kg < set.kg! { weightsMap[weightKey] = ev }
+                    if weightsMap[weightKey] == nil || weightsMap[weightKey]!.load < ev.load { weightsMap[weightKey] = ev }
                 }
             }
             for (k, after) in repsMap {
@@ -325,10 +328,10 @@ enum Metrics {
                 if bestReps[k] == nil || after.reps > bestReps[k]!.reps { bestReps[k] = after }
             }
             for (k, after) in weightsMap {
-                if let before = bestWeight[k], after.kg > before.kg + 1e-3 {
+                if let before = bestWeight[k], after.load > before.load + 1e-3 {
                     records.append(Improvement(kind: .weight, before: before, after: after))
                 }
-                if bestWeight[k] == nil || after.kg > bestWeight[k]!.kg + 1e-3 { bestWeight[k] = after }
+                if bestWeight[k] == nil || after.load > bestWeight[k]!.load + 1e-3 { bestWeight[k] = after }
             }
         }
         return records.sorted { a, b in
@@ -599,8 +602,10 @@ enum Metrics {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let terms = trimmed.isEmpty ? [] : trimmed.split(whereSeparator: \.isWhitespace).map(String.init)
         let datePattern = #"^\d{4}-\d{2}-\d{2}$"#
-        let fromDate = from.range(of: datePattern, options: .regularExpression) != nil ? from : ""
-        let toDate = to.range(of: datePattern, options: .regularExpression) != nil ? to : ""
+        var fromDate = from.range(of: datePattern, options: .regularExpression) != nil ? from : ""
+        var toDate = to.range(of: datePattern, options: .regularExpression) != nil ? to : ""
+        // Picked the wrong way round, it is still the days between them.
+        if !toDate.isEmpty && fromDate > toDate { swap(&fromDate, &toDate) }
         return sessions.filter { session in
             guard let fin = session.finishedAt else { return false }
             if !fromDate.isEmpty || !toDate.isEmpty {
@@ -653,8 +658,8 @@ enum Metrics {
         let earlier = sessions.filter { $0.id != session.id && ($0.finishedAt ?? Int64.max) < fin }
         let before = Dictionary(uniqueKeysWithValues: personalRecords(earlier).map { (LiftDetection.shared.exerciseKey($0.name), $0.kg) })
         return Set(session.exercises.compactMap { ex in
-            guard let best = Sets.bestSet(ex.sets), let prev = before[LiftDetection.shared.exerciseKey(ex.name)] else { return nil }
-            return (best.kg ?? 0) > prev ? ex.id : nil
+            guard let best = Sets.bestSet(ex.sets, of: ex.name), let prev = before[LiftDetection.shared.exerciseKey(ex.name)] else { return nil }
+            return Sets.load(best.kg, of: ex.name) > Sets.load(prev, of: ex.name) ? ex.id : nil
         })
     }
 }

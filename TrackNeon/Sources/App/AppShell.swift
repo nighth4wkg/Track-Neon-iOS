@@ -12,9 +12,9 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
             }
             await RestLive.awaitPending()
         }
-        LogNextSetIntent.performLog = {
+        LogNextSetIntent.performLog = { exercise in
             await MainActor.run {
-                _ = RestTimer.logNextSet()
+                _ = RestTimer.logNextSet(exercise: exercise)
                 TrackStore.shared.flushSync()
             }
             await RestLive.awaitPending()

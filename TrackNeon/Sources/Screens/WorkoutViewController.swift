@@ -706,6 +706,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             hintCtx.target(for: ex, at: idx, sessions: data.sessions, active: workout, settings: data.settings, stepOverride: stepFor(ex))
         }
 
+        RestLive.openExercise = expandedId
         // Keep Live Activity next-set button fresh using the cached HintContext and weight steps
         RestLive.syncNextSet(state: data, hintContext: hintCtx, stepFor: stepFor)
 

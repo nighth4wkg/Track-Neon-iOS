@@ -466,7 +466,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
 
     private func topSetText(_ ex: Exercise, last: [String: [Exercise]], unit: WeightUnit) -> String {
         let sets = TrainingEngine.lastTime(of: ex, in: last)?.sets ?? []
-        guard let best = Sets.bestSet(sets) else { return "New" }
+        guard let best = Sets.bestSet(sets, of: ex.name) else { return "New" }
         return Format.setText(kg: best.kg, reps: best.reps, unit: unit)
     }
 

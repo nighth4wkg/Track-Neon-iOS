@@ -38,10 +38,8 @@ enum WorkoutShare {
 
         let ranked: [(lift: TopLift, score: Double)] = session.exercises.compactMap { ex in
             let doneSets = ex.sets.filter(\.done)
-            guard let best = Sets.bestSet(doneSets) else { return nil }
-            let kg = best.kg ?? 0
-            let reps = best.reps ?? 0
-            let score = kg > 0 ? Sets.estimate(best) : Double(reps)
+            guard let best = Sets.bestSet(doneSets, of: ex.name) else { return nil }
+            let score = Sets.load(best.kg, of: ex.name) > 0 ? Sets.estimate(best) : Double(best.reps ?? 0)
             let lift = TopLift(
                 name: ex.name,
                 detail: Format.setText(kg: best.kg, reps: best.reps, unit: unit),

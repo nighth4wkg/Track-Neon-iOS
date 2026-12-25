@@ -11,6 +11,8 @@ enum RestLive {
     private static var bgTaskId: UIBackgroundTaskIdentifier = .invalid
     private static var lastSyncedSignature: String?
     private(set) static var lastSyncedNextSetLabel: String?
+    /// The exercise open in the workout: its sets come next, whatever its place in the list.
+    static var openExercise: String?
 
     /// Starts or updates the resting Live Activity.
     /// If `untilMs` is already in the past, transitions straight to `idle()` instead of showing `0:00`.
@@ -22,11 +24,11 @@ enum RestLive {
             return
         }
         let stateData = TrackStore.shared.state
-        let nextLabel = RestTimer.nextLoggableSet(in: stateData)?.label
+        let next = RestTimer.nextLoggableSet(in: stateData, open: openExercise)
         let doneCount = sets?.done ?? stateData.active.map { Sets.loggedCount($0.exercises) }
         let plannedCount = sets?.planned ?? stateData.active.map { Sets.plannedCount($0.exercises) }
-        lastSyncedNextSetLabel = nextLabel
-        lastSyncedSignature = "\(doneCount ?? -1)/\(plannedCount ?? -1)|\(nextLabel ?? "")"
+        lastSyncedNextSetLabel = next?.label
+        lastSyncedSignature = signature(done: doneCount, planned: plannedCount, next: next)
         scheduleExpiry(for: untilMs)
         enqueue {
             guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
@@ -40,7 +42,8 @@ enum RestLive {
                 resting: true,
                 setsDone: sets?.done ?? shown?.setsDone,
                 setsPlanned: sets?.planned ?? shown?.setsPlanned,
-                nextSetLabel: nextLabel
+                nextSetLabel: next?.label,
+                nextExercise: next?.exercise
             )
             let content = ActivityContent(state: state, staleDate: end)
             if active.isEmpty {
@@ -55,11 +58,11 @@ enum RestLive {
         if TrackStore.shared.isDemoMode { return }
         cancelExpiry()
         let stateData = TrackStore.shared.state
-        let nextLabel = RestTimer.nextLoggableSet(in: stateData)?.label
+        let next = RestTimer.nextLoggableSet(in: stateData, open: openExercise)
         let doneCount = stateData.active.map { Sets.loggedCount($0.exercises) }
         let plannedCount = stateData.active.map { Sets.plannedCount($0.exercises) }
-        lastSyncedNextSetLabel = nextLabel
-        lastSyncedSignature = "\(doneCount ?? -1)/\(plannedCount ?? -1)|\(nextLabel ?? "")"
+        lastSyncedNextSetLabel = next?.label
+        lastSyncedSignature = signature(done: doneCount, planned: plannedCount, next: next)
         enqueue {
             let now = Date()
             for a in liveActivities {
@@ -67,7 +70,8 @@ enum RestLive {
                 state.startedAt = now
                 state.until = now
                 state.resting = false
-                state.nextSetLabel = nextLabel
+                state.nextSetLabel = next?.label
+                state.nextExercise = next?.exercise
                 await a.update(ActivityContent(state: state, staleDate: nil))
             }
         }
@@ -89,16 +93,17 @@ enum RestLive {
         }
         let done = Sets.loggedCount(active.exercises)
         let planned = Sets.plannedCount(active.exercises)
-        let nextLabel = RestTimer.nextLoggableSet(in: state, hintContext: hintContext, stepFor: stepFor)?.label
-        let sig = "\(done)/\(planned)|\(nextLabel ?? "")"
+        let next = RestTimer.nextLoggableSet(in: state, open: openExercise, hintContext: hintContext, stepFor: stepFor)
+        let sig = signature(done: done, planned: planned, next: next)
         guard sig != lastSyncedSignature else { return }
         lastSyncedSignature = sig
-        lastSyncedNextSetLabel = nextLabel
+        lastSyncedNextSetLabel = next?.label
         enqueue {
             for a in liveActivities {
                 var st = a.content.state
-                if st.nextSetLabel != nextLabel || st.setsDone != done || st.setsPlanned != planned {
-                    st.nextSetLabel = nextLabel
+                if st.nextSetLabel != next?.label || st.nextExercise != next?.exercise || st.setsDone != done || st.setsPlanned != planned {
+                    st.nextSetLabel = next?.label
+                    st.nextExercise = next?.exercise
                     st.setsDone = done
                     st.setsPlanned = planned
                     let stale = st.resting ? st.until : nil
@@ -108,11 +113,16 @@ enum RestLive {
         }
     }
 
+    private static func signature(done: Int?, planned: Int?, next: RestTimer.NextSetTarget?) -> String {
+        "\(done ?? -1)/\(planned ?? -1)|\(next?.exercise ?? "")|\(next?.label ?? "")"
+    }
+
     static func end() {
         if TrackStore.shared.isDemoMode { return }
         cancelExpiry()
         lastSyncedSignature = nil
         lastSyncedNextSetLabel = nil
+        openExercise = nil
         enqueue {
             for a in Activity<RestAttributes>.activities {
                 await a.end(nil, dismissalPolicy: .immediate)
@@ -287,6 +297,7 @@ enum RestTimer {
     }
 
     struct NextSetTarget: Equatable {
+        let exercise: String
         let exerciseIndex: Int
         let setIndex: Int
         let kg: Double
@@ -295,53 +306,57 @@ enum RestTimer {
         let label: String
     }
 
-    /// Resolves the next unticked set with the numbers currently shown in it (typed values, or
+    /// Resolves the next unticked set, in the `open` exercise while it has one, else the first in the
+    /// workout, with the numbers currently shown in it (typed values, or
     /// the suggested target from the shared `SuggestedSets.HintContext` when Auto-increase weight is on).
     /// Pass a cached `hintContext` (and `stepFor`) from `WorkoutViewController.render` to avoid
     /// re-scanning history on every render; Lock-Screen intents omit them and build a fresh context.
     static func nextLoggableSet(
         in state: Training,
+        open: String? = nil,
         hintContext: SuggestedSets.HintContext? = nil,
         stepFor: ((Exercise) -> Double)? = nil
     ) -> NextSetTarget? {
         guard let active = state.active else { return nil }
+        let unfinished = active.exercises.indices.filter { active.exercises[$0].sets.contains { !$0.done } }
+        guard let ei = unfinished.first(where: { active.exercises[$0].id == open }) ?? unfinished.first,
+              let si = active.exercises[ei].sets.firstIndex(where: { !$0.done }) else { return nil }
+        let ex = active.exercises[ei]
         let unit = state.settings.unit
         let ctx = hintContext ?? SuggestedSets.HintContext(sessions: state.sessions, splitId: active.splitId)
-        for (ei, ex) in active.exercises.enumerated() {
-            guard let si = ex.sets.firstIndex(where: { !$0.done }) else { continue }
-            let set = ex.sets[si]
-            let isBw = LiftDetection.shared.isBodyweight(ex.name) || ctx.isRepsOnly(ex.name)
-            var kg = set.kg
-            var reps = set.reps
-            var rir = set.rir
+        let set = ex.sets[si]
+        let isBw = LiftDetection.shared.isBodyweight(ex.name) || ctx.isRepsOnly(ex.name)
+        var kg = set.kg
+        var reps = set.reps
+        var rir = set.rir
 
-            if kg == nil || reps == nil {
-                let stepOverride = stepFor?(ex)
-                if let t = ctx.target(for: ex, at: si, sessions: state.sessions, active: active, settings: state.settings, stepOverride: stepOverride) {
-                    if kg == nil { kg = t.kg }
-                    if reps == nil { reps = t.reps }
-                    if rir == nil { rir = t.rir }
-                }
+        if kg == nil || reps == nil {
+            let stepOverride = stepFor?(ex)
+            if let t = ctx.target(for: ex, at: si, sessions: state.sessions, active: active, settings: state.settings, stepOverride: stepOverride) {
+                if kg == nil { kg = t.kg }
+                if reps == nil { reps = t.reps }
+                if rir == nil { rir = t.rir }
             }
-            if isBw && kg == nil { kg = 0 }
-            guard let finalKg = kg, let finalReps = reps,
-                  TrainingEngine.fitsKg(finalKg), TrainingEngine.fitsReps(finalReps) else {
-                return nil
-            }
-            let finalRir = (rir != nil && TrainingEngine.fitsRir(rir!)) ? rir! : 0
-            let label = finalKg > 0
-                ? "\(Format.displayWeight(finalKg, unit: unit)) \(unit.rawValue) × \(finalReps)"
-                : "\(finalReps) reps"
-            return NextSetTarget(exerciseIndex: ei, setIndex: si, kg: finalKg, reps: finalReps, rir: finalRir, label: label)
         }
-        return nil
+        if isBw && kg == nil { kg = 0 }
+        guard let finalKg = kg, let finalReps = reps,
+              TrainingEngine.fitsKg(finalKg), TrainingEngine.fitsReps(finalReps) else {
+            return nil
+        }
+        let finalRir = (rir != nil && TrainingEngine.fitsRir(rir!)) ? rir! : 0
+        let label = finalKg > 0
+            ? "\(Format.displayWeight(finalKg, unit: unit)) \(unit.rawValue) × \(finalReps)"
+            : "\(finalReps) reps"
+        return NextSetTarget(exercise: ex.id, exerciseIndex: ei, setIndex: si, kg: finalKg, reps: finalReps, rir: finalRir, label: label)
     }
 
     /// Logs the next unticked set from the Lock Screen / Dynamic Island, updates set counts, and starts rest.
+    /// `exercise` is the one the button showed; the app may have been closed since.
     @discardableResult
-    static func logNextSet(now: Int64 = nowMs()) -> Bool {
+    static func logNextSet(exercise: String? = nil, now: Int64 = nowMs()) -> Bool {
         let state = TrackStore.shared.state
-        guard let target = nextLoggableSet(in: state), var active = state.active else { return false }
+        if let exercise { RestLive.openExercise = exercise }
+        guard let target = nextLoggableSet(in: state, open: RestLive.openExercise), var active = state.active else { return false }
         var ex = active.exercises[target.exerciseIndex]
         var set = ex.sets[target.setIndex]
         set.kg = target.kg

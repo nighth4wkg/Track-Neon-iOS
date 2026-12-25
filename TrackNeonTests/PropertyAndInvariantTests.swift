@@ -982,6 +982,35 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertNil(RestTimer.nextLoggableSet(in: TrackStore.shared.state), "No Log button target when all sets are done")
     }
 
+    /// Bench taken, so the second exercise is open: the Lock Screen logs that one, also after iOS closed the app.
+    @MainActor
+    func testLockScreenLogsTheExerciseItShows() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore(); RestLive.openExercise = nil }
+
+        var st = Training.initial
+        st.active = Session(id: "sess_order", splitId: "sp_order", name: "Push", exercises: [
+            Exercise(id: "bench", name: "Bench press", sets: [TrainingSet(kg: 80, reps: 8, rir: 1)]),
+            Exercise(id: "press", name: "Leg press", sets: [TrainingSet(kg: 150, reps: 10, rir: 1), TrainingSet()]),
+        ], startedAt: nowMs() - 300_000)
+        TrackStore.shared.commit { _ in st }
+
+        RestLive.openExercise = "press"
+        RestLive.syncNextSet()
+        XCTAssertEqual(RestLive.lastSyncedNextSetLabel, "150 kg × 10")
+
+        RestLive.openExercise = nil
+        XCTAssertTrue(RestTimer.logNextSet(exercise: "press"))
+        let after = try XCTUnwrap(TrackStore.shared.state.active)
+        XCTAssertEqual(after.exercises.map { $0.sets[0].done }, [false, true])
+        XCTAssertEqual(RestLive.lastSyncedNextSetLabel, RestTimer.nextLoggableSet(in: TrackStore.shared.state, open: "press")?.label, "It stays on that exercise")
+
+        TrackStore.shared.commit { s in
+            var n = s; n.active!.exercises[1].sets[1].done = true; return n
+        }
+        XCTAssertEqual(RestTimer.nextLoggableSet(in: TrackStore.shared.state, open: "press")?.exercise, "bench", "Done with it: back to the first one left")
+    }
+
     // MARK: - Batch Item 6: Split options has one way to send a split: Share split (Copy is inside it)
     @MainActor
     func testBatch6_ShareSplitIsTheOneWayToSendIt() throws {

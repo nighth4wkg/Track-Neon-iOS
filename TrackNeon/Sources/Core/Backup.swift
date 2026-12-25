@@ -94,14 +94,18 @@ enum Backup {
         var next = here
         next.splits = splits
         next.sessions = sessions
-        if let incomingNotes = backup.settings.notes, !incomingNotes.isEmpty {
-            var mergedNotes = next.settings.notes ?? [:]
-            for (k, v) in incomingNotes where mergedNotes[k] == nil {
-                mergedNotes[k] = v
-            }
-            next.settings.notes = mergedNotes.isEmpty ? nil : mergedNotes
-        }
+        next.settings.notes = filled(here.settings.notes, from: backup.settings.notes)
+        next.settings.lifts = filled(here.settings.lifts, from: backup.settings.lifts)
+        next.settings.steps = filled(here.settings.steps, from: backup.settings.steps)
         return next
+    }
+
+    /// What is kept per exercise: mine stays, theirs fills the exercises I have nothing for.
+    private static func filled<Value>(_ mine: [String: Value]?, from theirs: [String: Value]?) -> [String: Value]? {
+        let taken = Set((mine ?? [:]).keys.map(LiftDetection.shared.exerciseKey))
+        let missing = (theirs ?? [:]).filter { !taken.contains(LiftDetection.shared.exerciseKey($0.key)) }
+        let all = (mine ?? [:]).merging(missing) { mine, _ in mine }
+        return all.isEmpty ? nil : all
     }
 
     static func encodeSplit(_ split: Split) -> String {
