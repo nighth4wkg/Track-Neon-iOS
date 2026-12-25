@@ -561,6 +561,45 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertThrowsError(try Backup.parse(nothing))
     }
 
+    /// A phone that is locked or busy at start can't open the files yet. Nothing may be written over them.
+    @MainActor
+    func testFilesThatCannotBeOpenedYetAreLeftAloneAndReadAgain() throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("track-locked-\(UUID().uuidString)")
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+        let day = benchDay(0)
+        let first = TrackStore(directory: dir)
+        first.commit { s in var n = s; n.sessions = [day]; return n }
+        first.flushSync()
+        let file = dir.appendingPathComponent("track-neon-sessions.lzfse")
+        let saved = try Data(contentsOf: file)
+        func lock(_ on: Bool) throws { try fm.setAttributes([.posixPermissions: on ? 0o000 : 0o644], ofItemAtPath: file.path) }
+
+        try lock(true)
+        let early = TrackStore(directory: dir)
+        XCTAssertTrue(early.state.sessions.isEmpty)
+        early.commit { s in var n = s; n.settings.weeklyGoal = 5; return n }
+        early.flushSync()
+        early.beginDemo(.initial)
+        XCTAssertFalse(early.reloadIfWaiting(), "The tutorial's made-up data stays until it ends")
+        try lock(false)
+        XCTAssertEqual(try Data(contentsOf: file), saved)
+        early.endDemo()
+        XCTAssertEqual(early.state.sessions.map(\.id), [day.id])
+        XCTAssertFalse(early.hasUnreadableCopy)
+
+        // Still closed on the second try: the file is put aside, never deleted.
+        try lock(true)
+        let late = TrackStore(directory: dir)
+        XCTAssertTrue(late.reloadIfWaiting())
+        XCTAssertTrue(late.hasUnreadableCopy)
+        XCTAssertNotNil(late.storageError)
+        XCTAssertTrue(TrackStore(directory: dir).hasUnreadableCopy, "Settings still offers it after a restart")
+        let kept = try fm.contentsOfDirectory(atPath: dir.path).filter { $0.hasPrefix("track-neon-unreadable-") }
+        XCTAssertEqual(kept.count, 1)
+    }
+
     @MainActor
     func testMissingSessionsFallsBackToLegacyFile() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("track-fallback-\(UUID().uuidString)")

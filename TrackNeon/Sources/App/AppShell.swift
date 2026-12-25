@@ -114,6 +114,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func sceneDidBecomeActive(_ scene: UIScene) {
+        if TrackStore.shared.reloadIfWaiting(), let err = TrackStore.shared.storageError {
+            ToastManager.shared.error(err)
+        }
         RestLive.syncOnActive()
     }
 
