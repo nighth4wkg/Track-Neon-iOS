@@ -276,7 +276,7 @@ final class ProgressViewController: UIViewController {
             let list = UIStackView(); list.axis = .vertical; list.spacing = Tokens.Space.s3
             let visible = (!q.isEmpty || self.showAllExercises) ? sorted : Array(sorted.prefix(5))
             for item in visible {
-                let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
+                let card = CardGroupView()
                 card.accessibilityIdentifier = "progLift.\(item.name)"
                 let subAttr = NSMutableAttributedString(string: Format.ago(item.last, now: now), attributes: [.font: Tokens.Font.t14, .foregroundColor: Tokens.Color.muted])
                 let bestStr = item.kg > 0 ? Format.weight(item.kg, unit: unit) : "Bodyweight"
@@ -289,12 +289,7 @@ final class ProgressViewController: UIViewController {
                 row.addAction(UIAction { [weak self] _ in
                     self?.navigationController?.pushViewController(LiftViewController(exerciseName: item.name), animated: true)
                 }, for: .touchUpInside)
-                row.translatesAutoresizingMaskIntoConstraints = false
-                card.addSubview(row)
-                NSLayoutConstraint.activate([
-                    row.topAnchor.constraint(equalTo: card.topAnchor), row.bottomAnchor.constraint(equalTo: card.bottomAnchor),
-                    row.leadingAnchor.constraint(equalTo: card.leadingAnchor), row.trailingAnchor.constraint(equalTo: card.trailingAnchor),
-                ])
+                card.addRow(row)
                 list.addArrangedSubview(card)
             }
             self.exercisesListHost.addArrangedSubview(list)
@@ -493,7 +488,7 @@ final class ProgressViewController: UIViewController {
                 let nextM = cal.date(byAdding: .month, value: 1, to: mDate)!
                 let from = Int64(mDate.timeIntervalSince1970 * 1000)
                 let to = Int64(nextM.timeIntervalSince1970 * 1000)
-                let mIdx = max(0, min(11, cal.component(.month, from: mDate) - 1))
+                let mIdx = cal.component(.month, from: mDate) - 1
                 buckets.append(BarBucket(label: shortMonths[mIdx], full: fullMonths[mIdx], from: from, to: to))
             }
         }

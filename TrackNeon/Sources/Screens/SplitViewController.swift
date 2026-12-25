@@ -558,16 +558,24 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
     }
 
     private func confirmDeleteSplit(_ split: Split) {
-        presentAsk(from: self, title: "Delete \(split.name)?", message: "Past workouts stay.", action: "Delete split", danger: true) { [weak self] yes in
-            guard let self, yes else { return }
-            let idx = TrackStore.shared.state.splits.firstIndex(where: { $0.id == split.id }) ?? 0
-            TrackStore.shared.commit { s in var n = s; n.splits.removeAll { $0.id == split.id }; return n }
-            self.navigationController?.popViewController(animated: true)
-            ToastManager.shared.offerUndo("Split deleted.") {
-                guard !TrackStore.shared.state.splits.contains(where: { $0.id == split.id }) else { return false }
-                TrackStore.shared.commit { s in var n = s; n.splits.insert(split, at: min(idx, n.splits.count)); return n }
-                return true
-            }
+        askToDelete(split, from: self) { [weak self] in
+            self?.navigationController?.popViewController(animated: true)
+        }
+    }
+}
+
+/// `onDelete` runs before the Undo message shows.
+@MainActor
+func askToDelete(_ split: Split, from vc: UIViewController, immediateConfirm: Bool = false, onDelete: @escaping () -> Void = {}) {
+    presentAsk(from: vc, title: "Delete \(split.name)?", message: "Past workouts stay.", action: "Delete split", danger: true, immediateConfirm: immediateConfirm) { yes in
+        guard yes else { return }
+        let index = TrackStore.shared.state.splits.firstIndex(where: { $0.id == split.id }) ?? 0
+        TrackStore.shared.commit { s in var n = s; n.splits.removeAll { $0.id == split.id }; return n }
+        onDelete()
+        ToastManager.shared.offerUndo("Split deleted.") {
+            guard !TrackStore.shared.state.splits.contains(where: { $0.id == split.id }) else { return false }
+            TrackStore.shared.commit { s in var n = s; n.splits.insert(split, at: min(index, n.splits.count)); return n }
+            return true
         }
     }
 }

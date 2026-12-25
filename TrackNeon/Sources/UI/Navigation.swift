@@ -91,13 +91,8 @@ final class TrackNavigationController: UINavigationController, UINavigationContr
             interactionController?.update(progress)
         case .ended, .cancelled:
             let shouldFinish = gr.state == .ended && (progress > Tokens.Drag.backFraction || vx > Tokens.Drag.backVelocity)
-            if shouldFinish {
-                interactionController?.completionSpeed = max(1, CGFloat(Motion.travel / max(0.01, Motion.fast)))
-                interactionController?.finish()
-            } else {
-                interactionController?.completionSpeed = max(1, CGFloat(Motion.travel / max(0.01, Motion.fast)))
-                interactionController?.cancel()
-            }
+            interactionController?.completionSpeed = max(1, CGFloat(Motion.travel / max(0.01, Motion.fast)))
+            if shouldFinish { interactionController?.finish() } else { interactionController?.cancel() }
             interactionController = nil
         default:
             break
@@ -423,13 +418,7 @@ final class PinHeaderBehavior {
         let y = max(0, scrollView.contentOffset.y + scrollView.adjustedContentInset.top)
         // Never park the header partially hidden over the status bar when y < h.
         if y < h {
-            if offset < 0 {
-                offset = 0
-                Motion.animate(Motion.standard) {
-                    header.transform = .identity
-                    self.onMove?()
-                }
-            }
+            if offset < 0 { show() }
             return
         }
         let away = -h

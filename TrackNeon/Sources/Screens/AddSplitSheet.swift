@@ -9,7 +9,6 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
         case ai = 2
     }
 
-    private let initialTab: Tab
     private let onCreated: (Split) -> Void
     private let tabSeg: SegControl
 
@@ -45,11 +44,10 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
     private var activeTab: Tab { Tab(rawValue: tabSeg.selectedIndex) ?? .new }
     override var hasUnsavedChanges: Bool { draft != nil }
 
-    init(initialTab: Tab = .new, onCreated: @escaping (Split) -> Void) {
-        self.initialTab = initialTab
+    init(onCreated: @escaping (Split) -> Void) {
         self.onCreated = onCreated
-        self.tabSeg = SegControl(options: ["New", "Paste", "AI"], selected: initialTab.rawValue)
-        super.init(title: "Add split", subtitle: Self.subtitle(for: initialTab))
+        self.tabSeg = SegControl(options: ["New", "Paste", "AI"], selected: Tab.new.rawValue)
+        super.init(title: "Add split", subtitle: Self.subtitle(for: .new))
     }
 
     required init?(coder: NSCoder) { fatalError() }

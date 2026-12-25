@@ -548,9 +548,8 @@ final class TodayViewController: UIViewController {
 
         let rowBtn = ListRowButton(title: split.name, subtitle: detail, trailingView: trailingGroup, minHeight: Tokens.Size.control + 2 * Tokens.Space.s3)
         rowBtn.addAction(UIAction { [weak self] _ in
-            if let armedId = self?.armedSplitId {
+            if self?.armedSplitId != nil {
                 self?.setArmedSplit(nil)
-                if armedId == split.id { return }
                 return
             }
             self?.navigationController?.pushViewController(SplitViewController(splitId: split.id), animated: true)
@@ -643,20 +642,7 @@ final class TodayViewController: UIViewController {
 
     private func confirmRemoveSplit(_ split: Split) {
         setArmedSplit(nil)
-        presentAsk(from: self, title: "Delete \(split.name)?", message: "Past workouts stay.", action: "Delete split", danger: true, immediateConfirm: true) { yes in
-            guard yes else { return }
-            let index = TrackStore.shared.state.splits.firstIndex(where: { $0.id == split.id }) ?? 0
-            TrackStore.shared.commit { s in
-                var n = s; n.splits.removeAll { $0.id == split.id }; return n
-            }
-            ToastManager.shared.offerUndo("Split deleted.") {
-                guard !TrackStore.shared.state.splits.contains(where: { $0.id == split.id }) else { return false }
-                TrackStore.shared.commit { s in
-                    var n = s; n.splits.insert(split, at: min(index, n.splits.count)); return n
-                }
-                return true
-            }
-        }
+        askToDelete(split, from: self, immediateConfirm: true)
     }
 
     private func addFirstSplit(_ split: Split) {
@@ -668,7 +654,7 @@ final class TodayViewController: UIViewController {
     }
 
     private func openNewSplit() {
-        let sheet = AddSplitSheetController(initialTab: .new) { [weak self] split in
+        let sheet = AddSplitSheetController { [weak self] split in
             self?.navigationController?.pushViewController(SplitViewController(splitId: split.id), animated: true)
         }
         present(sheet, animated: true)

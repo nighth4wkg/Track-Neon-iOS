@@ -369,10 +369,7 @@ class BaseShareSheetController: TrackSheetController, PHPickerViewControllerDele
     }
 
     private func copyImage() {
-        guard let img = rendered else {
-            ToastManager.shared.error("Couldn’t make the picture. Try again.")
-            return
-        }
+        guard let img = rendered else { return }
         let message = copyToastMessage
         Self.encodePngOffMain(image: img) { [weak self] data in
             Task { @MainActor in
@@ -389,10 +386,7 @@ class BaseShareSheetController: TrackSheetController, PHPickerViewControllerDele
     }
 
     private func saveImage() {
-        guard let img = rendered else {
-            ToastManager.shared.error("Couldn’t make the picture. Try again.")
-            return
-        }
+        guard let img = rendered else { return }
         UIImageWriteToSavedPhotosAlbum(img, self, #selector(handleImageSaved(_:didFinishSavingWithError:contextInfo:)), nil)
     }
 
@@ -410,10 +404,7 @@ class BaseShareSheetController: TrackSheetController, PHPickerViewControllerDele
     }
 
     private func shareImage() {
-        guard let img = rendered else {
-            ToastManager.shared.error("Couldn’t make the picture. Try again.")
-            return
-        }
+        guard let img = rendered else { return }
         Self.writePngOffMain(image: img, fileName: shareFileName) { [weak self] url in
             Task { @MainActor in
                 guard let self else { return }

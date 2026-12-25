@@ -211,27 +211,11 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         self.unitSeg = uSeg
         genCard.addRow(ListRowButton(title: "Weight unit", trailingView: uSeg, minHeight: Tokens.Size.rowControl))
 
-        let minus = ControlButton(icon: Tokens.symbol("minus", size: Tokens.IconSize.medium), flat: true)
-        minus.accessibilityLabel = "Decrease weekly goal"
-        minus.isEnabled = settings.weeklyGoal > Limits.weeklyGoalMin
-        minus.addAction(UIAction { _ in
-            TrackStore.shared.commit { s in var n = s; n.settings.weeklyGoal = max(Limits.weeklyGoalMin, n.settings.weeklyGoal - 1); return n }
-        }, for: .touchUpInside)
-        let plus = ControlButton(icon: Tokens.symbol("plus", size: Tokens.IconSize.medium), flat: true)
-        plus.accessibilityLabel = "Increase weekly goal"
-        plus.isEnabled = settings.weeklyGoal < Limits.weeklyGoalMax
-        plus.addAction(UIAction { _ in
-            TrackStore.shared.commit { s in var n = s; n.settings.weeklyGoal = min(Limits.weeklyGoalMax, n.settings.weeklyGoal + 1); return n }
-        }, for: .touchUpInside)
-        let goalVal = makeLabel("\(settings.weeklyGoal)", font: Tokens.Font.t16Num)
-        goalVal.textAlignment = .center
-        goalVal.widthAnchor.constraint(equalToConstant: Tokens.Size.stepValue).isActive = true
-        self.minusGoalBtn = minus
-        self.plusGoalBtn = plus
-        self.goalValLabel = goalVal
-        let stepper = UIStackView(arrangedSubviews: [minus, goalVal, plus])
-        stepper.axis = .horizontal; stepper.alignment = .center; stepper.spacing = Tokens.Space.s1
-        genCard.addRow(ListRowButton(title: "Weekly goal", subtitle: "Days a week", trailingView: stepper, minHeight: Tokens.Size.rowControl))
+        let goal = makeStepper("weekly goal", value: settings.weeklyGoal, in: Limits.weeklyGoalMin...Limits.weeklyGoalMax) { $0.weeklyGoal = $1($0.weeklyGoal) }
+        self.minusGoalBtn = goal.minus
+        self.plusGoalBtn = goal.plus
+        self.goalValLabel = goal.value
+        genCard.addRow(ListRowButton(title: "Weekly goal", subtitle: "Days a week", trailingView: goal.view, minHeight: Tokens.Size.rowControl))
 
         let bwStr = Format.displayWeight(settings.bodyweight, unit: settings.unit)
         let bwRow = ListRowButton(
@@ -281,35 +265,11 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
 
         let rgDiv = HairlineView()
         let repGoal = settings.resolvedRepGoal
-        let minusRep = ControlButton(icon: Tokens.symbol("minus", size: Tokens.IconSize.medium), flat: true)
-        minusRep.accessibilityLabel = "Decrease rep goal"
-        minusRep.isEnabled = repGoal > Limits.repGoalMin
-        minusRep.addAction(UIAction { _ in
-            TrackStore.shared.commit { s in
-                var n = s
-                n.settings.repGoal = max(Limits.repGoalMin, s.settings.resolvedRepGoal - 1)
-                return n
-            }
-        }, for: .touchUpInside)
-        let plusRep = ControlButton(icon: Tokens.symbol("plus", size: Tokens.IconSize.medium), flat: true)
-        plusRep.accessibilityLabel = "Increase rep goal"
-        plusRep.isEnabled = repGoal < Limits.repGoalMax
-        plusRep.addAction(UIAction { _ in
-            TrackStore.shared.commit { s in
-                var n = s
-                n.settings.repGoal = min(Limits.repGoalMax, s.settings.resolvedRepGoal + 1)
-                return n
-            }
-        }, for: .touchUpInside)
-        let repGoalVal = makeLabel("\(repGoal)", font: Tokens.Font.t16Num)
-        repGoalVal.textAlignment = .center
-        repGoalVal.widthAnchor.constraint(equalToConstant: Tokens.Size.stepValue).isActive = true
-        self.minusRepGoalBtn = minusRep
-        self.plusRepGoalBtn = plusRep
-        self.repGoalValLabel = repGoalVal
-        let repStepper = UIStackView(arrangedSubviews: [minusRep, repGoalVal, plusRep])
-        repStepper.axis = .horizontal; repStepper.alignment = .center; repStepper.spacing = Tokens.Space.s1
-        let rgRow = ListRowButton(title: "Rep goal", trailingView: repStepper, minHeight: Tokens.Size.rowControl)
+        let rep = makeStepper("rep goal", value: repGoal, in: Limits.repGoalMin...Limits.repGoalMax) { $0.repGoal = $1($0.resolvedRepGoal) }
+        self.minusRepGoalBtn = rep.minus
+        self.plusRepGoalBtn = rep.plus
+        self.repGoalValLabel = rep.value
+        let rgRow = ListRowButton(title: "Rep goal", trailingView: rep.view, minHeight: Tokens.Size.rowControl)
         rgDiv.isHidden = !showAdapt
         rgRow.isHidden = !showAdapt
         rgRow.alpha = showAdapt ? 1 : 0
@@ -724,6 +684,28 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         } catch {
             ToastManager.shared.error(error.localizedDescription)
         }
+    }
+
+    private func makeStepper(
+        _ name: String, value: Int, in range: ClosedRange<Int>, change: @escaping (inout Settings, (Int) -> Int) -> Void
+    ) -> (view: UIView, minus: ControlButton, plus: ControlButton, value: UILabel) {
+        func button(_ symbol: String, _ label: String, _ by: Int, enabled: Bool) -> ControlButton {
+            let btn = ControlButton(icon: Tokens.symbol(symbol, size: Tokens.IconSize.medium), flat: true)
+            btn.accessibilityLabel = label
+            btn.isEnabled = enabled
+            btn.addAction(UIAction { _ in
+                TrackStore.shared.commit { s in var n = s; change(&n.settings) { min(range.upperBound, max(range.lowerBound, $0 + by)) }; return n }
+            }, for: .touchUpInside)
+            return btn
+        }
+        let minus = button("minus", "Decrease \(name)", -1, enabled: value > range.lowerBound)
+        let plus = button("plus", "Increase \(name)", 1, enabled: value < range.upperBound)
+        let number = makeLabel("\(value)", font: Tokens.Font.t16Num)
+        number.textAlignment = .center
+        number.widthAnchor.constraint(equalToConstant: Tokens.Size.stepValue).isActive = true
+        let stepper = UIStackView(arrangedSubviews: [minus, number, plus])
+        stepper.axis = .horizontal; stepper.alignment = .center; stepper.spacing = Tokens.Space.s1
+        return (stepper, minus, plus, number)
     }
 
     private func greenCheck() -> UIView {

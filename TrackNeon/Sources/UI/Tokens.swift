@@ -88,7 +88,6 @@ enum Tokens {
         static let rowControl: CGFloat = 56
         static let nav: CGFloat = 64
         static let compact: CGFloat = 32
-        static let emblem: CGFloat = 56
         static let bar: CGFloat = 8
         static let thinBar: CGFloat = 3.5
         static let chart: CGFloat = 96
@@ -121,7 +120,6 @@ enum Tokens {
         static let padBadge: CGFloat = 3
         static let gapTab: CGFloat = 2
         static let gapDot: CGFloat = 3
-        static let gapKey: CGFloat = 6
         static let finishedAlpha: CGFloat = 0.6
         static let pressScale: CGFloat = 0.97
         static let backDepth: CGFloat = 0.3
@@ -144,7 +142,6 @@ enum Tokens {
         static let colIndex: CGFloat = 20
         static let stepValue: CGFloat = 28
         static let chartBar: CGFloat = 10
-        static let keyDot: CGFloat = 8
         static let dropPhoto: CGFloat = 120
         static let sharePreview: CGFloat = 360
         static let liftScale: CGFloat = 1.02
@@ -200,7 +197,6 @@ enum Tokens {
         static let card: CGFloat = 12
         static let sheet: CGFloat = 28
         static let wrap: CGFloat = 22
-        static let key: CGFloat = 2
     }
 
     enum RingSpec {
@@ -223,7 +219,6 @@ enum Tokens {
         static let medium: CGFloat = 18
         static let regular: CGFloat = 20
         static let logo: CGFloat = 22
-        static let emblem: CGFloat = 26
         static let mark: CGFloat = 28
         static let tab: CGFloat = 22
     }

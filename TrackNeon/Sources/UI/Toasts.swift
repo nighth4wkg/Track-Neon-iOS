@@ -136,9 +136,7 @@ final class ToastManager {
             self.dismissCurrent(replaced: false)
             if !ok { self.error("Can’t undo now.") }
         }
-        pill.onDragEnd = { [weak self] dismiss in
-            if dismiss { self?.endCurrent() }
-        }
+        pill.onDragAway = { [weak self] in self?.endCurrent() }
 
         rootVC.view.addSubview(pill)
         pill.translatesAutoresizingMaskIntoConstraints = false
@@ -279,7 +277,7 @@ private final class ToastPillView: GradientSurfaceView {
     var isTopPositioned = false
     var onDismiss: (() -> Void)?
     var onUndo: ((() -> Bool) -> Void)?
-    var onDragEnd: ((Bool) -> Void)?
+    var onDragAway: (() -> Void)?
     private var undoAction: (() -> Bool)?
 
     init(kind: ToastManager.Kind) {
@@ -360,7 +358,7 @@ private final class ToastPillView: GradientSurfaceView {
             transform = CGAffineTransform(translationX: 0, y: way * dy)
         case .ended, .cancelled:
             if gr.state == .ended && (dy > bounds.height * Tokens.Drag.dismissFraction || vy > Tokens.Drag.dismissVelocity) {
-                onDragEnd?(true)
+                onDragAway?()
             } else {
                 Motion.animate(Motion.fast) { self.transform = .identity }
             }

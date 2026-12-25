@@ -63,8 +63,6 @@ struct CalendarShareData: Sendable {
 }
 
 enum CalendarShareRenderer {
-    static let storySize = CGSize(width: 1080, height: 1920)
-    static let squareSize = CGSize(width: 1080, height: 1080)
     private static let scale: CGFloat = 3
     private static let pad: CGFloat = 26 * scale
     private static let storySafe: CGFloat = 58 * scale
@@ -76,8 +74,8 @@ enum CalendarShareRenderer {
         }
     }
 
-    private static func renderStory(_ data: CalendarShareData, transparent: Bool, photo: UIImage?) -> UIImage {
-        let size = storySize
+    private static func canvas(_ shape: ShareShape, transparent: Bool, photo: UIImage?, draw: (CGContext, CGSize) -> Void) -> UIImage {
+        let size = shape.size
         let fmt = UIGraphicsImageRendererFormat()
         fmt.scale = 1
         fmt.opaque = !transparent || photo != nil
@@ -89,7 +87,12 @@ enum CalendarShareRenderer {
             } else if let photo {
                 ShareCardRenderer.drawPhotoBackground(photo, in: size, cg: cg)
             }
+            draw(cg, size)
+        }
+    }
 
+    private static func renderStory(_ data: CalendarShareData, transparent: Bool, photo: UIImage?) -> UIImage {
+        canvas(.story, transparent: transparent, photo: photo) { cg, size in
             let innerW = size.width - 2 * pad
 
             // Top-down layout so 4-, 5-, and 6-week months never collide with the header
@@ -162,19 +165,7 @@ enum CalendarShareRenderer {
     }
 
     private static func renderSquare(_ data: CalendarShareData, transparent: Bool, photo: UIImage?) -> UIImage {
-        let size = squareSize
-        let fmt = UIGraphicsImageRendererFormat()
-        fmt.scale = 1
-        fmt.opaque = !transparent || photo != nil
-        return UIGraphicsImageRenderer(size: size, format: fmt).image { ctx in
-            let cg = ctx.cgContext
-            if !transparent {
-                Tokens.Color.bg.setFill()
-                cg.fill(CGRect(origin: .zero, size: size))
-            } else if let photo {
-                ShareCardRenderer.drawPhotoBackground(photo, in: size, cg: cg)
-            }
-
+        canvas(.square, transparent: transparent, photo: photo) { cg, size in
             let sqPad: CGFloat = 24 * scale
             let innerW = size.width - 2 * sqPad
             let topY = sqPad
@@ -241,7 +232,7 @@ enum CalendarShareRenderer {
                 at: CGPoint(x: rect.minX + colW * (CGFloat(i) + 0.5), y: rect.minY),
                 font: wdFont,
                 color: Tokens.Color.muted.withAlphaComponent(0.75),
-                align: .center
+                centered: true
             )
         }
 
@@ -261,7 +252,7 @@ enum CalendarShareRenderer {
             let font = hit ? hitFont : restFont
             let color = hit ? UIColor.white : Tokens.Color.muted.withAlphaComponent(0.62)
             let numY = cellTop + (cellH - contentH) / 2
-            drawText("\(day)", at: CGPoint(x: cx, y: numY), font: font, color: color, align: .center)
+            drawText("\(day)", at: CGPoint(x: cx, y: numY), font: font, color: color, centered: true)
 
             if hit {
                 let dotY = numY + font.lineHeight + dotGap + dotRadius
@@ -279,15 +270,11 @@ enum CalendarShareRenderer {
         path.fill()
     }
 
-    private static func drawText(_ text: String, at point: CGPoint, font: UIFont, color: UIColor, track: CGFloat = 0, align: NSTextAlignment = .left) {
+    private static func drawText(_ text: String, at point: CGPoint, font: UIFont, color: UIColor, track: CGFloat = 0, centered: Bool = false) {
         var attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
         if track != 0 { attrs[.kern] = track * font.pointSize }
         let s = NSAttributedString(string: text, attributes: attrs)
-        let sz = s.size()
-        var x = point.x
-        if align == .center { x -= sz.width / 2 }
-        else if align == .right { x -= sz.width }
-        s.draw(at: CGPoint(x: x, y: point.y))
+        s.draw(at: CGPoint(x: centered ? point.x - s.size().width / 2 : point.x, y: point.y))
     }
 }
 

@@ -204,20 +204,13 @@ final class HistoryViewController: UIViewController {
         let comps = Calendar.current.dateComponents([.year, .month], from: displayedMonth)
         guard let y = comps.year, let m = comps.month, let recap = MonthRecap.compute(data.sessions, year: y, month: m) else { return }
         recapHost.addArrangedSubview(spacer(Tokens.Space.s3))
-        let recapCard = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
+        let recapCard = CardGroupView()
         let sub = "\(Format.plural(recap.workouts, "workout"))\(Format.dot)\(Format.plural(recap.bests.count, "new best"))"
         let row = ListRowButton(title: "\(Format.fullMonth(displayedMonth)) recap", subtitle: sub, trailingIcon: Tokens.rowArrow)
         row.addAction(UIAction { [weak self] _ in
             self?.navigationController?.pushViewController(RecapViewController(year: y, month: m), animated: true)
         }, for: .touchUpInside)
-        row.translatesAutoresizingMaskIntoConstraints = false
-        recapCard.addSubview(row)
-        NSLayoutConstraint.activate([
-            row.topAnchor.constraint(equalTo: recapCard.topAnchor),
-            row.bottomAnchor.constraint(equalTo: recapCard.bottomAnchor),
-            row.leadingAnchor.constraint(equalTo: recapCard.leadingAnchor),
-            row.trailingAnchor.constraint(equalTo: recapCard.trailingAnchor),
-        ])
+        recapCard.addRow(row)
         recapHost.addArrangedSubview(recapCard)
     }
 

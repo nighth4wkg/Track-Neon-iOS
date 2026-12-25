@@ -3,6 +3,16 @@ import UIKit
 import XCTest
 @testable import TrackNeon
 
+extension XCTestCase {
+    /// An empty folder that goes away after the test.
+    func temporaryFolder() throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("track-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        return folder
+    }
+}
+
 final class TrackCoreTests: XCTestCase {
     func testOneSidedPairCountsAsOneSet() {
         let sets = [
@@ -358,9 +368,7 @@ final class TrackCoreTests: XCTestCase {
     }
 
     func testSaveWorkItemExecutesOnBackgroundQueue() throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("track-save-test-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: dir) }
+        let dir = try temporaryFolder()
 
         let target = dir.appendingPathComponent("track-neon-data.lzfse")
         let legacy = dir.appendingPathComponent("track-neon-data.json")
@@ -389,9 +397,7 @@ final class TrackCoreTests: XCTestCase {
 
     @MainActor
     func testLegacyJsonMigratesToLzfse() throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("track-migrate-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: dir) }
+        let dir = try temporaryFolder()
 
         var initial = Training.initial
         initial.splits = [SplitTemplates.makeSplit(SplitTemplates.all[0])]
@@ -412,9 +418,7 @@ final class TrackCoreTests: XCTestCase {
 
     @MainActor
     func testSplitSaveSkipsRewritingSessionsWhenUnchanged() throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("track-split-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: dir) }
+        let dir = try temporaryFolder()
 
         let store = TrackStore(directory: dir)
         let now = nowMs()
@@ -453,9 +457,7 @@ final class TrackCoreTests: XCTestCase {
 
     @MainActor
     func testMidSaveCrashRecoveryDropsDuplicateActive() throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("track-crash-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: dir) }
+        let dir = try temporaryFolder()
 
         let now = nowMs()
         let sharedId = "wk-crash-1"
@@ -486,9 +488,7 @@ final class TrackCoreTests: XCTestCase {
 
     @MainActor
     func testDamagedSplitQuarantinesBothFilesTogether() throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("track-both-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: dir) }
+        let dir = try temporaryFolder()
 
         let store = TrackStore(directory: dir)
         let now = nowMs()
@@ -556,9 +556,7 @@ final class TrackCoreTests: XCTestCase {
     @MainActor
     func testFilesThatCannotBeOpenedYetAreLeftAloneAndReadAgain() throws {
         let fm = FileManager.default
-        let dir = fm.temporaryDirectory.appendingPathComponent("track-locked-\(UUID().uuidString)")
-        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-        defer { try? fm.removeItem(at: dir) }
+        let dir = try temporaryFolder()
         let day = benchDay(0)
         let first = TrackStore(directory: dir)
         first.commit { s in var n = s; n.sessions = [day]; return n }
@@ -593,9 +591,7 @@ final class TrackCoreTests: XCTestCase {
 
     @MainActor
     func testMissingSessionsFallsBackToLegacyFile() throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("track-fallback-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: dir) }
+        let dir = try temporaryFolder()
 
         let now = nowMs()
         var legacy = Training.initial
@@ -675,9 +671,7 @@ final class TrackCoreTests: XCTestCase {
 
     @MainActor
     func testUnreadableLzfseQuarantinesAsReadableJson() throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("track-quarantine-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: dir) }
+        let dir = try temporaryFolder()
 
         let badJson = Data("{\"version\": 999, \"broken\": true}".utf8)
         let compressed = try (badJson as NSData).compressed(using: .lzfse) as Data
@@ -931,10 +925,10 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertEqual(data.trainedDays, [1, 5])
         XCTAssertEqual(data.gymDayCount, 2)
         XCTAssertEqual(data.workoutCount, 3)
-        XCTAssertEqual(CalendarShareRenderer.render(data, shape: .story).size, CalendarShareRenderer.storySize)
-        XCTAssertEqual(CalendarShareRenderer.render(data, shape: .square).size, CalendarShareRenderer.squareSize)
+        XCTAssertEqual(CalendarShareRenderer.render(data, shape: .story).size, ShareShape.story.size)
+        XCTAssertEqual(CalendarShareRenderer.render(data, shape: .square).size, ShareShape.square.size)
         let clear = CalendarShareRenderer.render(data, shape: .square, transparent: true)
-        XCTAssertEqual(clear.size, CalendarShareRenderer.squareSize)
+        XCTAssertEqual(clear.size, ShareShape.square.size)
         let cg = try XCTUnwrap(clear.cgImage)
         var px: [UInt8] = [255, 255, 255, 255]
         px.withUnsafeMutableBytes { buf in

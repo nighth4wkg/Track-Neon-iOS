@@ -312,18 +312,18 @@ final class PropertyAndInvariantTests: XCTestCase {
             let pickedIdx = rng.int(in: 0...(count - 1))
             let lift = CGFloat(rng.int(in: 0...300))
             let rc = StackReorderController(stack: stack) { _, _ in }
-            rc.beginExternalDrag(row: rows[pickedIdx], fingerWindowY: 450, initialLift: lift)
+            rc.beginDrag(row: rows[pickedIdx], fingerWindowY: 450, initialLift: lift)
             XCTAssertEqual(rows[pickedIdx].transform.ty, lift, accuracy: 0.5, "Row must start glued at initialLift=\(lift) for count=\(count)")
 
             // Halfway back to its own slot: always inside the list, so the row moves exactly as far as the finger
-            rc.updateExternalDrag(fingerWindowY: 450 - lift / 2)
+            rc.updateDrag(fingerWindowY: 450 - lift / 2)
             XCTAssertEqual(rows[pickedIdx].transform.ty, lift / 2, accuracy: 0.5, "Row must move with the finger, initialLift=\(lift) count=\(count)")
             if pickedIdx > 0 {
                 let above = -rows[0].bounds.height / 2
-                rc.updateExternalDrag(fingerWindowY: 450 - lift + above)
+                rc.updateDrag(fingerWindowY: 450 - lift + above)
                 XCTAssertEqual(rows[pickedIdx].transform.ty, above, accuracy: 0.5, "Row must also move above its own slot, initialLift=\(lift) count=\(count)")
             }
-            rc.endExternalDrag(onSettled: nil)
+            rc.endDrag(onSettled: nil)
         }
     }
 
@@ -467,9 +467,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertNoThrow(try validateTraining(TrackStore.shared.state), "Swap > Always with >100-char name must still pass validateTraining")
 
         // C7: unreadableFiles() exports main + extra copies with unchanged bytes so Backup.parse still accepts a {"live","sessions"} main copy
-        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("track-c7-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tmpDir) }
+        let tmpDir = try temporaryFolder()
         let liveObj = try JSONSerialization.jsonObject(with: JSONEncoder().encode(Training.initial))
         let mainBytes = try JSONSerialization.data(withJSONObject: ["live": liveObj, "sessions": []], options: [.sortedKeys])
         let extraBytes = Data("{\"corrupt\":true}".utf8)
@@ -583,15 +581,8 @@ final class PropertyAndInvariantTests: XCTestCase {
         _ = vc.view
         vc.showDone(fileName: "strong.csv", found: found, added: 1)
 
-        func findAll<T: UIView>(_ type: T.Type, in root: UIView) -> [T] {
-            var out: [T] = []
-            if let hit = root as? T { out.append(hit) }
-            for sub in root.subviews { out.append(contentsOf: findAll(type, in: sub)) }
-            return out
-        }
-
-        let field = try XCTUnwrap(findAll(SunkField.self, in: vc.bodyStack).first)
-        let pills = findAll(PillButton.self, in: vc.bodyStack)
+        let field = try XCTUnwrap(subviews(SunkField.self, in: vc.bodyStack).first)
+        let pills = subviews(PillButton.self, in: vc.bodyStack)
         let saveBtn = try XCTUnwrap(pills.first { $0.title == "Save" })
         let seeHistoryBtn = try XCTUnwrap(pills.first { $0.title == "See History" })
 
@@ -621,7 +612,7 @@ final class PropertyAndInvariantTests: XCTestCase {
 
         // Default makeBodyweightForm (Rank & Settings) uses the same disabled primary Save look
         let defaultForm = RankViewController.makeBodyweightForm(line: UILabel(), onDone: nil)
-        let defaultSave = try XCTUnwrap(findAll(PillButton.self, in: defaultForm).first { $0.title == "Save" })
+        let defaultSave = try XCTUnwrap(subviews(PillButton.self, in: defaultForm).first { $0.title == "Save" })
         XCTAssertEqual(defaultSave.currentStyle, .primary, "Rank/Settings bodyweight form must keep primary Save style")
         XCTAssertFalse(defaultSave.isEnabled)
         XCTAssertEqual(defaultSave.bgView.surfaceKind, .control)
@@ -690,21 +681,14 @@ final class PropertyAndInvariantTests: XCTestCase {
         st.settings.unit = .kg
         TrackStore.shared.commit { _ in st }
 
-        func findAll<T: UIView>(_ type: T.Type, in root: UIView) -> [T] {
-            var out: [T] = []
-            if let hit = root as? T { out.append(hit) }
-            for sub in root.subviews { out.append(contentsOf: findAll(type, in: sub)) }
-            return out
-        }
-
         let line = UILabel()
         let form = RankViewController.makeBodyweightForm(line: line, onDone: nil)
-        let field = try XCTUnwrap(findAll(SunkField.self, in: form).first)
+        let field = try XCTUnwrap(subviews(SunkField.self, in: form).first)
         func isRed() -> Bool {
             XCTAssertEqual(field.isInvalid, line.textColor == Tokens.Color.red, "The box and its line turn red together")
             return field.isInvalid
         }
-        let saveBtn = try XCTUnwrap(findAll(PillButton.self, in: form).first { $0.title == "Save" })
+        let saveBtn = try XCTUnwrap(subviews(PillButton.self, in: form).first { $0.title == "Save" })
 
         // Typing "7" (on the way to "76"): no error while typing, Save stays disabled
         field.text = "7"
@@ -787,12 +771,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         impHost.setNeedsLayout()
         impHost.layoutIfNeeded()
 
-        func findField(in root: UIView) -> SunkField? {
-            if let f = root as? SunkField { return f }
-            for sub in root.subviews { if let hit = findField(in: sub) { return hit } }
-            return nil
-        }
-        let bwField = try XCTUnwrap(findField(in: impSheet.bodyStack))
+        let bwField = try XCTUnwrap(subviews(SunkField.self, in: impSheet.bodyStack).first)
         impSheet.activeField = bwField
         impSheet.scrollFocusedIntoView(animated: false)
         XCTAssertGreaterThan(impSheet.scrollView.contentOffset.y, 0, "Capped sheet must scroll focused field and Save into view")
@@ -899,13 +878,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         let vc = EditSessionSheetController(session: sess)
         _ = vc.view
 
-        func findFields(in root: UIView) -> [SunkField] {
-            var out: [SunkField] = []
-            if let f = root as? SunkField { out.append(f) }
-            for sub in root.subviews { out.append(contentsOf: findFields(in: sub)) }
-            return out
-        }
-        let allFields = findFields(in: vc.view)
+        let allFields = subviews(SunkField.self, in: vc.view)
         XCTAssertGreaterThanOrEqual(allFields.count, 6)
         XCTAssertNotNil(allFields[0].onNextField, "Weight field must chain to Reps via onNextField")
         XCTAssertNil(allFields.last?.onNextField, "Last RIR field must have no next field")

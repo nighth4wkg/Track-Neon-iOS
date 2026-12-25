@@ -174,17 +174,9 @@ final class WorkoutShareSheetController: BaseShareSheetController {
     override func photoDidChange() { refresh() }
 
     private func refresh() {
-        let lines: WorkoutShare.Lines
-        if let cached = cachedLines {
-            lines = cached
-        } else {
-            let state = TrackStore.shared.state
-            guard let session = state.sessions.first(where: { $0.id == sessionId }) else {
-                dismiss(animated: true)
-                return
-            }
-            lines = WorkoutShare.lines(state.sessions, session: session, unit: state.settings.unit)
-            cachedLines = lines
+        guard let lines = cachedLines else {
+            dismiss(animated: true)
+            return
         }
 
         let transparent = isTransparent
