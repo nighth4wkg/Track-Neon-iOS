@@ -6,7 +6,8 @@ push/watch/pull/log-failed loops, and large full-file reads with 1-line output.
 
 Usage:
   python scripts/dev.py ship "Title" ["Body"]   # precheck + lint, then commit, push, wait for CI
-  python scripts/dev.py precheck                # duplicate types, UI test labels, and new undeclared names
+  python scripts/dev.py precheck                # duplicate types, UI test labels, and calls that can't compile
+  python scripts/dev.py eval                    # replay that last check on every past build (about a minute); run after changing it
   python scripts/dev.py wait [run_id]           # silently wait for latest (or given) CI run and sync source.json
   python scripts/dev.py status                  # 1-line check of latest CI run, HEAD, dirty count, and live version
   python scripts/dev.py sym <regex>             # compact file:line symbol search across Swift sources
@@ -19,11 +20,15 @@ Usage:
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
 import time
+from multiprocessing import Pool
 from pathlib import Path
+
+import callcheck
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -117,88 +122,6 @@ def cmd_ship(title: str, body: str | None = None) -> int:
     return wait_run(None)
 
 
-def _last_green_sha() -> str:
-    p = run(["gh", "run", "list", "--branch", "main", "--status", "completed", "--json", "conclusion,headSha", "--limit", "20"], check=False)
-    if p.returncode == 0 and p.stdout.strip():
-        for r in json.loads(p.stdout):
-            if r.get("conclusion") == "success" and r.get("headSha"):
-                return r["headSha"]
-    return run(["git", "rev-parse", "HEAD"]).stdout.strip()
-
-
-def _strip_swift(s: str) -> str:
-    s = re.sub(r'"""[\s\S]*?"""', '""', s)
-    s = re.sub(r'"(?:[^"\\\n]|\\.)*"', '""', s)
-    return re.sub(r"//.*", "", s)
-
-
-def _namecheck_warnings(base_sha: str) -> list[str]:
-    W = r"[A-Za-z_]\w*"
-    work: dict[str, str] = {}
-    for mod in ("TrackNeon/Sources", "TrackNeonWidgets", "TrackNeonTests", "TrackNeonUITests"):
-        base_dir = ROOT / mod
-        if not base_dir.exists():
-            continue
-        for f in sorted(base_dir.rglob("*.swift")):
-            rel = f.relative_to(ROOT).as_posix()
-            work[rel] = _strip_swift(f.read_text(encoding="utf-8", errors="ignore"))
-
-    base: dict[str, str] = {}
-    tree = run(["git", "ls-tree", "-r", "--name-only", base_sha], check=False).stdout
-    for rel in tree.splitlines():
-        if rel.endswith(".swift"):
-            show = run(["git", "show", f"{base_sha}:{rel}"], check=False)
-            if show.returncode == 0:
-                base[rel] = _strip_swift(show.stdout)
-
-    def decls(src: dict[str, str]) -> set[str]:
-        d: set[str] = set()
-        for s in src.values():
-            d |= set(re.findall(r"\b(?:func|var|let|class|struct|enum|protocol|actor|typealias|associatedtype)\s+(" + W + ")", s))
-            for l in re.findall(r"\bcase\s+([^\n:{]+)", s):
-                d |= set(re.findall(W, l))
-            for p in re.findall(r"\b(?:func\s+\w+(?:<[^>]*>)?|init\??)\s*\(([\s\S]*?)\)\s*(?:async|throws|->|\{|where|\n)", s):
-                d |= set(re.findall(r"(" + W + r")\s*(?:" + W + r"\s*)?:", p))
-        return d
-
-    def uses(src: dict[str, str]) -> set[tuple[str, str]]:
-        u: set[tuple[str, str]] = set()
-        for s in src.values():
-            u |= {(".", m) for m in re.findall(r"\.(" + W + ")", s)}
-            u |= {("(", m) for m in re.findall(r"(?<![.\w])([a-z]\w*)\(", s)}
-            u |= {(":", m) for m in re.findall(r"[(,]\s*(" + W + r")\s*:", s)}
-        return u
-
-    def labels(src: dict[str, str]) -> dict[str, set[str]]:
-        L: dict[str, set[str]] = {}
-        for s in src.values():
-            for m in re.finditer(r"\bfunc\s+(" + W + r")(?:<[^>]*>)?\s*\(", s):
-                i = m.end()
-                dep = 1
-                j = i
-                while j < len(s) and dep:
-                    dep += (s[j] in "([{") - (s[j] in ")]}")
-                    j += 1
-                L.setdefault(m[1], set()).update(re.findall(r"(?:^|,)\s*(" + W + r")(?:\s+" + W + r")?\s*:", s[i : j - 1]))
-        return L
-
-    D = decls(work)
-    new_uses = uses(work) - uses(base)
-    out: list[str] = []
-    for k, n in sorted(new_uses):
-        if n not in D and n not in ("self", "init"):
-            out.append(f"{k}{n}")
-    types = set().union(*[set(re.findall(r"\b(?:class|struct|enum)\s+(" + W + ")", s)) for s in work.values()]) if work else set()
-    L = labels(work)
-    for f, s in work.items():
-        if base.get(f) == s:
-            continue
-        for t, fn, lbl in re.findall(r"\b([A-Z]\w*)\.(" + W + r")\(\s*(" + W + r")\s*:", s):
-            if t in types and fn in L and lbl not in L[fn]:
-                out.append(f"{t}.{fn}({lbl}:)")
-    return out
-
-
 def cmd_precheck() -> int:
     errors: list[str] = []
 
@@ -253,18 +176,65 @@ def cmd_precheck() -> int:
             if raw_save_rx.search(line):
                 errors.append(f"{rel}:{ln}: copy-pasted TrackStore save/restore — use beginIsolatedStore() so demo mode is restored safely")
 
-    # 4. Warnings only: new undeclared names since last green commit
-    base_sha = _last_green_sha()
-    warnings = _namecheck_warnings(base_sha)
+    # 4. Calls and names that can't compile (replayed on past builds by `dev.py eval`)
+    errors += callcheck.check({
+        f.relative_to(ROOT).as_posix(): f.read_text(encoding="utf-8")
+        for mod in ("TrackNeon/Sources", "TrackNeonWidgets", "TrackNeonTests", "TrackNeonUITests")
+        for f in sorted((ROOT / mod).rglob("*.swift"))
+    })
 
-    print(f"Precheck (vs {base_sha[:7]}): Errors: {len(errors)} | Warnings: {len(warnings)}")
+    print(f"Precheck: Errors: {len(errors)}")
     for e in errors:
         print("  ERROR: " + e)
-    for w in warnings[:40]:
-        print("  WARN:  " + w)
-    if len(warnings) > 40:
-        print(f"  ... ({len(warnings) - 40} more warnings)")
     return 1 if errors else 0
+
+
+def _replay(shas: list[str]) -> list[tuple[str, list[str]]]:
+    blobs: dict[str, str] = {}
+    out = []
+    with subprocess.Popen(["git", "cat-file", "--batch"], cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as cat:
+        for sha in shas:
+            sources = {}
+            for line in run(["git", "ls-tree", "-r", sha]).stdout.splitlines():
+                meta, path = line.split("\t")
+                blob = meta.split()[2]
+                if not path.endswith(".swift"):
+                    continue
+                if blob not in blobs:
+                    cat.stdin.write(f"{blob}\n".encode())
+                    cat.stdin.flush()
+                    size = int(cat.stdout.readline().split()[2])
+                    blobs[blob] = cat.stdout.read(size + 1).decode("utf-8")
+                sources[path] = blobs[blob]
+            out.append((sha, callcheck.check(sources)))
+        cat.stdin.close()
+    return out
+
+
+def cmd_eval() -> int:
+    """Every past build an agent broke must still be caught, and none that compiled may be blamed."""
+    cases = json.loads((ROOT / "scripts/eval_cases.json").read_text(encoding="utf-8"))
+    broken = {c["sha"]: c for c in cases["broken"]}
+    wanted = [*broken, *cases["compiled"]]
+    ask = "".join(f"{s}^{{commit}}\n" for s in wanted)
+    known = subprocess.run(["git", "cat-file", "--batch-check"], cwd=ROOT, input=ask, capture_output=True, text=True).stdout.splitlines()
+    here = [s for s, line in zip(wanted, known, strict=True) if " commit " in line]
+    if not here:
+        print("Eval: this copy has no past builds; run it in a full clone")
+        return 1
+    procs = min(5, max(1, (os.cpu_count() or 2) - 1))
+    size = -(-len(here) // procs)
+    with Pool(procs) as pool:
+        found = dict(r for part in pool.imap(_replay, [here[i : i + size] for i in range(0, len(here), size)]) for r in part)
+
+    bad = [f"no longer caught: {s} {c['error']}" for s, c in broken.items() if s in found and c["caught"] and not found[s]]
+    bad += [f"false alarm: {s} {e}" for s in cases["compiled"] for e in found.get(s, [])]
+    caught = sum(bool(found.get(s)) for s in broken)
+    tried = sum(s in found for s in broken)
+    print(f"Eval: caught {caught} of {tried} broken builds | {len(found) - tried} good builds checked | Errors: {len(bad)} | Not in this copy: {len(wanted) - len(here)}")
+    for b in bad[:40]:
+        print("  ERROR: " + b)
+    return 1 if bad else 0
 
 
 def cmd_sym(pattern: str) -> int:
@@ -293,7 +263,10 @@ def cmd_audit() -> int:
     if ex_json.exists() and te_swift.exists():
         lib = {re.sub(r"[^a-z0-9]+", " ", n.lower()).strip() for n in json.loads(ex_json.read_text(encoding="utf-8"))}
         block = te_swift.read_text(encoding="utf-8").split("static func makeSplit")[0]
-        for m in re.finditer(r'Template\(name:\s*"([^"]+)",\s*exercises:\s*\[([^\]]+)\]', block, re.S):
+        templates = list(re.finditer(r'Template\(name:\s*"([^"]+)",\s*exercises:\s*\[([^\]]+)\]', block, re.S))
+        if not templates or len(templates) != block.count("Template(name:"):
+            issues.append("TrainingEngine.swift: lint can't read every split template")
+        for m in templates:
             tname, body = m.group(1), m.group(2)
             for ex in re.findall(r'"([^"]+)"', body):
                 key = re.sub(r"[^a-z0-9]+", " ", ex.lower()).strip()
@@ -303,7 +276,7 @@ def cmd_audit() -> int:
     # 2. Privacy/secret scan on tracked text files
     secret_pats = [
         ("API_KEY", re.compile(r"AIza[0-9A-Za-z_-]{20,}|sk-[0-9A-Za-z]{20,}|ghp_[0-9A-Za-z]{20,}|gho_[0-9A-Za-z]{20,}")),
-        ("LOCAL_PATH", re.compile(r"C:\\\\Users|C:/Users|DESKTOP-", re.I)),
+        ("LOCAL_PATH", re.compile(r"C:\\+Users|C:/Users|DESKTOP-", re.I)),
         ("EMAIL", re.compile(r"[A-Za-z0-9._%+-]+@(?!local\b|anthropic\.com\b|users\.noreply\.github\.com\b)[A-Za-z0-9.-]+\.[A-Za-z]{2,}")),
     ]
     for f in run(["git", "ls-files"]).stdout.splitlines():
@@ -504,6 +477,8 @@ def main() -> int:
         return cmd_ship(title, body)
     if cmd == "precheck":
         return cmd_precheck()
+    if cmd == "eval":
+        return cmd_eval()
     if cmd == "wait":
         return wait_run(int(sys.argv[2]) if len(sys.argv) >= 3 else None)
     if cmd == "status":
