@@ -1679,7 +1679,7 @@ final class PropertyAndInvariantTests: XCTestCase {
             }
             defer { pages.forEach { $0.2.isHidden = true } }
             // Past the entrance, the hold and the swap to the new rank
-            RunLoop.main.run(until: Date().addingTimeInterval(2))
+            runLoop(seconds: 2)
 
             for (width, page, win) in pages {
                 let at = "\(state.name) at \(Int(width))"
@@ -1721,7 +1721,7 @@ final class PropertyAndInvariantTests: XCTestCase {
                 row.sendActions(for: .touchUpInside)
                 XCTAssertTrue(page.presentedViewController is TrackSheetController, "The card asks for the bodyweight")
                 TrackStore.shared.commit { s in var n = s; n.settings.bodyweight = 80; return n }
-                RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+                runLoop(seconds: 0.5)
                 XCTAssertEqual(row.accessibilityLabel, "Your first ranks", "The entered bodyweight shows its ranks at once")
             }
         }
@@ -1933,7 +1933,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         }
 
         XCTAssertEqual(try chestRank("start"), 1, "The body starts as Novice")
-        RunLoop.main.run(until: Date().addingTimeInterval(Motion.travel * 10))
+        runLoop(seconds: Motion.travel * 10)
         XCTAssertEqual(try chestRank("end"), MuscleRanks.ranks.count - 1, "The body must reach Elite's colour, not only the word")
     }
 
@@ -1961,8 +1961,8 @@ final class PropertyAndInvariantTests: XCTestCase {
 
     /// Counts turns, not seconds: a Mac that freezes for a minute uses up one turn, not the whole wait.
     @MainActor
-    private func runLoop(until isDone: () -> Bool) {
-        for _ in 0..<1500 where !isDone() {
+    private func runLoop(seconds: TimeInterval = 30, until isDone: () -> Bool = { false }) {
+        for _ in 0..<Int(seconds / 0.02) where !isDone() {
             RunLoop.main.run(until: Date().addingTimeInterval(0.02))
         }
     }
@@ -1970,7 +1970,7 @@ final class PropertyAndInvariantTests: XCTestCase {
     /// A second, then until no page or pop-up is on its way: on a Mac that freezes the second alone is gone too early.
     @MainActor
     private func settle(_ win: UIWindow) {
-        RunLoop.main.run(until: Date().addingTimeInterval(1))
+        runLoop(seconds: 1)
         runLoop {
             guard let root = win.rootViewController else { return true }
             return sequence(first: root, next: { $0.presentedViewController })

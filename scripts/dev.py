@@ -168,13 +168,17 @@ def cmd_precheck() -> int:
                 if f'"{label}"' not in data and not any(p.fullmatch(label) for p in patterns):
                     errors.append(f'{rel}:{n}: "{label}" is not a label the app has')
 
-    # 3. Block copy-pasted TrackStore.shared.state save/restore in tests (use shared beginIsolatedStore helper)
+    # 3. Tests share one way to save and restore the store, and one way to wait
     raw_save_rx = re.compile(r"let\s+savedState\s*=\s*TrackStore\.shared\.state\b")
+    # Up to 0.1 s is there to look in the middle of a move, so it stays a real wait
+    raw_wait_rx = re.compile(r"RunLoop\.main\.run\(until: Date\(\)\.addingTimeInterval\((?!0\.0\d|0\.1\)|delay\))")
     for p in sorted((ROOT / "TrackNeonTests").rglob("*.swift")):
         rel = p.relative_to(ROOT).as_posix()
         for ln, line in enumerate(p.read_text(encoding="utf-8", errors="ignore").splitlines(), 1):
             if raw_save_rx.search(line):
                 errors.append(f"{rel}:{ln}: copy-pasted TrackStore save/restore — use beginIsolatedStore() so demo mode is restored safely")
+            if raw_wait_rx.search(line):
+                errors.append(f"{rel}:{ln}: a Mac that freezes uses up a fixed wait; use runLoop(seconds:) or settle()")
 
     # 4. Calls and names that can't compile (replayed on past builds by `dev.py eval`)
     errors += callcheck.check({
