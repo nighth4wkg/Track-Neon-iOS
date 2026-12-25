@@ -551,7 +551,8 @@ enum Metrics {
 
     /// Undo of `removeSessions`.
     static func returnSessions(_ sessions: [Session], removed: [Session]) -> [Session] {
-        CsvImport.addImported(existing: giveBackAwards(sessions, to: removed), imported: removed)
+        let here = Set(sessions.map(\.id))
+        return CsvImport.newestFirst(giveBackAwards(sessions, to: removed) + removed.filter { !here.contains($0.id) })
     }
 
     /// Badges that moved here when `removed` left go back with them.

@@ -730,6 +730,16 @@ final class CardRowButton: UIControl {
     }
 }
 
+extension UILabel {
+    /// The grey line over a box says what is wrong, in red, and turns back once it is right. It never comes or goes,
+    /// so nothing under it moves.
+    func showProblem(_ problem: String?, else hint: String?) {
+        text = problem ?? hint
+        textColor = problem == nil ? Tokens.Color.muted : Tokens.Color.red
+        accessibilityLabel = problem.map { "Not valid. \($0)" } ?? hint
+    }
+}
+
 extension UIView {
     /// The small shrink of a held button.
     func showPress(_ pressed: Bool) {

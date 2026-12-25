@@ -473,32 +473,48 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
 
     private func openCustomRestSheet() {
         let current = TrackStore.shared.state.settings.restSeconds
-        let sheet = TrackSheetController(title: "Custom rest")
+        let sheet = TrackSheetController(
+            title: "Custom rest",
+            subtitle: "\(Format.duration(Double(Limits.restMin))) to \(Format.duration(Double(Limits.restMax))) min"
+        )
         let minField = SunkField(placeholder: "0", keyboard: .numberPad)
         minField.text = "\(current / 60)"
+        minField.accessibilityLabel = "Minutes"
         let secField = SunkField(placeholder: "0", keyboard: .numberPad)
         secField.text = "\(current % 60)"
-        let errLbl = makeLabel("Enter \(Format.duration(Double(Limits.restMin))) to \(Format.duration(Double(Limits.restMax))) min.", font: Tokens.Font.t14, color: Tokens.Color.red)
-        errLbl.isHidden = true
+        secField.accessibilityLabel = "Seconds"
         let saveBtn = PillButton(style: .primary, title: "Save")
 
-        func totalSec() -> Int? {
-            let mText = (minField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            let sText = (secField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            let m = mText.isEmpty ? 0 : Int(mText)
-            let s = sText.isEmpty ? 0 : Int(sText)
-            guard let m, let s, s >= 0 && s < 60 && m >= 0 && m <= Limits.restMax / 60 else { return nil }
-            let t = m * 60 + s
-            return (t >= Limits.restMin && t <= Limits.restMax) ? t : nil
+        /// Each box's number, or nil when that box alone can't be right. An empty box is 0.
+        let parts = { [weak minField, weak secField] () -> (min: Int?, sec: Int?) in
+            func whole(_ field: SunkField?, upTo most: Int) -> Int? {
+                let text = (field?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                guard let n = text.isEmpty ? 0 : Int(text), (0...most).contains(n) else { return nil }
+                return n
+            }
+            return (whole(minField, upTo: Limits.restMax / 60), whole(secField, upTo: 59))
         }
 
-        let validateAction = UIAction { [weak errLbl, weak saveBtn] _ in
-            let ok = totalSec() != nil
-            errLbl?.isHidden = ok
-            saveBtn?.isEnabled = ok
+        func totalSec() -> Int? {
+            guard let m = parts().min, let s = parts().sec else { return nil }
+            let t = m * 60 + s
+            return (Limits.restMin...Limits.restMax).contains(t) ? t : nil
         }
-        minField.addAction(validateAction, for: .editingChanged)
-        secField.addAction(validateAction, for: .editingChanged)
+
+        /// Too short is only wrong once typing stops: "1" may still become "15".
+        let check = { [weak sheet, weak minField, weak secField, weak saveBtn] (typing: Bool) in
+            guard let sheet, let minField, let secField else { return }
+            let (m, s) = parts()
+            let total = m.flatMap { m in s.map { m * 60 + $0 } }
+            minField.isInvalid = m == nil
+            secField.isInvalid = s == nil || (total ?? 0) > Limits.restMax || (!typing && total.map { $0 < Limits.restMin } == true)
+            sheet.subtitleLabel.showProblem(minField.isInvalid || secField.isInvalid ? sheet.sheetSubtitle : nil, else: sheet.sheetSubtitle)
+            saveBtn?.isEnabled = totalSec() != nil
+        }
+        for field in [minField, secField] {
+            field.addAction(UIAction { _ in check(true) }, for: .editingChanged)
+            field.addAction(UIAction { _ in check(false) }, for: .editingDidEnd)
+        }
         saveBtn.addAction(UIAction { [weak sheet] _ in
             guard let t = totalSec() else { return }
             TrackStore.shared.commit { s in var n = s; n.settings.restSeconds = t; return n }
@@ -514,8 +530,6 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
 
         sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
         sheet.bodyStack.addArrangedSubview(grid)
-        sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s2))
-        sheet.bodyStack.addArrangedSubview(errLbl)
         sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s4))
         sheet.bodyStack.addArrangedSubview(saveBtn)
         topMostPresenter.present(sheet, animated: true)
@@ -543,7 +557,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
             ToastManager.shared.error("Couldn’t prepare backup.")
             return
         }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("track-backup-\(Metrics.dayKey(nowMs())).json")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("track-backup-\(Format.fileDay(nowMs())).json")
         do {
             try data.write(to: url, options: .atomic)
         } catch {
@@ -567,7 +581,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
             ToastManager.shared.error("Can’t read the kept copy.")
             return
         }
-        let day = Metrics.dayKey(nowMs())
+        let day = Format.fileDay(nowMs())
         var urls: [URL] = []
         do {
             for copy in copies {

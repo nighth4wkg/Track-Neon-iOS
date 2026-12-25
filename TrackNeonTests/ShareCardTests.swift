@@ -116,7 +116,7 @@ final class ShareCardTests: XCTestCase {
             .init(muscle: "Chest", rank: 0, detail: "Bench press", set: "77 kg × 8"),
             .init(muscle: "Shoulders", rank: nil, detail: "Do an overhead press", set: nil),
         ]))
-        let one = rank(.lift(exercise: "Close-grip machine shoulder press", facts: [.init(label: "Best", value: "77 kg × 8"), .init(label: "For Strong", value: "92.5 kg × 8")]))
+        let one = rank(.lift(exercise: "Close-grip machine shoulder press", facts: [.init(label: "Best", value: "77 kg × 8"), .init(label: "For Elite", value: "92.5 kg × 8")]))
         for shape in [ShareShape.story, .square] {
             try checkPair("rank-\(shape.suffix)") { ShareCardRenderer.render(all, shape: shape, transparent: $0) }
             try checkPair("rank-one-\(shape.suffix)") { ShareCardRenderer.render(one, shape: shape, transparent: $0) }
@@ -130,11 +130,11 @@ final class ShareCardTests: XCTestCase {
     }
 
     func testMonthFactsLeaveOutWhatIsEmpty() {
-        let quiet = MonthRecapData(workouts: 2, days: [], sets: 9, volume: 1200, before: 0, lift: nil, bests: [], streak: 0)
+        let quiet = MonthRecapData(workouts: 2, minutes: 90, days: [], sets: 9, volume: 1200, before: 0, lift: nil, bests: [], streak: 0)
         XCTAssertEqual(MonthShare.lines(quiet, month: "October 2026", changes: [], unit: .kg).facts.map(\.label), ["Workouts", "Sets"])
 
         let lift = MonthRecapData.BestLift(exercise: "Leg press", kg: 180, reps: 10, time: 0, fresh: true)
-        let full = MonthRecapData(workouts: 21, days: [], sets: 315, volume: 165_013, before: 0, lift: lift, bests: [], streak: 1)
+        let full = MonthRecapData(workouts: 21, minutes: 1174, days: [], sets: 315, volume: 165_013, before: 0, lift: lift, bests: [], streak: 1)
         let lines = MonthShare.lines(full, month: "November 2026", changes: [("Chest", 2, 3), ("Legs", 1, 2), ("Back", 2, 3)], unit: .kg)
         XCTAssertEqual(lines.top, "NOVEMBER 2026")
         XCTAssertEqual(lines.volume, "165,013")

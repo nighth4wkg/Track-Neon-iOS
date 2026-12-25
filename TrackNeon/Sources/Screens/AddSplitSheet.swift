@@ -16,8 +16,6 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
     // New tab
     private let newContainer = UIStackView()
     private let nameField = SunkField(placeholder: "Name, like Push A")
-    private let nameErrorLabel = makeLabel("", font: Tokens.Font.t14, color: Tokens.Color.red)
-    private let templateErrorLabel = makeLabel("", font: Tokens.Font.t14, color: Tokens.Color.red)
     private let templatesSection = UIStackView()
     private let createBtn = PillButton(style: .primary, title: "Create split", wide: true)
 
@@ -25,7 +23,7 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
     private let pasteContainer = UIStackView()
     private let pasteTextView = UITextView()
     private let pastePlaceholder = makeLabel("Track Split: Push A\n- Bench press · 3", font: Tokens.Font.t14, color: Tokens.Color.placeholder)
-    private let pasteErrLbl = makeLabel("", font: Tokens.Font.t14, color: Tokens.Color.red)
+    private let pasteWell = SunkWellView(radius: Tokens.Radius.inner)
     private let pasteFootRow = UIStackView()
     private let importBtn = PillButton(style: .primary, title: "Import split", wide: true)
 
@@ -58,7 +56,7 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
 
     private static func subtitle(for tab: Tab) -> String {
         switch tab {
-        case .new: return "Start from scratch or a template"
+        case .new: return "Make your own split"
         case .paste: return "Paste a shared Track split"
         case .ai: return "Scan a workout photo or screenshot"
         }
@@ -93,8 +91,8 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
         let tab = activeTab
         let reviewingAi = tab == .ai && draft != nil
         titleLabel.text = reviewingAi ? "Review your split" : "Add split"
-        subtitleLabel.text = reviewingAi ? nil : Self.subtitle(for: tab)
         subtitleLabel.isHidden = reviewingAi
+        showProblem(nil)
         tabSeg.isHidden = reviewingAi
 
         newContainer.isHidden = tab != .new
@@ -106,7 +104,15 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
         aiReadBtn.isHidden = !(tab == .ai && draft == nil)
         aiDraftFootRow.isHidden = !(tab == .ai && draft != nil)
 
-        if tab == .ai { renderAiTab() }
+        switch tab {
+        case .new: nameChanged()
+        case .paste: syncPasteValidation(showError: true)
+        case .ai: renderAiTab()
+        }
+    }
+
+    private func showProblem(_ problem: String?) {
+        subtitleLabel.showProblem(problem, else: Self.subtitle(for: activeTab))
     }
 
     // MARK: - New Tab
@@ -115,8 +121,6 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
         newContainer.axis = .vertical
         newContainer.spacing = 0
 
-        nameErrorLabel.isHidden = true
-        templateErrorLabel.isHidden = true
         createBtn.isEnabled = false
 
         nameField.returnKeyType = .done
@@ -128,20 +132,16 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
 
         newContainer.addArrangedSubview(spacer(Tokens.Space.s3))
         newContainer.addArrangedSubview(nameField)
-        newContainer.addArrangedSubview(spacer(Tokens.Space.s2))
-        newContainer.addArrangedSubview(nameErrorLabel)
 
         templatesSection.axis = .vertical
         templatesSection.spacing = 0
         templatesSection.addArrangedSubview(spacer(Tokens.Space.s3))
-        templatesSection.addArrangedSubview(makeLabel("Or start from a template", font: Tokens.Font.t14, color: Tokens.Color.muted))
+        templatesSection.addArrangedSubview(makeLabel("Ready-made splits", font: Tokens.Font.t14, color: Tokens.Color.muted))
         templatesSection.addArrangedSubview(spacer(Tokens.Space.s2))
 
         templatesSection.addArrangedSubview(Self.makeTemplatesCard(SplitTemplates.all, inSheet: true) { [weak self] split in
-            self?.create(split, fromTemplate: true)
+            self?.create(split)
         })
-        templatesSection.addArrangedSubview(spacer(Tokens.Space.s2))
-        templatesSection.addArrangedSubview(templateErrorLabel)
         newContainer.addArrangedSubview(templatesSection)
     }
 
@@ -180,24 +180,20 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
         if nameField.text != text { nameField.text = text }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let taken = trimmed.isEmpty ? nil : TrainingEngine.splitNameTaken(TrackStore.shared.state.splits, name: trimmed)
-        nameErrorLabel.text = taken
-        nameErrorLabel.isHidden = taken == nil
-        templateErrorLabel.isHidden = true
+        showProblem(taken)
+        nameField.isInvalid = taken != nil
         createBtn.isEnabled = !trimmed.isEmpty && taken == nil
     }
 
     @objc private func createTapped() {
         let trimmed = (nameField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, TrainingEngine.splitNameTaken(TrackStore.shared.state.splits, name: trimmed) == nil else { return }
-        create(Split(name: trimmed), fromTemplate: false)
+        create(Split(name: trimmed))
     }
 
-    private func create(_ split: Split, fromTemplate: Bool) {
-        if let taken = TrainingEngine.splitNameTaken(TrackStore.shared.state.splits, name: split.name) {
-            if fromTemplate {
-                templateErrorLabel.text = taken
-                templateErrorLabel.isHidden = false
-            }
+    private func create(_ split: Split) {
+        guard TrainingEngine.splitNameTaken(TrackStore.shared.state.splits, name: split.name) == nil else {
+            showProblem("You already have \(split.name)")
             return
         }
         guard TrackStore.shared.state.splits.count < Limits.splits else {
@@ -216,7 +212,7 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
         pasteContainer.axis = .vertical
         pasteContainer.spacing = 0
 
-        let well = SunkWellView(radius: Tokens.Radius.inner)
+        let well = pasteWell
         pasteTextView.backgroundColor = .clear
         pasteTextView.font = Tokens.Font.t14
         pasteTextView.textColor = Tokens.Color.text
@@ -241,7 +237,6 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
             pastePlaceholder.trailingAnchor.constraint(equalTo: well.trailingAnchor, constant: -Tokens.Space.s3),
         ])
 
-        pasteErrLbl.isHidden = true
         importBtn.isEnabled = false
 
         let clipBtn = ControlButton(icon: Tokens.symbol("doc.on.clipboard", size: Tokens.IconSize.regular, weight: .semibold), size: Tokens.Size.primary)
@@ -249,8 +244,7 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
         clipBtn.addAction(UIAction { [weak self] _ in
             guard let self else { return }
             guard let clip = UIPasteboard.general.string, !clip.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                self.pasteErrLbl.text = "Clipboard is empty."
-                self.pasteErrLbl.isHidden = false
+                self.showPasteProblem("Clipboard is empty")
                 return
             }
             Haptics.tap()
@@ -273,8 +267,7 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
                     ToastManager.shared.toast("Split imported.")
                 }
             } catch {
-                self.pasteErrLbl.text = error.localizedDescription
-                self.pasteErrLbl.isHidden = false
+                self.showPasteProblem(error.localizedDescription)
             }
         }, for: .touchUpInside)
 
@@ -287,12 +280,15 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
         pasteContainer.addArrangedSubview(spacer(Tokens.Space.s3))
         pasteContainer.addArrangedSubview(well)
         pasteContainer.addArrangedSubview(spacer(Tokens.Space.s2))
-        pasteContainer.addArrangedSubview(pasteErrLbl)
-        pasteContainer.addArrangedSubview(spacer(Tokens.Space.s2))
     }
 
     func textViewDidChange(_ textView: UITextView) {
         syncPasteValidation(showError: false)
+    }
+
+    private func showPasteProblem(_ problem: String?) {
+        showProblem(problem)
+        pasteWell.isInvalid = problem != nil
     }
 
     private func syncPasteValidation(showError: Bool) {
@@ -301,21 +297,16 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
         pastePlaceholder.isHidden = !raw.isEmpty
         if empty {
             importBtn.isEnabled = false
-            pasteErrLbl.isHidden = true
+            showPasteProblem(nil)
             return
         }
         do {
             _ = try Backup.parseSharedSplit(raw)
             importBtn.isEnabled = true
-            pasteErrLbl.isHidden = true
+            showPasteProblem(nil)
         } catch {
             importBtn.isEnabled = false
-            if showError {
-                pasteErrLbl.text = error.localizedDescription
-                pasteErrLbl.isHidden = false
-            } else {
-                pasteErrLbl.isHidden = true
-            }
+            showPasteProblem(showError ? error.localizedDescription : nil)
         }
     }
 

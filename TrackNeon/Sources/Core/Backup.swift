@@ -122,20 +122,20 @@ enum Backup {
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
         guard let head = lines.first, head.lowercased().hasPrefix("track split:") else {
-            throw TrackError.message("That doesn’t look like a Track split.")
+            throw TrackError.message("That doesn’t look like a Track split")
         }
         let name = String(head.dropFirst("track split:".count).trimmingCharacters(in: .whitespacesAndNewlines).prefix(Limits.name))
-        guard !name.isEmpty else { throw TrackError.message("Split needs a name.") }
+        guard !name.isEmpty else { throw TrackError.message("Split needs a name") }
 
         var exercises: [Exercise] = []
         for line in lines.dropFirst() {
             guard exercises.count < Limits.exercises else {
-                throw TrackError.message("Split has too many exercises.")
+                throw TrackError.message("Split has too many exercises")
             }
             let body: String
             if line.hasPrefix("- ") { body = String(line.dropFirst(2)) }
             else if line.hasPrefix("• ") { body = String(line.dropFirst(2)) }
-            else { throw TrackError.message("That doesn’t look like a Track split.") }
+            else { throw TrackError.message("That doesn’t look like a Track split") }
 
             var rest = body.trimmingCharacters(in: .whitespacesAndNewlines)
             var explicitSide: Side?
@@ -150,13 +150,13 @@ enum Backup {
             let exNameRaw: String
             let setCount: Int
             if rest.hasSuffix("·") {
-                throw TrackError.message("That doesn’t look like a Track split.")
+                throw TrackError.message("That doesn’t look like a Track split")
             }
             if let sep = rest.range(of: " · ", options: .backwards) {
                 exNameRaw = String(rest[..<sep.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
                 let countStr = String(rest[sep.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
                 guard let parsed = Int(countStr), parsed >= 1 && parsed <= Limits.sets else {
-                    throw TrackError.message("That doesn’t look like a Track split.")
+                    throw TrackError.message("That doesn’t look like a Track split")
                 }
                 setCount = parsed
             } else {
@@ -165,7 +165,7 @@ enum Backup {
             }
 
             let exName = String(exNameRaw.prefix(Limits.name))
-            guard !exName.isEmpty else { throw TrackError.message("That doesn’t look like a Track split.") }
+            guard !exName.isEmpty else { throw TrackError.message("That doesn’t look like a Track split") }
 
             var sets: [TrainingSet] = []
             if let first = explicitSide ?? Sets.firstSide(exName) {

@@ -271,9 +271,7 @@ enum SuggestedSets {
         }
 
         func step(for ex: Exercise, sessions: [Session], active: Session, settings: Settings) -> Double {
-            let exKey = LiftDetection.shared.exerciseKey(ex.name)
-            let legacyKey = LiftDetection.shared.nameKey(ex.name)
-            if let custom = settings.steps?[exKey] ?? settings.steps?[legacyKey] { return custom }
+            if let picked = settings.pickedStep(for: ex.name) { return picked }
             let currentKg = ex.sets.compactMap(\.kg).last ?? lastExercise(for: ex)?.sets.compactMap(\.kg).last
             return SuggestedSets.weightStep(sessions: sessions, active: active, name: ex.name, unit: settings.unit, currentKg: currentKg)
         }

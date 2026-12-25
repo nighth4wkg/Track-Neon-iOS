@@ -55,6 +55,12 @@ class GradientSurfaceView: UIView {
 class SunkWellView: UIView {
     private let topShade = CAGradientLayer()
     private let isCircular: Bool
+    var isInvalid = false {
+        didSet {
+            layer.borderWidth = isInvalid ? Tokens.Size.border : Tokens.Size.hairline
+            layer.borderColor = (isInvalid ? Tokens.Color.red : Tokens.Color.wellBorder).cgColor
+        }
+    }
 
     init(radius: CGFloat = Tokens.Radius.inner, circular: Bool = false) {
         self.isCircular = circular
@@ -660,4 +666,6 @@ final class SunkField: UITextField, UITextFieldDelegate {
 
 extension Notification.Name {
     static let trackTypingChanged = Notification.Name("track.neon.typingChanged")
+    /// The app is being left: save what is half typed, the box stays open.
+    static let trackKeepTyping = Notification.Name("track.neon.keepTyping")
 }

@@ -204,9 +204,12 @@ final class RankViewController: UIViewController {
 
         guard bw != nil else {
             stack.addArrangedSubview(spacer(Tokens.Space.s4))
+            let line = makeLabel(Self.bodyweightRange, font: Tokens.Font.t14, color: Tokens.Color.muted)
+            let titles = UIStackView(arrangedSubviews: [makeLabel("Unlock your ranks", font: Tokens.Font.t20), line])
+            titles.axis = .vertical; titles.spacing = Tokens.Space.tight
             stack.addArrangedSubview(makeCard([
-                makeLabel("Unlock your ranks", font: Tokens.Font.t20),
-                Self.makeBodyweightForm(onDone: nil),
+                titles,
+                Self.makeBodyweightForm(line: line, onDone: nil),
             ], spacing: Tokens.Space.s4))
             stack.addArrangedSubview(spacer(Tokens.Space.s3))
             stack.addArrangedSubview(makeBodyCard())
@@ -404,7 +407,14 @@ final class RankViewController: UIViewController {
         present(sheet, animated: true)
     }
 
+    static var bodyweightRange: String {
+        Format.wholeRange(min: Limits.bodyweightMin, max: Limits.bodyweightMax, unit: TrackStore.shared.state.settings.unit)
+    }
+
+    /// `line` is the grey text over the box: it turns red for a weight out of range.
     static func makeBodyweightForm(
+        line: UILabel,
+        hint: String = bodyweightRange,
         onValidChange: ((Bool) -> Void)? = nil,
         onDone: (() -> Void)?
     ) -> UIView {
@@ -412,12 +422,10 @@ final class RankViewController: UIViewController {
         let current = TrackStore.shared.state.settings.bodyweight
         let field = SunkField(placeholder: "Bodyweight in \(unit.rawValue)", keyboard: .decimalPad)
         field.text = Format.displayWeight(current, unit: unit)
-        let errLbl = makeLabel("Enter \(Format.wholeRange(min: Limits.bodyweightMin, max: Limits.bodyweightMax, unit: unit)).", font: Tokens.Font.t14, color: Tokens.Color.red)
-        errLbl.isHidden = true
         let saveBtn = PillButton(style: .primary, title: "Save", wide: true)
 
-        func parse() -> (kg: Double?, valid: Bool, empty: Bool) {
-            let trimmed = (field.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let parse = { [weak field] () -> (kg: Double?, valid: Bool, empty: Bool) in
+            let trimmed = (field?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             if trimmed.isEmpty { return (nil, false, true) }
             guard let kg = Format.weightInKg(trimmed, unit: unit) else { return (nil, false, false) }
             return (kg, kg >= Limits.bodyweightMin && kg <= Limits.bodyweightMax, false)
@@ -425,17 +433,22 @@ final class RankViewController: UIViewController {
         let initial = parse()
         saveBtn.isEnabled = initial.valid
 
-        field.addAction(UIAction { [weak errLbl, weak saveBtn] _ in
+        let show = { [weak line, weak field] (wrong: Bool) in
+            line?.showProblem(wrong ? bodyweightRange : nil, else: hint)
+            field?.isInvalid = wrong
+        }
+
+        field.addAction(UIAction { [weak saveBtn] _ in
             let p = parse()
             let onlyTooLow = p.kg != nil && p.kg! < Limits.bodyweightMin
-            errLbl?.isHidden = p.empty || p.valid || onlyTooLow
+            show(!(p.empty || p.valid || onlyTooLow))
             saveBtn?.isEnabled = p.valid
             onValidChange?(p.valid)
         }, for: .editingChanged)
 
-        field.addAction(UIAction { [weak errLbl] _ in
+        field.addAction(UIAction { _ in
             let p = parse()
-            errLbl?.isHidden = p.empty || p.valid
+            show(!(p.empty || p.valid))
         }, for: .editingDidEnd)
 
         saveBtn.addAction(UIAction { _ in
@@ -445,7 +458,7 @@ final class RankViewController: UIViewController {
             onDone?()
         }, for: .touchUpInside)
 
-        var items: [UIView] = [field, errLbl, saveBtn]
+        var items: [UIView] = [field, saveBtn]
         if current != nil {
             let clearBtn = PillButton(style: .discard, title: "Remove bodyweight")
             clearBtn.addAction(UIAction { _ in
@@ -461,9 +474,9 @@ final class RankViewController: UIViewController {
     }
 
     static func makeBodyweightSheet() -> TrackSheetController {
-        let sheet = TrackSheetController(title: "Bodyweight")
+        let sheet = TrackSheetController(title: "Bodyweight", subtitle: bodyweightRange)
         sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
-        sheet.bodyStack.addArrangedSubview(makeBodyweightForm { [weak sheet] in sheet?.dismiss(animated: true) })
+        sheet.bodyStack.addArrangedSubview(makeBodyweightForm(line: sheet.subtitleLabel) { [weak sheet] in sheet?.dismiss(animated: true) })
         return sheet
     }
 

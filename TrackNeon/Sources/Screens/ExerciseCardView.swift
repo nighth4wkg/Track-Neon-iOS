@@ -601,6 +601,8 @@ final class SetRowView: UIStackView {
             self.callbacks?.onEditSet(set, self.readInput(fillHint: auto), auto, self.currentHint)
         }, for: .editingDidEnd)
 
+        NotificationCenter.default.addObserver(self, selector: #selector(keepTyping), name: .trackKeepTyping, object: nil)
+
         let toggleAction = UIAction { [weak self] _ in
             guard let self, let set = self.currentSet else { return }
             self.rirTyped = false
@@ -631,6 +633,12 @@ final class SetRowView: UIStackView {
 
     func focusWeight() {
         kgField.becomeFirstResponder()
+    }
+
+    /// Only saves: ending the edit here could tick the set by itself.
+    @objc private func keepTyping() {
+        guard kgField.isFirstResponder || repsField.isFirstResponder || rirField.isFirstResponder, let set = currentSet else { return }
+        callbacks?.onEditSet(set, readInput(fillHint: false), false, currentHint)
     }
 
     func wireKeyboardNext(nextRow: SetRowView?) {

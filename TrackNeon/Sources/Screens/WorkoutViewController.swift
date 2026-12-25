@@ -681,8 +681,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         }
         func stepFor(_ ex: Exercise) -> Double {
             let exKey = LiftDetection.shared.exerciseKey(ex.name)
-            let legacyKey = LiftDetection.shared.nameKey(ex.name)
-            if let custom = data.settings.steps?[exKey] ?? data.settings.steps?[legacyKey] { return custom }
+            if let picked = data.settings.pickedStep(for: ex.name) { return picked }
             let currentKg = ex.sets.compactMap(\.kg).last ?? lastExercise(for: ex)?.sets.compactMap(\.kg).last
             let ticked = workout.exercises
                 .filter { LiftDetection.shared.exerciseKey($0.name) == exKey }
@@ -1151,8 +1150,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
            let at = ex.sets.firstIndex(where: { $0.id == setId }) {
             let repGoal = after.settings.resolvedRepGoal
             let unit = after.settings.unit
-            let k = LiftDetection.shared.nameKey(ex.name)
-            let step = after.settings.steps?[k] ?? SuggestedSets.weightStep(sessions: after.sessions, active: after.active, name: ex.name, unit: unit, currentKg: isSet.kg)
+            let step = after.settings.pickedStep(for: ex.name) ?? SuggestedSets.weightStep(sessions: after.sessions, active: after.active, name: ex.name, unit: unit, currentKg: isSet.kg)
             let stepStr = "\(Format.displayWeight(step, unit: unit)) \(unit.rawValue)"
             let group = Sets.setGroups(ex.sets).first(where: { $0.contains(where: { $0.id == setId }) }) ?? [isSet]
             let groupDone = group.allSatisfy(\.done)

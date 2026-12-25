@@ -102,7 +102,7 @@ enum TrainingEngine {
         let taken = splits.contains { split in
             split.id != except && split.name.compare(wanted, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
         }
-        return taken ? "You already have a split called \(wanted)." : nil
+        return taken ? "Name already in use" : nil
     }
 
     private static func parseWhole(_ text: String) -> Int? {

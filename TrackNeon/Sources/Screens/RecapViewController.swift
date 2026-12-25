@@ -15,8 +15,9 @@ final class RecapViewController: UIViewController, UIScrollViewDelegate {
         let first = Calendar.current.date(from: DateComponents(year: year, month: month, day: 1))!
         let lastDay = Calendar.current.range(of: .day, in: .month, for: first)?.count ?? 30
         let monthName = Format.fullMonth(first)
-        let shortStart = Format.shortDay(Int64(first.timeIntervalSince1970 * 1000))
-        self.titleBar = TitleBarView(title: "\(monthName) recap", subtitle: "\(shortStart) – \(lastDay), \(year)", backLabel: "Back to History")
+        let firstMs = Int64(first.timeIntervalSince1970 * 1000)
+        let shortStart = Format.shortDay(firstMs)
+        self.titleBar = TitleBarView(title: "\(monthName) recap", subtitle: "\(shortStart) – \(lastDay), \(Format.year(firstMs))", backLabel: "Back to History")
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -160,7 +161,7 @@ final class RecapViewController: UIViewController, UIScrollViewDelegate {
         // Totals grid
         stack.addArrangedSubview(spacer(Tokens.Space.s3))
         let r1 = UIStackView(arrangedSubviews: [
-            makeStatTile(title: "Workouts", value: "\(recap.workouts)", unit: nil),
+            makeStatTile(title: "Time", value: Format.hoursMinutes(recap.minutes), unit: nil),
             makeStatTile(title: "Volume", value: Format.total(recap.volume, unit: unit), unit: unit.rawValue),
         ])
         r1.axis = .horizontal; r1.distribution = .fillEqually; r1.spacing = Tokens.Space.s3
@@ -255,9 +256,9 @@ final class RecapViewController: UIViewController, UIScrollViewDelegate {
         guard let recap = MonthRecap.compute(data.sessions, year: year, month: month) else { return }
         let unit = data.settings.unit
         let first = Calendar.current.date(from: DateComponents(year: year, month: month, day: 1))!
-        let name = Format.fullMonth(first)
-        let card = ShareCard.month(MonthShare.lines(recap, month: "\(name) \(year)", changes: rankChanges(), unit: unit))
-        let sheet = ShareSheetController(title: "Share recap", subtitle: "\(name) \(year)") { card }
+        let name = Format.monthYear(first)
+        let card = ShareCard.month(MonthShare.lines(recap, month: name, changes: rankChanges(), unit: unit))
+        let sheet = ShareSheetController(title: "Share recap", subtitle: name) { card }
         present(sheet, animated: true)
     }
 }

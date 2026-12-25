@@ -223,7 +223,7 @@ final class TourAndMotionTests: XCTestCase {
         bwField.typeText("7")
         usleep(400_000)
         let saveBtn = app.buttons["Save"]
-        XCTAssertFalse(app.staticTexts["Enter 20 to 400 kg."].exists, "Typing '7' must not flash low-weight error")
+        XCTAssertFalse(app.staticTexts["Not valid. 20 to 400 kg"].exists, "Typing '7' must not flash low-weight error")
         XCTAssertTrue(bwField.isHittable, "Bodyweight field must remain visible after typing '7'")
         XCTAssertTrue(saveBtn.waitForExistence(timeout: 2.0) && saveBtn.isHittable, "Save button must remain visible after typing '7'")
         XCTAssertLessThanOrEqual(saveBtn.frame.maxY, app.keyboards.firstMatch.frame.minY, "Save button must sit completely above the keyboard")
@@ -282,6 +282,96 @@ final class TourAndMotionTests: XCTestCase {
         XCTAssertTrue(noteField.isHittable, "Setup note field must be visible above keyboard")
         XCTAssertTrue(app.buttons["Save"].isHittable, "Setup note Save must be visible above keyboard")
         snap("kb-setup-note")
+    }
+
+    /// Types a wrong value: the line over the box says so in red, and neither the box nor the button moves.
+    private func checkWrongValue(_ app: XCUIApplication, in field: XCUIElement, type text: String, says problem: String, button: String, shot: String, file: StaticString = #filePath, line: UInt = #line) {
+        let save = app.buttons[button].firstMatch
+        let before = [field.frame, save.frame]
+        field.typeText(text)
+        XCTAssertTrue(app.staticTexts["Not valid. \(problem)"].waitForExistence(timeout: 2.0), "The line must say: \(problem)", file: file, line: line)
+        usleep(400_000)
+        XCTAssertEqual([field.frame, save.frame], before, "Nothing may move", file: file, line: line)
+        XCTAssertFalse(save.isEnabled, "A wrong value can't be saved", file: file, line: line)
+        snap(shot)
+    }
+
+    private func clear(_ field: XCUIElement) {
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: (field.value as? String ?? "").count))
+    }
+
+    func testWrongValueShots() throws {
+        continueAfterFailure = false
+        let app = launchDemo()
+
+        // 1. Add split: a name in use; the Paste tab starts clean
+        tap(app.buttons["New split"])
+        tap(app.textFields["Name, like Push A"])
+        checkWrongValue(app, in: app.textFields["Name, like Push A"], type: "Push", says: "Name already in use", button: "Create split", shot: "wrong-add-split")
+        tap(app.buttons["Paste"])
+        XCTAssertFalse(app.staticTexts["Not valid. Name already in use"].exists, "Paste has its own line")
+        tap(app.buttons["Close"].firstMatch)
+
+        // 2. Split name
+        tap(app.buttons["Push"].firstMatch)
+        tap(app.buttons["Split options"])
+        tap(app.buttons["Edit split"])
+        let splitName = app.textFields["Split name"]
+        tap(splitName)
+        clear(splitName)
+        let place = splitName.frame
+        splitName.typeText("Pull")
+        XCTAssertTrue(app.staticTexts["Not valid. Name already in use"].waitForExistence(timeout: 2.0))
+        XCTAssertEqual(splitName.frame, place, "Nothing may move")
+        snap("wrong-split-name")
+        clear(splitName)
+        splitName.typeText("Push")
+        XCTAssertFalse(app.staticTexts["Not valid. Name already in use"].exists, "Its own name is fine")
+        tap(app.buttons["Done"].firstMatch)
+
+        // 3. The Last time card opens that workout
+        if app.buttons["Done"].firstMatch.exists { tap(app.buttons["Done"].firstMatch) }
+        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Last time'")).firstMatch)
+        XCTAssertTrue(app.buttons["Workout options"].waitForExistence(timeout: 2.0), "The card opens the saved workout")
+        snap("split-last-time")
+        tap(app.buttons["Back to split"])
+
+        // 4. Rename workout
+        tap(app.buttons["Start workout"].firstMatch)
+        tap(app.staticTexts["Push"].firstMatch)
+        tap(app.buttons["Rename workout"])
+        let name = app.textFields["Workout name"]
+        tap(name)
+        clear(name)
+        checkWrongValue(app, in: name, type: "Pull", says: "Name already in use", button: "Save", shot: "wrong-rename")
+        tap(app.buttons["Close"].firstMatch)
+        tap(app.buttons["Keep for later"].firstMatch)
+
+        // 5. Bodyweight and a rest time of your own
+        tap(app.buttons["Settings"])
+        tap(app.buttons["Bodyweight"])
+        let weight = app.textFields["Bodyweight in kg"]
+        tap(weight)
+        clear(weight)
+        checkWrongValue(app, in: weight, type: "700", says: "20 to 400 kg", button: "Save", shot: "wrong-bodyweight")
+        tap(app.buttons["Close"].firstMatch)
+        tap(app.buttons["Rest timer"])
+        tap(app.buttons["Custom"])
+        let minutes = app.textFields["Minutes"]
+        tap(minutes)
+        clear(minutes)
+        checkWrongValue(app, in: minutes, type: "20", says: "0:15 to 10:00 min", button: "Save", shot: "wrong-rest")
+    }
+
+    /// Phones set to the Buddhist calendar (Thailand) read 2569 for 2026; the recap keeps the year the app shows everywhere.
+    func testRecapYearOnAThaiPhoneShot() throws {
+        let app = launchDemo(extraArgs: ["-AppleLocale", "th_TH@calendar=buddhist"])
+        tap(app.buttons["History"])
+        tap(app.buttons["Previous month"])
+        tap(app.buttons.matching(NSPredicate(format: "label ENDSWITH ' recap'")).firstMatch)
+        XCTAssertTrue(app.staticTexts["Time"].waitForExistence(timeout: 2.0))
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS ', 25'")).firstMatch.exists)
+        snap("recap-thai-phone")
     }
 
     func testGymUxBatchShots() throws {

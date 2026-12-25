@@ -15,6 +15,7 @@ struct MonthRecapData {
     }
 
     let workouts: Int
+    let minutes: Int
     let days: Set<String>
     let sets: Int
     let volume: Double
@@ -95,6 +96,7 @@ enum MonthRecap {
 
         return MonthRecapData(
             workouts: inMonth.count,
+            minutes: inMonth.reduce(0) { $0 + Metrics.sessionMinutes($1) },
             days: Set(inMonth.compactMap { $0.finishedAt.map(Metrics.localDateKey) }),
             sets: inMonth.reduce(0) { $0 + Sets.loggedSetCount($1) },
             volume: inMonth.reduce(0) { $0 + Metrics.volume($1) },

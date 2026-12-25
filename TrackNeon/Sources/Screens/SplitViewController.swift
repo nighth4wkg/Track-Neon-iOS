@@ -161,20 +161,19 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
 
         if editing {
             nameProblem = nil
-            stack.addArrangedSubview(makeLabel("Split name", font: Tokens.Font.t14, color: Tokens.Color.muted))
+            let line = makeLabel("Split name", font: Tokens.Font.t14, color: Tokens.Color.muted)
+            stack.addArrangedSubview(line)
             stack.addArrangedSubview(spacer(Tokens.Space.s2))
             let field = SunkField(placeholder: "Split name")
             field.text = split.name
-            let errLbl = makeLabel(nameProblem ?? "", font: Tokens.Font.t14, color: Tokens.Color.red)
-            errLbl.isHidden = nameProblem == nil
-            field.addAction(UIAction { [weak self, weak field, weak errLbl] _ in
+            field.addAction(UIAction { [weak self, weak field, weak line] _ in
                 guard let self, field?.markedTextRange == nil, let text = field?.text else { return }
                 let clipped = String(text.prefix(Limits.name))
                 if field?.text != clipped { field?.text = clipped }
                 let prob = clipped.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : TrainingEngine.splitNameTaken(TrackStore.shared.state.splits, name: clipped, except: self.splitId)
                 self.nameProblem = prob
-                errLbl?.text = prob
-                errLbl?.isHidden = prob == nil
+                line?.showProblem(prob, else: "Split name")
+                field?.isInvalid = prob != nil
             }, for: .editingChanged)
             field.addAction(UIAction { [weak self, weak field] _ in
                 guard let self, let name = field?.text?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -182,8 +181,6 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                 self.updateSplit { var s = $0; s.name = name; return s }
             }, for: .editingDidEnd)
             stack.addArrangedSubview(field)
-            stack.addArrangedSubview(spacer(Tokens.Space.s2))
-            stack.addArrangedSubview(errLbl)
             stack.addArrangedSubview(spacer(Tokens.Space.s4))
         }
 
@@ -438,17 +435,29 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
             let right = makeLabel("\(Format.hoursMinutes(Metrics.sessionMinutes(last)))\n\(Format.total(Metrics.volume(last), unit: unit)) \(unit.rawValue)", font: Tokens.Font.t14Num, color: Tokens.Color.muted)
             right.textAlignment = .right
             right.setContentHuggingPriority(.required, for: .horizontal)
-            let row = UIStackView(arrangedSubviews: [left, right])
+            let row = UIStackView(arrangedSubviews: [left, right, makeChevron()])
             row.axis = .horizontal
             row.alignment = .center
             row.spacing = Tokens.Space.s3
+            row.isUserInteractionEnabled = false
             row.translatesAutoresizingMaskIntoConstraints = false
-            card.addSubview(row)
+            let btn = UIControl()
+            btn.isAccessibilityElement = true
+            btn.accessibilityTraits = .button
+            btn.accessibilityLabel = "Last time, \(Format.longDay(last.finishedAt!))"
+            btn.translatesAutoresizingMaskIntoConstraints = false
+            btn.addAction(UIAction { [weak self] _ in
+                self?.navigationController?.pushViewController(SessionViewController(sessionId: last.id, backLabel: "Back to split"), animated: true)
+            }, for: .touchUpInside)
+            btn.addSubview(row)
+            card.addSubview(btn)
             NSLayoutConstraint.activate([
-                row.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s3),
-                row.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s3),
-                row.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s4),
-                row.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
+                btn.topAnchor.constraint(equalTo: card.topAnchor), btn.bottomAnchor.constraint(equalTo: card.bottomAnchor),
+                btn.leadingAnchor.constraint(equalTo: card.leadingAnchor), btn.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+                row.topAnchor.constraint(equalTo: btn.topAnchor, constant: Tokens.Space.s3),
+                row.bottomAnchor.constraint(equalTo: btn.bottomAnchor, constant: -Tokens.Space.s3),
+                row.leadingAnchor.constraint(equalTo: btn.leadingAnchor, constant: Tokens.Space.s4),
+                row.trailingAnchor.constraint(equalTo: btn.trailingAnchor, constant: -Tokens.Space.s4),
             ])
             stack.addArrangedSubview(card)
         }

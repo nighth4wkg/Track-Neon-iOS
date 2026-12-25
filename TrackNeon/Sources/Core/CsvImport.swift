@@ -23,6 +23,7 @@ enum CsvImport {
     static let untitled = "Workout"
     private static let minuteMs: Int64 = 60_000
     private static let englishMonths = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+    private static let maxDuration: Double = 7 * 24 * 3600
     private static let durationRegex = try! NSRegularExpression(pattern: #"^(?:(\d+)\s*h)?\s*(?:(\d+)\s*m(?:in)?)?\s*(?:(\d+)\s*s)?$"#, options: .caseInsensitive)
     private static let isoDateRegex = try! NSRegularExpression(pattern: #"^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?$"#)
     private static let namedDateRegex = try! NSRegularExpression(pattern: #"^(\d{1,2}) ([A-Za-z]{3})[a-z]* (\d{4}),? (\d{1,2}):(\d{2})(?::(\d{2}))?$"#)
@@ -92,14 +93,19 @@ enum CsvImport {
     private static func parseDuration(_ value: String) -> Int? {
         let t = value.trimmingCharacters(in: .whitespacesAndNewlines)
         if t.isEmpty { return nil }
-        if t.allSatisfy(\.isNumber) { return Int(t) }
+        if t.allSatisfy(\.isNumber) { return Double(t).flatMap(realDuration) }
         guard let m = durationRegex.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)) else { return nil }
-        func group(_ idx: Int) -> Int {
+        func group(_ idx: Int) -> Double {
             let r = m.range(at: idx)
             guard r.location != NSNotFound, let sr = Range(r, in: t) else { return 0 }
-            return Int(t[sr]) ?? 0
+            return Double(t[sr]) ?? 0
         }
-        return group(1) * 3600 + group(2) * 60 + group(3)
+        return realDuration(group(1) * 3600 + group(2) * 60 + group(3))
+    }
+
+    /// A length no workout can have counts as missing.
+    private static func realDuration(_ seconds: Double) -> Int? {
+        seconds <= maxDuration ? Int(seconds) : nil
     }
 
     private static func parseNumber(_ value: String, thousands: Bool) -> Double? {
@@ -430,6 +436,10 @@ enum CsvImport {
     static func addImported(existing: [Session], imported: [Session]) -> [Session] {
         let known = Set(existing.map { sessionKey(startedAt: $0.startedAt, name: $0.name) })
         let fresh = imported.filter { !known.contains(sessionKey(startedAt: $0.startedAt, name: $0.name)) }
-        return (existing + fresh).sorted { ($0.finishedAt ?? $0.startedAt) > ($1.finishedAt ?? $1.startedAt) }
+        return newestFirst(existing + fresh)
+    }
+
+    static func newestFirst(_ sessions: [Session]) -> [Session] {
+        sessions.sorted { ($0.finishedAt ?? $0.startedAt) > ($1.finishedAt ?? $1.startedAt) }
     }
 }

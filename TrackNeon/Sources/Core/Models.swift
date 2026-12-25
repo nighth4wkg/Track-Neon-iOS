@@ -11,6 +11,8 @@ enum Limits {
     static let exercises: Int = 200
     static let splits: Int = 100
     static let sessions: Int = 5000
+    /// Far above anything one workout or badge can earn; a bigger number is a broken file.
+    static let xp: Int = 100_000
     static let bodyweightMin: Double = 20
     static let bodyweightMax: Double = 400
     static let restMin: Int = 15
@@ -183,6 +185,11 @@ struct Settings: Codable, Equatable {
     /// Weight suggestions are the app's core feature, so they start ON until the user turns them off.
     var resolvedSuggest: Bool { suggest ?? true }
 
+    /// The weight step the user picked for this exercise; older data has it under the plain name.
+    func pickedStep(for exercise: String) -> Double? {
+        steps?[LiftDetection.shared.exerciseKey(exercise)] ?? steps?[LiftDetection.shared.nameKey(exercise)]
+    }
+
     var resolvedRepGoal: Int {
         min(Limits.repGoalMax, max(Limits.repGoalMin, repGoal ?? Limits.repGoalDefault))
     }
@@ -348,6 +355,8 @@ func validateTraining(_ state: Training) throws {
         guard validTs(s.startedAt), let fin = s.finishedAt, validTs(fin), fin >= s.startedAt else {
             throw TrackError.message("Session dates are invalid.")
         }
+        let xp = [s.xpEarned, s.xpBase, s.xpBonus].compactMap { $0 } + (s.questAwards ?? []).map(\.xp)
+        guard xp.allSatisfy({ (0...Limits.xp).contains($0) }) else { throw TrackError.message("Workout XP is out of range.") }
         guard s.exercises.contains(where: { $0.sets.contains(where: \.done) }) else {
             throw TrackError.message("Completed sessions must have done sets.")
         }

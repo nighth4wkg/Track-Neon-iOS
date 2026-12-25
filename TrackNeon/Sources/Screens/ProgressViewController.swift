@@ -685,7 +685,10 @@ final class ProgressViewController: UIViewController {
         let valLbl = UILabel(); valLbl.attributedText = attr
         let s = UIStackView(arrangedSubviews: [makeLabel(title, font: Tokens.Font.t14, color: Tokens.Color.muted), valLbl])
         s.axis = .vertical; s.spacing = Tokens.Space.s2; s.isUserInteractionEnabled = false; s.translatesAutoresizingMaskIntoConstraints = false
+        let chev = makeChevron()
+        chev.translatesAutoresizingMaskIntoConstraints = false
         btn.addSubview(s)
+        btn.addSubview(chev)
         card.addSubview(btn)
         NSLayoutConstraint.activate([
             btn.topAnchor.constraint(equalTo: card.topAnchor), btn.bottomAnchor.constraint(equalTo: card.bottomAnchor),
@@ -693,7 +696,9 @@ final class ProgressViewController: UIViewController {
             s.topAnchor.constraint(equalTo: btn.topAnchor, constant: Tokens.Space.s3),
             s.bottomAnchor.constraint(equalTo: btn.bottomAnchor, constant: -Tokens.Space.s3),
             s.leadingAnchor.constraint(equalTo: btn.leadingAnchor, constant: Tokens.Space.s3),
-            s.trailingAnchor.constraint(equalTo: btn.trailingAnchor, constant: -Tokens.Space.s3),
+            s.trailingAnchor.constraint(equalTo: chev.leadingAnchor, constant: -Tokens.Space.s2),
+            chev.trailingAnchor.constraint(equalTo: btn.trailingAnchor, constant: -Tokens.Space.s3),
+            chev.centerYAnchor.constraint(equalTo: btn.centerYAnchor),
         ])
         return card
     }

@@ -71,21 +71,20 @@ extension WorkoutViewController {
 
     private func openRenameSheet() {
         guard let workout = TrackStore.shared.state.active else { return }
-        let sheet = TrackSheetController(title: "Rename workout")
+        let hasSplit = TrackStore.shared.state.splits.contains { $0.id == workout.splitId }
+        let sheet = TrackSheetController(title: "Rename workout", subtitle: hasSplit ? "Also renames the split" : "Only this workout")
         let field = SunkField(placeholder: "Workout name")
         field.text = workout.name
-        let errLbl = makeLabel("", font: Tokens.Font.t14, color: Tokens.Color.red)
-        errLbl.isHidden = true
         let saveBtn = PillButton(style: .primary, title: "Save")
 
-        field.addAction(UIAction { [weak field, weak errLbl, weak saveBtn] _ in
+        field.addAction(UIAction { [weak field, weak sheet, weak saveBtn] _ in
             if field?.markedTextRange != nil { return }
             let text = String((field?.text ?? "").prefix(Limits.name))
             if field?.text != text { field?.text = text }
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             let prob = trimmed.isEmpty ? nil : TrainingEngine.splitNameTaken(TrackStore.shared.state.splits, name: trimmed, except: workout.splitId)
-            errLbl?.text = prob
-            errLbl?.isHidden = prob == nil
+            sheet?.subtitleLabel.showProblem(prob, else: sheet?.sheetSubtitle)
+            field?.isInvalid = prob != nil
             saveBtn?.isEnabled = !trimmed.isEmpty && prob == nil
         }, for: .editingChanged)
 
@@ -107,8 +106,6 @@ extension WorkoutViewController {
 
         sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
         sheet.bodyStack.addArrangedSubview(field)
-        sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s2))
-        sheet.bodyStack.addArrangedSubview(errLbl)
         sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s4))
         sheet.bodyStack.addArrangedSubview(saveBtn)
         topMostPresenter.present(sheet, animated: true)
@@ -194,7 +191,7 @@ extension WorkoutViewController {
         if data.settings.resolvedSuggest {
             let exKey = LiftDetection.shared.exerciseKey(ex.name)
             let legacyKey = LiftDetection.shared.nameKey(ex.name)
-            let isAuto = (data.settings.steps?[exKey] ?? data.settings.steps?[legacyKey]) == nil
+            let isAuto = data.settings.pickedStep(for: ex.name) == nil
             let stepRow = ListRowButton(title: "Weight step", value: "\(isAuto ? "Auto\(Format.dot)" : "")\(Format.displayWeight(step, unit: unit)) \(unit.rawValue)")
             stepRow.addAction(UIAction { [weak stepRow] _ in
                 let choices: [Double] = unit == .lb ? SuggestedSets.stepsLb.map { $0 / Limits.lbPerKg } : SuggestedSets.stepsKg
@@ -215,8 +212,8 @@ extension WorkoutViewController {
                         .sets.compactMap(\.kg).last
                 }
                 let curKg = liveExercise()?.sets.compactMap(\.kg).last ?? prevKg
-                let updatedStep = curState.settings.steps?[exKey] ?? curState.settings.steps?[legacyKey] ?? SuggestedSets.weightStep(sessions: curState.sessions, active: curState.active, name: ex.name, unit: unit, currentKg: curKg)
-                let autoNow = (curState.settings.steps?[exKey] ?? curState.settings.steps?[legacyKey]) == nil
+                let updatedStep = curState.settings.pickedStep(for: ex.name) ?? SuggestedSets.weightStep(sessions: curState.sessions, active: curState.active, name: ex.name, unit: unit, currentKg: curKg)
+                let autoNow = curState.settings.pickedStep(for: ex.name) == nil
                 stepRow?.valueLabel.text = "\(autoNow ? "Auto\(Format.dot)" : "")\(Format.displayWeight(updatedStep, unit: unit)) \(unit.rawValue)"
             }, for: .touchUpInside)
             card1.addRow(stepRow)
