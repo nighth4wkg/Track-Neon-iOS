@@ -1009,6 +1009,8 @@ final class PropertyAndInvariantTests: XCTestCase {
             var n = s; n.active!.exercises[1].sets[1].done = true; return n
         }
         XCTAssertEqual(RestTimer.nextLoggableSet(in: TrackStore.shared.state, open: "press")?.exercise, "bench", "Done with it: back to the first one left")
+        XCTAssertFalse(RestTimer.logNextSet(exercise: "press"), "A second tap must not log bench")
+        XCTAssertFalse(try XCTUnwrap(TrackStore.shared.state.active).exercises[0].sets[0].done)
     }
 
     // MARK: - Batch Item 6: Split options has one way to send a split: Share split (Copy is inside it)

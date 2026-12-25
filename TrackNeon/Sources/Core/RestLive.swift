@@ -13,6 +13,8 @@ enum RestLive {
     private(set) static var lastSyncedNextSetLabel: String?
     /// The exercise open in the workout: its sets come next, whatever its place in the list.
     static var openExercise: String?
+    /// The same after iOS closed the app: the card still knows which one it was.
+    static var shownExercise: String? { openExercise ?? liveActivities.first?.content.state.nextExercise }
 
     /// Starts or updates the resting Live Activity.
     /// If `untilMs` is already in the past, transitions straight to `idle()` instead of showing `0:00`.
@@ -24,7 +26,7 @@ enum RestLive {
             return
         }
         let stateData = TrackStore.shared.state
-        let next = RestTimer.nextLoggableSet(in: stateData, open: openExercise)
+        let next = RestTimer.nextLoggableSet(in: stateData, open: shownExercise)
         let doneCount = sets?.done ?? stateData.active.map { Sets.loggedCount($0.exercises) }
         let plannedCount = sets?.planned ?? stateData.active.map { Sets.plannedCount($0.exercises) }
         lastSyncedNextSetLabel = next?.label
@@ -58,7 +60,7 @@ enum RestLive {
         if TrackStore.shared.isDemoMode { return }
         cancelExpiry()
         let stateData = TrackStore.shared.state
-        let next = RestTimer.nextLoggableSet(in: stateData, open: openExercise)
+        let next = RestTimer.nextLoggableSet(in: stateData, open: shownExercise)
         let doneCount = stateData.active.map { Sets.loggedCount($0.exercises) }
         let plannedCount = stateData.active.map { Sets.plannedCount($0.exercises) }
         lastSyncedNextSetLabel = next?.label
@@ -93,7 +95,7 @@ enum RestLive {
         }
         let done = Sets.loggedCount(active.exercises)
         let planned = Sets.plannedCount(active.exercises)
-        let next = RestTimer.nextLoggableSet(in: state, open: openExercise, hintContext: hintContext, stepFor: stepFor)
+        let next = RestTimer.nextLoggableSet(in: state, open: shownExercise, hintContext: hintContext, stepFor: stepFor)
         let sig = signature(done: done, planned: planned, next: next)
         guard sig != lastSyncedSignature else { return }
         lastSyncedSignature = sig
@@ -356,7 +358,12 @@ enum RestTimer {
     static func logNextSet(exercise: String? = nil, now: Int64 = nowMs()) -> Bool {
         let state = TrackStore.shared.state
         if let exercise { RestLive.openExercise = exercise }
-        guard let target = nextLoggableSet(in: state, open: RestLive.openExercise), var active = state.active else { return false }
+        guard let target = nextLoggableSet(in: state, open: RestLive.shownExercise), var active = state.active,
+              exercise == nil || target.exercise == exercise else {
+            // A second tap on an exercise that is done by now logs nothing, and never another exercise.
+            RestLive.syncNextSet()
+            return false
+        }
         var ex = active.exercises[target.exerciseIndex]
         var set = ex.sets[target.setIndex]
         set.kg = target.kg
