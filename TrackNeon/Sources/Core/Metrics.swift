@@ -66,8 +66,7 @@ struct Evidence {
     let rir: Int
     let date: Int64
     let sessionId: String
-
-    var load: Double { Sets.load(kg, of: exercise) }
+    let load: Double
 }
 
 struct Improvement {
@@ -164,19 +163,26 @@ enum Metrics {
         let startOfDay = cal.startOfDay(for: date)
         let weekday = cal.component(.weekday, from: startOfDay) // 1=Sun, 2=Mon..7=Sat
         let daysFromMonday = (weekday + 5) % 7
-        let monday = cal.date(byAdding: .day, value: -daysFromMonday, to: startOfDay)!
+        // Asked again on the Monday: where clocks change at midnight, a Sunday can start at 01:00.
+        let monday = cal.startOfDay(for: cal.date(byAdding: .day, value: -daysFromMonday, to: startOfDay)!)
         return Int64(monday.timeIntervalSince1970 * 1000)
     }
 
+    /// Days since 1970 on this phone's clock. Plain counting: asking the calendar for every workout took most of the time.
+    private static func dayNumber(_ ms: Int64) -> Int {
+        let seconds = Double(ms) / 1000
+        let local = seconds + Double(Calendar.current.timeZone.secondsFromGMT(for: Date(timeIntervalSince1970: seconds)))
+        return Int((local / 86_400).rounded(.down))
+    }
+
+    /// Weeks from Monday to Sunday; the next week is always one more. 1 January 1970 was a Thursday.
+    private static func weekNumber(_ ms: Int64) -> Int {
+        Int((Double(dayNumber(ms) + 3) / 7).rounded(.down))
+    }
+
     static func weeklySessions(_ sessions: [Session], at time: Int64) -> [Session] {
-        let start = weekStart(time)
-        let startDate = Date(timeIntervalSince1970: Double(start) / 1000)
-        let endDate = Calendar.current.date(byAdding: .day, value: 7, to: startDate)!
-        let end = Int64(endDate.timeIntervalSince1970 * 1000)
-        return sessions.filter { s in
-            guard let fin = s.finishedAt else { return false }
-            return fin >= start && fin < end
-        }
+        let week = weekNumber(time)
+        return sessions.filter { $0.finishedAt.map(weekNumber) == week }
     }
 
     static func previousPeriodTime(_ time: Int64, period: ActivityPeriod) -> Int64 {
@@ -192,16 +198,13 @@ enum Metrics {
     }
 
     static func weeklyStreak(_ sessions: [Session], at time: Int64) -> Int {
-        let weeks = Set(sessions.compactMap { $0.finishedAt.map(weekStart) })
-        let cal = Calendar.current
-        var cursor = Date(timeIntervalSince1970: Double(weekStart(time)) / 1000)
-        if !weeks.contains(Int64(cursor.timeIntervalSince1970 * 1000)) {
-            cursor = cal.date(byAdding: .day, value: -7, to: cursor)!
-        }
+        let weeks = Set(sessions.compactMap { $0.finishedAt.map(weekNumber) })
+        var week = weekNumber(time)
+        if !weeks.contains(week) { week -= 1 }
         var streak = 0
-        while weeks.contains(Int64(cursor.timeIntervalSince1970 * 1000)) {
+        while weeks.contains(week) {
             streak += 1
-            cursor = cal.date(byAdding: .day, value: -7, to: cursor)!
+            week -= 1
         }
         return streak
     }
@@ -234,7 +237,7 @@ enum Metrics {
         var level = 1
         var current = 0
         var total = 0
-        var dailySets: [String: Int] = [:]
+        var dailySets: [Int: Int] = [:]
         var rewards: [SessionReward] = []
 
         let ordered = sessions.filter { $0.finishedAt != nil }.sorted { a, b in
@@ -242,7 +245,7 @@ enum Metrics {
             return a.id < b.id
         }
         for session in ordered {
-            let key = dayKey(session.finishedAt!)
+            let key = dayNumber(session.finishedAt!)
             let r = workoutReward(session, priorDailySets: dailySets[key, default: 0])
             let training = session.xpEarned ?? (r.base + r.setBonus)
             let questBonus = (session.questAwards ?? []).reduce(0) { $0 + $1.xp }
@@ -262,7 +265,7 @@ enum Metrics {
                 current -= levelRequirement(level)
                 level += 1
             }
-            dailySets[key] = min(dailySetCap, dailySets[key, default: 0] + Sets.loggedSetCount(session))
+            dailySets[key, default: 0] += r.sets
         }
         return ProgressionResult(total: total, current: current, level: level, required: levelRequirement(level), rewards: rewards)
     }
@@ -301,37 +304,44 @@ enum Metrics {
     }
 
     static func improvements(_ sessions: [Session]) -> [Improvement] {
-        var bestReps: [String: Evidence] = [:]
-        var bestWeight: [String: Evidence] = [:]
+        /// One lift's best: the most reps at each weight, the most weight at each number of reps.
+        struct Best { var reps: [Double: Evidence] = [:]; var weight: [Int: Evidence] = [:] }
+        var best: [String: Best] = [:]
         var records: [Improvement] = []
         let ordered = sessions.filter { $0.finishedAt != nil }.sorted { a, b in
             if a.finishedAt! != b.finishedAt! { return a.finishedAt! < b.finishedAt! }
             return a.id < b.id
         }
         for session in ordered {
-            var repsMap: [String: Evidence] = [:]
-            var weightsMap: [String: Evidence] = [:]
+            var today: [String: Best] = [:]
             for ex in session.exercises {
                 let key = LiftDetection.shared.exerciseKey(ex.name)
+                var here = today[key] ?? Best()
                 for set in ex.sets where set.done && TrainingEngine.validSet(set) {
-                    let ev = Evidence(exercise: ex.name, kg: set.kg!, reps: set.reps!, rir: set.rir!, date: session.finishedAt!, sessionId: session.id)
-                    let repKey = "\(key)\u{0}\(set.kg!)"
-                    let weightKey = "\(key)\u{0}\(set.reps!)"
-                    if repsMap[repKey] == nil || repsMap[repKey]!.reps < set.reps! { repsMap[repKey] = ev }
-                    if weightsMap[weightKey] == nil || weightsMap[weightKey]!.load < ev.load { weightsMap[weightKey] = ev }
+                    let ev = Evidence(
+                        exercise: ex.name, kg: set.kg!, reps: set.reps!, rir: set.rir!,
+                        date: session.finishedAt!, sessionId: session.id, load: Sets.load(set.kg, of: ex.name)
+                    )
+                    if here.reps[ev.kg].map({ $0.reps < ev.reps }) ?? true { here.reps[ev.kg] = ev }
+                    if here.weight[ev.reps].map({ $0.load < ev.load }) ?? true { here.weight[ev.reps] = ev }
                 }
+                today[key] = here
             }
-            for (k, after) in repsMap {
-                if let before = bestReps[k], after.reps > before.reps {
-                    records.append(Improvement(kind: .reps, before: before, after: after))
+            for (key, day) in today {
+                var known = best.removeValue(forKey: key) ?? Best()
+                for (kg, after) in day.reps {
+                    let before = known.reps[kg]
+                    if let before, after.reps <= before.reps { continue }
+                    if let before { records.append(Improvement(kind: .reps, before: before, after: after)) }
+                    known.reps[kg] = after
                 }
-                if bestReps[k] == nil || after.reps > bestReps[k]!.reps { bestReps[k] = after }
-            }
-            for (k, after) in weightsMap {
-                if let before = bestWeight[k], after.load > before.load + 1e-3 {
-                    records.append(Improvement(kind: .weight, before: before, after: after))
+                for (reps, after) in day.weight {
+                    let before = known.weight[reps]
+                    if let before, after.load <= before.load + 1e-3 { continue }
+                    if let before { records.append(Improvement(kind: .weight, before: before, after: after)) }
+                    known.weight[reps] = after
                 }
-                if bestWeight[k] == nil || after.load > bestWeight[k]!.load + 1e-3 { bestWeight[k] = after }
+                best[key] = known
             }
         }
         return records.sorted { a, b in
@@ -425,12 +435,10 @@ enum Metrics {
             }
         var recordCounts: [String: Int] = [:]
         for rec in improvements(history) { recordCounts[rec.after.sessionId, default: 0] += 1 }
-        var days = Set<String>()
+        var days = Set<Int>()
         var exercises = Set<String>()
         var recordSessions = Set<String>()
-        var weeks = Set<Int64>()
-        var sessionsByWeek: [Int64: Int] = [:]
-        var recordsByWeek: [Int64: Int] = [:]
+        var open = quests
         var qualified = Set<String>()
         var timeline: [String: [String]] = [:]
         var totals: [QuestDef.Metric: Int] = [:]
@@ -438,35 +446,35 @@ enum Metrics {
         var totalRecords = 0
         var streak = 0
         var longest = 0
-        var prevWeek: Int64?
+        var thisWeek: Int?
+        var weekSessions = 0, mostSessions = 0
+        var weekRecords = 0, mostRecords = 0
 
         for session in history {
-            let validExKeys = session.exercises.flatMap { ex in
-                Sets.setGroups(ex.sets.filter { $0.done && TrainingEngine.validSet($0) })
-                    .map { _ in LiftDetection.shared.exerciseKey(ex.name) }
+            for ex in session.exercises {
+                let sets = Sets.setCount(ex.sets.filter { $0.done && TrainingEngine.validSet($0) })
+                if sets == 0 { continue }
+                totalSets += sets
+                exercises.insert(LiftDetection.shared.exerciseKey(ex.name))
             }
-            totalSets += validExKeys.count
-            for k in validExKeys { exercises.insert(k) }
-            days.insert(dayKey(session.finishedAt!))
-            let week = weekStart(session.finishedAt!)
-            if !weeks.contains(week) {
-                if let pw = prevWeek {
-                    let nextWeekDate = Calendar.current.date(byAdding: .day, value: 7, to: Date(timeIntervalSince1970: Double(pw) / 1000))!
-                    let expected = Int64(nextWeekDate.timeIntervalSince1970 * 1000)
-                    streak = expected == week ? streak + 1 : 1
-                } else {
-                    streak = 1
-                }
+            days.insert(dayNumber(session.finishedAt!))
+            // History is in order, so a week is over once the next one starts.
+            let week = weekNumber(session.finishedAt!)
+            if week != thisWeek {
+                streak = thisWeek == week - 1 ? streak + 1 : 1
                 longest = max(longest, streak)
-                prevWeek = week
-                weeks.insert(week)
+                thisWeek = week
+                weekSessions = 0
+                weekRecords = 0
             }
-            sessionsByWeek[week, default: 0] += 1
+            weekSessions += 1
+            mostSessions = max(mostSessions, weekSessions)
             let sRec = recordCounts[session.id, default: 0]
             totalRecords += sRec
             if sRec > 0 {
                 recordSessions.insert(session.id)
-                recordsByWeek[week, default: 0] += 1
+                weekRecords += 1
+                mostRecords = max(mostRecords, weekRecords)
             }
             totals = [
                 .sessions: timeline.count + 1,
@@ -475,12 +483,13 @@ enum Metrics {
                 .exercises: exercises.count,
                 .records: totalRecords,
                 .recordSessions: recordSessions.count,
-                .weeklySessions: sessionsByWeek.values.max() ?? 0,
-                .weeklyRecordSessions: recordsByWeek.values.max() ?? 0,
+                .weeklySessions: mostSessions,
+                .weeklyRecordSessions: mostRecords,
                 .streak: longest,
             ]
-            let earned = quests.filter { !qualified.contains($0.id) && totals[$0.metric, default: 0] >= $0.threshold }.map(\.id)
-            for id in earned { qualified.insert(id) }
+            let earned = open.filter { totals[$0.metric, default: 0] >= $0.threshold }.map(\.id)
+            if !earned.isEmpty { open.removeAll { earned.contains($0.id) } }
+            qualified.formUnion(earned)
             timeline[session.id] = earned
         }
         return (history, timeline, qualified, totals, recordSessions)
