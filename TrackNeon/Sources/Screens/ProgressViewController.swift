@@ -674,7 +674,7 @@ final class ProgressViewController: UIViewController {
 
     private func makeTappableTile(title: String, value: String, suffix: String?, onTap: @escaping () -> Void) -> UIView {
         let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
-        let btn = UIControl()
+        let btn = CardRowButton()
         btn.isAccessibilityElement = true
         btn.accessibilityTraits = .button
         btn.accessibilityLabel = title

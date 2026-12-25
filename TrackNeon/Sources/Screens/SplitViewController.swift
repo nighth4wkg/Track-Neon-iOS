@@ -441,7 +441,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
             row.spacing = Tokens.Space.s3
             row.isUserInteractionEnabled = false
             row.translatesAutoresizingMaskIntoConstraints = false
-            let btn = UIControl()
+            let btn = CardRowButton()
             btn.isAccessibilityElement = true
             btn.accessibilityTraits = .button
             btn.accessibilityLabel = "Last time, \(Format.longDay(last.finishedAt!))"
