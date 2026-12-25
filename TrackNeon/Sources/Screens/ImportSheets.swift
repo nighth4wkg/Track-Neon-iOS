@@ -272,14 +272,20 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
     private func openMatchedSheet(_ items: [CsvImportName]) {
         let sheet = TrackSheetController(title: "Matched\(Format.dot)\(Format.number(items.count))")
         let card = CardGroupView(inSheet: true)
-        func rebuild() {
-            card.clearRows()
-            for item in items { card.addRow(makeNameMatchRow(item, onChanged: { rebuild() })) }
-        }
-        rebuild()
+        fillMatched(card, items)
         sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
         sheet.bodyStack.addArrangedSubview(card)
         present(sheet, animated: true)
+    }
+
+    /// Weak: the card keeps its rows, and each row keeps this closure.
+    private func fillMatched(_ card: CardGroupView, _ items: [CsvImportName]) {
+        card.clearRows()
+        for item in items {
+            card.addRow(makeNameMatchRow(item, onChanged: { [weak self, weak card] in
+                if let card { self?.fillMatched(card, items) }
+            }))
+        }
     }
 
     private func openNameMatcher(_ item: CsvImportName, onChanged: (() -> Void)? = nil) {

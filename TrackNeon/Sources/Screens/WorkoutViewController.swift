@@ -679,7 +679,8 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             if (s.kg ?? 0) <= 0 { return Format.plural(s.reps!, "rep") }
             return Format.setText(kg: s.kg, reps: s.reps, unit: unit)
         }
-        func stepFor(_ ex: Exercise) -> Double {
+        // Weak: the cards keep this. A nested func here kept every closed page in memory, still redrawing.
+        let stepFor: (Exercise) -> Double = { [weak self] ex in
             let exKey = LiftDetection.shared.exerciseKey(ex.name)
             if let picked = data.settings.pickedStep(for: ex.name) { return picked }
             let currentKg = ex.sets.compactMap(\.kg).last ?? lastExercise(for: ex)?.sets.compactMap(\.kg).last
@@ -691,9 +692,9 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                 .map { String($0) }
                 .joined(separator: ",")
             let cacheKey = "\(exKey)|\(unit.rawValue)|\(currentKg.map { String($0) } ?? "nil")|\(ticked)"
-            if let hit = cachedWeightSteps[cacheKey] { return hit }
+            if let hit = self?.cachedWeightSteps[cacheKey] { return hit }
             let computed = hintCtx.step(for: ex, sessions: data.sessions, active: workout, settings: data.settings)
-            cachedWeightSteps[cacheKey] = computed
+            self?.cachedWeightSteps[cacheKey] = computed
             return computed
         }
         func isBodyOnly(_ name: String) -> Bool {

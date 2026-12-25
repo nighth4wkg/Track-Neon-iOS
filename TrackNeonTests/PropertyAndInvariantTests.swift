@@ -1013,6 +1013,28 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertFalse(try XCTUnwrap(TrackStore.shared.state.active).exercises[0].sets[0].done)
     }
 
+    /// A closed page left in memory redraws on every tap and writes its own open exercise over the right one.
+    @MainActor
+    func testClosedWorkoutPageLeavesMemory() {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        var st = Training.initial
+        st.active = Session(id: "sess_closed", splitId: "sp_closed", name: "Push", exercises: [
+            Exercise(name: "Bench press", sets: [TrainingSet(kg: 80, reps: 8, rir: 1)]),
+        ], startedAt: nowMs())
+        TrackStore.shared.commit { _ in st }
+
+        weak var closed: WorkoutViewController?
+        autoreleasepool {
+            let page = WorkoutViewController()
+            page.view.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
+            page.view.layoutIfNeeded()
+            closed = page
+        }
+        runLoop { closed == nil }
+        XCTAssertNil(closed, "The workout page must leave memory once it is closed")
+    }
+
     // MARK: - Batch Item 6: Split options has one way to send a split: Share split (Copy is inside it)
     @MainActor
     func testBatch6_ShareSplitIsTheOneWayToSendIt() throws {
