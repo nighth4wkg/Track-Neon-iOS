@@ -2,10 +2,16 @@ import UIKit
 import XCTest
 @testable import TrackNeon
 
+/// Workout pages the tests put on screen. One can outlive its window and keep redrawing.
+@MainActor
+private let shownPages = NSHashTable<WorkoutViewController>.weakObjects()
+
 /// Leaves demo mode, captures both the real state behind demo mode and any active demo state,
 /// and returns a restore closure that puts the real state back first and re-enters demo mode if needed.
 @MainActor
 private func beginIsolatedStore() -> () -> Void {
+    // The last test's page would write its own open exercise into this one
+    shownPages.allObjects.forEach { $0.isExiting = true }
     let wasDemo = TrackStore.shared.isDemoMode
     let savedDemo = wasDemo ? TrackStore.shared.state : nil
     if wasDemo { TrackStore.shared.endDemo() }
@@ -1015,20 +1021,27 @@ final class PropertyAndInvariantTests: XCTestCase {
 
     /// A closed page left in memory redraws on every tap and writes its own open exercise over the right one.
     @MainActor
-    func testClosedWorkoutPageLeavesMemory() {
+    func testClosedWorkoutPageLeavesMemory() throws {
         let restoreStore = beginIsolatedStore()
         defer { restoreStore() }
         var st = Training.initial
         st.active = Session(id: "sess_closed", splitId: "sp_closed", name: "Push", exercises: [
-            Exercise(name: "Bench press", sets: [TrainingSet(kg: 80, reps: 8, rir: 1)]),
+            Exercise(id: "closed", name: "Bench press", sets: [TrainingSet(kg: 80, reps: 8, rir: 1)]),
         ], startedAt: nowMs())
         TrackStore.shared.commit { _ in st }
 
+        let nav = TrackNavigationController(rootViewController: UIViewController())
+        let win = realWindow(nav, width: 393)
+        defer { win.isHidden = true }
         weak var closed: WorkoutViewController?
-        autoreleasepool {
+        try autoreleasepool {
             let page = WorkoutViewController()
-            page.view.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
-            page.view.layoutIfNeeded()
+            nav.pushViewController(page, animated: true)
+            settle(win)
+            let row = try XCTUnwrap(page.cardsById["closed"]?.setRowViews.values.first)
+            XCTAssertTrue(row.kgField.becomeFirstResponder(), "Closed with the keyboard up, as on a phone")
+            nav.popViewController(animated: true)
+            settle(win)
             closed = page
         }
         runLoop { closed == nil }
@@ -1476,6 +1489,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         }
         win.frame = CGRect(x: 0, y: 0, width: width, height: 852)
         win.rootViewController = root
+        if let page = root as? WorkoutViewController { shownPages.add(page) }
         win.makeKeyAndVisible()
         win.layoutIfNeeded()
         return win
@@ -1922,6 +1936,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         win.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
         let wvc = WorkoutViewController()
         win.rootViewController = wvc
+        shownPages.add(wvc)
         win.makeKeyAndVisible()
         win.layoutIfNeeded()
         return (win, wvc)
