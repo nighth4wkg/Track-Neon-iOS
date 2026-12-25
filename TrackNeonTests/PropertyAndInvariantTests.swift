@@ -1364,7 +1364,7 @@ final class PropertyAndInvariantTests: XCTestCase {
             TrainingSet(id: "kt2", kg: 80, reps: 8, rir: 1, done: true),
         ])
         let (win, wvc) = mountWorkoutInRealWindow(Session(id: "s_kt", splitId: "sp", name: "Push", exercises: [exercise], startedAt: nowMs()))
-        defer { win.isHidden = true }
+        defer { win.endEditing(true); win.isHidden = true }
         wvc.openedId = exercise.id
         wvc.render(animated: false)
         func set(_ i: Int) throws -> TrainingSet { try XCTUnwrap(TrackStore.shared.state.active?.exercises[0].sets[i]) }
@@ -1401,7 +1401,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         TrackStore.shared.commit { _ in st }
         let page = SessionViewController(sessionId: "s_note")
         let win = realWindow(page, width: 393)
-        defer { win.isHidden = true }
+        defer { win.endEditing(true); win.isHidden = true }
 
         let note = try XCTUnwrap(subviews(UITextView.self, in: page.view).first)
         XCTAssertTrue(note.becomeFirstResponder())
@@ -1648,7 +1648,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         let page = UIViewController()
         let win = realWindow(page, width: 393)
         defer { win.isHidden = true }
-        func wait() { RunLoop.main.run(until: Date().addingTimeInterval(1)) }
+        func wait() { settle(win) }
         let before = win.subviews.count
 
         let first = TrackSheetController(title: "First")
@@ -1754,7 +1754,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         let nav = TrackNavigationController(rootViewController: tabs)
         let win = realWindow(nav, width: 393)
         defer { win.isHidden = true }
-        func wait() { RunLoop.main.run(until: Date().addingTimeInterval(1)) }
+        func wait() { settle(win) }
         wait()
         /// Where the workout page's scroll view and Finish button have settled.
         func places() throws -> [CGFloat] {
@@ -1879,6 +1879,17 @@ final class PropertyAndInvariantTests: XCTestCase {
     private func runLoop(until isDone: () -> Bool) {
         for _ in 0..<1500 where !isDone() {
             RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        }
+    }
+
+    /// A second, then until no page or pop-up is on its way: on a Mac that freezes the second alone is gone too early.
+    @MainActor
+    private func settle(_ win: UIWindow) {
+        RunLoop.main.run(until: Date().addingTimeInterval(1))
+        runLoop {
+            guard let root = win.rootViewController else { return true }
+            return sequence(first: root, next: { $0.presentedViewController })
+                .allSatisfy { $0.transitionCoordinator == nil && !$0.isBeingPresented && !$0.isBeingDismissed }
         }
     }
 
