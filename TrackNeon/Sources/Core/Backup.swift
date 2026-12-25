@@ -42,7 +42,8 @@ enum Backup {
             live = bundle["live"] as? [String: Any]
             sessions = bundle["sessions"] as? [Any]
         } else {
-            live = nil
+            // The app's own live file, renamed aside when there was no room for a copy: all but the sessions.
+            live = (root as? [String: Any]).flatMap { $0["splits"] != nil && $0["settings"] != nil ? $0 : nil }
             sessions = root as? [Any]
         }
         guard live != nil || sessions != nil else { throw TrackError.message("This file is not a valid Track backup.") }

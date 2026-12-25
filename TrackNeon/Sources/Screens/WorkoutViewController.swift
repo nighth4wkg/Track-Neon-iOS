@@ -597,8 +597,15 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             }
         }
         guard let card = currentCardView else { return }
-        let targetY = max(-scrollView.contentInset.top, card.frame.minY - headerContainer.bounds.height - Tokens.Space.s2)
-        scrollView.setContentOffset(CGPoint(x: 0, y: targetY), animated: true)
+        scroll(to: card)
+    }
+
+    /// Brings a card under the header, never past the end of the page.
+    private func scroll(to card: UIView) {
+        let minY = -scrollView.contentInset.top
+        let maxY = max(minY, scrollView.contentSize.height - scrollView.bounds.height + scrollView.contentInset.bottom)
+        let targetY = card.frame.minY - headerContainer.bounds.height - Tokens.Space.s2
+        scrollView.setContentOffset(CGPoint(x: 0, y: min(max(targetY, minY), maxY)), animated: true)
     }
 
     // MARK: - Rendering (Persistent ExerciseCardViews -> zero collision)
@@ -978,6 +985,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         let willCompleteExercise = !set.done && undoneBefore == 1
         do {
             var failed: Error? = nil
+            let wasOpen = openedId
             if !set.done { justCompletedSetId = set.id }
             if willCompleteExercise {
                 openedId = nil
@@ -1001,6 +1009,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                 return self.applyRestAndAdapt(before: beforeState, after: updated, setId: set.id)
             }
             if let failed {
+                openedId = wasOpen
                 heldExerciseId = nil
                 justCompletedSetId = nil
                 throw failed
@@ -1018,8 +1027,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             self.heldExerciseId = nil
             self.render(animated: true)
             if let card = self.currentCardView {
-                let targetY = max(-self.scrollView.contentInset.top, card.frame.minY - self.headerContainer.bounds.height - Tokens.Space.s2)
-                self.scrollView.setContentOffset(CGPoint(x: 0, y: targetY), animated: true)
+                self.scroll(to: card)
             } else {
                 self.pinBehavior.show(animated: true)
                 self.scrollView.setContentOffset(CGPoint(x: 0, y: -self.scrollView.contentInset.top), animated: true)
@@ -1152,6 +1160,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
            let at = ex.sets.firstIndex(where: { $0.id == setId }) {
             let repGoal = after.settings.resolvedRepGoal
             let unit = after.settings.unit
+            let assisted = LiftDetection.shared.isAssisted(ex.name) // the weight is help: less of it is harder
             let step = after.settings.pickedStep(for: ex.name) ?? SuggestedSets.weightStep(sessions: after.sessions, active: after.active, name: ex.name, unit: unit, currentKg: isSet.kg)
             let stepStr = "\(Format.displayWeight(step, unit: unit)) \(unit.rawValue)"
             let group = Sets.setGroups(ex.sets).first(where: { $0.contains(where: { $0.id == setId }) }) ?? [isSet]
@@ -1162,9 +1171,9 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                 let minRir = group.map { $0.rir ?? SuggestedSets.aim }.min() ?? SuggestedSets.aim
                 let minReps = group.map { $0.reps ?? 0 }.min() ?? 0
                 if after.settings.adapt == true && minRir <= SuggestedSets.hard && minReps < repGoal {
-                    ToastManager.shared.toast("Back-off: −\(stepStr) next set.")
+                    ToastManager.shared.toast("Back-off: \(assisted ? "+" : "−")\(stepStr) next set.")
                 } else if minReps >= repGoal && (isSet.kg ?? 0) > 0 {
-                    ToastManager.shared.toast("Hit \(repGoal) reps: +\(stepStr) next set.")
+                    ToastManager.shared.toast("Hit \(repGoal) reps: \(assisted ? "−" : "+")\(stepStr) next set.")
                 }
             }
         }

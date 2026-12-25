@@ -42,8 +42,8 @@ enum RestLive {
                 startedAt: start,
                 until: end,
                 resting: true,
-                setsDone: sets?.done ?? shown?.setsDone,
-                setsPlanned: sets?.planned ?? shown?.setsPlanned,
+                setsDone: doneCount ?? shown?.setsDone,
+                setsPlanned: plannedCount ?? shown?.setsPlanned,
                 nextSetLabel: next?.label,
                 nextExercise: next?.exercise
             )
@@ -346,9 +346,7 @@ enum RestTimer {
             return nil
         }
         let finalRir = (rir != nil && TrainingEngine.fitsRir(rir!)) ? rir! : 0
-        let label = finalKg > 0
-            ? "\(Format.displayWeight(finalKg, unit: unit)) \(unit.rawValue) × \(finalReps)"
-            : "\(finalReps) reps"
+        let label = Format.shortSet(kg: finalKg, reps: finalReps, unit: unit)
         return NextSetTarget(exercise: ex.id, exerciseIndex: ei, setIndex: si, kg: finalKg, reps: finalReps, rir: finalRir, label: label)
     }
 

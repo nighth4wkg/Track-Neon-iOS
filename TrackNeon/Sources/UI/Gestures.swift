@@ -181,6 +181,8 @@ final class StackReorderController {
 
     private var rows: [ArrangeRowView] = []
     private weak var activeRow: ArrangeRowView?
+    /// A dropped row is still gliding into place; the list is rebuilt after it, so no new drag starts.
+    private var settling = false
     private var fromIndex = 0
     private var toIndex = 0
     private var tops: [CGFloat] = []
@@ -209,15 +211,15 @@ final class StackReorderController {
     }
 
     func handlePan(row: ArrangeRowView, gr: UIPanGestureRecognizer) {
-        guard let win = row.window else { return }
-        let fingerY = gr.location(in: win).y
+        let fingerY = gr.location(in: nil).y
         switch gr.state {
         case .began:
             beginDrag(row: row, fingerWindowY: fingerY, initialLift: 0)
-        case .changed:
+        case .changed where row === activeRow:
             updateDrag(fingerWindowY: fingerY)
         case .ended, .cancelled:
-            endDrag(onSettled: nil)
+            // Also for a row that has left the page, or the page could not scroll again.
+            if row === activeRow { endDrag(onSettled: nil) }
         default: break
         }
     }
@@ -236,7 +238,7 @@ final class StackReorderController {
     }
 
     private func beginDrag(row: ArrangeRowView, fingerWindowY: CGFloat, initialLift: CGFloat) {
-        guard let stack = stackView else { return }
+        guard let stack = stackView, activeRow == nil, !settling else { return }
         rows = stack.arrangedSubviews.compactMap { $0 as? ArrangeRowView }
         guard let idx = rows.firstIndex(of: row) else { return }
         activeRow = row
@@ -305,10 +307,12 @@ final class StackReorderController {
         let finalFrom = fromIndex
         let targetY = offset(to: finalTo)
         activeRow = nil
+        settling = true
 
         Motion.animate(Motion.fast) {
             row.transform = CGAffineTransform(translationX: 0, y: targetY)
         } completion: {
+            self.settling = false
             for r in self.rows { r.transform = .identity }
             row.surfaceKind = .card
             row.layer.zPosition = 0

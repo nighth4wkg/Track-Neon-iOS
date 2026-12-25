@@ -182,7 +182,7 @@ final class SegControl: UIView, UIGestureRecognizerDelegate {
             }
         case .ended, .cancelled:
             isDraggingKnob = false
-            let target = nearIndex ?? selectedIndex
+            let target = gr.state == .ended ? nearIndex ?? selectedIndex : selectedIndex // a call or a sheet cut the drag off: nothing was picked
             nearIndex = nil
             let changed = target != selectedIndex
             selectedIndex = target
@@ -395,7 +395,7 @@ final class NavPillView: UIView, UIGestureRecognizerDelegate {
             }
         case .ended, .cancelled:
             isDragging = false
-            let target = nearIndex ?? selectedIndex
+            let target = gr.state == .ended ? nearIndex ?? selectedIndex : selectedIndex // a call or a sheet cut the drag off: nothing was picked
             nearIndex = nil
             let changed = target != selectedIndex
             selectedIndex = target
@@ -635,12 +635,15 @@ final class RollNumberView: UIView {
             stack.trailingAnchor.constraint(equalTo: trailingAnchor),
             heightAnchor.constraint(equalToConstant: lineHeight),
         ])
+        isAccessibilityElement = true // or VoiceOver reads all ten digits of every column
+        accessibilityTraits = .staticText
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
     func setText(_ text: String, animated: Bool = true) {
         guard text != currentText else { return }
+        accessibilityLabel = text
         let chars = Array(text)
         let needsRebuild = chars.count != columns.count || zip(chars, columns).contains { ch, col in
             ch.isNumber != (col.strip != nil)

@@ -112,6 +112,11 @@ enum Format {
         return "\(left)\(times)\(reps ?? 0)"
     }
 
+    /// A logged set in few words: "80 kg × 8", or "12 reps" without a weight.
+    static func shortSet(kg: Double?, reps: Int, unit: WeightUnit) -> String {
+        (kg ?? 0) != 0 ? setText(kg: kg, reps: reps, unit: unit) : plural(reps, "rep")
+    }
+
     static func number(_ value: Int) -> String {
         intFormatter.string(from: NSNumber(value: value)) ?? "\(value)"
     }

@@ -64,8 +64,7 @@ enum CsvImport {
             } else if ch == delimiter {
                 row.append(field)
                 field = ""
-            } else if ch == "\n" || ch == "\r" {
-                if ch == "\r" && i + 1 < chars.count && chars[i + 1] == "\n" { i += 1 }
+            } else if ch.isNewline { // Swift reads a Windows line ending, "\r\n", as one character
                 row.append(field)
                 rows.append(row)
                 row = []

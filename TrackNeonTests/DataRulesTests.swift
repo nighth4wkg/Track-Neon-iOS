@@ -195,6 +195,28 @@ final class DataRulesTests: XCTestCase {
         XCTAssertNil(try TrainingEngine.finishSession(again).sessions[0].repeats, "Only the running workout needs to know")
     }
 
+    // MARK: - Files
+
+    func testAFileSavedAgainInExcelImports() throws {
+        let rows = ["Date,Workout Name,Exercise Name,Set Order,Weight,Reps", "2024-03-01 18:30:00,Push,Bench Press,1,80,8", "2024-03-01 18:30:00,Push,Bench Press,2,80,7"]
+        for ending in ["\n", "\r\n", "\r"] {
+            let found = try CsvImport.importCsv(text: rows.joined(separator: ending), existing: .initial, unit: .kg, library: [])
+            XCTAssertEqual(found.sessions.first?.exercises.first?.sets.map(\.reps), [8, 7], "Line ending \(ending.debugDescription)")
+        }
+    }
+
+    func testTheRawLiveFileKeptAsideImports() throws {
+        var live = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(backDay())) as? [String: Any])
+        live.removeValue(forKey: "sessions")
+        XCTAssertEqual(try Backup.parse(JSONSerialization.data(withJSONObject: live)).splits.map(\.name), ["Legs"])
+        live["settings"] = "broken"
+        XCTAssertThrowsError(try Backup.parse(JSONSerialization.data(withJSONObject: live)))
+    }
+
+    func testALiftWithoutWeightReadsAsReps() {
+        XCTAssertEqual([0, 80].map { Format.shortSet(kg: $0, reps: 12, unit: .kg) }, ["12 reps", "80 kg × 12"])
+    }
+
     // MARK: - Exercises added or removed today
 
     /// Back day with leg press removed and calf raise added while training.

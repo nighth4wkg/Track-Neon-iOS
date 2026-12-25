@@ -127,10 +127,10 @@ extension WorkoutViewController {
         }
 
         if let lkg = last.kg, let lreps = last.reps {
-            card.addRow(ListRowButton(title: "Last time", value: "\(kgStr(lkg)) × \(lreps)\(Format.dot)RIR \(last.rir ?? 0)"))
+            card.addRow(ListRowButton(title: "Last time", value: "\(Format.shortSet(kg: lkg, reps: lreps, unit: unit))\(Format.dot)RIR \(last.rir ?? 0)"))
         }
         card.addRow(ListRowButton(title: "Rule", value: ruleText))
-        card.addRow(ListRowButton(title: "Target", value: "\(kgStr(target.kg)) × \(target.reps)", valueColor: Tokens.Color.green))
+        card.addRow(ListRowButton(title: "Target", value: Format.shortSet(kg: target.kg, reps: target.reps, unit: unit), valueColor: Tokens.Color.green))
 
         sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
         sheet.bodyStack.addArrangedSubview(card)
@@ -315,7 +315,7 @@ extension WorkoutViewController {
             detail: { name in
                 let key = LiftDetection.shared.exerciseKey(name)
                 if let set = TrackStore.shared.state.sessions.flatMap(\.exercises).first(where: { LiftDetection.shared.exerciseKey($0.name) == key })?.sets.first {
-                    return "Last \(Format.displayWeight(set.kg, unit: unit)) \(unit.rawValue) × \(set.reps ?? 0)"
+                    return "Last \(Format.shortSet(kg: set.kg, reps: set.reps ?? 0, unit: unit))"
                 }
                 return nil
             },

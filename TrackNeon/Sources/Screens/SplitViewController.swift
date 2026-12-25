@@ -247,6 +247,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                     trashBtn.isHidden = !isArmed
                     trashBtn.addAction(UIAction { [weak self] _ in
                         self?.armedExId = nil
+                        self?.exArmUpdaters[ex.id]?(false)
                         self?.confirmRemoveExercise(ex)
                     }, for: .touchUpInside)
 
