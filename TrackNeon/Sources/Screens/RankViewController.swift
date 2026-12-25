@@ -204,9 +204,12 @@ final class RankViewController: UIViewController {
 
         guard bw != nil else {
             stack.addArrangedSubview(spacer(Tokens.Space.s4))
+            let line = makeLabel(Self.bodyweightRange, font: Tokens.Font.t14, color: Tokens.Color.muted)
+            let titles = UIStackView(arrangedSubviews: [makeLabel("Unlock your ranks", font: Tokens.Font.t20), line])
+            titles.axis = .vertical; titles.spacing = Tokens.Space.tight
             stack.addArrangedSubview(makeCard([
-                makeLabel("Unlock your ranks", font: Tokens.Font.t20),
-                Self.makeBodyweightForm(onDone: nil),
+                titles,
+                Self.makeBodyweightForm(line: line, onDone: nil),
             ], spacing: Tokens.Space.s4))
             stack.addArrangedSubview(spacer(Tokens.Space.s3))
             stack.addArrangedSubview(makeBodyCard())
@@ -258,7 +261,7 @@ final class RankViewController: UIViewController {
             let row = ListRowButton(
                 title: "Not counted",
                 value: Format.plural(uncounted.count, "exercise"),
-                trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.chevron, weight: .semibold),
+                trailingIcon: Tokens.rowArrow,
                 minHeight: Tokens.Size.row
             )
             row.addAction(UIAction { [weak self] _ in
@@ -368,7 +371,7 @@ final class RankViewController: UIViewController {
             sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s2))
             let card = CardGroupView(inSheet: true)
             for r in names {
-                let btn = ListRowButton(title: r.name, trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.chevron, weight: .semibold), minHeight: Tokens.Size.row)
+                let btn = ListRowButton(title: r.name, trailingIcon: Tokens.rowArrow, minHeight: Tokens.Size.row)
                 btn.addAction(UIAction { [weak self, weak sheet] _ in
                     sheet?.turnInto { self?.openCountsForSheet(r) }
                 }, for: .touchUpInside)
@@ -393,7 +396,7 @@ final class RankViewController: UIViewController {
         let sheet = TrackSheetController(title: "Not counted", subtitle: "Tap a lift to assign a muscle")
         let card = CardGroupView(inSheet: true)
         for r in rows {
-            let btn = ListRowButton(title: r.name, trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.chevron, weight: .semibold), minHeight: Tokens.Size.row)
+            let btn = ListRowButton(title: r.name, trailingIcon: Tokens.rowArrow, minHeight: Tokens.Size.row)
             btn.addAction(UIAction { [weak self, weak sheet] _ in
                 sheet?.turnInto { self?.openCountsForSheet(r) }
             }, for: .touchUpInside)
@@ -404,7 +407,14 @@ final class RankViewController: UIViewController {
         present(sheet, animated: true)
     }
 
+    static var bodyweightRange: String {
+        Format.wholeRange(min: Limits.bodyweightMin, max: Limits.bodyweightMax, unit: TrackStore.shared.state.settings.unit)
+    }
+
+    /// `line` is the grey text over the box: it turns red for a weight out of range.
     static func makeBodyweightForm(
+        line: UILabel,
+        hint: String = bodyweightRange,
         onValidChange: ((Bool) -> Void)? = nil,
         onDone: (() -> Void)?
     ) -> UIView {
@@ -412,12 +422,10 @@ final class RankViewController: UIViewController {
         let current = TrackStore.shared.state.settings.bodyweight
         let field = SunkField(placeholder: "Bodyweight in \(unit.rawValue)", keyboard: .decimalPad)
         field.text = Format.displayWeight(current, unit: unit)
-        let errLbl = makeLabel("Enter \(Format.wholeRange(min: Limits.bodyweightMin, max: Limits.bodyweightMax, unit: unit)).", font: Tokens.Font.t14, color: Tokens.Color.red)
-        errLbl.isHidden = true
         let saveBtn = PillButton(style: .primary, title: "Save", wide: true)
 
-        func parse() -> (kg: Double?, valid: Bool, empty: Bool) {
-            let trimmed = (field.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let parse = { [weak field] () -> (kg: Double?, valid: Bool, empty: Bool) in
+            let trimmed = (field?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             if trimmed.isEmpty { return (nil, false, true) }
             guard let kg = Format.weightInKg(trimmed, unit: unit) else { return (nil, false, false) }
             return (kg, kg >= Limits.bodyweightMin && kg <= Limits.bodyweightMax, false)
@@ -425,17 +433,22 @@ final class RankViewController: UIViewController {
         let initial = parse()
         saveBtn.isEnabled = initial.valid
 
-        field.addAction(UIAction { [weak errLbl, weak saveBtn] _ in
+        let show = { [weak line, weak field] (wrong: Bool) in
+            line?.showProblem(wrong ? bodyweightRange : nil, else: hint)
+            field?.isInvalid = wrong
+        }
+
+        field.addAction(UIAction { [weak saveBtn] _ in
             let p = parse()
             let onlyTooLow = p.kg != nil && p.kg! < Limits.bodyweightMin
-            errLbl?.isHidden = p.empty || p.valid || onlyTooLow
+            show(!(p.empty || p.valid || onlyTooLow))
             saveBtn?.isEnabled = p.valid
             onValidChange?(p.valid)
         }, for: .editingChanged)
 
-        field.addAction(UIAction { [weak errLbl] _ in
+        field.addAction(UIAction { _ in
             let p = parse()
-            errLbl?.isHidden = p.empty || p.valid
+            show(!(p.empty || p.valid))
         }, for: .editingDidEnd)
 
         saveBtn.addAction(UIAction { _ in
@@ -445,7 +458,7 @@ final class RankViewController: UIViewController {
             onDone?()
         }, for: .touchUpInside)
 
-        var items: [UIView] = [field, errLbl, saveBtn]
+        var items: [UIView] = [field, saveBtn]
         if current != nil {
             let clearBtn = PillButton(style: .discard, title: "Remove bodyweight")
             clearBtn.addAction(UIAction { _ in
@@ -461,9 +474,9 @@ final class RankViewController: UIViewController {
     }
 
     static func makeBodyweightSheet() -> TrackSheetController {
-        let sheet = TrackSheetController(title: "Bodyweight")
+        let sheet = TrackSheetController(title: "Bodyweight", subtitle: bodyweightRange)
         sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
-        sheet.bodyStack.addArrangedSubview(makeBodyweightForm { [weak sheet] in sheet?.dismiss(animated: true) })
+        sheet.bodyStack.addArrangedSubview(makeBodyweightForm(line: sheet.subtitleLabel) { [weak sheet] in sheet?.dismiss(animated: true) })
         return sheet
     }
 
@@ -521,36 +534,27 @@ final class RankViewController: UIViewController {
             shareSheet?.refreshPreview()
         }
 
-        let sheet = ShareSheetController(title: "Share rank", subtitle: muscle ?? "Overall", extraRow: bwRow, extraSeg: seg) { [weak self] shape in
-            guard let self else { return ShareCardSpec(accent: Tokens.Color.green, blocks: []) }
-            let story = shape == .story
-            let foot: [ShareBlock] = showWeight ? [.foot("At \(Format.weight(bw, unit: unit)) bodyweight")] : []
+        let day = Format.shortDay(nowMs()).uppercased()
+        let sheet = ShareSheetController(title: "Share rank", subtitle: muscle ?? "Overall", extraRow: bwRow, extraSeg: seg) { [weak self] in
+            guard let self else { return nil }
+            let weight = showWeight ? "\(Format.dot)\(Format.weight(bw, unit: unit)) bodyweight" : ""
             if let muscle, let one = ranked.first(where: { $0.muscle == muscle }), let best = one.best {
-                let color = Tokens.Color.rank[one.rank]
-                var stats = [ShareCardStat(label: "Best", color: Tokens.Color.muted, value: "\(Format.liftWeight(best.kg, kind: best.kind, unit: unit))\(Format.times)\(best.reps)", detail: best.exercise)]
-                if let next = one.next {
-                    stats.append(ShareCardStat(label: "For \(MuscleRanks.ranks[one.rank + 1])", color: Tokens.Color.rank[one.rank + 1], value: "\(Format.liftWeight(next.kg, kind: best.kind, unit: unit, target: true))\(Format.times)\(next.reps)", detail: "Same lift, same reps"))
-                }
-                return ShareCardSpec(accent: color, blocks: [
-                    .hero(emblem: color, label: one.muscle, word: MuscleRanks.ranks[one.rank], color: color, detail: nil, plain: false, side: !story),
-                    .progress(value: one.progress, color: color, line: self.toGo(one.rank, one.progress)),
-                    .stats(stats),
-                ] + foot)
-            } else {
-                let (overall, part) = MuscleRanks.overallRank(ranked)
-                let color = Tokens.Color.rank[overall]
-                var rows: [ShareCardRow] = ranked.sorted { Double($0.rank) + $0.progress > Double($1.rank) + $1.progress }.map { r in
-                    ShareCardRow(name: r.muscle, detail: "\(r.best!.exercise) \(Format.liftWeight(r.best!.kg, kind: r.best!.kind, unit: unit))\(Format.times)\(r.best!.reps)", value: MuscleRanks.ranks[r.rank], color: Tokens.Color.rank[r.rank], from: nil)
-                }
-                for r in ranks where r.best == nil {
-                    rows.append(ShareCardRow(name: r.muscle, detail: MuscleRanks.unrankedHint(r), value: "Unranked", color: Tokens.Color.muted, from: nil))
-                }
-                return ShareCardSpec(accent: color, blocks: [
-                    .hero(emblem: color, label: "Overall rank", word: MuscleRanks.ranks[overall], color: color, detail: self.toGo(overall, part), plain: false, side: !story),
-                    .ladder(names: MuscleRanks.ranks, colors: Tokens.Color.rank, rank: overall, part: part, labels: story),
-                    .rows(rows),
-                ] + foot)
+                return .rank(RankShare(
+                    title: "\(one.muscle.uppercased()) RANK\(Format.dot)\(day)",
+                    rank: one.rank,
+                    progress: one.progress,
+                    line: self.toGo(one.rank, one.progress) + weight,
+                    body: .lift(exercise: best.exercise, facts: RankShare.facts(one, unit: unit))
+                ))
             }
+            let (overall, part) = MuscleRanks.overallRank(ranked)
+            return .rank(RankShare(
+                title: "OVERALL RANK\(Format.dot)\(day)",
+                rank: overall,
+                progress: part,
+                line: self.toGo(overall, part) + weight,
+                body: .muscles(RankShare.rows(ranks, unit: unit))
+            ))
         }
         shareSheet = sheet
         topMostPresenter.present(sheet, animated: true)

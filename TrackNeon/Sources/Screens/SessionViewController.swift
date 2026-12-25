@@ -2,7 +2,7 @@ import UIKit
 
 final class SessionViewController: UIViewController, UIScrollViewDelegate, UITextViewDelegate {
     private let sessionId: String
-    private let titleBar = TitleBarView(title: "Workout", backLabel: "Back to History")
+    private let titleBar: TitleBarView
     private let scrollView = UIScrollView()
     private let stack = UIStackView()
     private let repeatBtn = PillButton(style: .primary, title: "Repeat workout", icon: Tokens.symbol("play.fill", size: Tokens.IconSize.small))
@@ -27,9 +27,12 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
     private weak var noteCardView: UIView?
     private weak var noteDoneBtn: UIButton?
     private weak var noteView: UITextView?
+    /// Drawing the page again would close the note being typed.
+    private var isKeepingNote = false
 
-    init(sessionId: String) {
+    init(sessionId: String, backLabel: String = "Back to History") {
         self.sessionId = sessionId
+        self.titleBar = TitleBarView(title: "Workout", backLabel: backLabel)
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -96,7 +99,11 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
 
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardShown(_:)), name: UIResponder.keyboardWillShowNotification, object: nil)
-        observerId = TrackStore.shared.observe([.sessions, .settings]) { [weak self] _ in self?.render() }
+        NotificationCenter.default.addObserver(self, selector: #selector(keepTyping), name: .trackKeepTyping, object: nil)
+        observerId = TrackStore.shared.observe([.sessions, .settings]) { [weak self] _ in
+            guard let self, !self.isKeepingNote else { return }
+            self.render()
+        }
         render()
     }
 
@@ -217,7 +224,7 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
             ])
 
             var sub = Format.plural(Sets.setCount(ex.sets), "set")
-            if let best = Sets.bestSet(ex.sets) { sub += "\(Format.dot)\(Format.setText(kg: best.kg, reps: best.reps, unit: unit))" }
+            if let best = Sets.bestSet(ex.sets, of: ex.name) { sub += "\(Format.dot)\(Format.setText(kg: best.kg, reps: best.reps, unit: unit))" }
             let chev = UIImageView(image: Tokens.symbol("chevron.down", size: Tokens.IconSize.medium))
             chev.tintColor = Tokens.Color.muted
             chev.transform = isOpen ? CGAffineTransform(rotationAngle: .pi) : .identity
@@ -318,13 +325,27 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
         repeatBtn.isHidden = false
         fadeOverlay.isHidden = false
         NotificationCenter.default.post(name: .trackTypingChanged, object: nil, userInfo: ["typing": false])
-        let trimmed = String(textView.text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Limits.notes))
-        let nextNote: String? = trimmed.isEmpty ? nil : trimmed
-        let prevNote = TrackStore.shared.state.sessions.first(where: { $0.id == sessionId })?.notes
-        if nextNote == nil {
+        let saved = saveNote(textView.text)
+        if textView.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             textView.text = "How did it go?"
             textView.textColor = Tokens.Color.placeholder
         }
+        if saved { ToastManager.shared.toast("Session note saved.") }
+    }
+
+    @objc private func keepTyping() {
+        guard let noteView, noteView.isFirstResponder else { return }
+        isKeepingNote = true
+        saveNote(noteView.text)
+        isKeepingNote = false
+    }
+
+    /// True when the note is another one than before.
+    @discardableResult
+    private func saveNote(_ text: String) -> Bool {
+        let trimmed = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Limits.notes))
+        let nextNote: String? = trimmed.isEmpty ? nil : trimmed
+        let prevNote = TrackStore.shared.state.sessions.first(where: { $0.id == sessionId })?.notes
         if nextNote != prevNote {
             TrackStore.shared.commit { s in
                 var n = s
@@ -334,8 +355,8 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
                 }
                 return n
             }
-            ToastManager.shared.toast("Session note saved.")
         }
+        return nextNote != prevNote
     }
 
     private func openOptions() {

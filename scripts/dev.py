@@ -342,7 +342,16 @@ def cmd_audit() -> int:
                     if rx.search(code):
                         warnings.append(f"{rel}:{i}: {label}")
 
-    # 4. Check git cleanliness + live version
+    # 5. Everything that moves goes through Motion.swift, so it all shares one pace, one curve and Reduce Motion
+    raw_motion = re.compile(r"\bUIView\.(?:animate|transition)\b|\bUIViewPropertyAnimator\(|\bCA(?:Basic|Keyframe|Spring)Animation\b|\bCAAnimationGroup\b|\bCATransition\b|\bCAEmitter\w+|\bsetSymbolImage\b|\baddSymbolEffect\b")
+    for path in sorted((ROOT / "TrackNeon/Sources").rglob("*.swift")):
+        if path.name == "Motion.swift":
+            continue
+        for i, raw_line in enumerate(path.read_text(encoding="utf-8", errors="ignore").splitlines(), 1):
+            if raw_motion.search(raw_line.split("//", 1)[0]):
+                issues.append(f"{path.relative_to(ROOT).as_posix()}:{i}: raw animation; use Motion")
+
+    # 6. Check git cleanliness + live version
     st = run(["git", "status", "-s"]).stdout.strip()
     dirty = len(st.splitlines()) if st else 0
     print(f"Live: {read_live_version()} | Dirty: {dirty} | Errors: {len(issues)} | Warnings: {len(warnings)}")

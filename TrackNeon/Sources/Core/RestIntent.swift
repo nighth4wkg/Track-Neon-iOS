@@ -28,10 +28,15 @@ struct LogNextSetIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Log next set"
     static let isDiscoverable = false
 
-    nonisolated(unsafe) static var performLog: (@Sendable () async -> Void)?
+    @Parameter(title: "Exercise") var exercise: String?
+
+    init() {}
+    init(exercise: String?) { self.exercise = exercise }
+
+    nonisolated(unsafe) static var performLog: (@Sendable (String?) async -> Void)?
 
     func perform() async throws -> some IntentResult {
-        await Self.performLog?()
+        await Self.performLog?(exercise)
         return .result()
     }
 }

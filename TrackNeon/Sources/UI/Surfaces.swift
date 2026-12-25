@@ -55,6 +55,12 @@ class GradientSurfaceView: UIView {
 class SunkWellView: UIView {
     private let topShade = CAGradientLayer()
     private let isCircular: Bool
+    var isInvalid = false {
+        didSet {
+            layer.borderWidth = isInvalid ? Tokens.Size.border : Tokens.Size.hairline
+            layer.borderColor = (isInvalid ? Tokens.Color.red : Tokens.Color.wellBorder).cgColor
+        }
+    }
 
     init(radius: CGFloat = Tokens.Radius.inner, circular: Bool = false) {
         self.isCircular = circular
@@ -80,6 +86,13 @@ class SunkWellView: UIView {
             layer.cornerRadius = bounds.height / 2
         }
         topShade.frame = CGRect(x: 0, y: 0, width: bounds.width, height: Tokens.Size.topShade)
+    }
+}
+
+extension UIControl {
+    /// Traits set by hand don't follow `isEnabled`, so VoiceOver would offer a greyed-out button as usable.
+    func sayWhetherEnabled() {
+        if isEnabled { accessibilityTraits.remove(.notEnabled) } else { accessibilityTraits.insert(.notEnabled) }
     }
 }
 
@@ -115,7 +128,7 @@ final class PillButton: UIControl {
     }
 
     override var isEnabled: Bool {
-        didSet { applyStyle() }
+        didSet { applyStyle(); sayWhetherEnabled() }
     }
 
     override var isHighlighted: Bool {
@@ -241,7 +254,7 @@ final class ControlButton: UIControl {
     }
 
     override var isEnabled: Bool {
-        didSet { updateColors() }
+        didSet { updateColors(); sayWhetherEnabled() }
     }
 
     override var isHighlighted: Bool {
@@ -303,10 +316,10 @@ final class ControlButton: UIControl {
         iconView.isHidden = image == nil
     }
 
-    /// The old symbol shrinks away and the new one pops up in its place.
+    /// The new symbol pops up in the old one's place.
     func changeSymbol(to image: UIImage) {
-        guard !Motion.isReduced else { setIcon(image); return }
-        iconView.setSymbolImage(image, contentTransition: .replace)
+        setIcon(image)
+        Motion.popIn(iconView)
     }
 
     private func updateColors() {
@@ -442,77 +455,6 @@ final class BadgeLabel: UIView {
             arrow.centerYAnchor.constraint(equalTo: badge.centerYAnchor),
         ])
         return badge
-    }
-
-    /// Springy pop-in for the green ring badge + upward double-rise for its inner UP arrow.
-    static func animateLevelUp(_ badge: UIView) {
-        guard !Motion.isReduced else { return }
-        let curve = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
-
-        let pop = CAKeyframeAnimation(keyPath: "transform.scale")
-        pop.values = [0.25, 1.18, 0.94, 1.03, 1.0]
-        pop.keyTimes = [0, 0.42, 0.68, 0.86, 1.0]
-        pop.duration = 0.56 * Motion.scale
-        pop.timingFunction = curve
-        badge.layer.add(pop, forKey: "levelup.pop")
-
-        if let arrow = badge.subviews.first {
-            let rise = CAKeyframeAnimation(keyPath: "transform.translation.y")
-            rise.values = [10, -3, 1, -2, 0]
-            rise.keyTimes = [0, 0.42, 0.64, 0.82, 1.0]
-            rise.duration = 0.68 * Motion.scale
-            rise.timingFunction = curve
-            arrow.layer.add(rise, forKey: "levelup.rise")
-        }
-    }
-
-    /// Minimalist metallic gold confetti burst (GPU CAEmitterLayer, auto-removed after 0.9s).
-    static func burstConfetti(from source: UIView, in host: UIView) {
-        guard !Motion.isReduced else { return }
-        let origin = source.convert(CGPoint(x: source.bounds.midX, y: source.bounds.midY), to: host)
-        let emitter = CAEmitterLayer()
-        emitter.emitterPosition = origin
-        emitter.emitterSize = CGSize(width: max(40, source.bounds.width * 0.6), height: 4)
-        emitter.emitterShape = .line
-        emitter.beginTime = CACurrentMediaTime()
-
-        let dotImage = UIGraphicsImageRenderer(size: CGSize(width: 6, height: 6)).image { ctx in
-            UIColor.white.setFill()
-            ctx.cgContext.fillEllipse(in: CGRect(x: 0, y: 0, width: 6, height: 6))
-        }.cgImage
-
-        let palette: [UIColor] = [
-            Tokens.Color.gold,
-            Tokens.Color.goldWarm,
-            Tokens.Color.goldBright,
-        ]
-        // Few dots, and the same "random" ones each time, can all lean one way: each gold gets its own share of the fan.
-        let share = CGFloat.pi * 0.85 / CGFloat(palette.count)
-        emitter.emitterCells = palette.enumerated().map { i, color in
-            let cell = CAEmitterCell()
-            cell.contents = dotImage
-            cell.color = color.cgColor
-            cell.birthRate = 22
-            cell.lifetime = 0.72
-            cell.lifetimeRange = 0.2
-            cell.velocity = 115
-            cell.velocityRange = 45
-            cell.emissionLongitude = share * (CGFloat(i) - CGFloat(palette.count - 1) / 2) // 0 is straight up from a line
-            cell.emissionRange = share
-            cell.yAcceleration = 260
-            cell.scale = 0.65
-            cell.scaleRange = 0.3
-            cell.alphaSpeed = -1.35
-            return cell
-        }
-
-        host.layer.addSublayer(emitter)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14 * Motion.scale) {
-            emitter.birthRate = 0
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.05 * Motion.scale) {
-            emitter.removeFromSuperlayer()
-        }
     }
 }
 
@@ -731,4 +673,6 @@ final class SunkField: UITextField, UITextFieldDelegate {
 
 extension Notification.Name {
     static let trackTypingChanged = Notification.Name("track.neon.typingChanged")
+    /// The app is being left: save what is half typed, the box stays open.
+    static let trackKeepTyping = Notification.Name("track.neon.keepTyping")
 }

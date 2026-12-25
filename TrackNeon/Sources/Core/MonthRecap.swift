@@ -15,6 +15,7 @@ struct MonthRecapData {
     }
 
     let workouts: Int
+    let minutes: Int
     let days: Set<String>
     let sets: Int
     let volume: Double
@@ -52,13 +53,13 @@ enum MonthRecap {
         if inMonth.isEmpty || end >= now { return nil }
 
         let ids = Set(inMonth.map(\.id))
-        var topLift: (exercise: String, kg: Double, reps: Int, time: Int64)?
+        var topLift: (exercise: String, load: Double, kg: Double, reps: Int, time: Int64)?
         for s in inMonth {
             for ex in s.exercises {
                 for set in ex.sets where set.done && TrainingEngine.validSet(set) {
-                    let kg = set.kg!, reps = set.reps!
-                    if topLift == nil || kg > topLift!.kg || (kg == topLift!.kg && reps > topLift!.reps) {
-                        topLift = (ex.name, kg, reps, s.finishedAt!)
+                    let load = Sets.load(set.kg, of: ex.name), reps = set.reps!
+                    if topLift == nil || load > topLift!.load || (load == topLift!.load && reps > topLift!.reps) {
+                        topLift = (ex.name, load, set.kg!, reps, s.finishedAt!)
                     }
                 }
             }
@@ -68,7 +69,7 @@ enum MonthRecap {
             .filter { ids.contains($0.after.sessionId) }
             .sorted { a, b in
                 if a.after.date != b.after.date { return a.after.date < b.after.date }
-                if a.after.kg != b.after.kg { return a.after.kg < b.after.kg }
+                if a.after.load != b.after.load { return a.after.load < b.after.load }
                 return a.after.reps < b.after.reps
             }
         var bestOrder: [String] = []
@@ -95,6 +96,7 @@ enum MonthRecap {
 
         return MonthRecapData(
             workouts: inMonth.count,
+            minutes: inMonth.reduce(0) { $0 + Metrics.sessionMinutes($1) },
             days: Set(inMonth.compactMap { $0.finishedAt.map(Metrics.localDateKey) }),
             sets: inMonth.reduce(0) { $0 + Sets.loggedSetCount($1) },
             volume: inMonth.reduce(0) { $0 + Metrics.volume($1) },

@@ -135,7 +135,7 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
             if !matched.isEmpty {
                 bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
                 let card = CardGroupView(inSheet: true)
-                let row = ListRowButton(title: "Matched\(Format.dot)\(Format.number(matched.count))", trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small))
+                let row = ListRowButton(title: "Matched\(Format.dot)\(Format.number(matched.count))", trailingIcon: Tokens.rowArrow)
                 row.addAction(UIAction { [weak self] _ in self?.openMatchedSheet(matched) }, for: .touchUpInside)
                 card.addRow(row)
                 bodyStack.addArrangedSubview(card)
@@ -218,10 +218,14 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
                 }
             } else if !MuscleRanks.compute(state.sessions, bodyweightKg: Limits.bodyweightMin, choices: choices).filter({ $0.best != nil }).isEmpty {
                 let bwCard = GradientSurfaceView(kind: .float, radius: Tokens.Radius.card)
+                let hint = "Add your bodyweight to see where your imported lifts rank."
+                let line = makeLabel(hint, font: Tokens.Font.t14, color: Tokens.Color.muted)
                 let bwStack = UIStackView(arrangedSubviews: [
                     makeLabel("Unlock your ranks", font: Tokens.Font.t16),
-                    makeLabel("Add your bodyweight to see where your imported lifts rank.", font: Tokens.Font.t14, color: Tokens.Color.muted),
+                    line,
                     RankViewController.makeBodyweightForm(
+                        line: line,
+                        hint: hint,
                         onValidChange: { [weak seeHistoryBtn] valid in
                             seeHistoryBtn?.setStyle(valid ? .secondary : .primary)
                         },
@@ -259,7 +263,7 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
             title: item.name,
             value: mapped.map { "→ \($0)" } ?? "Own",
             valueColor: mapped != nil ? Tokens.Color.green : Tokens.Color.muted,
-            trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small)
+            trailingIcon: Tokens.rowArrow
         )
         row.addAction(UIAction { [weak self] _ in self?.openNameMatcher(item, onChanged: onChanged) }, for: .touchUpInside)
         return row
@@ -268,14 +272,20 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
     private func openMatchedSheet(_ items: [CsvImportName]) {
         let sheet = TrackSheetController(title: "Matched\(Format.dot)\(Format.number(items.count))")
         let card = CardGroupView(inSheet: true)
-        func rebuild() {
-            card.clearRows()
-            for item in items { card.addRow(makeNameMatchRow(item, onChanged: { rebuild() })) }
-        }
-        rebuild()
+        fillMatched(card, items)
         sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
         sheet.bodyStack.addArrangedSubview(card)
         present(sheet, animated: true)
+    }
+
+    /// Weak: the card keeps its rows, and each row keeps this closure.
+    private func fillMatched(_ card: CardGroupView, _ items: [CsvImportName]) {
+        card.clearRows()
+        for item in items {
+            card.addRow(makeNameMatchRow(item, onChanged: { [weak self, weak card] in
+                if let card { self?.fillMatched(card, items) }
+            }))
+        }
     }
 
     private func openNameMatcher(_ item: CsvImportName, onChanged: (() -> Void)? = nil) {

@@ -111,7 +111,7 @@ final class LiftViewController: UIViewController, UIScrollViewDelegate {
         refreshChart(animated: false)
 
         // Best set + Last session
-        let best = Sets.bestSet(entries.flatMap(\.sets))
+        let best = Sets.bestSet(entries.flatMap(\.sets), of: exerciseName)
         let lastVol = entries.first?.sets.reduce(0.0) { $0 + ($1.kg ?? 0) * Double($1.reps ?? 0) } ?? 0
         detailsHost.addArrangedSubview(spacer(Tokens.Space.s3))
         let grid = UIStackView(arrangedSubviews: [
@@ -127,7 +127,7 @@ final class LiftViewController: UIViewController, UIScrollViewDelegate {
         detailsHost.addArrangedSubview(spacer(Tokens.Space.s3))
         let recList = UIStackView(); recList.axis = .vertical; recList.spacing = Tokens.Space.s3
         for entry in entries.prefix(3) {
-            guard let top = Sets.bestSet(entry.sets) else { continue }
+            guard let top = Sets.bestSet(entry.sets, of: exerciseName) else { continue }
             let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
             let row = ListRowButton(
                 title: Format.longDay(entry.session.finishedAt!),

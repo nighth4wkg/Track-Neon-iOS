@@ -153,11 +153,14 @@ enum AiImport {
             for (si, s) in ex.sets.enumerated() {
                 if let w = s.weight {
                     let kg = s.unit == .lb ? w / Limits.lbPerKg : w
-                    if kg < 0 || kg > Limits.kg {
+                    if !kg.isFinite || kg < 0 || kg > Limits.kg {
                         throw TrackError.message("Exercise \(ei + 1), set \(si + 1): Check the names and numbers.")
                     }
                 }
                 if let r = s.reps, r < 1 || r > Limits.reps {
+                    throw TrackError.message("Exercise \(ei + 1), set \(si + 1): Check the names and numbers.")
+                }
+                if let rir = s.rir, rir < 0 || rir > Limits.rir {
                     throw TrackError.message("Exercise \(ei + 1), set \(si + 1): Check the names and numbers.")
                 }
                 let kg = s.weight.map { s.unit == .lb ? $0 / Limits.lbPerKg : $0 }

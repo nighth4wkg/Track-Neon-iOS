@@ -71,6 +71,14 @@ enum Format {
         return f
     }()
 
+    /// Always the Western year, whatever calendar the phone uses.
+    private static let fileDayFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = enDisplayLocale
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
+
     private static let monthTwoYearFormatter: DateFormatter = {
         let f = DateFormatter()
         f.locale = enDisplayLocale
@@ -82,9 +90,7 @@ enum Format {
         guard let kg else { return "" }
         let raw = kg * (unit == .lb ? Limits.lbPerKg : 1)
         let rounded = (raw * 100).rounded() / 100
-        if rounded == rounded.rounded() {
-            return String(Int(rounded))
-        }
+        if let whole = Int(exactly: rounded) { return String(whole) }
         let s = String(format: "%.2f", rounded)
         return s.hasSuffix("0") ? String(s.dropLast()) : s
     }
@@ -180,6 +186,11 @@ enum Format {
 
     static func shortDayYear(_ ms: Int64) -> String {
         shortDayYearFormatter.string(from: Date(timeIntervalSince1970: Double(ms) / 1000))
+    }
+
+    /// Today's date for the name of an exported file.
+    static func fileDay(_ ms: Int64) -> String {
+        fileDayFormatter.string(from: Date(timeIntervalSince1970: Double(ms) / 1000))
     }
 
     static func monthTwoYear(_ ms: Int64) -> String {

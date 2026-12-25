@@ -2,10 +2,16 @@ import UIKit
 import XCTest
 @testable import TrackNeon
 
+/// Workout pages the tests put on screen. One can outlive its window and keep redrawing.
+@MainActor
+private let shownPages = NSHashTable<WorkoutViewController>.weakObjects()
+
 /// Leaves demo mode, captures both the real state behind demo mode and any active demo state,
 /// and returns a restore closure that puts the real state back first and re-enters demo mode if needed.
 @MainActor
 private func beginIsolatedStore() -> () -> Void {
+    // The last test's page would write its own open exercise into this one
+    shownPages.allObjects.forEach { $0.isExiting = true }
     let wasDemo = TrackStore.shared.isDemoMode
     let savedDemo = wasDemo ? TrackStore.shared.state : nil
     if wasDemo { TrackStore.shared.endDemo() }
@@ -325,8 +331,8 @@ final class PropertyAndInvariantTests: XCTestCase {
         for size in sizes {
             let bwSeg = SegControl(options: ["Hide", "Show"], selected: 0, compact: true)
             let bwRow = ListRowButton(title: "Bodyweight", trailingView: bwSeg, minHeight: Tokens.Size.row)
-            let sheet = ShareSheetController(title: "Share rank", subtitle: "Overall", extraRow: bwRow, extraSeg: bwSeg) { _ in
-                ShareCardSpec(accent: Tokens.Color.green, blocks: [])
+            let sheet = ShareSheetController(title: "Share rank", subtitle: "Overall", extraRow: bwRow, extraSeg: bwSeg) {
+                ShareCard.month(.init(top: "NOVEMBER 2026", label: "VOLUME", volume: "0", unit: "kg", facts: []))
             }
             sheet.view.frame = CGRect(origin: .zero, size: size)
             sheet.view.setNeedsLayout()
@@ -597,7 +603,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertEqual(seeHistoryBtn.currentStyle, .primary, "See History must return to primary green when cleared")
 
         // Default makeBodyweightForm (Rank & Settings) uses the same disabled primary Save look
-        let defaultForm = RankViewController.makeBodyweightForm(onDone: nil)
+        let defaultForm = RankViewController.makeBodyweightForm(line: UILabel(), onDone: nil)
         let defaultSave = try XCTUnwrap(findAll(PillButton.self, in: defaultForm).first { $0.title == "Save" })
         XCTAssertEqual(defaultSave.currentStyle, .primary, "Rank/Settings bodyweight form must keep primary Save style")
         XCTAssertFalse(defaultSave.isEnabled)
@@ -674,38 +680,42 @@ final class PropertyAndInvariantTests: XCTestCase {
             return out
         }
 
-        let form = RankViewController.makeBodyweightForm(onDone: nil)
+        let line = UILabel()
+        let form = RankViewController.makeBodyweightForm(line: line, onDone: nil)
         let field = try XCTUnwrap(findAll(SunkField.self, in: form).first)
-        let errLbl = try XCTUnwrap(findAll(UILabel.self, in: form).first { ($0.text ?? "").contains("Enter ") })
+        func isRed() -> Bool {
+            XCTAssertEqual(field.isInvalid, line.textColor == Tokens.Color.red, "The box and its line turn red together")
+            return field.isInvalid
+        }
         let saveBtn = try XCTUnwrap(findAll(PillButton.self, in: form).first { $0.title == "Save" })
 
         // Typing "7" (on the way to "76"): no error while typing, Save stays disabled
         field.text = "7"
         field.sendActions(for: .editingChanged)
-        XCTAssertTrue(errLbl.isHidden, "Too-low weight '7' must not flash an error while typing")
+        XCTAssertFalse(isRed(), "Too-low weight '7' must not flash an error while typing")
         XCTAssertFalse(saveBtn.isEnabled, "Save must stay disabled for '7'")
 
         // Losing focus with "7": error now appears
         field.sendActions(for: .editingDidEnd)
-        XCTAssertFalse(errLbl.isHidden, "Too-low weight '7' must show error after losing focus")
+        XCTAssertTrue(isRed(), "Too-low weight '7' must show error after losing focus")
         XCTAssertFalse(saveBtn.isEnabled)
 
         // Too high shows at once while typing
         field.text = "999"
         field.sendActions(for: .editingChanged)
-        XCTAssertFalse(errLbl.isHidden, "Too-high weight must show error immediately while typing")
+        XCTAssertTrue(isRed(), "Too-high weight must show error immediately while typing")
         XCTAssertFalse(saveBtn.isEnabled)
 
         // Non-number shows at once while typing
         field.text = "abc"
         field.sendActions(for: .editingChanged)
-        XCTAssertFalse(errLbl.isHidden, "Non-numeric input must show error immediately while typing")
+        XCTAssertTrue(isRed(), "Non-numeric input must show error immediately while typing")
         XCTAssertFalse(saveBtn.isEnabled)
 
         // Valid weight clears error and enables Save
         field.text = "76"
         field.sendActions(for: .editingChanged)
-        XCTAssertTrue(errLbl.isHidden, "Valid weight '76' must hide error")
+        XCTAssertFalse(isRed(), "Valid weight '76' must hide error")
         XCTAssertTrue(saveBtn.isEnabled, "Valid weight '76' must enable Save")
     }
 
@@ -978,9 +988,69 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertNil(RestTimer.nextLoggableSet(in: TrackStore.shared.state), "No Log button target when all sets are done")
     }
 
-    // MARK: - Batch Item 6: Split options exposes both Share split and Copy split
+    /// Bench taken, so the second exercise is open: the Lock Screen logs that one, also after iOS closed the app.
     @MainActor
-    func testBatch6_ShareSplitSheetAndCopyRow() throws {
+    func testLockScreenLogsTheExerciseItShows() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore(); RestLive.openExercise = nil }
+
+        var st = Training.initial
+        st.active = Session(id: "sess_order", splitId: "sp_order", name: "Push", exercises: [
+            Exercise(id: "bench", name: "Bench press", sets: [TrainingSet(kg: 80, reps: 8, rir: 1)]),
+            Exercise(id: "press", name: "Leg press", sets: [TrainingSet(kg: 150, reps: 10, rir: 1), TrainingSet()]),
+        ], startedAt: nowMs() - 300_000)
+        TrackStore.shared.commit { _ in st }
+
+        RestLive.openExercise = "press"
+        RestLive.syncNextSet()
+        XCTAssertEqual(RestLive.lastSyncedNextSetLabel, "150 kg × 10")
+
+        RestLive.openExercise = nil
+        XCTAssertTrue(RestTimer.logNextSet(exercise: "press"))
+        let after = try XCTUnwrap(TrackStore.shared.state.active)
+        XCTAssertEqual(after.exercises.map { $0.sets[0].done }, [false, true])
+        XCTAssertEqual(RestLive.lastSyncedNextSetLabel, RestTimer.nextLoggableSet(in: TrackStore.shared.state, open: "press")?.label, "It stays on that exercise")
+
+        TrackStore.shared.commit { s in
+            var n = s; n.active!.exercises[1].sets[1].done = true; return n
+        }
+        XCTAssertEqual(RestTimer.nextLoggableSet(in: TrackStore.shared.state, open: "press")?.exercise, "bench", "Done with it: back to the first one left")
+        XCTAssertFalse(RestTimer.logNextSet(exercise: "press"), "A second tap must not log bench")
+        XCTAssertFalse(try XCTUnwrap(TrackStore.shared.state.active).exercises[0].sets[0].done)
+    }
+
+    /// A closed page left in memory redraws on every tap and writes its own open exercise over the right one.
+    @MainActor
+    func testClosedWorkoutPageLeavesMemory() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        var st = Training.initial
+        st.active = Session(id: "sess_closed", splitId: "sp_closed", name: "Push", exercises: [
+            Exercise(id: "closed", name: "Bench press", sets: [TrainingSet(kg: 80, reps: 8, rir: 1)]),
+        ], startedAt: nowMs())
+        TrackStore.shared.commit { _ in st }
+
+        let nav = TrackNavigationController(rootViewController: UIViewController())
+        let win = realWindow(nav, width: 393)
+        defer { win.isHidden = true }
+        weak var closed: WorkoutViewController?
+        try autoreleasepool {
+            let page = WorkoutViewController()
+            nav.pushViewController(page, animated: true)
+            settle(win)
+            let row = try XCTUnwrap(page.cardsById["closed"]?.setRowViews.values.first)
+            XCTAssertTrue(row.kgField.becomeFirstResponder(), "Closed with the keyboard up, as on a phone")
+            nav.popViewController(animated: true)
+            settle(win)
+            closed = page
+        }
+        runLoop { closed == nil }
+        XCTAssertNil(closed, "The workout page must leave memory once it is closed")
+    }
+
+    // MARK: - Batch Item 6: Split options has one way to send a split: Share split (Copy is inside it)
+    @MainActor
+    func testBatch6_ShareSplitIsTheOneWayToSendIt() throws {
         let restoreStore = beginIsolatedStore()
         defer { restoreStore() }
 
@@ -1007,7 +1077,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         }
         let titles = rowTitles(in: presented.bodyStack)
         XCTAssertTrue(titles.contains("Share split"), "Split options must include Share split")
-        XCTAssertTrue(titles.contains("Copy split"), "Split options must keep Copy split")
+        XCTAssertFalse(titles.contains("Copy split"), "Share split already has Copy inside")
     }
 
     // MARK: - Batch Item 7: Mid-set callout fires for the next rank only
@@ -1347,6 +1417,66 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertLessThan(cachedBest, uncachedBest / 3.0, "Cached lookup must be at least 3x faster than uncached scan (cached=\(cachedBest)ms uncached=\(uncachedBest)ms)")
     }
 
+    // MARK: - Leaving the app while typing
+    @MainActor
+    func testLeavingTheAppKeepsWhatIsBeingTyped() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        func leave() { NotificationCenter.default.post(name: .trackKeepTyping, object: nil) }
+
+        // A weight typed into an open set is saved; the set isn't ticked and the keyboard stays
+        let exercise = Exercise(id: "kt", name: "Bench Press", sets: [
+            TrainingSet(id: "kt1", kg: nil, reps: nil, rir: nil, done: false),
+            TrainingSet(id: "kt2", kg: 80, reps: 8, rir: 1, done: true),
+        ])
+        let (win, wvc) = mountWorkoutInRealWindow(Session(id: "s_kt", splitId: "sp", name: "Push", exercises: [exercise], startedAt: nowMs()))
+        defer { win.endEditing(true); win.isHidden = true }
+        wvc.openedId = exercise.id
+        wvc.render(animated: false)
+        func set(_ i: Int) throws -> TrainingSet { try XCTUnwrap(TrackStore.shared.state.active?.exercises[0].sets[i]) }
+        let open = try XCTUnwrap(wvc.cardsById[exercise.id]?.setRowViews["kt1"])
+        XCTAssertTrue(open.kgField.becomeFirstResponder())
+        open.kgField.text = "82.5"
+        leave()
+        XCTAssertEqual(try set(0).kg, 82.5)
+        XCTAssertFalse(try set(0).done, "Leaving the app must not tick a set")
+        XCTAssertTrue(open.kgField.isFirstResponder, "The keyboard stays for when the app comes back")
+
+        // A ticked set whose box is empty for a moment keeps its tick and its numbers
+        let ticked = try XCTUnwrap(wvc.cardsById[exercise.id]?.setRowViews["kt2"])
+        XCTAssertTrue(ticked.repsField.becomeFirstResponder())
+        ticked.repsField.text = ""
+        leave()
+        XCTAssertTrue(try set(1).done)
+        XCTAssertEqual(try set(1).reps, 8)
+        ticked.repsField.text = "9"
+        leave()
+        XCTAssertEqual(try set(1).reps, 9)
+        XCTAssertTrue(try set(1).done)
+    }
+
+    @MainActor
+    func testLeavingTheAppKeepsTheWorkoutNoteBeingTyped() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        let now = nowMs()
+        var st = Training.initial
+        st.sessions = [Session(id: "s_note", splitId: "sp", name: "Push", exercises: [
+            Exercise(name: "Bench Press", sets: [TrainingSet(kg: 80, reps: 8, rir: 1, done: true)]),
+        ], startedAt: now - 3_600_000, finishedAt: now)]
+        TrackStore.shared.commit { _ in st }
+        let page = SessionViewController(sessionId: "s_note")
+        let win = realWindow(page, width: 393)
+        defer { win.endEditing(true); win.isHidden = true }
+
+        let note = try XCTUnwrap(subviews(UITextView.self, in: page.view).first)
+        XCTAssertTrue(note.becomeFirstResponder())
+        note.text = "Felt strong"
+        NotificationCenter.default.post(name: .trackKeepTyping, object: nil)
+        XCTAssertEqual(TrackStore.shared.state.sessions.first?.notes, "Felt strong")
+        XCTAssertTrue(note.isFirstResponder && note.window != nil, "The page must not be drawn again under the keyboard")
+    }
+
     // MARK: - New user pages and Edit workout errors
     @MainActor
     private func realWindow(_ root: UIViewController, width: CGFloat) -> UIWindow {
@@ -1359,6 +1489,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         }
         win.frame = CGRect(x: 0, y: 0, width: width, height: 852)
         win.rootViewController = root
+        if let page = root as? WorkoutViewController { shownPages.add(page) }
         win.makeKeyAndVisible()
         win.layoutIfNeeded()
         return win
@@ -1391,9 +1522,9 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertTrue(reps[1].isInvalid, "The empty box must turn red")
         XCTAssertTrue(reps[1].isFirstResponder, "The cursor must land in the empty box")
         XCTAssertFalse(reps[0].isInvalid, "A correct box must stay normal")
-        XCTAssertNil(reps[1].layer.animation(forKey: "track.shake"), "The shake must wait for the card to open")
-        runLoop { reps[1].layer.animation(forKey: "track.shake") != nil }
-        XCTAssertNotNil(reps[1].layer.animation(forKey: "track.shake"), "The box must shake once its card is open")
+        XCTAssertNil(reps[1].layer.animation(forKey: Motion.shakeKey), "The shake must wait for the card to open")
+        runLoop { reps[1].layer.animation(forKey: Motion.shakeKey) != nil }
+        XCTAssertNotNil(reps[1].layer.animation(forKey: Motion.shakeKey), "The box must shake once its card is open")
 
         reps[1].text = "8"
         reps[1].sendActions(for: .editingChanged)
@@ -1584,7 +1715,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         let page = UIViewController()
         let win = realWindow(page, width: 393)
         defer { win.isHidden = true }
-        func wait() { RunLoop.main.run(until: Date().addingTimeInterval(1)) }
+        func wait() { settle(win) }
         let before = win.subviews.count
 
         let first = TrackSheetController(title: "First")
@@ -1690,7 +1821,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         let nav = TrackNavigationController(rootViewController: tabs)
         let win = realWindow(nav, width: 393)
         defer { win.isHidden = true }
-        func wait() { RunLoop.main.run(until: Date().addingTimeInterval(1)) }
+        func wait() { settle(win) }
         wait()
         /// Where the workout page's scroll view and Finish button have settled.
         func places() throws -> [CGFloat] {
@@ -1805,6 +1936,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         win.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
         let wvc = WorkoutViewController()
         win.rootViewController = wvc
+        shownPages.add(wvc)
         win.makeKeyAndVisible()
         win.layoutIfNeeded()
         return (win, wvc)
@@ -1815,6 +1947,17 @@ final class PropertyAndInvariantTests: XCTestCase {
     private func runLoop(until isDone: () -> Bool) {
         for _ in 0..<1500 where !isDone() {
             RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        }
+    }
+
+    /// A second, then until no page or pop-up is on its way: on a Mac that freezes the second alone is gone too early.
+    @MainActor
+    private func settle(_ win: UIWindow) {
+        RunLoop.main.run(until: Date().addingTimeInterval(1))
+        runLoop {
+            guard let root = win.rootViewController else { return true }
+            return sequence(first: root, next: { $0.presentedViewController })
+                .allSatisfy { $0.transitionCoordinator == nil && !$0.isBeingPresented && !$0.isBeingDismissed }
         }
     }
 

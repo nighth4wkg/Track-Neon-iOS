@@ -125,6 +125,7 @@ enum SuggestedSets {
         return .rep
     }
 
+    /// `step` is below zero on an assisted lift: harder means less help.
     static func suggestedSet(
         last: TrainingSet?,
         step: Double,
@@ -133,7 +134,7 @@ enum SuggestedSets {
         bodyOnly: Bool = false
     ) -> Target? {
         guard let last, last.done, TrainingEngine.validSet(last), let kg = last.kg, let reps = last.reps else { return nil }
-        let held = bodyOnly && kg == 0
+        let held = (bodyOnly || step < 0) && kg == 0
         let rule = nextRule(last: last, repGoal: repGoal, held: held)
         let nextKg: Double
         let nextReps: Int
@@ -186,12 +187,12 @@ enum SuggestedSets {
 
         if let prev = prevDoneGroup, let ref = prev.min(by: { ($0.reps ?? 0) < ($1.reps ?? 0) }),
            let kg = ref.kg, let reps = ref.reps {
-            let held = bodyOnly && kg == 0
+            let held = (bodyOnly || step < 0) && kg == 0
             let minRir = prev.map { $0.rir ?? aim }.min() ?? aim
 
             // Auto back-off: rough set today (0 RIR and below rep goal) -> drop weight by 1 step
             if adapt && !held && minRir <= hard && reps < repGoal {
-                return Target(kg: max(0, round2(kg - step)), reps: reps, rir: aim, rule: .backoff)
+                return Target(kg: min(Limits.kg, max(0, round2(kg - step))), reps: reps, rir: aim, rule: .backoff)
             }
             // Nothing left (0 RIR) -> the same reps again, never one more
             if minRir <= hard && (held || reps < repGoal) {
@@ -200,7 +201,7 @@ enum SuggestedSets {
             // Auto-increase weight: hit rep goal today -> bump weight by +1 step immediately
             if reps >= repGoal {
                 if !held {
-                    return Target(kg: round2(kg + step), reps: resetReps(for: repGoal), rir: aim, rule: .weight)
+                    return Target(kg: max(0, round2(kg + step)), reps: resetReps(for: repGoal), rir: aim, rule: .weight)
                 }
                 return Target(kg: 0, reps: min(Limits.reps, reps + 1), rir: aim, rule: reps < Limits.reps ? .rep : .same)
             }
@@ -219,7 +220,7 @@ enum SuggestedSets {
             for ex in session.exercises {
                 let sets = ex.sets.filter { $0.done && TrainingEngine.validSet($0) }
                 if sets.isEmpty { continue }
-                let key = LiftDetection.shared.nameKey(ex.name)
+                let key = LiftDetection.shared.exerciseKey(ex.name)
                 let zero = sets.allSatisfy { $0.kg == 0 }
                 if let seen = newest[key] {
                     if at > seen.at { newest[key] = (at, zero) }
@@ -235,12 +236,12 @@ enum SuggestedSets {
     /// Single source of truth for grey set hints and Lock-Screen "Log set" numbers.
     /// Both `WorkoutViewController` and `RestTimer.nextLoggableSet` read from this so they can never disagree.
     struct HintContext {
-        let previousSession: Session?
+        let lastByLift: [String: [Exercise]]
         let newestByKey: [String: Exercise]
         let loggedBody: Set<String>
 
         init(sessions: [Session], splitId: String) {
-            self.previousSession = TrainingEngine.latestSplitSession(sessions, splitId: splitId)
+            self.lastByLift = TrainingEngine.lastByLift(sessions, splitId: splitId)
             self.loggedBody = SuggestedSets.loggedBodyOnly(sessions)
             var newest: [String: Exercise] = [:]
             for s in sessions {
@@ -254,9 +255,7 @@ enum SuggestedSets {
 
         func lastExercise(for ex: Exercise) -> Exercise? {
             if ex.was != nil { return newestByKey[LiftDetection.shared.exerciseKey(ex.name)] }
-            return previousSession?.exercises.first {
-                $0.id == ex.id || LiftDetection.shared.exerciseKey($0.name) == LiftDetection.shared.exerciseKey(ex.name)
-            }
+            return TrainingEngine.lastTime(of: ex, in: lastByLift)
         }
 
         func lastSet(for ex: Exercise, at idx: Int) -> TrainingSet? {
@@ -267,13 +266,11 @@ enum SuggestedSets {
 
         func isRepsOnly(_ name: String) -> Bool {
             LiftDetection.shared.isBodyOnly(name)
-                || (loggedBody.contains(LiftDetection.shared.nameKey(name)) && !LiftDetection.shared.isBodyweight(name))
+                || (loggedBody.contains(LiftDetection.shared.exerciseKey(name)) && !LiftDetection.shared.isBodyweight(name))
         }
 
         func step(for ex: Exercise, sessions: [Session], active: Session, settings: Settings) -> Double {
-            let exKey = LiftDetection.shared.exerciseKey(ex.name)
-            let legacyKey = LiftDetection.shared.nameKey(ex.name)
-            if let custom = settings.steps?[exKey] ?? settings.steps?[legacyKey] { return custom }
+            if let picked = settings.pickedStep(for: ex.name) { return picked }
             let currentKg = ex.sets.compactMap(\.kg).last ?? lastExercise(for: ex)?.sets.compactMap(\.kg).last
             return SuggestedSets.weightStep(sessions: sessions, active: active, name: ex.name, unit: settings.unit, currentKg: currentKg)
         }
@@ -292,7 +289,7 @@ enum SuggestedSets {
                 exercise: ex,
                 index: idx,
                 lastSessionSet: lastSet(for: ex, at: idx),
-                step: stepVal,
+                step: LiftDetection.shared.isAssisted(ex.name) ? -stepVal : stepVal,
                 repGoal: settings.resolvedRepGoal,
                 adapt: settings.adapt == true,
                 bodyOnly: isRepsOnly(ex.name)

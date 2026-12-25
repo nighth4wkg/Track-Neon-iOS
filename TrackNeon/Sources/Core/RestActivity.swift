@@ -12,6 +12,8 @@ struct RestAttributes: ActivityAttributes {
         var setsPlanned: Int?
         /// Next unticked set target (e.g. "80 kg × 8") for the Log button; nil when it has no numbers yet or no set is left.
         var nextSetLabel: String?
+        /// The exercise that set belongs to, so Log does what it says even after iOS closed the app.
+        var nextExercise: String?
 
         var canLog: Bool { nextSetLabel?.isEmpty == false }
         var isFinished: Bool {

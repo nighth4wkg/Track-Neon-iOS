@@ -149,12 +149,14 @@ final class ArrangeRowView: GradientSurfaceView {
         if let extraTrailing { row.addArrangedSubview(extraTrailing) }
         addSubview(row)
 
+        // A lone grip sits where the row's arrow was; its tap area is wider than the arrow.
+        let gripOverhang = extraTrailing == nil ? (Tokens.Size.control - Tokens.IconSize.small) / 2 : 0
         NSLayoutConstraint.activate([
             heightAnchor.constraint(greaterThanOrEqualToConstant: Tokens.Size.control + 2 * Tokens.Space.s3),
             row.topAnchor.constraint(equalTo: topAnchor, constant: Tokens.Space.s3),
             row.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Tokens.Space.s3),
             row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Tokens.Space.s4),
-            row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Tokens.Space.s4),
+            row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: gripOverhang - Tokens.Space.s4),
         ])
 
         let pan = UIPanGestureRecognizer(target: self, action: #selector(handleGripPan(_:)))

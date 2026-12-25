@@ -769,13 +769,7 @@ private final class TutorialSpotlightView: UIView {
         let before = cut.presentation()?.path ?? cut.path
         tipLabel.text = focus.tip
         Motion.animate(Motion.standard) { self.place(focus) }
-        if !Motion.isReduced {
-            let slide = CABasicAnimation(keyPath: "path")
-            slide.fromValue = before
-            slide.duration = Motion.standard
-            slide.timingFunction = Motion.caTiming
-            cut.add(slide, forKey: "tutorial.glide")
-        }
+        Motion.tween(cut, "path", from: before)
         UIAccessibility.post(notification: .announcement, argument: focus.tip)
     }
 

@@ -206,7 +206,7 @@ final class HistoryViewController: UIViewController {
         recapHost.addArrangedSubview(spacer(Tokens.Space.s3))
         let recapCard = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
         let sub = "\(Format.plural(recap.workouts, "workout"))\(Format.dot)\(Format.plural(recap.bests.count, "new best"))"
-        let row = ListRowButton(title: "\(Format.fullMonth(displayedMonth)) recap", subtitle: sub, trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.medium))
+        let row = ListRowButton(title: "\(Format.fullMonth(displayedMonth)) recap", subtitle: sub, trailingIcon: Tokens.rowArrow)
         row.addAction(UIAction { [weak self] _ in
             self?.navigationController?.pushViewController(RecapViewController(year: y, month: m), animated: true)
         }, for: .touchUpInside)
@@ -537,9 +537,7 @@ final class HistoryViewController: UIViewController {
             makeLabel(detail, font: Tokens.Font.t14, color: Tokens.Color.muted, lines: 1),
         ])
         titles.axis = .vertical; titles.spacing = Tokens.Space.tight
-        let chev = UIImageView(image: Tokens.symbol("chevron.right", size: Tokens.IconSize.small))
-        chev.tintColor = Tokens.Color.muted
-        chev.setContentHuggingPriority(.required, for: .horizontal)
+        let chev = makeChevron()
 
         // Swipe left (or hold) turns the chevron into a delete button, identical to split cards on Home.
         let armed = armedSessionId == session.id
@@ -548,7 +546,6 @@ final class HistoryViewController: UIViewController {
         trash.addAction(UIAction { [weak self, weak card] _ in self?.confirmDelete(session, card: card) }, for: .touchUpInside)
         chev.alpha = armed ? 0 : 1
         trash.isHidden = !armed
-        trash.alpha = armed ? 1 : 0
 
         let btn = UIControl()
         btn.translatesAutoresizingMaskIntoConstraints = false
@@ -568,7 +565,7 @@ final class HistoryViewController: UIViewController {
             row.leadingAnchor.constraint(equalTo: btn.leadingAnchor, constant: Tokens.Space.s4),
             row.trailingAnchor.constraint(equalTo: btn.trailingAnchor, constant: -Tokens.Space.s4),
             trash.centerYAnchor.constraint(equalTo: card.centerYAnchor),
-            trash.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s2),
+            trash.centerXAnchor.constraint(equalTo: chev.centerXAnchor),
         ])
         btn.addAction(UIAction { [weak self] _ in
             guard let self else { return }
@@ -577,19 +574,11 @@ final class HistoryViewController: UIViewController {
         }, for: .touchUpInside)
 
         sessionArmUpdaters[session.id] = { [weak btn, weak chev, weak trash] on in
-            guard let trash else { return }
             if on {
                 btn?.cancelTracking(with: nil)
                 btn?.isHighlighted = false
-                trash.isHidden = false
             }
-            Motion.animate(Motion.fast) {
-                chev?.alpha = on ? 0 : 1
-                trash.alpha = on ? 1 : 0
-            } completion: {
-                if !on && trash.alpha == 0 { trash.isHidden = true }
-            }
-            if on { Motion.popIn(trash) }
+            Motion.swap(chev, for: trash, on: on)
         }
         swipeHandlers.append(SwipeArmHandler(view: card, armed: { [weak self] in self?.armedSessionId == session.id }, setArmed: { [weak self] on in
             self?.setArmedSession(on ? session.id : nil)

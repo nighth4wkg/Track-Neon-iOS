@@ -432,11 +432,7 @@ final class TodayViewController: UIViewController {
         titles.spacing = Tokens.Space.tight
         titles.isUserInteractionEnabled = false
 
-        let chev = UIImageView(image: Tokens.symbol("chevron.right", size: Tokens.IconSize.small, weight: .semibold))
-        chev.tintColor = Tokens.Color.muted
-        chev.setContentHuggingPriority(.required, for: .horizontal)
-
-        let left = UIStackView(arrangedSubviews: [titles, chev])
+        let left = UIStackView(arrangedSubviews: [titles, makeChevron()])
         left.axis = .horizontal
         left.alignment = .center
         left.spacing = Tokens.Space.s3
@@ -506,10 +502,10 @@ final class TodayViewController: UIViewController {
         upNextAnimToken += 1
         let token = upNextAnimToken
         let shift: CGFloat = delta > 0 ? -Tokens.Space.s4 : Tokens.Space.s4
-        UIView.animate(withDuration: Motion.fast * 0.45, delay: 0, options: [.curveEaseIn, .allowUserInteraction, .beginFromCurrentState]) {
+        Motion.fade(Motion.fast / 2) {
             box.alpha = 0
             box.transform = CGAffineTransform(translationX: shift, y: 0)
-        } completion: { [weak self] _ in
+        } completion: { [weak self] in
             guard let self, self.upNextAnimToken == token else { return }
             applyText()
             box.transform = CGAffineTransform(translationX: -shift, y: 0)
@@ -538,18 +534,7 @@ final class TodayViewController: UIViewController {
         dot.alpha = isUpNext ? 1 : 0
         dot.transform = isUpNext ? .identity : CGAffineTransform(scaleX: Tokens.Size.activeDotHiddenScale, y: Tokens.Size.activeDotHiddenScale)
 
-        let chev = UIImageView(image: Tokens.symbol("chevron.right", size: Tokens.IconSize.small))
-        chev.tintColor = Tokens.Color.muted
-        chev.contentMode = .scaleAspectFit
-        chev.isUserInteractionEnabled = false
-        chev.translatesAutoresizingMaskIntoConstraints = false
-        chev.setContentHuggingPriority(.required, for: .horizontal)
-        chev.setContentCompressionResistancePriority(.required, for: .horizontal)
-        NSLayoutConstraint.activate([
-            chev.widthAnchor.constraint(equalToConstant: Tokens.IconSize.small),
-            chev.heightAnchor.constraint(equalToConstant: Tokens.IconSize.small),
-        ])
-
+        let chev = makeChevron()
         rowMarks.append(chev)
 
         let trailingGroup = UIStackView(arrangedSubviews: [dot, chev])
@@ -575,7 +560,6 @@ final class TodayViewController: UIViewController {
         trash.accessibilityLabel = "Delete \(split.name)"
         trash.addAction(UIAction { [weak self] _ in self?.confirmRemoveSplit(split) }, for: .touchUpInside)
         trash.isHidden = !armed
-        trash.alpha = armed ? 1 : 0
 
         rowBtn.translatesAutoresizingMaskIntoConstraints = false
         trash.translatesAutoresizingMaskIntoConstraints = false
@@ -588,7 +572,7 @@ final class TodayViewController: UIViewController {
             rowBtn.leadingAnchor.constraint(equalTo: card.leadingAnchor),
             rowBtn.trailingAnchor.constraint(equalTo: card.trailingAnchor),
             trash.centerYAnchor.constraint(equalTo: card.centerYAnchor),
-            trash.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s2),
+            trash.centerXAnchor.constraint(equalTo: chev.centerXAnchor),
         ])
 
         splitDotUpdaters[split.id] = { [weak dot] active, animated in
@@ -605,19 +589,11 @@ final class TodayViewController: UIViewController {
         }
 
         splitArmUpdaters[split.id] = { [weak rowBtn, weak trash, weak trailingGroup] on in
-            guard let trash else { return }
             if on {
                 rowBtn?.cancelTracking(with: nil)
                 rowBtn?.isHighlighted = false
-                trash.isHidden = false
             }
-            Motion.animate(Motion.fast) {
-                trash.alpha = on ? 1 : 0
-                trailingGroup?.alpha = on ? 0 : 1
-            } completion: {
-                if !on && trash.alpha == 0 { trash.isHidden = true }
-            }
-            if on { Motion.popIn(trash) }
+            Motion.swap(trailingGroup, for: trash, on: on)
         }
 
         let handler = SwipeArmHandler(view: card, armed: { [weak self] in self?.armedSplitId == split.id }, setArmed: { [weak self] on in

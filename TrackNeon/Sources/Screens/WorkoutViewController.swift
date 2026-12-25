@@ -554,17 +554,8 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         restBottomConstraint.constant = -restPillBottomPad
         scrollView.contentInset.bottom = keyboardHeight > 0 ? (keyboardHeight + Tokens.Size.nav + Tokens.Space.s4) : 0
         scrollView.verticalScrollIndicatorInsets.bottom = scrollView.contentInset.bottom
-        let duration = (note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? Motion.fast
-        let curveRaw = (note.userInfo?[UIResponder.keyboardAnimationCurveUserInfoKey] as? UInt) ?? 7
-        let opts = UIView.AnimationOptions(rawValue: (curveRaw << 16) | UIView.AnimationOptions.beginFromCurrentState.rawValue)
         updateRestUI(animateLayout: false)
-        if duration > 0 && !Motion.isReduced {
-            UIView.animate(withDuration: duration, delay: 0, options: opts) {
-                self.view.layoutIfNeeded()
-            }
-        } else {
-            view.layoutIfNeeded()
-        }
+        Motion.withKeyboard(note) { self.view.layoutIfNeeded() }
         if keyboardHeight > 0, let field = SunkField.activeField, field.isFirstResponder {
             let rect = field.convert(field.bounds, to: scrollView).insetBy(dx: 0, dy: -(Tokens.Space.s4 + Tokens.Size.nav))
             scrollView.scrollRectToVisible(rect, animated: true)
@@ -688,10 +679,10 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             if (s.kg ?? 0) <= 0 { return Format.plural(s.reps!, "rep") }
             return Format.setText(kg: s.kg, reps: s.reps, unit: unit)
         }
-        func stepFor(_ ex: Exercise) -> Double {
+        // Weak: the cards keep this. A nested func here kept every closed page in memory, still redrawing.
+        let stepFor: (Exercise) -> Double = { [weak self] ex in
             let exKey = LiftDetection.shared.exerciseKey(ex.name)
-            let legacyKey = LiftDetection.shared.nameKey(ex.name)
-            if let custom = data.settings.steps?[exKey] ?? data.settings.steps?[legacyKey] { return custom }
+            if let picked = data.settings.pickedStep(for: ex.name) { return picked }
             let currentKg = ex.sets.compactMap(\.kg).last ?? lastExercise(for: ex)?.sets.compactMap(\.kg).last
             let ticked = workout.exercises
                 .filter { LiftDetection.shared.exerciseKey($0.name) == exKey }
@@ -701,9 +692,9 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                 .map { String($0) }
                 .joined(separator: ",")
             let cacheKey = "\(exKey)|\(unit.rawValue)|\(currentKg.map { String($0) } ?? "nil")|\(ticked)"
-            if let hit = cachedWeightSteps[cacheKey] { return hit }
+            if let hit = self?.cachedWeightSteps[cacheKey] { return hit }
             let computed = hintCtx.step(for: ex, sessions: data.sessions, active: workout, settings: data.settings)
-            cachedWeightSteps[cacheKey] = computed
+            self?.cachedWeightSteps[cacheKey] = computed
             return computed
         }
         func isBodyOnly(_ name: String) -> Bool {
@@ -716,6 +707,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             hintCtx.target(for: ex, at: idx, sessions: data.sessions, active: workout, settings: data.settings, stepOverride: stepFor(ex))
         }
 
+        RestLive.openExercise = expandedId
         // Keep Live Activity next-set button fresh using the cached HintContext and weight steps
         RestLive.syncNextSet(state: data, hintContext: hintCtx, stepFor: stepFor)
 
@@ -1160,8 +1152,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
            let at = ex.sets.firstIndex(where: { $0.id == setId }) {
             let repGoal = after.settings.resolvedRepGoal
             let unit = after.settings.unit
-            let k = LiftDetection.shared.nameKey(ex.name)
-            let step = after.settings.steps?[k] ?? SuggestedSets.weightStep(sessions: after.sessions, active: after.active, name: ex.name, unit: unit, currentKg: isSet.kg)
+            let step = after.settings.pickedStep(for: ex.name) ?? SuggestedSets.weightStep(sessions: after.sessions, active: after.active, name: ex.name, unit: unit, currentKg: isSet.kg)
             let stepStr = "\(Format.displayWeight(step, unit: unit)) \(unit.rawValue)"
             let group = Sets.setGroups(ex.sets).first(where: { $0.contains(where: { $0.id == setId }) }) ?? [isSet]
             let groupDone = group.allSatisfy(\.done)

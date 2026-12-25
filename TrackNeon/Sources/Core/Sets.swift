@@ -84,9 +84,14 @@ enum Sets {
         session.exercises.flatMap { $0.sets.filter { $0.done && TrainingEngine.validSet($0) } }
     }
 
-    static func bestSet(_ sets: [TrainingSet]) -> TrainingSet? {
+    /// A weight for comparing: more is always harder. Help on an assisted lift counts below zero.
+    static func load(_ kg: Double?, of name: String) -> Double {
+        LiftDetection.shared.isAssisted(name) ? -(kg ?? 0) : kg ?? 0
+    }
+
+    static func bestSet(_ sets: [TrainingSet], of name: String) -> TrainingSet? {
         sets.filter(TrainingEngine.validSet).max { a, b in
-            let ak = a.kg ?? 0, bk = b.kg ?? 0
+            let ak = load(a.kg, of: name), bk = load(b.kg, of: name)
             if ak != bk { return ak < bk }
             return (a.reps ?? 0) < (b.reps ?? 0)
         }

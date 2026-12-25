@@ -199,7 +199,7 @@ final class TutorialWelcomeViewController: UIViewController {
             Motion.animate(Motion.travel) { self.figure.transform = .identity }
         })
         guard rank == Self.top else { return }
-        BadgeLabel.burstConfetti(from: words[rank], in: view)
+        Motion.confetti(from: words[rank], in: view)
         Motion.fade(Motion.fast) { self.floorFade.alpha = 0 } // the feet are in by now
         after(Motion.travel * 2) { $0.runLight(Motion.travel * 1.5, alpha: Self.sheen) }
     }

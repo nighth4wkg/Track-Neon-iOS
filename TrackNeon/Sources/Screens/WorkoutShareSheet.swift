@@ -1,7 +1,6 @@
 import UIKit
 
-/// Draws the post-workout share picture: a story-size photo card, or a tight transparent sticker
-/// to lay over the user's own photo in Instagram or any editor.
+/// Draws the post-workout share picture: the mark top right, the words bottom left.
 enum WorkoutShareRenderer {
     enum Layout: Int, CaseIterable, Sendable {
         case summary
@@ -9,95 +8,38 @@ enum WorkoutShareRenderer {
     }
 
     static let size = CGSize(width: 1080, height: 1920)
-    private static let scale: CGFloat = 3
-    private static let pad: CGFloat = 24 * scale
-    // Story apps cover the top and bottom of the picture with their own bars; the mark and text share this inset.
-    private static let storySafe: CGFloat = 56 * scale
-    private static let stickerPad: CGFloat = 16 * scale
-    private static let markSize: CGFloat = 28 * scale
-    private static let markGap: CGFloat = 6 * scale
+    private static let scale = ShareCanvas.scale
     private static let labelGap: CGFloat = 8 * scale
-    private static let numberGap: CGFloat = 3 * scale
-    private static let unitGap: CGFloat = 6 * scale
     private static let bottomGap: CGFloat = 5 * scale
-    private static let opticalShift: CGFloat = 3 * scale
+    private static let bottomSize: CGFloat = 13 * scale
+    private static let bottomAlpha: CGFloat = 0.80
+    private static let liftNameSize: CGFloat = 15 * scale
+    private static let liftDetailSize: CGFloat = 14 * scale
+    private static let liftDetailAlpha: CGFloat = 0.78
     private static let liftRowGap: CGFloat = 7 * scale
     private static let liftColGap: CGFloat = 14 * scale
-    private static let liftStickerMinWidth: CGFloat = 276 * scale
     private static let trophySize: CGFloat = 13 * scale
     private static let trophyGap: CGFloat = 5 * scale
     private static let fadeStart: CGFloat = 0.45
     private static let fadeAlpha: CGFloat = 0.8
-    private static let markShadowBlur: CGFloat = 6 * scale
-    private static let markShadowAlpha: CGFloat = 0.45
-    private static let stickerShadowOffset = CGSize(width: 0, height: 1 * scale)
-    private static let stickerShadowBlur: CGFloat = 4 * scale
-    private static let stickerShadowAlpha: CGFloat = 0.45
-    private static let markAlpha: CGFloat = 0.80
-    private static let inlineMarkAlpha: CGFloat = 0.78
-    private static let topSize: CGFloat = 11 * scale
-    private static let labelSize: CGFloat = 10 * scale
-    private static let numberSize: CGFloat = 44 * scale
-    private static let unitSize: CGFloat = 20 * scale
-    private static let bottomSize: CGFloat = 13 * scale
-    private static let liftNameSize: CGFloat = 15 * scale
-    private static let liftDetailSize: CGFloat = 14 * scale
-    private static let capsTrack: CGFloat = 0.08
-    private static let numberTrack: CGFloat = -0.03
-    private static let topAlpha: CGFloat = 0.78
-    private static let labelAlpha: CGFloat = 0.72
-    private static let unitAlpha: CGFloat = 0.78
-    private static let bottomAlpha: CGFloat = 0.80
 
-    static func photo(_ lines: WorkoutShare.Lines, photo: UIImage?, layout: Layout = .summary) -> UIImage {
-        let fmt = UIGraphicsImageRendererFormat()
-        fmt.scale = 1
-        fmt.opaque = true
-        return UIGraphicsImageRenderer(size: size, format: fmt).image { ctx in
-            let cg = ctx.cgContext
-            Tokens.Color.bg.setFill()
-            cg.fill(CGRect(origin: .zero, size: size))
-            if let photo { photo.draw(in: fillRect(photo.size, in: size)) }
-
-            // Clear at the middle, darkening to the bottom so white text reads on any photo.
-            let colors = [UIColor.black.withAlphaComponent(0).cgColor, UIColor.black.withAlphaComponent(fadeAlpha).cgColor] as CFArray
-            if let grad = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!, colors: colors, locations: [0, 1]) {
-                cg.drawLinearGradient(grad, start: CGPoint(x: 0, y: size.height * fadeStart), end: CGPoint(x: 0, y: size.height), options: [])
-            }
-
-            // A soft shadow keeps the white mark visible over bright walls and sky.
-            cg.saveGState()
-            cg.setShadow(offset: .zero, blur: markShadowBlur, color: UIColor.black.withAlphaComponent(markShadowAlpha).cgColor)
-            // Place by the drawn shape, not its box, so its top/right gaps equal the text's bottom/left gaps.
-            let ink = TrackMarkView.markPath(side: markSize).bounds
-            drawMark(in: CGRect(x: size.width - pad - ink.maxX, y: storySafe - ink.minY, width: markSize, height: markSize), color: UIColor.white.withAlphaComponent(markAlpha))
-            cg.restoreGState()
-            let block = (layout == .topLifts && !lines.topLifts.isEmpty)
-                ? topLiftsLockup(lines, color: .white, mark: false, targetWidth: size.width - 2 * pad)
-                : lockup(lines, color: .white, mark: false)
-            block.draw(CGPoint(x: pad, y: size.height - storySafe - block.size.height))
+    static func image(_ lines: WorkoutShare.Lines, transparent: Bool = false, photo: UIImage? = nil, blackInk: Bool = false, layout: Layout = .summary) -> UIImage {
+        let ink: UIColor = blackInk ? .black : .white
+        let width = size.width - 2 * ShareCanvas.pad
+        let block = layout == .topLifts && !lines.topLifts.isEmpty
+            ? topLifts(lines, color: ink, width: width)
+            : summary(lines, color: ink, width: width)
+        return ShareCanvas.image(size, transparent: transparent, photo: photo, soft: transparent && photo == nil && !blackInk, shade: shade) {
+            ShareCanvas.drawMark(in: size, top: ShareCanvas.storySafe, color: ink, shadow: photo != nil)
+            block.draw(CGPoint(x: ShareCanvas.pad, y: size.height - ShareCanvas.storySafe - block.size.height))
         }
     }
 
-    static func sticker(_ lines: WorkoutShare.Lines, dark: Bool, layout: Layout = .summary) -> UIImage {
-        let inkColor: UIColor = dark ? .black : .white
-        let block = (layout == .topLifts && !lines.topLifts.isEmpty)
-            ? topLiftsLockup(lines, color: inkColor, mark: true, targetWidth: liftStickerMinWidth)
-            : lockup(lines, color: inkColor, mark: true)
-        let canvas = CGSize(width: ceil(block.size.width + 2 * stickerPad), height: ceil(block.size.height + 2 * stickerPad))
-        let fmt = UIGraphicsImageRendererFormat()
-        fmt.scale = 1
-        fmt.opaque = false
-        return UIGraphicsImageRenderer(size: canvas, format: fmt).image { ctx in
-            let cg = ctx.cgContext
-            // Barely-there drop shadow keeps transparent white stickers legible over bright gym photos.
-            if !dark {
-                cg.saveGState()
-                cg.setShadow(offset: stickerShadowOffset, blur: stickerShadowBlur, color: UIColor.black.withAlphaComponent(stickerShadowAlpha).cgColor)
-            }
-            block.draw(CGPoint(x: stickerPad, y: stickerPad))
-            if !dark { cg.restoreGState() }
-        }
+    /// Clear at the middle, darkening to the bottom so white text reads on any photo.
+    private static func shade(_ cg: CGContext) {
+        let colors = [UIColor.black.withAlphaComponent(0).cgColor, UIColor.black.withAlphaComponent(fadeAlpha).cgColor] as CFArray
+        guard let grad = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!, colors: colors, locations: [0, 1]) else { return }
+        cg.drawLinearGradient(grad, start: CGPoint(x: 0, y: size.height * fadeStart), end: CGPoint(x: 0, y: size.height), options: [])
     }
 
     /// Shrinks a picked photo to the smallest size that still fills the card, so redraws stay quick.
@@ -114,136 +56,74 @@ enum WorkoutShareRenderer {
         }
     }
 
-    static func fillRect(_ image: CGSize, in box: CGSize) -> CGRect {
-        guard image.width > 0, image.height > 0 else { return CGRect(origin: .zero, size: box) }
-        let ratio = max(box.width / image.width, box.height / image.height)
-        let w = image.width * ratio
-        let h = image.height * ratio
-        return CGRect(x: (box.width - w) / 2, y: (box.height - h) / 2, width: w, height: h)
+    private static func bottomText(_ s: String, color: UIColor) -> NSAttributedString {
+        ShareCanvas.text(s, size: bottomSize, color: color.withAlphaComponent(bottomAlpha))
     }
 
-    /// The three-line text block: top line, small VOLUME label over the number, and the counts line.
-    private static func lockup(_ lines: WorkoutShare.Lines, color: UIColor, mark: Bool) -> (size: CGSize, draw: (CGPoint) -> Void) {
-        let numFont = UIFont.monospacedDigitSystemFont(ofSize: numberSize, weight: .semibold)
-        let unitFont = UIFont.systemFont(ofSize: unitSize, weight: .regular)
-        let top = text(lines.top, font: .systemFont(ofSize: topSize, weight: .semibold), color: color.withAlphaComponent(topAlpha), track: capsTrack)
-        let label = text(lines.label, font: .systemFont(ofSize: labelSize, weight: .semibold), color: color.withAlphaComponent(labelAlpha), track: capsTrack)
-        let number = NSMutableAttributedString(attributedString: text(lines.volume, font: numFont, color: color, track: numberTrack))
-        // Tracking after the last digit would eat the gap before the unit.
-        if number.length > 0 { number.removeAttribute(.kern, range: NSRange(location: number.length - 1, length: 1)) }
-        let unit = text(lines.unit, font: unitFont, color: color.withAlphaComponent(unitAlpha), track: 0)
-        let bottom = text(lines.bottom, font: .systemFont(ofSize: bottomSize, weight: .regular), color: color.withAlphaComponent(bottomAlpha), track: 0)
-
-        let topBox = top.size()
-        let markSide = mark ? ceil(topBox.height) : 0
-        let topIndent = mark ? markSide + markGap : 0
-        let labelY = ceil(topBox.height) + labelGap
-        let numberY = labelY + ceil(label.size().height) + numberGap
-        let bottomY = numberY + ceil(number.size().height) + bottomGap
-        let numberW = number.size().width
-        let width = max(topIndent + topBox.width, label.size().width, numberW + unitGap + unit.size().width, bottom.size().width)
-        let height = bottomY + ceil(bottom.size().height)
-
-        return (CGSize(width: ceil(width), height: ceil(height)), { o in
-            if mark {
-                drawMark(in: CGRect(x: o.x, y: o.y, width: markSide, height: markSide), color: color.withAlphaComponent(inlineMarkAlpha))
-            }
-            top.draw(at: CGPoint(x: o.x + topIndent, y: o.y))
-            label.draw(at: CGPoint(x: o.x, y: o.y + labelY))
-            // Big digits carry side bearing; nudge left so they line up with the small text.
-            number.draw(at: CGPoint(x: o.x - opticalShift, y: o.y + numberY))
-            unit.draw(at: CGPoint(x: o.x - opticalShift + numberW + unitGap, y: o.y + numberY + numFont.ascender - unitFont.ascender))
-            bottom.draw(at: CGPoint(x: o.x, y: o.y + bottomY))
+    private static func summary(_ lines: WorkoutShare.Lines, color: UIColor, width: CGFloat) -> ShareCanvas.Block {
+        let head = ShareCanvas.volumeHead(top: lines.top, label: lines.label, volume: lines.volume, unit: lines.unit, color: color, width: width)
+        let bottom = ShareCanvas.column([(bottomText(lines.bottom, color: color), 0)], width: width)
+        let bottomY = head.size.height + bottomGap
+        return (CGSize(width: width, height: bottomY + bottom.size.height), { o in
+            head.draw(o)
+            bottom.draw(CGPoint(x: o.x, y: o.y + bottomY))
         })
     }
 
-    private static func topLiftsLockup(_ lines: WorkoutShare.Lines, color: UIColor, mark: Bool, targetWidth: CGFloat) -> (size: CGSize, draw: (CGPoint) -> Void) {
-        let top = text(lines.top, font: .systemFont(ofSize: topSize, weight: .semibold), color: color.withAlphaComponent(topAlpha), track: capsTrack)
-        let label = text("TOP LIFTS", font: .systemFont(ofSize: labelSize, weight: .semibold), color: color.withAlphaComponent(labelAlpha), track: capsTrack)
-        let nameFont = UIFont.systemFont(ofSize: liftNameSize, weight: .semibold)
-        let detailFont = UIFont.monospacedDigitSystemFont(ofSize: liftDetailSize, weight: .medium)
-        let bottomText = "\(lines.volume) \(lines.unit)\(Format.dot)\(lines.bottom)"
-        let bottom = text(bottomText, font: .systemFont(ofSize: bottomSize, weight: .regular), color: color.withAlphaComponent(bottomAlpha), track: 0)
-        let trophyImg = UIImage(systemName: "trophy.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: trophySize, weight: .semibold))?
+    private static func topLifts(_ lines: WorkoutShare.Lines, color: UIColor, width: CGFloat) -> ShareCanvas.Block {
+        let head = ShareCanvas.column([(ShareCanvas.topLine(lines.top, color: color), 0), (ShareCanvas.capsLabel("TOP LIFTS", color: color), labelGap)], width: width)
+        let bottom = ShareCanvas.column([(bottomText("\(lines.volume) \(lines.unit)\(Format.dot)\(lines.bottom)", color: color), 0)], width: width)
+        let trophy = UIImage(systemName: "trophy.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: trophySize, weight: .semibold))?
             .withTintColor(Tokens.Color.gold, renderingMode: .alwaysOriginal)
+        let trophyBox = trophy?.size ?? .zero
 
-        let topBox = top.size()
-        let markSide = mark ? ceil(topBox.height) : 0
-        let topIndent = mark ? markSide + markGap : 0
-
-        let rows: [(name: NSAttributedString, detail: NSAttributedString, isPR: Bool)] = lines.topLifts.map { lift in
-            let p = NSMutableParagraphStyle()
-            p.lineBreakMode = .byTruncatingTail
-            let nameAttr = NSAttributedString(string: lift.name, attributes: [
-                .font: nameFont,
-                .foregroundColor: color,
-                .paragraphStyle: p,
-            ])
-            let detailAttr = text(lift.detail, font: detailFont, color: color.withAlphaComponent(topAlpha), track: 0)
-            return (nameAttr, detailAttr, lift.isPR)
+        let lineHeight = UIFont.systemFont(ofSize: liftNameSize, weight: .semibold).lineHeight
+        let rows = lines.topLifts.map { lift in
+            let detail = ShareCanvas.text(lift.detail, size: liftDetailSize, weight: .medium, digits: true, color: color.withAlphaComponent(liftDetailAlpha))
+            // Room for the trophy is always kept free, so it follows the name's last word and never pushes the weight.
+            let nameWidth = width - liftColGap - ceil(detail.size().width) - (lift.isPR ? trophyGap + trophyBox.width : 0)
+            let nameText = ShareCanvas.text(lift.name, size: liftNameSize, weight: .semibold, color: color)
+            return (name: ShareCanvas.column([(nameText, 0)], width: nameWidth), detail: detail, trophyX: lift.isPR ? lastLineWidth(nameText, width: nameWidth) + trophyGap : nil)
         }
+        let rowsY = head.size.height + labelGap
+        let rowsHeight = rows.reduce(0) { $0 + $1.name.size.height } + CGFloat(max(0, rows.count - 1)) * liftRowGap
+        let bottomY = rowsY + rowsHeight + labelGap + bottomGap
 
-        let naturalRowMax = rows.map { r -> CGFloat in
-            r.name.size().width + liftColGap + r.detail.size().width + (r.isPR ? trophyGap + trophySize : 0)
-        }.max() ?? 0
-        let width = max(targetWidth, topIndent + topBox.width, bottom.size().width, min(size.width - 2 * pad, naturalRowMax))
-
-        let labelY = ceil(topBox.height) + labelGap
-        let rowsStartY = labelY + ceil(label.size().height) + labelGap
-        let rowHeight = ceil(max(nameFont.lineHeight, detailFont.lineHeight))
-        let rowsTotalH = rows.isEmpty ? 0 : CGFloat(rows.count) * rowHeight + CGFloat(rows.count - 1) * liftRowGap
-        let bottomY = rowsStartY + rowsTotalH + labelGap + bottomGap
-        let height = bottomY + ceil(bottom.size().height)
-
-        return (CGSize(width: ceil(width), height: ceil(height)), { o in
-            if mark {
-                drawMark(in: CGRect(x: o.x, y: o.y, width: markSide, height: markSide), color: color.withAlphaComponent(inlineMarkAlpha))
-            }
-            top.draw(at: CGPoint(x: o.x + topIndent, y: o.y))
-            label.draw(at: CGPoint(x: o.x, y: o.y + labelY))
-
-            var y = o.y + rowsStartY
+        return (CGSize(width: width, height: bottomY + bottom.size.height), { o in
+            head.draw(o)
+            var y = o.y + rowsY
             for row in rows {
-                let dSize = row.detail.size()
-                let trophySpace = row.isPR ? trophyGap + trophySize : 0
-                let rightBlockW = dSize.width + trophySpace
-                let maxNameW = max(40 * scale, width - rightBlockW - liftColGap)
-                row.name.draw(in: CGRect(x: o.x, y: y + (rowHeight - nameFont.lineHeight) / 2, width: maxNameW, height: nameFont.lineHeight))
-                let detailX = o.x + width - rightBlockW
-                row.detail.draw(at: CGPoint(x: detailX, y: y + (rowHeight - dSize.height) / 2))
-                if row.isPR, let trophyImg {
-                    let tW = trophyImg.size.width
-                    let tH = trophyImg.size.height
-                    let tX = o.x + width - tW
-                    let tY = y + (rowHeight - tH) / 2
-                    trophyImg.draw(in: CGRect(x: tX, y: tY, width: tW, height: tH))
+                row.name.draw(CGPoint(x: o.x, y: y))
+                let detailSize = row.detail.size()
+                row.detail.draw(at: CGPoint(x: o.x + width - detailSize.width, y: y + (lineHeight - detailSize.height) / 2))
+                if let trophyX = row.trophyX {
+                    trophy?.draw(at: CGPoint(x: o.x + trophyX, y: y + row.name.size.height - lineHeight + (lineHeight - trophyBox.height) / 2))
                 }
-                y += rowHeight + liftRowGap
+                y += row.name.size.height + liftRowGap
             }
-            bottom.draw(at: CGPoint(x: o.x, y: o.y + bottomY))
+            bottom.draw(CGPoint(x: o.x, y: o.y + bottomY))
         })
     }
 
-    private static func text(_ s: String, font: UIFont, color: UIColor, track: CGFloat) -> NSAttributedString {
-        NSAttributedString(string: s, attributes: [.font: font, .foregroundColor: color, .kern: track * font.pointSize])
-    }
-
-    private static func drawMark(in rect: CGRect, color: UIColor) {
-        let path = TrackMarkView.markPath(side: rect.width)
-        path.apply(CGAffineTransform(translationX: rect.minX, y: rect.minY))
-        path.usesEvenOddFillRule = true
-        color.setFill()
-        path.fill()
+    private static func lastLineWidth(_ text: NSAttributedString, width: CGFloat) -> CGFloat {
+        let setter = CTTypesetterCreateWithAttributedString(text)
+        var start = 0
+        var last: CGFloat = 0
+        while start < text.length {
+            let count = max(1, CTTypesetterSuggestLineBreak(setter, start, Double(width)))
+            let line = CTTypesetterCreateLine(setter, CFRange(location: start, length: count))
+            last = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil) - CTLineGetTrailingWhitespaceWidth(line))
+            start += count
+        }
+        return last
     }
 }
 
-/// Share a finished workout: Dark card, or Clear PNG sticker (optionally over a Camera / Photos background).
+/// Share a finished workout: Dark, or Clear to lay over a photo (their own app's, or one picked here).
 final class WorkoutShareSheetController: BaseShareSheetController {
     private let sessionId: String
     private let inkSeg = SegControl(options: ["White", "Black"], selected: 0, compact: true)
     var inkRowWrap: UIView!
-    private var storyAspect: NSLayoutConstraint!
-    private var widthFill: NSLayoutConstraint!
     private var cachedLines: WorkoutShare.Lines?
     private var selectedLayout: WorkoutShareRenderer.Layout { topSeg.selectedIndex == 1 ? .topLifts : .summary }
 
@@ -266,10 +146,10 @@ final class WorkoutShareSheetController: BaseShareSheetController {
         topSeg.onChange = { [weak self] _ in self?.refresh() }
         inkSeg.onChange = { [weak self] _ in self?.refresh() }
 
-        storyAspect = previewImage.widthAnchor.constraint(equalTo: previewImage.heightAnchor, multiplier: WorkoutShareRenderer.size.width / WorkoutShareRenderer.size.height)
+        previewImage.contentMode = .scaleAspectFill
+        let storyAspect = previewImage.widthAnchor.constraint(equalTo: previewImage.heightAnchor, multiplier: WorkoutShareRenderer.size.width / WorkoutShareRenderer.size.height)
         storyAspect.priority = .defaultHigh
-        widthFill = previewImage.widthAnchor.constraint(equalTo: previewBox.widthAnchor)
-        widthFill.priority = .defaultHigh
+        storyAspect.isActive = true
 
         let state = TrackStore.shared.state
         if let session = state.sessions.first(where: { $0.id == sessionId }) {
@@ -309,19 +189,16 @@ final class WorkoutShareSheetController: BaseShareSheetController {
 
         let transparent = isTransparent
         let photo = transparent ? pickedPhoto : nil
-        let stickerMode = transparent && photo == nil
+        let seeThrough = transparent && photo == nil
         let layout = lines.topLifts.isEmpty ? .summary : selectedLayout
-        let dark = inkSeg.selectedIndex == 1
+        let blackInk = seeThrough && inkSeg.selectedIndex == 1
 
         let showPhoto = showPhotoRowOnDark || transparent
-        setSettingsRowsVisible([(photoRowWrap, showPhoto), (inkRowWrap, stickerMode)], animated: true)
-        storyAspect.isActive = !stickerMode
-        widthFill.isActive = stickerMode
-        previewImage.contentMode = stickerMode ? .scaleAspectFit : .scaleAspectFill
-        previewImage.backgroundColor = stickerMode ? Self.checker(light: dark) : Tokens.Color.bg
+        setSettingsRowsVisible([(photoRowWrap, showPhoto), (inkRowWrap, seeThrough)], animated: true)
+        previewImage.backgroundColor = seeThrough ? Self.checker(light: blackInk) : Tokens.Color.bg
 
         let token = beginRender()
-        Self.renderOffMain(lines: lines, sticker: stickerMode, dark: dark, layout: layout, photo: photo) { [weak self] img in
+        Self.renderOffMain(lines: lines, transparent: transparent, photo: photo, blackInk: blackInk, layout: layout) { [weak self] img in
             Task { @MainActor in
                 self?.finishRender(img, token: token)
             }
@@ -330,17 +207,14 @@ final class WorkoutShareSheetController: BaseShareSheetController {
 
     nonisolated private static func renderOffMain(
         lines: WorkoutShare.Lines,
-        sticker: Bool,
-        dark: Bool,
-        layout: WorkoutShareRenderer.Layout,
+        transparent: Bool,
         photo: UIImage?,
+        blackInk: Bool,
+        layout: WorkoutShareRenderer.Layout,
         completion: @escaping @Sendable (UIImage) -> Void
     ) {
         Task.detached(priority: .userInitiated) {
-            let img = sticker
-                ? WorkoutShareRenderer.sticker(lines, dark: dark, layout: layout)
-                : WorkoutShareRenderer.photo(lines, photo: photo, layout: layout)
-            completion(img)
+            completion(WorkoutShareRenderer.image(lines, transparent: transparent, photo: photo, blackInk: blackInk, layout: layout))
         }
     }
 }

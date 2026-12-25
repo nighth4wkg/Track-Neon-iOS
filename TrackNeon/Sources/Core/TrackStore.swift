@@ -38,6 +38,8 @@ final class TrackStore {
     private let fileURL: URL
     private let legacyFileURL: URL
     private let unreadableURL: URL
+    /// The saved files exist but could not be opened, so nothing may be written over them yet.
+    private var waitsForFiles = false
     private var saveWorkItem: DispatchWorkItem?
     private var sessionsRevision: UInt64 = 0
     var currentSessionsRevision: Int { Int(sessionsRevision) }
@@ -91,7 +93,23 @@ final class TrackStore {
         #endif
     }
 
-    private func loadInitial(ignoreLaunchArgs: Bool = false) {
+    private struct FileUnread: Error {}
+
+    private func read(_ url: URL) throws -> Data {
+        do { return try Data(contentsOf: url) } catch { throw FileUnread() }
+    }
+
+    /// Second try once the app is on screen: the phone may have been locked, or busy, the first time.
+    @discardableResult
+    func reloadIfWaiting() -> Bool {
+        guard waitsForFiles, !isDemoMode else { return false }
+        waitsForFiles = false
+        loadInitial(ignoreLaunchArgs: true, lastTry: true)
+        notify(.all)
+        return true
+    }
+
+    private func loadInitial(ignoreLaunchArgs: Bool = false, lastTry: Bool = false) {
         #if DEBUG
         if !ignoreLaunchArgs {
             let args = ProcessInfo.processInfo.arguments
@@ -109,7 +127,7 @@ final class TrackStore {
             }
         }
         #endif
-        hasUnreadableCopy = FileManager.default.fileExists(atPath: unreadableURL.path)
+        hasUnreadableCopy = keptCopyExists
         let fm = FileManager.default
         let hasLive = fm.fileExists(atPath: liveFileURL.path)
         let hasSessions = fm.fileExists(atPath: sessionsFileURL.path)
@@ -119,7 +137,7 @@ final class TrackStore {
                 do {
                     let live: LiveSnapshot
                     if hasLive {
-                        let liveRaw = try Data(contentsOf: liveFileURL)
+                        let liveRaw = try read(liveFileURL)
                         let liveJson = try (liveRaw as NSData).decompressed(using: .lzfse) as Data
                         live = try JSONDecoder().decode(LiveSnapshot.self, from: liveJson)
                     } else {
@@ -128,7 +146,7 @@ final class TrackStore {
                     }
                     let sessions: [Session]
                     if hasSessions {
-                        let sRaw = try Data(contentsOf: sessionsFileURL)
+                        let sRaw = try read(sessionsFileURL)
                         let sJson = try (sRaw as NSData).decompressed(using: .lzfse) as Data
                         sessions = try JSONDecoder().decode([Session].self, from: sJson)
                     } else {
@@ -156,6 +174,9 @@ final class TrackStore {
                     state = Metrics.prepareTraining(decoded)
                     if recoveredCrash { scheduleSave(state) }
                     return
+                } catch is FileUnread where !lastTry {
+                    waitsForFiles = true
+                    return
                 } catch {
                     quarantineSplitUnreadable()
                     return
@@ -176,7 +197,7 @@ final class TrackStore {
             return
         }
         do {
-            let raw = try Data(contentsOf: sourceURL)
+            let raw = try read(sourceURL)
             let data: Data = isCompressed ? (try (raw as NSData).decompressed(using: .lzfse) as Data) : raw
             let decoded = try JSONDecoder().decode(Training.self, from: data)
             try validateTraining(decoded)
@@ -184,6 +205,8 @@ final class TrackStore {
             // Seamlessly migrate single-file storage into split live + sessions LZFSE files
             sessionsRevision += 1
             scheduleSave(state)
+        } catch is FileUnread where !lastTry {
+            waitsForFiles = true
         } catch {
             quarantineUnreadable(sourceURL: sourceURL, isCompressed: isCompressed)
         }
@@ -214,7 +237,7 @@ final class TrackStore {
         // Only delete an original if its own contents made it into the quarantine bundle; otherwise rename aside.
         setAside(liveFileURL, copied: copied && liveObj != nil)
         setAside(sessionsFileURL, copied: copied && sessObj != nil)
-        hasUnreadableCopy = FileManager.default.fileExists(atPath: unreadableURL.path)
+        hasUnreadableCopy = keptCopyExists
         storageError = "Kept unreadable data in Settings › Data."
         state = .initial
     }
@@ -237,9 +260,17 @@ final class TrackStore {
         } else {
             try? FileManager.default.moveItem(at: sourceURL, to: destURL)
         }
-        hasUnreadableCopy = FileManager.default.fileExists(atPath: unreadableURL.path)
+        hasUnreadableCopy = keptCopyExists
         storageError = "Kept unreadable data in Settings › Data."
         state = .initial
+    }
+
+    /// The readable copy, or an original renamed aside when the phone had no room for a copy.
+    private var keptCopyExists: Bool {
+        let fm = FileManager.default
+        return fm.fileExists(atPath: unreadableURL.path) ||
+            ((try? fm.contentsOfDirectory(atPath: unreadableURL.deletingLastPathComponent().path)) ?? [])
+                .contains { $0.hasPrefix("track-neon-unreadable-") }
     }
 
     /// Deletes an original only once its readable copy is on disk; otherwise renames it aside
@@ -324,10 +355,11 @@ final class TrackStore {
         state = real
         sessionsRevision += 1
         notify(.all)
+        reloadIfWaiting()
     }
 
     private func scheduleSave(_ snapshot: Training) {
-        if isTestLaunch() || isDemoMode { return }
+        if isTestLaunch() || isDemoMode || waitsForFiles { return }
         saveWorkItem?.cancel()
         let targetRev = sessionsRevision
         let writeSessions = (targetRev > persistedSessionsRevision) || !FileManager.default.fileExists(atPath: sessionsFileURL.path)
@@ -347,7 +379,7 @@ final class TrackStore {
     }
 
     func flushSync() {
-        if isTestLaunch() || isDemoMode { return }
+        if isTestLaunch() || isDemoMode || waitsForFiles { return }
         saveWorkItem?.cancel()
         saveWorkItem = nil
         let snapshot = state
@@ -503,9 +535,7 @@ final class TrackStore {
                 }
             }
         }
-        hasUnreadableCopy = FileManager.default.fileExists(atPath: unreadableURL.path) ||
-            (((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [])
-                .contains { $0.lastPathComponent.hasPrefix("track-neon-unreadable-") })
+        hasUnreadableCopy = keptCopyExists
         notify(.settings)
         return kept.isEmpty ? nil : kept
     }
@@ -517,7 +547,7 @@ final class TrackStore {
                 restored = true
             }
         }
-        hasUnreadableCopy = FileManager.default.fileExists(atPath: unreadableURL.path)
+        hasUnreadableCopy = keptCopyExists
         notify(.settings)
         return restored
     }

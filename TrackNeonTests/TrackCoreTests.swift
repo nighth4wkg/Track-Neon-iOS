@@ -561,6 +561,45 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertThrowsError(try Backup.parse(nothing))
     }
 
+    /// A phone that is locked or busy at start can't open the files yet. Nothing may be written over them.
+    @MainActor
+    func testFilesThatCannotBeOpenedYetAreLeftAloneAndReadAgain() throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("track-locked-\(UUID().uuidString)")
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+        let day = benchDay(0)
+        let first = TrackStore(directory: dir)
+        first.commit { s in var n = s; n.sessions = [day]; return n }
+        first.flushSync()
+        let file = dir.appendingPathComponent("track-neon-sessions.lzfse")
+        let saved = try Data(contentsOf: file)
+        func lock(_ on: Bool) throws { try fm.setAttributes([.posixPermissions: on ? 0o000 : 0o644], ofItemAtPath: file.path) }
+
+        try lock(true)
+        let early = TrackStore(directory: dir)
+        XCTAssertTrue(early.state.sessions.isEmpty)
+        early.commit { s in var n = s; n.settings.weeklyGoal = 5; return n }
+        early.flushSync()
+        early.beginDemo(.initial)
+        XCTAssertFalse(early.reloadIfWaiting(), "The tutorial's made-up data stays until it ends")
+        try lock(false)
+        XCTAssertEqual(try Data(contentsOf: file), saved)
+        early.endDemo()
+        XCTAssertEqual(early.state.sessions.map(\.id), [day.id])
+        XCTAssertFalse(early.hasUnreadableCopy)
+
+        // Still closed on the second try: the file is put aside, never deleted.
+        try lock(true)
+        let late = TrackStore(directory: dir)
+        XCTAssertTrue(late.reloadIfWaiting())
+        XCTAssertTrue(late.hasUnreadableCopy)
+        XCTAssertNotNil(late.storageError)
+        XCTAssertTrue(TrackStore(directory: dir).hasUnreadableCopy, "Settings still offers it after a restart")
+        let kept = try fm.contentsOfDirectory(atPath: dir.path).filter { $0.hasPrefix("track-neon-unreadable-") }
+        XCTAssertEqual(kept.count, 1)
+    }
+
     @MainActor
     func testMissingSessionsFallsBackToLegacyFile() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("track-fallback-\(UUID().uuidString)")
@@ -866,25 +905,8 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertTrue(lines.topLifts[0].isPR)
         XCTAssertEqual(lines.topLifts[1].name, "Row")
         XCTAssertFalse(lines.topLifts[1].isPR)
-        XCTAssertEqual(WorkoutShareRenderer.photo(lines, photo: nil, layout: .topLifts).size, WorkoutShareRenderer.size)
-        XCTAssertGreaterThan(WorkoutShareRenderer.sticker(lines, dark: false, layout: .topLifts).size.width, 0)
         XCTAssertEqual(Format.hoursMinutes(110), "1h 50m")
         XCTAssertEqual(Format.hoursMinutes(120), "2h")
-    }
-
-    func testWorkoutStickerIsTightAndSeeThrough() {
-        let lines = WorkoutShare.Lines(top: "PUSH · DEC 4 · 52m", label: "VOLUME", volume: "8,420", unit: "kg", bottom: "6 exercises · 16 sets · 2 PRs")
-        XCTAssertEqual(WorkoutShareRenderer.photo(lines, photo: nil).size, WorkoutShareRenderer.size)
-        let img = WorkoutShareRenderer.sticker(lines, dark: false)
-        XCTAssertGreaterThan(img.size.width, img.size.height)
-        guard let cg = img.cgImage else { return XCTFail("sticker has no bitmap") }
-        // Draw only the top-left pixel into a known RGBA buffer and read its alpha.
-        var px = [UInt8](repeating: 0, count: 4)
-        px.withUnsafeMutableBytes { buf in
-            let ctx = CGContext(data: buf.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-            ctx?.draw(cg, in: CGRect(x: 0, y: -CGFloat(cg.height - 1), width: CGFloat(cg.width), height: CGFloat(cg.height)))
-        }
-        XCTAssertEqual(px[3], 0)
     }
 
     func testSharedSplitRoundTripAndValidation() throws {
@@ -1025,8 +1047,8 @@ final class TrackCoreTests: XCTestCase {
     func testShareSheetLayoutInvariants() {
         let bwSeg = SegControl(options: ["Hide", "Show"], selected: 0, compact: true)
         let bwRow = ListRowButton(title: "Bodyweight", trailingView: bwSeg, minHeight: Tokens.Size.row)
-        let sheet = ShareSheetController(title: "Share rank", subtitle: "Overall", extraRow: bwRow, extraSeg: bwSeg) { _ in
-            ShareCardSpec(accent: Tokens.Color.green, blocks: [])
+        let sheet = ShareSheetController(title: "Share rank", subtitle: "Overall", extraRow: bwRow, extraSeg: bwSeg) {
+            ShareCard.month(.init(top: "NOVEMBER 2026", label: "VOLUME", volume: "0", unit: "kg", facts: []))
         }
         sheet.view.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
         sheet.view.setNeedsLayout()
@@ -1060,6 +1082,15 @@ final class TrackCoreTests: XCTestCase {
         if let photoRow = (sheet.photoRowWrap as? UIStackView)?.arrangedSubviews.compactMap({ $0 as? ListRowButton }).first {
             XCTAssertLessThanOrEqual(photoRow.titleLabel.bounds.height, 26, "Photo title must stay on one line when × is shown")
         }
+    }
+
+    @MainActor
+    func testGripSitsWhereTheRowArrowWas() {
+        let row = ArrangeRowView(id: "e1", name: "Bench", detail: "3 sets")
+        row.widthAnchor.constraint(equalToConstant: 361).isActive = true
+        row.layoutIfNeeded()
+        let grip = row.gripButton.convert(row.gripButton.bounds, to: row)
+        XCTAssertEqual(row.bounds.maxX - grip.midX, Tokens.Space.s4 + Tokens.IconSize.small / 2, accuracy: 0.5)
     }
 
     @MainActor

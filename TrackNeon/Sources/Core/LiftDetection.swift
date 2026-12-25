@@ -107,6 +107,7 @@ final class LiftDetection: @unchecked Sendable {
     private var exerciseKeyCache: [String: String] = [:]
     private var matchKeyCache: [String: String] = [:]
     private var detectCache: [String: Detection] = [:]
+    private var assistedCache: [String: Bool] = [:]
 
     private static let nonAlphaNum = try! NSRegularExpression(pattern: #"[^\p{L}\p{M}\p{N}]+"#)
     private static let latinToOther = try! NSRegularExpression(pattern: #"([a-z0-9])([^\u0000-\u007F\p{Latin}])"#)
@@ -315,11 +316,29 @@ final class LiftDetection: @unchecked Sendable {
         return []
     }
 
+    /// An assisted pull-up or dip: the weight is help, so less of it is the harder set.
+    func isAssisted(_ name: String) -> Bool {
+        lock.lock()
+        if let hit = assistedCache[name] { lock.unlock(); return hit }
+        lock.unlock()
+        var result = false
+        if case .lift(let lift) = detectLift(name) { result = isAssisted(lift, key: matchKey(name)) }
+        lock.lock()
+        if assistedCache.count >= 5000 { assistedCache.removeAll() }
+        assistedCache[name] = result
+        lock.unlock()
+        return result
+    }
+
+    private func isAssisted(_ lift: Lift, key: String) -> Bool {
+        lift.bodyweight != nil && test(gear["assisted"], key)
+    }
+
     func loadFor(_ lift: Lift, name: String) -> LoadRule {
         let key = matchKey(name)
         let oneSided = Sets.isOneSidedName(key)
         let machine = !test(gear["free"], key) && (lift.machine || test(gear["machine"], key))
-        let sign: Double = (lift.bodyweight != nil && test(gear["assisted"], key)) ? -1 : 1
+        let sign: Double = isAssisted(lift, key: key) ? -1 : 1
         let baseScale: Double
         if lift.perSide && !oneSided && test(gear["shared"], key) && !test(gear["dumbbell"], key) {
             baseScale = 0.5

@@ -12,9 +12,9 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
             }
             await RestLive.awaitPending()
         }
-        LogNextSetIntent.performLog = {
+        LogNextSetIntent.performLog = { exercise in
             await MainActor.run {
-                _ = RestTimer.logNextSet()
+                _ = RestTimer.logNextSet(exercise: exercise)
                 TrackStore.shared.flushSync()
             }
             await RestLive.awaitPending()
@@ -114,10 +114,14 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func sceneDidBecomeActive(_ scene: UIScene) {
+        if TrackStore.shared.reloadIfWaiting(), let err = TrackStore.shared.storageError {
+            ToastManager.shared.error(err)
+        }
         RestLive.syncOnActive()
     }
 
     func sceneWillResignActive(_ scene: UIScene) {
+        NotificationCenter.default.post(name: .trackKeepTyping, object: nil)
         TrackStore.shared.flushSync()
     }
 
@@ -501,17 +505,12 @@ private final class LaunchIntroView: UIView {
         let zoomDur = Tokens.LaunchIntro.zoomDuration * Motion.scale
 
         // Crisp double-beat heartbeat on the Track mark
-        let beat = CAKeyframeAnimation(keyPath: "transform.scale")
-        beat.values = Tokens.LaunchIntro.beatScales
-        beat.keyTimes = Tokens.LaunchIntro.beatKeyTimes
-        beat.timingFunctions = [
+        Motion.keyframes(markLayer, "transform.scale", values: Tokens.LaunchIntro.beatScales, keyTimes: Tokens.LaunchIntro.beatKeyTimes, duration: beatDur, timings: [
             Motion.caTiming,
             CAMediaTimingFunction(name: .easeInEaseOut),
             Motion.caTiming,
             CAMediaTimingFunction(name: .easeOut),
-        ]
-        beat.duration = beatDur
-        markLayer.add(beat, forKey: "heartbeat")
+        ])
 
         // 3D perspective zoom-out into the live app
         DispatchQueue.main.asyncAfter(deadline: .now() + beatDur + Tokens.LaunchIntro.pauseDuration * Motion.scale) { [weak self] in
@@ -521,22 +520,15 @@ private final class LaunchIntroView: UIView {
             markEnd = CATransform3DScale(markEnd, Tokens.LaunchIntro.zoomScale, Tokens.LaunchIntro.zoomScale, 1)
             markEnd = CATransform3DRotate(markEnd, Tokens.LaunchIntro.tiltRadians, 1, 0, 0)
 
-            let markAnim = CABasicAnimation(keyPath: "transform")
-            markAnim.fromValue = CATransform3DIdentity
-            markAnim.toValue = markEnd
-            markAnim.duration = zoomDur
-            markAnim.timingFunction = Motion.caTiming
-            markAnim.fillMode = .forwards
-            markAnim.isRemovedOnCompletion = false
-            self.markLayer.add(markAnim, forKey: "zoomOut")
-
-            let animator = UIViewPropertyAnimator(duration: zoomDur, timingParameters: Motion.timing)
-            animator.addAnimations { self.alpha = 0 }
-            animator.addCompletion { _ in
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            self.markLayer.transform = markEnd
+            CATransaction.commit()
+            Motion.tween(self.markLayer, "transform", from: NSValue(caTransform3D: CATransform3DIdentity), duration: zoomDur)
+            Motion.animate(zoomDur) { self.alpha = 0 } completion: {
                 self.removeFromSuperview()
                 onFinished()
             }
-            animator.startAnimation()
         }
     }
 }

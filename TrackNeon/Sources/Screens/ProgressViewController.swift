@@ -284,7 +284,7 @@ final class ProgressViewController: UIViewController {
                     subAttr.append(NSAttributedString(string: Format.dot, attributes: [.font: Tokens.Font.t14, .foregroundColor: Tokens.Color.muted]))
                     subAttr.append(NSAttributedString(string: "New best", attributes: [.font: Tokens.Font.t14, .foregroundColor: Tokens.Color.green]))
                 }
-                let row = ListRowButton(title: item.name, subtitle: " ", value: bestStr, valueColor: Tokens.Color.text, trailingIcon: Tokens.symbol("chevron.right", size: Tokens.IconSize.small))
+                let row = ListRowButton(title: item.name, subtitle: " ", value: bestStr, valueColor: Tokens.Color.text, trailingIcon: Tokens.rowArrow)
                 row.subtitleLabel.attributedText = subAttr
                 row.addAction(UIAction { [weak self] _ in
                     self?.navigationController?.pushViewController(LiftViewController(exerciseName: item.name), animated: true)
@@ -674,7 +674,7 @@ final class ProgressViewController: UIViewController {
 
     private func makeTappableTile(title: String, value: String, suffix: String?, onTap: @escaping () -> Void) -> UIView {
         let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
-        let btn = UIControl()
+        let btn = CardRowButton()
         btn.isAccessibilityElement = true
         btn.accessibilityTraits = .button
         btn.accessibilityLabel = title
@@ -685,7 +685,10 @@ final class ProgressViewController: UIViewController {
         let valLbl = UILabel(); valLbl.attributedText = attr
         let s = UIStackView(arrangedSubviews: [makeLabel(title, font: Tokens.Font.t14, color: Tokens.Color.muted), valLbl])
         s.axis = .vertical; s.spacing = Tokens.Space.s2; s.isUserInteractionEnabled = false; s.translatesAutoresizingMaskIntoConstraints = false
+        let chev = makeChevron()
+        chev.translatesAutoresizingMaskIntoConstraints = false
         btn.addSubview(s)
+        btn.addSubview(chev)
         card.addSubview(btn)
         NSLayoutConstraint.activate([
             btn.topAnchor.constraint(equalTo: card.topAnchor), btn.bottomAnchor.constraint(equalTo: card.bottomAnchor),
@@ -693,7 +696,9 @@ final class ProgressViewController: UIViewController {
             s.topAnchor.constraint(equalTo: btn.topAnchor, constant: Tokens.Space.s3),
             s.bottomAnchor.constraint(equalTo: btn.bottomAnchor, constant: -Tokens.Space.s3),
             s.leadingAnchor.constraint(equalTo: btn.leadingAnchor, constant: Tokens.Space.s3),
-            s.trailingAnchor.constraint(equalTo: btn.trailingAnchor, constant: -Tokens.Space.s3),
+            s.trailingAnchor.constraint(equalTo: chev.leadingAnchor, constant: -Tokens.Space.s2),
+            chev.trailingAnchor.constraint(equalTo: btn.trailingAnchor, constant: -Tokens.Space.s3),
+            chev.centerYAnchor.constraint(equalTo: btn.centerYAnchor),
         ])
         return card
     }
@@ -703,37 +708,28 @@ final class ProgressViewController: UIViewController {
         let kg: Double
         let last: Int64
         let record: Bool
-        let first: Double
-        let gained: Double
     }
 
     private func computeLifts(_ sessions: [Session]) -> [LiftSummary] {
         var map: [String: LiftSummary] = [:]
         let ordered = sessions.filter { $0.finishedAt != nil }.sorted { $0.finishedAt! < $1.finishedAt! }
         for s in ordered {
-            var perSession: [String: (name: String, kg: Double, top: Double)] = [:]
+            var perSession: [String: (name: String, kg: Double)] = [:]
             for ex in s.exercises {
-                let sets = ex.sets.filter { $0.done && TrainingEngine.validSet($0) }
-                if sets.isEmpty { continue }
-                let kg = sets.compactMap(\.kg).max() ?? 0
-                let top = sets.map(Sets.estimate).max() ?? 0
+                guard let kg = Sets.bestSet(ex.sets.filter(\.done), of: ex.name)?.kg else { continue }
                 let k = LiftDetection.shared.exerciseKey(ex.name)
-                if let existing = perSession[k] {
-                    perSession[k] = (ex.name, max(existing.kg, kg), max(existing.top, top))
-                } else {
-                    perSession[k] = (ex.name, kg, top)
-                }
+                let best = perSession[k].map { Sets.load($0.kg, of: ex.name) > Sets.load(kg, of: ex.name) ? $0.kg : kg } ?? kg
+                perSession[k] = (ex.name, best)
             }
             for (k, entry) in perSession {
                 let was = map[k]
-                let first = was?.first ?? entry.top
+                let load = Sets.load(entry.kg, of: entry.name)
+                let record = was.map { load > Sets.load($0.kg, of: entry.name) + 1e-3 } ?? false
                 map[k] = LiftSummary(
                     name: entry.name,
-                    kg: max(entry.kg, was?.kg ?? 0),
+                    kg: was == nil || record ? entry.kg : was!.kg,
                     last: s.finishedAt!,
-                    record: was != nil && entry.kg > was!.kg + 1e-3,
-                    first: first,
-                    gained: entry.top - first
+                    record: record
                 )
             }
         }

@@ -148,6 +148,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
         let editing = editingMode && !live
         let unit = data.settings.unit
         let lastSession = TrainingEngine.latestSplitSession(data.sessions, splitId: splitId)
+        let lastByLift = TrainingEngine.lastByLift(data.sessions, splitId: splitId)
 
         titleBar.setTitle(split.name, subtitle: "\(Format.plural(split.exercises.count, "exercise"))\(Format.dot)\(Format.plural(Sets.plannedCount(split.exercises), "set"))")
         moreBtn.isHidden = editing
@@ -161,20 +162,19 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
 
         if editing {
             nameProblem = nil
-            stack.addArrangedSubview(makeLabel("Split name", font: Tokens.Font.t14, color: Tokens.Color.muted))
+            let line = makeLabel("Split name", font: Tokens.Font.t14, color: Tokens.Color.muted)
+            stack.addArrangedSubview(line)
             stack.addArrangedSubview(spacer(Tokens.Space.s2))
             let field = SunkField(placeholder: "Split name")
             field.text = split.name
-            let errLbl = makeLabel(nameProblem ?? "", font: Tokens.Font.t14, color: Tokens.Color.red)
-            errLbl.isHidden = nameProblem == nil
-            field.addAction(UIAction { [weak self, weak field, weak errLbl] _ in
+            field.addAction(UIAction { [weak self, weak field, weak line] _ in
                 guard let self, field?.markedTextRange == nil, let text = field?.text else { return }
                 let clipped = String(text.prefix(Limits.name))
                 if field?.text != clipped { field?.text = clipped }
                 let prob = clipped.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : TrainingEngine.splitNameTaken(TrackStore.shared.state.splits, name: clipped, except: self.splitId)
                 self.nameProblem = prob
-                errLbl?.text = prob
-                errLbl?.isHidden = prob == nil
+                line?.showProblem(prob, else: "Split name")
+                field?.isInvalid = prob != nil
             }, for: .editingChanged)
             field.addAction(UIAction { [weak self, weak field] _ in
                 guard let self, let name = field?.text?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -182,9 +182,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                 self.updateSplit { var s = $0; s.name = name; return s }
             }, for: .editingDidEnd)
             stack.addArrangedSubview(field)
-            stack.addArrangedSubview(spacer(Tokens.Space.s2))
-            stack.addArrangedSubview(errLbl)
-            stack.addArrangedSubview(spacer(Tokens.Space.s4))
+            stack.addArrangedSubview(spacer(Tokens.Space.s6))
         }
 
         if split.exercises.isEmpty {
@@ -203,7 +201,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                 }
                 self.reorderController = rc
                 for ex in split.exercises {
-                    let top = topSetText(ex, last: lastSession, unit: unit)
+                    let top = topSetText(ex, last: lastByLift, unit: unit)
                     let detail = "\(Format.plural(Sets.setCount(ex.sets), "set"))\(Format.dot)\(top)"
                     let trash = ControlButton(icon: Tokens.symbol("trash", size: Tokens.IconSize.medium), flat: true, color: Tokens.Color.red)
                     trash.accessibilityLabel = "Remove \(ex.name)"
@@ -234,7 +232,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                         numLbl.centerYAnchor.constraint(equalTo: tile.centerYAnchor),
                     ])
 
-                    let top = topSetText(ex, last: lastSession, unit: unit)
+                    let top = topSetText(ex, last: lastByLift, unit: unit)
                     let sidesSuffix = Sets.usesSides(ex) ? "\(Format.dot)\(Sets.sidesMode(ex) == .left ? "L/R" : "R/L")" : ""
                     let titles = UIStackView(arrangedSubviews: [
                         makeLabel(ex.name, font: Tokens.Font.t16),
@@ -252,7 +250,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                         self?.confirmRemoveExercise(ex)
                     }, for: .touchUpInside)
 
-                    let topRow = UIStackView(arrangedSubviews: [tile, titles, trashBtn])
+                    let topRow = UIStackView(arrangedSubviews: [tile, titles])
                     topRow.axis = .horizontal
                     topRow.alignment = .center
                     topRow.spacing = Tokens.Space.s3
@@ -260,15 +258,11 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                     let headTap = UIControl()
                     headTap.translatesAutoresizingMaskIntoConstraints = false
                     topRow.isUserInteractionEnabled = false
-                    // Keep trashBtn tappable above headTap
                     let topWrap = UIView()
                     topWrap.translatesAutoresizingMaskIntoConstraints = false
                     topWrap.addSubview(headTap)
                     topWrap.addSubview(topRow)
                     topRow.translatesAutoresizingMaskIntoConstraints = false
-                    trashBtn.removeFromSuperview()
-                    topWrap.addSubview(trashBtn)
-                    trashBtn.translatesAutoresizingMaskIntoConstraints = false
                     NSLayoutConstraint.activate([
                         headTap.topAnchor.constraint(equalTo: topWrap.topAnchor),
                         headTap.bottomAnchor.constraint(equalTo: topWrap.bottomAnchor),
@@ -277,9 +271,6 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                         topRow.topAnchor.constraint(equalTo: topWrap.topAnchor),
                         topRow.bottomAnchor.constraint(equalTo: topWrap.bottomAnchor),
                         topRow.leadingAnchor.constraint(equalTo: topWrap.leadingAnchor),
-                        topRow.trailingAnchor.constraint(equalTo: trashBtn.leadingAnchor, constant: -Tokens.Space.s2),
-                        trashBtn.centerYAnchor.constraint(equalTo: topWrap.centerYAnchor),
-                        trashBtn.trailingAnchor.constraint(equalTo: topWrap.trailingAnchor),
                     ])
 
                     if !live {
@@ -295,9 +286,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                                 self.render()
                             }
                         }, for: .touchUpInside)
-                        exArmUpdaters[ex.id] = { [weak trashBtn] on in
-                            trashBtn?.isHidden = !on
-                        }
+                        exArmUpdaters[ex.id] = { [weak trashBtn] on in Motion.swap(nil, for: trashBtn, on: on) }
                         let handler = SwipeArmHandler(
                             view: card,
                             armed: { [weak self] in self?.armedExId == ex.id },
@@ -398,12 +387,18 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                     }
 
                     card.addSubview(cardStack)
+                    card.addSubview(trashBtn)
+                    trashBtn.translatesAutoresizingMaskIntoConstraints = false
                     NSLayoutConstraint.activate([
                         card.heightAnchor.constraint(greaterThanOrEqualToConstant: Tokens.Size.control + 2 * Tokens.Space.s3),
                         cardStack.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s3),
                         cardStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s3),
                         cardStack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s4),
                         cardStack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
+                        topRow.trailingAnchor.constraint(equalTo: trashBtn.leadingAnchor, constant: -Tokens.Space.s2),
+                        trashBtn.centerYAnchor.constraint(equalTo: topWrap.centerYAnchor),
+                        // On the same spot as the arrow at the end of other rows.
+                        trashBtn.centerXAnchor.constraint(equalTo: topWrap.trailingAnchor, constant: -Tokens.IconSize.small / 2),
                     ])
                     listStack.addArrangedSubview(card)
                 }
@@ -441,25 +436,37 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
             let right = makeLabel("\(Format.hoursMinutes(Metrics.sessionMinutes(last)))\n\(Format.total(Metrics.volume(last), unit: unit)) \(unit.rawValue)", font: Tokens.Font.t14Num, color: Tokens.Color.muted)
             right.textAlignment = .right
             right.setContentHuggingPriority(.required, for: .horizontal)
-            let row = UIStackView(arrangedSubviews: [left, right])
+            let row = UIStackView(arrangedSubviews: [left, right, makeChevron()])
             row.axis = .horizontal
             row.alignment = .center
             row.spacing = Tokens.Space.s3
+            row.isUserInteractionEnabled = false
             row.translatesAutoresizingMaskIntoConstraints = false
-            card.addSubview(row)
+            let btn = CardRowButton()
+            btn.isAccessibilityElement = true
+            btn.accessibilityTraits = .button
+            btn.accessibilityLabel = "Last time, \(Format.longDay(last.finishedAt!))"
+            btn.translatesAutoresizingMaskIntoConstraints = false
+            btn.addAction(UIAction { [weak self] _ in
+                self?.navigationController?.pushViewController(SessionViewController(sessionId: last.id, backLabel: "Back to split"), animated: true)
+            }, for: .touchUpInside)
+            btn.addSubview(row)
+            card.addSubview(btn)
             NSLayoutConstraint.activate([
-                row.topAnchor.constraint(equalTo: card.topAnchor, constant: Tokens.Space.s3),
-                row.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Tokens.Space.s3),
-                row.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Tokens.Space.s4),
-                row.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Tokens.Space.s4),
+                btn.topAnchor.constraint(equalTo: card.topAnchor), btn.bottomAnchor.constraint(equalTo: card.bottomAnchor),
+                btn.leadingAnchor.constraint(equalTo: card.leadingAnchor), btn.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+                row.topAnchor.constraint(equalTo: btn.topAnchor, constant: Tokens.Space.s3),
+                row.bottomAnchor.constraint(equalTo: btn.bottomAnchor, constant: -Tokens.Space.s3),
+                row.leadingAnchor.constraint(equalTo: btn.leadingAnchor, constant: Tokens.Space.s4),
+                row.trailingAnchor.constraint(equalTo: btn.trailingAnchor, constant: -Tokens.Space.s4),
             ])
             stack.addArrangedSubview(card)
         }
     }
 
-    private func topSetText(_ ex: Exercise, last: Session?, unit: WeightUnit) -> String {
-        let sets = last?.exercises.first(where: { $0.id == ex.id || LiftDetection.shared.exerciseKey($0.name) == LiftDetection.shared.exerciseKey(ex.name) })?.sets ?? []
-        guard let best = Sets.bestSet(sets) else { return "New" }
+    private func topSetText(_ ex: Exercise, last: [String: [Exercise]], unit: WeightUnit) -> String {
+        let sets = TrainingEngine.lastTime(of: ex, in: last)?.sets ?? []
+        guard let best = Sets.bestSet(sets, of: ex.name) else { return "New" }
         return Format.setText(kg: best.kg, reps: best.reps, unit: unit)
     }
 
@@ -535,15 +542,6 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
             }
         }, for: .touchUpInside)
         card.addRow(shareRow)
-
-        let copyRow = ListRowButton(title: "Copy split", subtitle: "Copy text to paste in New split", trailingIcon: Tokens.symbol("doc.on.doc", size: Tokens.IconSize.small))
-        copyRow.addAction(UIAction { [weak sheet] _ in
-            UIPasteboard.general.string = Backup.encodeSplit(split)
-            Haptics.tap()
-            sheet?.dismiss(animated: true)
-            ToastManager.shared.toast("Split copied.")
-        }, for: .touchUpInside)
-        card.addRow(copyRow)
 
         if !live {
             let delRow = ListRowButton(title: "Delete split", danger: true, trailingIcon: Tokens.symbol("trash", size: Tokens.IconSize.small))

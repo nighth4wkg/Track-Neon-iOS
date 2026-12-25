@@ -332,8 +332,7 @@ final class ExerciseCardView: UIView {
         setupNoteBtn.isHidden = trimmedNote.isEmpty
         moreBtn.accessibilityLabel = "\(ex.name) options"
         removeExBtn.accessibilityLabel = "Remove \(ex.name)"
-        moreBtn.isHidden = cfg.armedHeader
-        removeExBtn.isHidden = !cfg.armedHeader
+        Motion.swap(moreBtn, for: removeExBtn, on: cfg.armedHeader)
         colHeader.setUnit(cfg.unit)
 
         // ONLY build/update set rows when this card is expanded (keeps Start/Continue workout instant!)
@@ -461,7 +460,7 @@ final class ExerciseCardView: UIView {
                 isNext: isNext,
                 unit: cfg.unit,
                 autoLog: cfg.autoLog,
-                prKg: cfg.prKg,
+                prKg: cfg.prKg.flatMap { Sets.load(set.kg, of: cfg.exercise.name) > Sets.load($0, of: cfg.exercise.name) + 1e-3 ? $0 : nil },
                 hint: hint,
                 lastText: lastText,
                 lastObj: lastObj,
@@ -515,6 +514,7 @@ final class SetRowView: UIStackView {
     private var currentHint: SuggestedSets.Target?
     private var currentLastObj: TrainingSet?
     private var currentAutoLog = false
+    private var currentUnit: WeightUnit = .kg
     private var isArmed = false
     private var rirTyped = false
     private var callbacks: ExerciseCardView.Callbacks?
@@ -602,6 +602,8 @@ final class SetRowView: UIStackView {
             self.callbacks?.onEditSet(set, self.readInput(fillHint: auto), auto, self.currentHint)
         }, for: .editingDidEnd)
 
+        NotificationCenter.default.addObserver(self, selector: #selector(keepTyping), name: .trackKeepTyping, object: nil)
+
         let toggleAction = UIAction { [weak self] _ in
             guard let self, let set = self.currentSet else { return }
             self.rirTyped = false
@@ -632,6 +634,15 @@ final class SetRowView: UIStackView {
 
     func focusWeight() {
         kgField.becomeFirstResponder()
+    }
+
+    /// Only saves: ending the edit here could tick the set by itself.
+    @objc private func keepTyping() {
+        guard kgField.isFirstResponder || repsField.isFirstResponder || rirField.isFirstResponder, let set = currentSet else { return }
+        let typed = readInput(fillHint: false)
+        // A box emptied to type a new number must not cost a ticked set its tick.
+        if set.done && !TrainingEngine.parseSetInput(set, input: typed, unit: currentUnit).done { return }
+        callbacks?.onEditSet(set, typed, false, currentHint)
     }
 
     func wireKeyboardNext(nextRow: SetRowView?) {
@@ -668,6 +679,7 @@ final class SetRowView: UIStackView {
         self.currentHint = hint
         self.currentLastObj = lastObj
         self.currentAutoLog = autoLog
+        self.currentUnit = unit
         self.isArmed = armed
         self.callbacks = callbacks
 
@@ -703,7 +715,7 @@ final class SetRowView: UIStackView {
         }
         rirField.accessibilityLabel = "Reps in reserve, set \(label)"
 
-        deleteBtn.isHidden = !armed
+        Motion.swap(nil, for: deleteBtn, on: armed)
         doneBtn.isHidden = armed || !set.done
         undoneBtn.isHidden = armed || set.done
         deleteBtn.accessibilityLabel = "Delete set \(label)"
@@ -713,12 +725,12 @@ final class SetRowView: UIStackView {
             Motion.popIn(doneBtn)
         }
 
-        if set.done, let kg = set.kg, let pr = prKg, kg > pr + 1e-3 {
+        if set.done, let kg = set.kg, let pr = prKg {
             let wasHidden = prRow.isHidden
             prDetailLabel.text = "\(Format.displayWeight(kg, unit: unit)) \(unit.rawValue) beats \(Format.displayWeight(pr, unit: unit)) \(unit.rawValue)"
             prRow.isHidden = false
             if justCompleted && wasHidden, let host = window {
-                BadgeLabel.burstConfetti(from: prRow, in: host)
+                Motion.confetti(from: prRow, in: host)
             }
         } else {
             prRow.isHidden = true
