@@ -433,9 +433,7 @@ final class ProgressViewController: UIViewController {
             chartRow.addArrangedSubview(col)
         }
 
-        cStack.addArrangedSubview(makeLabel("Your progress starts here", font: Tokens.Font.t20))
-        cStack.addArrangedSubview(spacer(Tokens.Space.s1))
-        cStack.addArrangedSubview(makeLabel("Finish a workout to fill in your first bar.", font: Tokens.Font.t14, color: Tokens.Color.muted))
+        cStack.addArrangedSubview(makeLabel("Finish your first workout", font: Tokens.Font.t20))
         cStack.addArrangedSubview(spacer(Tokens.Space.s4))
         cStack.addArrangedSubview(chartRow)
         cStack.addArrangedSubview(HairlineView())

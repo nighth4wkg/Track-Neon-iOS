@@ -47,21 +47,17 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
     init(onCreated: @escaping (Split) -> Void) {
         self.onCreated = onCreated
         self.tabSeg = SegControl(options: ["New", "Paste", "AI"], selected: Tab.new.rawValue)
-        super.init(title: "Add split", subtitle: Self.subtitle(for: .new))
+        super.init(title: "Add split")
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
-    private static func subtitle(for tab: Tab) -> String {
-        switch tab {
-        case .new: return "Make your own split"
-        case .paste: return "Paste a shared Track split"
-        case .ai: return "Scan a workout photo or screenshot"
-        }
-    }
-
     override func viewDidLoad() {
         super.viewDidLoad()
+        // Room for the line that says what is wrong, so nothing under the title moves when it shows.
+        subtitleLabel.superview?.heightAnchor.constraint(
+            greaterThanOrEqualToConstant: Tokens.Font.t20.lineHeight + Tokens.Space.tight + Tokens.Font.t14.lineHeight
+        ).isActive = true
         pinnedContainer.addArrangedSubview(spacer(0))
         pinnedContainer.addArrangedSubview(tabSeg)
         tabSeg.onChange = { [weak self] _ in
@@ -89,7 +85,6 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
         let tab = activeTab
         let reviewingAi = tab == .ai && draft != nil
         titleLabel.text = reviewingAi ? "Review your split" : "Add split"
-        subtitleLabel.isHidden = reviewingAi
         showProblem(nil)
         tabSeg.isHidden = reviewingAi
 
@@ -110,7 +105,8 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
     }
 
     private func showProblem(_ problem: String?) {
-        subtitleLabel.showProblem(problem, else: Self.subtitle(for: activeTab))
+        subtitleLabel.showProblem(problem, else: nil)
+        subtitleLabel.isHidden = problem == nil
     }
 
     // MARK: - New Tab

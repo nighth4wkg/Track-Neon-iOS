@@ -113,8 +113,6 @@ final class RankViewController: UIViewController {
         ])
         return makeCard([
             makeLabel("Every muscle gets a rank", font: Tokens.Font.t20),
-            spacer(Tokens.Space.s1),
-            makeLabel("Muscles light up as you get stronger.", font: Tokens.Font.t14, color: Tokens.Color.muted),
             spacer(Tokens.Space.s4),
             bodyHost,
             spacer(Tokens.Space.s4),

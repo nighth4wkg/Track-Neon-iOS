@@ -104,7 +104,7 @@ final class LiftViewController: UIViewController, UIScrollViewDelegate {
 
         if entries.isEmpty {
             detailsHost.addArrangedSubview(spacer(Tokens.Space.s4))
-            detailsHost.addArrangedSubview(makeLabel("Log this exercise in a workout to see its progress.", font: Tokens.Font.t14, color: Tokens.Color.muted))
+            detailsHost.addArrangedSubview(makeLabel("Not logged yet", font: Tokens.Font.t14, color: Tokens.Color.muted))
             return
         }
 

@@ -533,7 +533,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
             card.addRow(editRow)
         }
 
-        let shareRow = ListRowButton(title: "Share split", subtitle: "Send text to paste in New split", trailingIcon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small))
+        let shareRow = ListRowButton(title: "Share split", trailingIcon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small))
         shareRow.addAction(UIAction { [weak self, weak sheet] _ in
             let text = Backup.encodeSplit(split)
             sheet?.dismissQuickly {

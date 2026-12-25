@@ -644,7 +644,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         repRow.addAction(UIAction { [weak self, weak sheet] _ in
             sheet?.turnInto {
                 guard let self else { return }
-                presentAsk(from: self, title: "Replace everything?", message: "Your current splits and workouts will be replaced by this backup.", action: "Replace", danger: true) { [weak self] yes in
+                presentAsk(from: self, title: "Replace everything?", message: "Your splits and workouts here will be deleted.", action: "Replace", danger: true) { [weak self] yes in
                     guard yes else { return }
                     self?.applyRestore(backup: backup, add: false)
                 }

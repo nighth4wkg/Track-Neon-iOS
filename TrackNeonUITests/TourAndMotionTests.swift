@@ -688,7 +688,7 @@ final class TourAndMotionTests: XCTestCase {
         tap(app.buttons["History"])
         snap("63-empty-history")
         tap(app.buttons["Progress"])
-        XCTAssertTrue(app.staticTexts["Your progress starts here"].exists, "A new user's Progress shows the first chart")
+        XCTAssertTrue(app.staticTexts["Finish your first workout"].exists, "A new user's Progress shows the first chart")
         XCTAssertTrue(app.staticTexts["First badges"].exists, "A new user's Progress shows the first badges")
         XCTAssertTrue(app.buttons["Next badge, First Step"].exists, "The first badge to earn is marked Next")
         tap(app.buttons["Next badge, First Step"])
