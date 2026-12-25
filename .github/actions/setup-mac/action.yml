@@ -1,21 +1,31 @@
 name: Set up the Mac
-description: Newest Xcode, and the Xcode project made from project.yml
+description: Newest Xcode, the iPhone 16 simulator's id in SIM, and the Xcode project made from project.yml
 runs:
   using: composite
   steps:
-    - name: Select newest Xcode & show environment
+    - name: Select newest Xcode & find the simulator
       shell: bash
       run: |
-        ls -d /Applications/Xcode*.app
         NEWEST=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
         sudo xcode-select -s "$NEWEST/Contents/Developer"
         xcodebuild -version
-        xcrun simctl list devices available | grep -E "iPhone 16|iPhone" | head -20
+        DEVICES=$(xcrun simctl list devices available)
+        echo "$DEVICES"
+        SIM=$(echo "$DEVICES" | grep "iPhone 16 (" | tail -1 | sed -E 's/.*\(([0-9A-F-]+)\).*/\1/')
+        if [ -z "$SIM" ]; then
+          echo "::error::This Mac has no iPhone 16 simulator"
+          exit 1
+        fi
+        echo "SIM=$SIM" >> "$GITHUB_ENV"
 
-    - name: Install XcodeGen
+    # The ready-made release: Homebrew has none for Intel Macs and compiles it for 5 to 8 minutes.
+    - name: Install XcodeGen & generate the Xcode project
       shell: bash
-      run: brew install xcodegen
-
-    - name: Generate Xcode project
-      shell: bash
-      run: xcodegen generate
+      env:
+        VERSION: 2.49.1
+        SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
+      run: |
+        curl -fsSL --retry 3 -o "$RUNNER_TEMP/xcodegen.zip" "https://github.com/yonaskolb/XcodeGen/releases/download/$VERSION/xcodegen.zip"
+        echo "$SHA256  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c
+        unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+        "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
