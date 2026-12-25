@@ -597,7 +597,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertEqual(seeHistoryBtn.currentStyle, .primary, "See History must return to primary green when cleared")
 
         // Default makeBodyweightForm (Rank & Settings) uses the same disabled primary Save look
-        let defaultForm = RankViewController.makeBodyweightForm(onDone: nil)
+        let defaultForm = RankViewController.makeBodyweightForm(line: UILabel(), onDone: nil)
         let defaultSave = try XCTUnwrap(findAll(PillButton.self, in: defaultForm).first { $0.title == "Save" })
         XCTAssertEqual(defaultSave.currentStyle, .primary, "Rank/Settings bodyweight form must keep primary Save style")
         XCTAssertFalse(defaultSave.isEnabled)
@@ -674,38 +674,42 @@ final class PropertyAndInvariantTests: XCTestCase {
             return out
         }
 
-        let form = RankViewController.makeBodyweightForm(onDone: nil)
+        let line = UILabel()
+        let form = RankViewController.makeBodyweightForm(line: line, onDone: nil)
         let field = try XCTUnwrap(findAll(SunkField.self, in: form).first)
-        let errLbl = try XCTUnwrap(findAll(UILabel.self, in: form).first { ($0.text ?? "").contains("Enter ") })
+        func isRed() -> Bool {
+            XCTAssertEqual(field.isInvalid, line.textColor == Tokens.Color.red, "The box and its line turn red together")
+            return field.isInvalid
+        }
         let saveBtn = try XCTUnwrap(findAll(PillButton.self, in: form).first { $0.title == "Save" })
 
         // Typing "7" (on the way to "76"): no error while typing, Save stays disabled
         field.text = "7"
         field.sendActions(for: .editingChanged)
-        XCTAssertTrue(errLbl.isHidden, "Too-low weight '7' must not flash an error while typing")
+        XCTAssertFalse(isRed(), "Too-low weight '7' must not flash an error while typing")
         XCTAssertFalse(saveBtn.isEnabled, "Save must stay disabled for '7'")
 
         // Losing focus with "7": error now appears
         field.sendActions(for: .editingDidEnd)
-        XCTAssertFalse(errLbl.isHidden, "Too-low weight '7' must show error after losing focus")
+        XCTAssertTrue(isRed(), "Too-low weight '7' must show error after losing focus")
         XCTAssertFalse(saveBtn.isEnabled)
 
         // Too high shows at once while typing
         field.text = "999"
         field.sendActions(for: .editingChanged)
-        XCTAssertFalse(errLbl.isHidden, "Too-high weight must show error immediately while typing")
+        XCTAssertTrue(isRed(), "Too-high weight must show error immediately while typing")
         XCTAssertFalse(saveBtn.isEnabled)
 
         // Non-number shows at once while typing
         field.text = "abc"
         field.sendActions(for: .editingChanged)
-        XCTAssertFalse(errLbl.isHidden, "Non-numeric input must show error immediately while typing")
+        XCTAssertTrue(isRed(), "Non-numeric input must show error immediately while typing")
         XCTAssertFalse(saveBtn.isEnabled)
 
         // Valid weight clears error and enables Save
         field.text = "76"
         field.sendActions(for: .editingChanged)
-        XCTAssertTrue(errLbl.isHidden, "Valid weight '76' must hide error")
+        XCTAssertFalse(isRed(), "Valid weight '76' must hide error")
         XCTAssertTrue(saveBtn.isEnabled, "Valid weight '76' must enable Save")
     }
 
@@ -1345,6 +1349,66 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(cached).hasSuffix(" rank"))
         XCTAssertLessThan(cachedBest, 5.0, "Cached midSetCallout with 500 workouts must stay under 5ms (got \(cachedBest)ms)")
         XCTAssertLessThan(cachedBest, uncachedBest / 3.0, "Cached lookup must be at least 3x faster than uncached scan (cached=\(cachedBest)ms uncached=\(uncachedBest)ms)")
+    }
+
+    // MARK: - Leaving the app while typing
+    @MainActor
+    func testLeavingTheAppKeepsWhatIsBeingTyped() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        func leave() { NotificationCenter.default.post(name: .trackKeepTyping, object: nil) }
+
+        // A weight typed into an open set is saved; the set isn't ticked and the keyboard stays
+        let exercise = Exercise(id: "kt", name: "Bench Press", sets: [
+            TrainingSet(id: "kt1", kg: nil, reps: nil, rir: nil, done: false),
+            TrainingSet(id: "kt2", kg: 80, reps: 8, rir: 1, done: true),
+        ])
+        let (win, wvc) = mountWorkoutInRealWindow(Session(id: "s_kt", splitId: "sp", name: "Push", exercises: [exercise], startedAt: nowMs()))
+        defer { win.isHidden = true }
+        wvc.openedId = exercise.id
+        wvc.render(animated: false)
+        func set(_ i: Int) throws -> TrainingSet { try XCTUnwrap(TrackStore.shared.state.active?.exercises[0].sets[i]) }
+        let open = try XCTUnwrap(wvc.cardsById[exercise.id]?.setRowViews["kt1"])
+        XCTAssertTrue(open.kgField.becomeFirstResponder())
+        open.kgField.text = "82.5"
+        leave()
+        XCTAssertEqual(try set(0).kg, 82.5)
+        XCTAssertFalse(try set(0).done, "Leaving the app must not tick a set")
+        XCTAssertTrue(open.kgField.isFirstResponder, "The keyboard stays for when the app comes back")
+
+        // A ticked set whose box is empty for a moment keeps its tick and its numbers
+        let ticked = try XCTUnwrap(wvc.cardsById[exercise.id]?.setRowViews["kt2"])
+        XCTAssertTrue(ticked.repsField.becomeFirstResponder())
+        ticked.repsField.text = ""
+        leave()
+        XCTAssertTrue(try set(1).done)
+        XCTAssertEqual(try set(1).reps, 8)
+        ticked.repsField.text = "9"
+        leave()
+        XCTAssertEqual(try set(1).reps, 9)
+        XCTAssertTrue(try set(1).done)
+    }
+
+    @MainActor
+    func testLeavingTheAppKeepsTheWorkoutNoteBeingTyped() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        let now = nowMs()
+        var st = Training.initial
+        st.sessions = [Session(id: "s_note", splitId: "sp", name: "Push", exercises: [
+            Exercise(name: "Bench Press", sets: [TrainingSet(kg: 80, reps: 8, rir: 1, done: true)]),
+        ], startedAt: now - 3_600_000, finishedAt: now)]
+        TrackStore.shared.commit { _ in st }
+        let page = SessionViewController(sessionId: "s_note")
+        let win = realWindow(page, width: 393)
+        defer { win.isHidden = true }
+
+        let note = try XCTUnwrap(subviews(UITextView.self, in: page.view).first)
+        XCTAssertTrue(note.becomeFirstResponder())
+        note.text = "Felt strong"
+        NotificationCenter.default.post(name: .trackKeepTyping, object: nil)
+        XCTAssertEqual(TrackStore.shared.state.sessions.first?.notes, "Felt strong")
+        XCTAssertTrue(note.isFirstResponder && note.window != nil, "The page must not be drawn again under the keyboard")
     }
 
     // MARK: - New user pages and Edit workout errors

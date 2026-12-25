@@ -514,6 +514,7 @@ final class SetRowView: UIStackView {
     private var currentHint: SuggestedSets.Target?
     private var currentLastObj: TrainingSet?
     private var currentAutoLog = false
+    private var currentUnit: WeightUnit = .kg
     private var isArmed = false
     private var rirTyped = false
     private var callbacks: ExerciseCardView.Callbacks?
@@ -638,7 +639,10 @@ final class SetRowView: UIStackView {
     /// Only saves: ending the edit here could tick the set by itself.
     @objc private func keepTyping() {
         guard kgField.isFirstResponder || repsField.isFirstResponder || rirField.isFirstResponder, let set = currentSet else { return }
-        callbacks?.onEditSet(set, readInput(fillHint: false), false, currentHint)
+        let typed = readInput(fillHint: false)
+        // A box emptied to type a new number must not cost a ticked set its tick.
+        if set.done && !TrainingEngine.parseSetInput(set, input: typed, unit: currentUnit).done { return }
+        callbacks?.onEditSet(set, typed, false, currentHint)
     }
 
     func wireKeyboardNext(nextRow: SetRowView?) {
@@ -675,6 +679,7 @@ final class SetRowView: UIStackView {
         self.currentHint = hint
         self.currentLastObj = lastObj
         self.currentAutoLog = autoLog
+        self.currentUnit = unit
         self.isArmed = armed
         self.callbacks = callbacks
 
