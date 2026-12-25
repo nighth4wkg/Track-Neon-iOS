@@ -218,14 +218,12 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
                 }
             } else if !MuscleRanks.compute(state.sessions, bodyweightKg: Limits.bodyweightMin, choices: choices).filter({ $0.best != nil }).isEmpty {
                 let bwCard = GradientSurfaceView(kind: .float, radius: Tokens.Radius.card)
-                let hint = "Add your bodyweight to see where your imported lifts rank."
-                let line = makeLabel(hint, font: Tokens.Font.t14, color: Tokens.Color.muted)
+                let line = makeLabel(RankViewController.bodyweightRange, font: Tokens.Font.t14, color: Tokens.Color.muted)
                 let bwStack = UIStackView(arrangedSubviews: [
                     makeLabel("Unlock your ranks", font: Tokens.Font.t16),
                     line,
                     RankViewController.makeBodyweightForm(
                         line: line,
-                        hint: hint,
                         onValidChange: { [weak seeHistoryBtn] valid in
                             seeHistoryBtn?.setStyle(valid ? .secondary : .primary)
                         },

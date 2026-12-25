@@ -1144,12 +1144,13 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             let groupDone = group.allSatisfy(\.done)
             let hasNextBlank = ex.sets.enumerated().contains(where: { $0.offset > at && !$0.element.done && $0.element.kg == nil })
 
-            if groupDone && hasNextBlank {
+            // No weight on it, none to add or take off.
+            if groupDone && hasNextBlank && (isSet.kg ?? 0) > 0 {
                 let minRir = group.map { $0.rir ?? SuggestedSets.aim }.min() ?? SuggestedSets.aim
                 let minReps = group.map { $0.reps ?? 0 }.min() ?? 0
                 if after.settings.adapt == true && minRir <= SuggestedSets.hard && minReps < repGoal {
                     ToastManager.shared.toast("Back-off: \(assisted ? "+" : "−")\(stepStr) next set.")
-                } else if minReps >= repGoal && (isSet.kg ?? 0) > 0 {
+                } else if minReps >= repGoal {
                     ToastManager.shared.toast("Hit \(repGoal) reps: \(assisted ? "−" : "+")\(stepStr) next set.")
                 }
             }

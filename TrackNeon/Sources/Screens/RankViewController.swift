@@ -406,7 +406,6 @@ final class RankViewController: UIViewController {
     /// `line` is the grey text over the box: it turns red for a weight out of range.
     static func makeBodyweightForm(
         line: UILabel,
-        hint: String = bodyweightRange,
         onValidChange: ((Bool) -> Void)? = nil,
         onDone: (() -> Void)?
     ) -> UIView {
@@ -426,7 +425,7 @@ final class RankViewController: UIViewController {
         saveBtn.isEnabled = initial.valid
 
         let show = { [weak line, weak field] (wrong: Bool) in
-            line?.showProblem(wrong ? bodyweightRange : nil, else: hint)
+            line?.showProblem(wrong ? bodyweightRange : nil, else: bodyweightRange)
             field?.isInvalid = wrong
         }
 
