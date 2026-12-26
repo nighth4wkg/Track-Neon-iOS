@@ -620,6 +620,8 @@ final class TourAndMotionTests: XCTestCase {
         // 1. The arrange arrows into the tick
         tap(app.buttons["Arrange splits"])
         tap(app.buttons["Done arranging splits"])
+        app.buttons["Arrange splits"].doubleTap()
+        XCTAssertTrue(app.buttons["Arrange splits"].waitForExistence(timeout: patience), "Two fast taps end where they began")
 
         // 2. Home's card into the workout page: back button, then a swipe back
         tap(app.buttons["Start workout"].firstMatch)
