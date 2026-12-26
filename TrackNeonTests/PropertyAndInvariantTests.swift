@@ -1862,6 +1862,7 @@ final class PropertyAndInvariantTests: XCTestCase {
             }
 
             let undo = try XCTUnwrap(message.compactMap { $0 as? UIButton }.last { $0.currentTitle == "Undo" })
+            XCTAssertGreaterThanOrEqual(undo.bounds.width.rounded(.up), undo.intrinsicContentSize.width.rounded(.down), "A long message must not squash Undo")
             undo.sendActions(for: .touchUpInside)
             let back = TrackStore.shared.state
             XCTAssertEqual(back.active?.id, "s_lo", "Undo brings the workout back")

@@ -447,7 +447,7 @@ final class TourAndMotionTests: XCTestCase {
         snap("finish-split-updated")
     }
 
-    /// The message is gone before a Mac can look (6 s, the first look takes 13 or more): the film has it, and a unit test taps its Undo.
+    /// The message can't be seen here: without the intro its 6 s run out before Home is drawn. A unit test pictures it and taps its Undo.
     func testAWorkoutLeftOpenIsInHistoryShot() throws {
         continueAfterFailure = false
         let app = launchDemo("left-open")

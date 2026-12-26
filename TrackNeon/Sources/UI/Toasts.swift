@@ -294,6 +294,7 @@ private final class ToastPillView: GradientSurfaceView {
         label.font = Tokens.Font.t14Strong
         label.textColor = Tokens.Color.text
         label.numberOfLines = 0
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal) // a long message wraps; Undo keeps its size
 
         switch kind {
         case .done(let msg):
