@@ -526,7 +526,7 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
         picker.dismiss(animated: true)
         guard let item = results.first?.itemProvider else { return }
         guard item.canLoadObject(ofClass: UIImage.self) else {
-            aiError = "That photo format isn\u{2019}t supported. Try another picture."
+            aiError = "That photo format isn\u{2019}t supported."
             renderAiTab()
             return
         }
@@ -553,12 +553,12 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
     ) {
         item.loadObject(ofClass: UIImage.self) { obj, err in
             guard let rawImg = obj as? UIImage else {
-                completion(.failure(err ?? TrackError.message("Couldn’t load that photo. Try another picture.")))
+                completion(.failure(err ?? TrackError.message("Couldn’t load that photo.")))
                 return
             }
             let img = downscale(rawImg, maxEdge: 2048)
             guard let data = img.jpegData(compressionQuality: 0.85) else {
-                completion(.failure(TrackError.message("Couldn’t prepare that photo. Try another picture.")))
+                completion(.failure(TrackError.message("Couldn’t prepare that photo.")))
                 return
             }
             completion(.success((img, data)))

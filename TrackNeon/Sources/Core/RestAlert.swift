@@ -12,7 +12,7 @@ enum WorkoutAlert {
         guard seconds > 0 else { return }
         let content = UNMutableNotificationContent()
         content.title = "Still training?"
-        content.body = "\(active.name) is still open. If you’ve stopped, Track saves your logged sets."
+        content.body = "\(active.name) is still open."
         content.sound = .default
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false)
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
@@ -59,7 +59,6 @@ enum RestAlert {
         let seconds = max(1, Double(untilMs) / 1000.0 - Date().timeIntervalSince1970)
         let content = UNMutableNotificationContent()
         content.title = "Rest’s up"
-        content.body = "Time for your next set."
         content.sound = .default
         content.interruptionLevel = .timeSensitive
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false)

@@ -176,7 +176,7 @@ enum TrainingEngine {
 
     static func startSession(_ state: Training, split: Split, now: Int64 = nowMs(), carryOverProvided: Bool = false) throws -> Training {
         if state.active != nil { throw TrackError.message("Finish or discard your workout first.") }
-        if split.exercises.isEmpty { throw TrackError.message("Add at least one exercise before starting.") }
+        if split.exercises.isEmpty { throw TrackError.message("Add an exercise first.") }
 
         let lifts = lastByLift(state.sessions, splitId: split.id)
         let slots = state.splits.first { $0.id == split.id }?.exercises ?? []
@@ -262,7 +262,7 @@ enum TrainingEngine {
 
     static func finishSession(_ state: Training, now: Int64 = nowMs()) throws -> Training {
         guard let active = state.active else { throw TrackError.message("No active workout.") }
-        if Sets.loggedCount(active.exercises) == 0 { throw TrackError.message("Mark at least one set done to save this workout.") }
+        if Sets.loggedCount(active.exercises) == 0 { throw TrackError.message("Mark at least one set done first.") }
 
         let end = active.lastLoggedAt.flatMap { now - $0 >= idleMs ? $0 : nil } ?? now
         let finishedAt = max(end, active.startedAt)

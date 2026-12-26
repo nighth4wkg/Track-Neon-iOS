@@ -136,7 +136,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let data = TrackStore.shared.state
         guard let split = data.splits.first(where: { $0.id == splitId }) else {
-            titleBar.setTitle("Split", subtitle: "This split no longer exists.")
+            titleBar.setTitle("Split", subtitle: "This split was deleted.")
             moreBtn.isHidden = true
             doneBtn.isHidden = true
             dockBtn.isHidden = true
@@ -186,7 +186,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
         }
 
         if split.exercises.isEmpty {
-            stack.addArrangedSubview(makeLabel("No exercises yet. Add the first one.", font: Tokens.Font.t14, color: Tokens.Color.muted))
+            stack.addArrangedSubview(makeLabel("No exercises yet", font: Tokens.Font.t14, color: Tokens.Color.muted))
         } else {
             let listStack = UIStackView()
             listStack.axis = .vertical
@@ -498,7 +498,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
     }
 
     private func confirmRemoveExercise(_ ex: Exercise) {
-        presentAsk(from: self, title: "Remove \(ex.name)?", message: "Past workouts keep it.", action: "Remove", danger: true) { [weak self] yes in
+        presentAsk(from: self, title: "Remove \(ex.name)?", message: "Past workouts stay.", action: "Remove", danger: true) { [weak self] yes in
             guard let self, yes,
                   let split = TrackStore.shared.state.splits.first(where: { $0.id == self.splitId }),
                   let idx = split.exercises.firstIndex(where: { $0.id == ex.id }) else { return }

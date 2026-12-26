@@ -825,7 +825,7 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
         }
         if edited.allSatisfy({ $0.sets.isEmpty }) {
             Haptics.alert()
-            ToastManager.shared.error("Keep at least one set, or delete the workout instead.")
+            ToastManager.shared.error("Keep at least one set.")
             return
         }
         if edited == original {

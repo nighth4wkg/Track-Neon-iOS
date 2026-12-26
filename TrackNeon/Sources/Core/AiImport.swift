@@ -57,20 +57,20 @@ enum AiImport {
 
         let (data, response) = try await URLSession.shared.data(for: req)
         guard let http = response as? HTTPURLResponse else {
-            throw TrackError.message("Couldn’t connect to Gemini. Check your connection and try again.")
+            throw TrackError.message("Couldn’t reach Gemini. Check your connection.")
         }
         if !(200...299).contains(http.statusCode) {
             let reason = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])
                 .flatMap { ($0["error"] as? [String: Any])?["message"] as? String }
             if http.statusCode == 429 { throw TrackError.message("Gemini quota reached. Try again later.") }
             if http.statusCode == 400 || http.statusCode == 403 {
-                throw TrackError.message(reason.map { "Gemini couldn’t accept this request: \($0)" } ?? "Gemini couldn’t accept this request. Check your API key and image.")
+                throw TrackError.message(reason.map { "Gemini couldn’t accept this request: \($0)" } ?? "Check your Gemini key and picture.")
             }
-            throw TrackError.message("Gemini is unavailable. Please try again later.")
+            throw TrackError.message("Gemini is unavailable. Try again later.")
         }
 
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw TrackError.message("Gemini returned an unreadable result. Please try again.")
+            throw TrackError.message("Couldn’t read Gemini’s answer. Try again.")
         }
         let candidates = json["candidates"] as? [[String: Any]]
         let stop = candidates?.first?["finishReason"] as? String ?? ""
@@ -86,11 +86,11 @@ enum AiImport {
         guard !text.isEmpty,
               let innerData = text.data(using: .utf8),
               let innerObj = try? JSONSerialization.jsonObject(with: innerData) else {
-            throw TrackError.message("No workout was found. Try a clearer picture.")
+            throw TrackError.message("No workout found. Try a clearer picture.")
         }
         let repaired = repairAiWorkout(innerObj, defaultUnit: unit)
         if repaired.exercises.isEmpty {
-            throw TrackError.message("No exercises found. Try a clearer workout picture.")
+            throw TrackError.message("No exercises found. Try a clearer picture.")
         }
         return repaired
     }

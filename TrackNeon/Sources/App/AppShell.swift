@@ -140,7 +140,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             n.splits = s.splits
             return n
         }
-        ToastManager.shared.offerUndo("\(left.name) was left open, so it’s saved.") {
+        ToastManager.shared.offerUndo("Workout saved.") {
             guard store.state.active == nil else { return false }
             store.commit { s in
                 var n = s

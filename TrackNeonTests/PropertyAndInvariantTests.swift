@@ -1842,7 +1842,7 @@ final class PropertyAndInvariantTests: XCTestCase {
             let message = subviews(UIView.self, in: toast) // held here, so a frozen Mac can't take Undo away
             settle(win)
 
-            XCTAssertTrue(message.contains { ($0 as? UILabel)?.text == "Push was left open, so it’s saved." })
+            XCTAssertTrue(message.contains { ($0 as? UILabel)?.text == "Workout saved." })
             XCTAssertFalse(subviews(UILabel.self, in: toast).contains { $0.text == "No active workout." }, "It is saved once")
             XCTAssertNil(nav.presentedViewController)
             XCTAssertTrue(nav.topViewController is RootTabController, "The workout page closes")

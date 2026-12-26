@@ -247,7 +247,7 @@ final class HistoryViewController: UIViewController {
             self.listHost.addArrangedSubview(spacer(Tokens.Space.s3))
 
             if results.isEmpty {
-                let emptyText = data.sessions.isEmpty ? "No workouts yet" : "No workouts match. Try another name or date."
+                let emptyText = data.sessions.isEmpty ? "No workouts yet" : "No matching workouts."
                 self.listHost.addArrangedSubview(makeLabel(emptyText, font: Tokens.Font.t14, color: Tokens.Color.muted))
             } else {
                 let list = UIStackView(); list.axis = .vertical; list.spacing = Tokens.Space.s3

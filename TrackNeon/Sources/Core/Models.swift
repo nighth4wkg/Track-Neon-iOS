@@ -294,7 +294,7 @@ func validateTraining(_ state: Training) throws {
         var exIds = Set<String>()
         for ex in exercises {
             guard !ex.id.isEmpty, exIds.insert(ex.id).inserted else {
-                throw TrackError.message("Exercise identifiers must be unique.")
+                throw TrackError.message("This backup is damaged.")
             }
             let name = ex.name.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !name.isEmpty, ex.name.count <= Limits.name else {
@@ -303,7 +303,7 @@ func validateTraining(_ state: Training) throws {
             var setIds = Set<String>()
             for set in ex.sets {
                 guard !set.id.isEmpty, setIds.insert(set.id).inserted else {
-                    throw TrackError.message("Set identifiers must be unique.")
+                    throw TrackError.message("This backup is damaged.")
                 }
                 if let kg = set.kg, !kg.isFinite || kg < 0 || kg > Limits.kg {
                     throw TrackError.message("Set weight is out of range.")
@@ -319,7 +319,7 @@ func validateTraining(_ state: Training) throws {
     }
 
     let splitIds = Set(state.splits.map(\.id))
-    guard splitIds.count == state.splits.count else { throw TrackError.message("Split identifiers must be unique.") }
+    guard splitIds.count == state.splits.count else { throw TrackError.message("This backup is damaged.") }
     for sp in state.splits {
         let name = sp.name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, sp.name.count <= Limits.name else { throw TrackError.message("Split name is invalid.") }
@@ -331,11 +331,11 @@ func validateTraining(_ state: Training) throws {
         throw TrackError.message("Rest timer date is invalid.")
     }
     let sessionIds = Set(state.sessions.map(\.id))
-    guard sessionIds.count == state.sessions.count else { throw TrackError.message("Session identifiers must be unique.") }
+    guard sessionIds.count == state.sessions.count else { throw TrackError.message("This backup is damaged.") }
     if let active = state.active {
         guard validTs(active.startedAt) else { throw TrackError.message("Session dates are invalid.") }
-        guard active.finishedAt == nil else { throw TrackError.message("An active workout cannot already be finished.") }
-        guard !sessionIds.contains(active.id) else { throw TrackError.message("Session identifiers must be unique.") }
+        guard active.finishedAt == nil else { throw TrackError.message("This backup is damaged.") }
+        guard !sessionIds.contains(active.id) else { throw TrackError.message("This backup is damaged.") }
         if let notes = active.notes, notes.count > Limits.notes { throw TrackError.message("Workout notes are too long.") }
         try validateExercises(active.exercises)
     }
@@ -346,7 +346,7 @@ func validateTraining(_ state: Training) throws {
         let xp = [s.xpEarned, s.xpBase, s.xpBonus].compactMap { $0 } + (s.questAwards ?? []).map(\.xp)
         guard xp.allSatisfy({ (0...Limits.xp).contains($0) }) else { throw TrackError.message("Workout XP is out of range.") }
         guard s.exercises.contains(where: { $0.sets.contains(where: \.done) }) else {
-            throw TrackError.message("Completed sessions must have done sets.")
+            throw TrackError.message("A finished workout needs a done set.")
         }
         if let notes = s.notes, notes.count > Limits.notes { throw TrackError.message("Workout notes are too long.") }
         try validateExercises(s.exercises)

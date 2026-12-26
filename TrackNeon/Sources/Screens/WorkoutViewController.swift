@@ -1245,7 +1245,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
 
     static func finishAskMessage(hasHalfPair: Bool) -> String {
         hasHalfPair
-            ? "Only complete sets are saved. Half L/R pairs won't be saved."
+            ? "Half L/R pairs won’t be saved."
             : "Only your logged sets are saved."
     }
 
@@ -1287,7 +1287,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         presentAsk(
             from: self,
             title: "Update \(active.name) too?",
-            message: "You added or removed exercises. Past workouts and notes stay.",
+            message: "Past workouts and notes stay.",
             action: "Update split",
             cancel: "Only this workout"
         ) { [weak self] yes in

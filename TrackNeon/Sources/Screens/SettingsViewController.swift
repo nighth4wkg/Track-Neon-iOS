@@ -628,19 +628,19 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         let actions = CardGroupView(inSheet: true)
         let parts = [adds.sessions > 0 ? Format.plural(adds.sessions, "workout") : nil, adds.splits > 0 ? Format.plural(adds.splits, "split") : nil].compactMap { $0 }
         if !parts.isEmpty {
-            let addRow = ListRowButton(title: "Add \(parts.joined(separator: ", "))", subtitle: "Keeps everything here", trailingIcon: Tokens.symbol("plus", size: Tokens.IconSize.small))
+            let addRow = ListRowButton(title: "Add \(parts.joined(separator: ", "))", subtitle: "Everything here stays", trailingIcon: Tokens.symbol("plus", size: Tokens.IconSize.small))
             addRow.addAction(UIAction { [weak self, weak sheet] _ in
                 sheet?.dismissQuickly { self?.applyRestore(backup: backup, add: true) }
             }, for: .touchUpInside)
             actions.addRow(addRow)
         } else {
-            let lbl = makeLabel("Everything in it is already here.", font: Tokens.Font.t14, color: Tokens.Color.muted)
+            let lbl = makeLabel("Already in Track.", font: Tokens.Font.t14, color: Tokens.Color.muted)
             let box = UIView()
             box.addPadded(lbl)
             actions.addRow(box)
         }
 
-        let repRow = ListRowButton(title: "Replace", subtitle: "Everything here goes", danger: true, trailingIcon: Tokens.symbol("arrow.up.to.line", size: Tokens.IconSize.small))
+        let repRow = ListRowButton(title: "Replace", subtitle: "Deletes everything here", danger: true, trailingIcon: Tokens.symbol("arrow.up.to.line", size: Tokens.IconSize.small))
         repRow.addAction(UIAction { [weak self, weak sheet] _ in
             sheet?.turnInto {
                 guard let self else { return }
@@ -771,9 +771,9 @@ final class PrivacyViewController: UIViewController, UIScrollViewDelegate {
         stack.addArrangedSubview(spacer(Tokens.Space.s3))
 
         let sections: [(String, String)] = [
-            ("Saved on this iPhone", "Workouts, splits, settings and bodyweight. No account and no tracking."),
-            ("AI import", "The one thing Track sends. The photo you pick goes straight to Google Gemini with your own API key. We never see it."),
-            ("Your control", "Export or restore a full backup any time in Settings › Data."),
+            ("Saved on this iPhone", "Workouts, splits, settings and bodyweight. No account, no tracking."),
+            ("AI import", "Only the photo you pick is sent, to Google Gemini with your own API key."),
+            ("Backup", "Export or restore any time in Settings › Data."),
         ]
         for (title, body) in sections {
             let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)

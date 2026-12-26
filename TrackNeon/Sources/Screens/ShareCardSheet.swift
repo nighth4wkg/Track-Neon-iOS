@@ -375,7 +375,7 @@ class BaseShareSheetController: TrackSheetController, PHPickerViewControllerDele
             Task { @MainActor in
                 guard self != nil else { return }
                 guard let data else {
-                    ToastManager.shared.error("Couldn’t copy picture. Try again.")
+                    ToastManager.shared.error("Couldn’t copy picture.")
                     return
                 }
                 UIPasteboard.general.setData(data, forPasteboardType: "public.png")
@@ -393,9 +393,9 @@ class BaseShareSheetController: TrackSheetController, PHPickerViewControllerDele
     @objc private func handleImageSaved(_ image: UIImage, didFinishSavingWithError error: Error?, contextInfo: UnsafeRawPointer?) {
         if let nsErr = error as NSError? {
             if nsErr.code == 3311 {
-                ToastManager.shared.error("Allow Photos access in Settings to save pictures.")
+                ToastManager.shared.error("Allow Photos access in Settings.")
             } else {
-                ToastManager.shared.error("Couldn’t save picture. Try again.")
+                ToastManager.shared.error("Couldn’t save picture.")
             }
         } else {
             Haptics.tap()
@@ -409,7 +409,7 @@ class BaseShareSheetController: TrackSheetController, PHPickerViewControllerDele
             Task { @MainActor in
                 guard let self else { return }
                 guard let url else {
-                    ToastManager.shared.error("Couldn’t make the picture. Try again.")
+                    ToastManager.shared.error("Couldn’t make the picture.")
                     return
                 }
                 let act = UIActivityViewController(activityItems: [url], applicationActivities: nil)
@@ -571,7 +571,7 @@ class BaseShareSheetController: TrackSheetController, PHPickerViewControllerDele
             Task { @MainActor in
                 guard let self else { return }
                 guard let img else {
-                    ToastManager.shared.error("Couldn’t load that photo. Try another picture.")
+                    ToastManager.shared.error("Couldn’t load that photo.")
                     return
                 }
                 self.setPickedPhoto(img)
