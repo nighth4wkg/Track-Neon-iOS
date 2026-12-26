@@ -6,7 +6,6 @@ enum LoadKind: Equatable {
 
 struct BestRankLift: Equatable {
     let exercise: String
-    let lift: String
     let kg: Double
     let reps: Int
     let kind: LoadKind
@@ -216,7 +215,7 @@ enum MuscleRanks {
                             scale: found.load.scale,
                             sides: sides,
                             reps: counted,
-                            best: BestRankLift(exercise: ex.name, lift: found.lift.name, kg: kg, reps: reps, kind: kind)
+                            best: BestRankLift(exercise: ex.name, kg: kg, reps: reps, kind: kind)
                         )
                     }
                 }

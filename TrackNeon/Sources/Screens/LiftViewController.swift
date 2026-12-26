@@ -104,7 +104,7 @@ final class LiftViewController: UIViewController, UIScrollViewDelegate {
 
         if entries.isEmpty {
             detailsHost.addArrangedSubview(spacer(Tokens.Space.s4))
-            detailsHost.addArrangedSubview(makeLabel("Log this exercise in a workout to see its progress.", font: Tokens.Font.t14, color: Tokens.Color.muted))
+            detailsHost.addArrangedSubview(makeLabel("Not logged yet", font: Tokens.Font.t14, color: Tokens.Color.muted))
             return
         }
 
@@ -128,7 +128,7 @@ final class LiftViewController: UIViewController, UIScrollViewDelegate {
         let recList = UIStackView(); recList.axis = .vertical; recList.spacing = Tokens.Space.s3
         for entry in entries.prefix(3) {
             guard let top = Sets.bestSet(entry.sets, of: exerciseName) else { continue }
-            let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
+            let card = CardGroupView()
             let row = ListRowButton(
                 title: Format.longDay(entry.session.finishedAt!),
                 subtitle: Format.plural(Sets.setCount(entry.sets), "set"),
@@ -136,12 +136,7 @@ final class LiftViewController: UIViewController, UIScrollViewDelegate {
                 valueColor: Tokens.Color.text
             )
             row.suppressHighlight = true
-            row.translatesAutoresizingMaskIntoConstraints = false
-            card.addSubview(row)
-            NSLayoutConstraint.activate([
-                row.topAnchor.constraint(equalTo: card.topAnchor), row.bottomAnchor.constraint(equalTo: card.bottomAnchor),
-                row.leadingAnchor.constraint(equalTo: card.leadingAnchor), row.trailingAnchor.constraint(equalTo: card.trailingAnchor),
-            ])
+            card.addRow(row)
             recList.addArrangedSubview(card)
         }
         detailsHost.addArrangedSubview(recList)

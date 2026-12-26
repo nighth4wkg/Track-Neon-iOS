@@ -431,8 +431,6 @@ private final class TrackSheetPresentationController: UIPresentationController {
         dimView.backgroundColor = Tokens.Color.scrim
         dimView.frame = container.bounds
         dimView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        let tap = UITapGestureRecognizer(target: self, action: #selector(dimTapped))
-        dimView.addGestureRecognizer(tap)
         container.insertSubview(dimView, at: 0)
         handoff = SheetHandoff.take(into: container)
         dimView.alpha = handoff == nil ? 0 : 1 // already dimmed for the sheet before it
@@ -450,14 +448,6 @@ private final class TrackSheetPresentationController: UIPresentationController {
 
     override func dismissalTransitionDidEnd(_ completed: Bool) {
         if completed { dimView.removeFromSuperview() }
-    }
-
-    @objc private func dimTapped() {
-        if let sheet = presentedViewController as? TrackSheetController {
-            sheet.requestClose()
-        } else {
-            presentedViewController.dismiss(animated: true)
-        }
     }
 }
 

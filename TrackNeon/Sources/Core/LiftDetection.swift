@@ -4,10 +4,7 @@ struct Lift: Equatable {
     let id: String
     let name: String
     let part: String
-    let group: String?
     let groups: [String]
-    let helps: [String]
-    let also: [String]
     let at: [Double]?
     let perSide: Bool
     let machine: Bool
@@ -25,6 +22,24 @@ enum Detection: Equatable {
     case lift(Lift)
     case ignore
     case unknown
+}
+
+/// An answer kept per name. Worked out outside the lock: these ask each other.
+private final class NameCache<Answer>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var known: [String: Answer] = [:]
+
+    func answer(for name: String, _ work: () -> Answer) -> Answer {
+        lock.lock()
+        if let hit = known[name] { lock.unlock(); return hit }
+        lock.unlock()
+        let answer = work()
+        lock.lock()
+        if known.count >= 5000 { known.removeAll() }
+        known[name] = answer
+        lock.unlock()
+        return answer
+    }
 }
 
 struct LoadRule {
@@ -66,7 +81,6 @@ private struct RawLiftsTable: Decodable {
         let id: String
         let name: String
         let part: String
-        let helps: [String]?
         let also: [String]?
         let at: [Double]?
         let perSide: Bool?
@@ -102,12 +116,11 @@ final class LiftDetection: @unchecked Sendable {
     private let phrases: [(String, String)]
     private let words: [String: String]
 
-    private let lock = NSLock()
-    private var nameKeyCache: [String: String] = [:]
-    private var exerciseKeyCache: [String: String] = [:]
-    private var matchKeyCache: [String: String] = [:]
-    private var detectCache: [String: Detection] = [:]
-    private var assistedCache: [String: Bool] = [:]
+    private let nameKeyCache = NameCache<String>()
+    private let exerciseKeyCache = NameCache<String>()
+    private let matchKeyCache = NameCache<String>()
+    private let detectCache = NameCache<Detection>()
+    private let assistedCache = NameCache<Bool>()
 
     private static let nonAlphaNum = try! NSRegularExpression(pattern: #"[^\p{L}\p{M}\p{N}]+"#)
     private static let latinToOther = try! NSRegularExpression(pattern: #"([a-z0-9])([^\u0000-\u007F\p{Latin}])"#)
@@ -153,10 +166,7 @@ final class LiftDetection: @unchecked Sendable {
                 id: raw.id,
                 name: raw.name,
                 part: raw.part,
-                group: partMap[raw.part] ?? nil,
                 groups: groupsOf(allParts),
-                helps: raw.helps ?? [],
-                also: raw.also ?? [],
                 at: raw.at,
                 perSide: raw.perSide ?? false,
                 machine: raw.machine ?? false,
@@ -205,49 +215,29 @@ final class LiftDetection: @unchecked Sendable {
     }
 
     func nameKey(_ name: String) -> String {
-        lock.lock()
-        if let hit = nameKeyCache[name] { lock.unlock(); return hit }
-        lock.unlock()
-        let key = Self.computeNameKey(name)
-        lock.lock()
-        if nameKeyCache.count >= 5000 { nameKeyCache.removeAll() }
-        nameKeyCache[name] = key
-        lock.unlock()
-        return key
+        nameKeyCache.answer(for: name) { Self.computeNameKey(name) }
     }
 
     func exerciseKey(_ name: String) -> String {
-        lock.lock()
-        if let hit = exerciseKeyCache[name] { lock.unlock(); return hit }
-        lock.unlock()
-        let compact = nameKey(name).replacingOccurrences(of: " ", with: "")
-        let key = compact.isEmpty ? name.trimmingCharacters(in: .whitespacesAndNewlines) : compact
-        lock.lock()
-        if exerciseKeyCache.count >= 5000 { exerciseKeyCache.removeAll() }
-        exerciseKeyCache[name] = key
-        lock.unlock()
-        return key
+        exerciseKeyCache.answer(for: name) {
+            let compact = nameKey(name).replacingOccurrences(of: " ", with: "")
+            return compact.isEmpty ? name.trimmingCharacters(in: .whitespacesAndNewlines) : compact
+        }
     }
 
     func matchKey(_ name: String) -> String {
-        lock.lock()
-        if let hit = matchKeyCache[name] { lock.unlock(); return hit }
-        lock.unlock()
-        var text = " \(nameKey(name)) "
-        for (from, to) in phrases {
-            if !from.isEmpty {
-                text = text.replacingOccurrences(of: from, with: " \(to) ")
+        matchKeyCache.answer(for: name) {
+            var text = " \(nameKey(name)) "
+            for (from, to) in phrases {
+                if !from.isEmpty {
+                    text = text.replacingOccurrences(of: from, with: " \(to) ")
+                }
             }
+            return text.split(separator: " ").map { token -> String in
+                let s = String(token)
+                return words[s] ?? s
+            }.joined(separator: " ")
         }
-        let mapped = text.split(separator: " ").map { token -> String in
-            let s = String(token)
-            return words[s] ?? s
-        }.joined(separator: " ")
-        lock.lock()
-        if matchKeyCache.count >= 5000 { matchKeyCache.removeAll() }
-        matchKeyCache[name] = mapped
-        lock.unlock()
-        return mapped
     }
 
     private func test(_ regex: NSRegularExpression?, _ text: String) -> Bool {
@@ -256,26 +246,12 @@ final class LiftDetection: @unchecked Sendable {
     }
 
     func detectLift(_ name: String) -> Detection {
-        lock.lock()
-        if let hit = detectCache[name] { lock.unlock(); return hit }
-        lock.unlock()
-        let key = matchKey(name)
-        let result: Detection
-        if test(ignoreRegex, key) {
-            result = .ignore
-        } else {
+        detectCache.answer(for: name) {
+            let key = matchKey(name)
+            if test(ignoreRegex, key) { return .ignore }
             let dumbbell = test(gear["dumbbell"], key)
-            if let found = lifts.first(where: { ($0.gear == nil || dumbbell) && test($0.match, key) }) {
-                result = .lift(found)
-            } else {
-                result = .unknown
-            }
+            return lifts.first { ($0.gear == nil || dumbbell) && test($0.match, key) }.map(Detection.lift) ?? .unknown
         }
-        lock.lock()
-        if detectCache.count >= 5000 { detectCache.removeAll() }
-        detectCache[name] = result
-        lock.unlock()
-        return result
     }
 
     func isBodyOnly(_ name: String) -> Bool {
@@ -318,16 +294,10 @@ final class LiftDetection: @unchecked Sendable {
 
     /// An assisted pull-up or dip: the weight is help, so less of it is the harder set.
     func isAssisted(_ name: String) -> Bool {
-        lock.lock()
-        if let hit = assistedCache[name] { lock.unlock(); return hit }
-        lock.unlock()
-        var result = false
-        if case .lift(let lift) = detectLift(name) { result = isAssisted(lift, key: matchKey(name)) }
-        lock.lock()
-        if assistedCache.count >= 5000 { assistedCache.removeAll() }
-        assistedCache[name] = result
-        lock.unlock()
-        return result
+        assistedCache.answer(for: name) {
+            guard case .lift(let lift) = detectLift(name) else { return false }
+            return isAssisted(lift, key: matchKey(name))
+        }
     }
 
     private func isAssisted(_ lift: Lift, key: String) -> Bool {

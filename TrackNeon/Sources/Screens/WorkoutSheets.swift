@@ -45,19 +45,7 @@ extension WorkoutViewController {
                 ToastManager.shared.setBottomBarHeight(Tokens.Size.nav)
                 self.dismiss(animated: true)
                 self.navigationController?.popToRootViewController(animated: true)
-                ToastManager.shared.offerUndo("Workout discarded.") {
-                    guard TrackStore.shared.state.active == nil else { return false }
-                    let now = nowMs()
-                    let validRest: Int64? = (keptRest ?? 0) > now ? keptRest : nil
-                    TrackStore.shared.commit { s in var n = s; n.active = kept; n.restUntil = validRest; return n }
-                    if let until = validRest {
-                        let from = RestTimer.fromMs(untilMs: until, restSeconds: TrackStore.shared.state.settings.restSeconds, now: now)
-                        let sets = (done: Sets.loggedCount(kept.exercises), planned: Sets.plannedCount(kept.exercises))
-                        RestAlert.schedule(untilMs: until)
-                        RestLive.show(fromMs: from, untilMs: until, workout: kept.name, sets: sets)
-                    }
-                    return true
-                }
+                ToastManager.shared.offerUndo("Workout discarded.") { RestTimer.bringBack(kept, rest: keptRest) }
             }
         }, for: .touchUpInside)
         card2.addRow(discRow)
@@ -120,17 +108,17 @@ extension WorkoutViewController {
         let ruleText: String
         switch target.rule {
         case .weight: ruleText = "Hit \(repGoal) reps: \(assisted ? "−" : "+")\(kgStr(step)), \(SuggestedSets.resetReps(for: repGoal)) reps"
-        case .backoff: ruleText = "Rough set (0 RIR < \(repGoal)): \(assisted ? "+" : "−")\(kgStr(step))"
+        case .backoff: ruleText = "Rough set: \(assisted ? "+" : "−")\(kgStr(step))"
         case .matchSide: ruleText = "Match other side"
         case .rep: ruleText = "Below \(repGoal) reps: +1 rep"
         case .same: ruleText = target.reps < Limits.reps ? "0 RIR: same reps again" : "At max reps: same again"
         }
 
         if let lkg = last.kg, let lreps = last.reps {
-            card.addRow(ListRowButton(title: "Last time", value: "\(kgStr(lkg)) × \(lreps)\(Format.dot)RIR \(last.rir ?? 0)"))
+            card.addRow(ListRowButton(title: "Last time", value: "\(Format.shortSet(kg: lkg, reps: lreps, unit: unit))\(Format.dot)RIR \(last.rir ?? 0)"))
         }
         card.addRow(ListRowButton(title: "Rule", value: ruleText))
-        card.addRow(ListRowButton(title: "Target", value: "\(kgStr(target.kg)) × \(target.reps)", valueColor: Tokens.Color.green))
+        card.addRow(ListRowButton(title: "Target", value: Format.shortSet(kg: target.kg, reps: target.reps, unit: unit), valueColor: Tokens.Color.green))
 
         sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
         sheet.bodyStack.addArrangedSubview(card)
@@ -315,7 +303,7 @@ extension WorkoutViewController {
             detail: { name in
                 let key = LiftDetection.shared.exerciseKey(name)
                 if let set = TrackStore.shared.state.sessions.flatMap(\.exercises).first(where: { LiftDetection.shared.exerciseKey($0.name) == key })?.sets.first {
-                    return "Last \(Format.displayWeight(set.kg, unit: unit)) \(unit.rawValue) × \(set.reps ?? 0)"
+                    return "Last \(Format.shortSet(kg: set.kg, reps: set.reps ?? 0, unit: unit))"
                 }
                 return nil
             },

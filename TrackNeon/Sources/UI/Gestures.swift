@@ -24,7 +24,6 @@ final class SwipeArmHandler: NSObject, UIGestureRecognizerDelegate {
 
         let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
         pan.delegate = self
-        pan.cancelsTouchesInView = true
         self.pan = pan
         view.addGestureRecognizer(pan)
 
@@ -72,10 +71,6 @@ final class SwipeArmHandler: NSObject, UIGestureRecognizerDelegate {
         // Ensure ancestor UIScrollView pan & swipe-back wait for our horizontal swipe-to-arm decision;
         // vertical drags fail immediately in gestureRecognizerShouldBegin with zero scroll lag.
         gestureRecognizer === pan && otherGestureRecognizer is UIPanGestureRecognizer
-    }
-
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-        false
     }
 
     @objc private func handlePan(_ gr: UIPanGestureRecognizer) {
@@ -160,7 +155,6 @@ final class ArrangeRowView: GradientSurfaceView {
         ])
 
         let pan = UIPanGestureRecognizer(target: self, action: #selector(handleGripPan(_:)))
-        pan.cancelsTouchesInView = true
         gripButton.addGestureRecognizer(pan)
     }
 
@@ -181,6 +175,8 @@ final class StackReorderController {
 
     private var rows: [ArrangeRowView] = []
     private weak var activeRow: ArrangeRowView?
+    /// A dropped row is still gliding into place; the list is rebuilt after it, so no new drag starts.
+    private var settling = false
     private var fromIndex = 0
     private var toIndex = 0
     private var tops: [CGFloat] = []
@@ -209,34 +205,22 @@ final class StackReorderController {
     }
 
     func handlePan(row: ArrangeRowView, gr: UIPanGestureRecognizer) {
-        guard let win = row.window else { return }
-        let fingerY = gr.location(in: win).y
+        let fingerY = gr.location(in: nil).y
         switch gr.state {
         case .began:
             beginDrag(row: row, fingerWindowY: fingerY, initialLift: 0)
-        case .changed:
+        case .changed where row === activeRow:
             updateDrag(fingerWindowY: fingerY)
         case .ended, .cancelled:
-            endDrag(onSettled: nil)
+            // Also for a row that has left the page, or the page could not scroll again.
+            if row === activeRow { endDrag(onSettled: nil) }
         default: break
         }
     }
 
-    /// Seamless handoff from a 500ms card hold directly into dragging its ArrangeRowView.
-    func beginExternalDrag(row: ArrangeRowView, fingerWindowY: CGFloat, initialLift: CGFloat = 0) {
-        beginDrag(row: row, fingerWindowY: fingerWindowY, initialLift: initialLift)
-    }
-
-    func updateExternalDrag(fingerWindowY: CGFloat) {
-        updateDrag(fingerWindowY: fingerWindowY)
-    }
-
-    func endExternalDrag(onSettled: (() -> Void)?) {
-        endDrag(onSettled: onSettled)
-    }
-
-    private func beginDrag(row: ArrangeRowView, fingerWindowY: CGFloat, initialLift: CGFloat) {
-        guard let stack = stackView else { return }
+    /// Also called straight from a 500ms card hold, which goes on as a drag of its ArrangeRowView.
+    func beginDrag(row: ArrangeRowView, fingerWindowY: CGFloat, initialLift: CGFloat) {
+        guard let stack = stackView, activeRow == nil, !settling else { return }
         rows = stack.arrangedSubviews.compactMap { $0 as? ArrangeRowView }
         guard let idx = rows.firstIndex(of: row) else { return }
         activeRow = row
@@ -266,7 +250,7 @@ final class StackReorderController {
         applyFollow()
     }
 
-    private func updateDrag(fingerWindowY: CGFloat) {
+    func updateDrag(fingerWindowY: CGFloat) {
         currentFingerWindowY = fingerWindowY
         applyFollow()
     }
@@ -297,7 +281,7 @@ final class StackReorderController {
         }
     }
 
-    private func endDrag(onSettled: (() -> Void)?) {
+    func endDrag(onSettled: (() -> Void)?) {
         stopEdgeScroll()
         scrollView?.isScrollEnabled = true
         guard let row = activeRow else { onSettled?(); return }
@@ -305,10 +289,12 @@ final class StackReorderController {
         let finalFrom = fromIndex
         let targetY = offset(to: finalTo)
         activeRow = nil
+        settling = true
 
         Motion.animate(Motion.fast) {
             row.transform = CGAffineTransform(translationX: 0, y: targetY)
         } completion: {
+            self.settling = false
             for r in self.rows { r.transform = .identity }
             row.surfaceKind = .card
             row.layer.zPosition = 0

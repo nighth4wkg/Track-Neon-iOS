@@ -133,14 +133,7 @@ struct RestLiveWidget: Widget {
                 }
             } compactLeading: {
                 if resting {
-                    ProgressView(timerInterval: safeRange(context.state), countsDown: true) {
-                        EmptyView()
-                    } currentValueLabel: {
-                        EmptyView()
-                    }
-                    .progressViewStyle(.circular)
-                    .tint(WidgetPalette.green)
-                    .frame(width: 19, height: 19)
+                    ring(context.state, size: 19)
                 } else {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 15, weight: .bold))
@@ -161,14 +154,7 @@ struct RestLiveWidget: Widget {
                 }
             } minimal: {
                 if resting {
-                    ProgressView(timerInterval: safeRange(context.state), countsDown: true) {
-                        EmptyView()
-                    } currentValueLabel: {
-                        EmptyView()
-                    }
-                    .progressViewStyle(.circular)
-                    .tint(WidgetPalette.green)
-                    .frame(width: 19, height: 19)
+                    ring(context.state, size: 19)
                 } else {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 14, weight: .bold))
@@ -184,6 +170,17 @@ struct RestLiveWidget: Widget {
         context.state.resting && !context.isStale && context.state.until > Date.now
     }
 
+    private func ring(_ state: RestAttributes.ContentState, size: CGFloat) -> some View {
+        ProgressView(timerInterval: safeRange(state), countsDown: true) {
+            EmptyView()
+        } currentValueLabel: {
+            EmptyView()
+        }
+        .progressViewStyle(.circular)
+        .tint(WidgetPalette.green)
+        .frame(width: size, height: size)
+    }
+
     @ViewBuilder
     private func statusRing(state: RestAttributes.ContentState, resting: Bool, wellSize: CGFloat, ringSize: CGFloat, checkSize: CGFloat) -> some View {
         ZStack {
@@ -192,15 +189,8 @@ struct RestLiveWidget: Widget {
                 .overlay(Circle().strokeBorder(Color.white.opacity(0.07), lineWidth: 1))
                 .frame(width: wellSize, height: wellSize)
             if resting {
-                ProgressView(timerInterval: safeRange(state), countsDown: true) {
-                    EmptyView()
-                } currentValueLabel: {
-                    EmptyView()
-                }
-                .progressViewStyle(.circular)
-                .tint(WidgetPalette.green)
-                .frame(width: ringSize, height: ringSize)
-                .transition(WidgetMotion.ring)
+                ring(state, size: ringSize)
+                    .transition(WidgetMotion.ring)
             } else {
                 Image(systemName: "checkmark")
                     .font(.system(size: checkSize, weight: .bold))

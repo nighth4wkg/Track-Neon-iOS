@@ -136,7 +136,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let data = TrackStore.shared.state
         guard let split = data.splits.first(where: { $0.id == splitId }) else {
-            titleBar.setTitle("Split", subtitle: "This split no longer exists.")
+            titleBar.setTitle("Split", subtitle: "This split was deleted.")
             moreBtn.isHidden = true
             doneBtn.isHidden = true
             dockBtn.isHidden = true
@@ -186,7 +186,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
         }
 
         if split.exercises.isEmpty {
-            stack.addArrangedSubview(makeLabel("No exercises yet. Add the first one.", font: Tokens.Font.t14, color: Tokens.Color.muted))
+            stack.addArrangedSubview(makeLabel("No exercises yet", font: Tokens.Font.t14, color: Tokens.Color.muted))
         } else {
             let listStack = UIStackView()
             listStack.axis = .vertical
@@ -247,6 +247,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                     trashBtn.isHidden = !isArmed
                     trashBtn.addAction(UIAction { [weak self] _ in
                         self?.armedExId = nil
+                        self?.exArmUpdaters[ex.id]?(false)
                         self?.confirmRemoveExercise(ex)
                     }, for: .touchUpInside)
 
@@ -497,7 +498,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
     }
 
     private func confirmRemoveExercise(_ ex: Exercise) {
-        presentAsk(from: self, title: "Remove \(ex.name)?", message: "Past workouts keep it.", action: "Remove", danger: true) { [weak self] yes in
+        presentAsk(from: self, title: "Remove \(ex.name)?", message: "Past workouts stay.", action: "Remove", danger: true) { [weak self] yes in
             guard let self, yes,
                   let split = TrackStore.shared.state.splits.first(where: { $0.id == self.splitId }),
                   let idx = split.exercises.firstIndex(where: { $0.id == ex.id }) else { return }
@@ -532,7 +533,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
             card.addRow(editRow)
         }
 
-        let shareRow = ListRowButton(title: "Share split", subtitle: "Send text to paste in New split", trailingIcon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small))
+        let shareRow = ListRowButton(title: "Share split", trailingIcon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small))
         shareRow.addAction(UIAction { [weak self, weak sheet] _ in
             let text = Backup.encodeSplit(split)
             sheet?.dismissQuickly {
@@ -557,16 +558,24 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
     }
 
     private func confirmDeleteSplit(_ split: Split) {
-        presentAsk(from: self, title: "Delete \(split.name)?", message: "Past workouts stay.", action: "Delete split", danger: true) { [weak self] yes in
-            guard let self, yes else { return }
-            let idx = TrackStore.shared.state.splits.firstIndex(where: { $0.id == split.id }) ?? 0
-            TrackStore.shared.commit { s in var n = s; n.splits.removeAll { $0.id == split.id }; return n }
-            self.navigationController?.popViewController(animated: true)
-            ToastManager.shared.offerUndo("Split deleted.") {
-                guard !TrackStore.shared.state.splits.contains(where: { $0.id == split.id }) else { return false }
-                TrackStore.shared.commit { s in var n = s; n.splits.insert(split, at: min(idx, n.splits.count)); return n }
-                return true
-            }
+        askToDelete(split, from: self) { [weak self] in
+            self?.navigationController?.popViewController(animated: true)
+        }
+    }
+}
+
+/// `onDelete` runs before the Undo message shows.
+@MainActor
+func askToDelete(_ split: Split, from vc: UIViewController, immediateConfirm: Bool = false, onDelete: @escaping () -> Void = {}) {
+    presentAsk(from: vc, title: "Delete \(split.name)?", message: "Past workouts stay.", action: "Delete split", danger: true, immediateConfirm: immediateConfirm) { yes in
+        guard yes else { return }
+        let index = TrackStore.shared.state.splits.firstIndex(where: { $0.id == split.id }) ?? 0
+        TrackStore.shared.commit { s in var n = s; n.splits.removeAll { $0.id == split.id }; return n }
+        onDelete()
+        ToastManager.shared.offerUndo("Split deleted.") {
+            guard !TrackStore.shared.state.splits.contains(where: { $0.id == split.id }) else { return false }
+            TrackStore.shared.commit { s in var n = s; n.splits.insert(split, at: min(index, n.splits.count)); return n }
+            return true
         }
     }
 }

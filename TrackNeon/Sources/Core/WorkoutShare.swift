@@ -16,15 +16,6 @@ enum WorkoutShare {
         let unit: String
         let bottom: String
         let topLifts: [TopLift]
-
-        init(top: String, label: String, volume: String, unit: String, bottom: String, topLifts: [TopLift] = []) {
-            self.top = top
-            self.label = label
-            self.volume = volume
-            self.unit = unit
-            self.bottom = bottom
-            self.topLifts = topLifts
-        }
     }
 
     static func lines(_ sessions: [Session], session: Session, unit: WeightUnit) -> Lines {

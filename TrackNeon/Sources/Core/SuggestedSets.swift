@@ -129,7 +129,6 @@ enum SuggestedSets {
     static func suggestedSet(
         last: TrainingSet?,
         step: Double,
-        shift: Int = 0,
         repGoal: Int = Limits.repGoalDefault,
         bodyOnly: Bool = false
     ) -> Target? {
@@ -149,8 +148,8 @@ enum SuggestedSets {
             nextKg = kg
             nextReps = reps
         }
-        let finalKg = held ? 0 : max(0, round2(nextKg + Double(shift) * step))
-        return Target(kg: finalKg, reps: nextReps, rir: aim, rule: shift < 0 ? .backoff : rule)
+        let finalKg = held ? 0 : max(0, round2(nextKg))
+        return Target(kg: finalKg, reps: nextReps, rir: aim, rule: rule)
     }
 
     /// Smart target for `exercise.sets[index]`: reacts immediately to sets already completed TODAY
@@ -210,7 +209,7 @@ enum SuggestedSets {
         }
 
         // No earlier set done yet today -> use previous session's set
-        return suggestedSet(last: lastSessionSet, step: step, shift: 0, repGoal: repGoal, bodyOnly: bodyOnly)
+        return suggestedSet(last: lastSessionSet, step: step, repGoal: repGoal, bodyOnly: bodyOnly)
     }
 
     static func loggedBodyOnly(_ sessions: [Session]) -> Set<String> {

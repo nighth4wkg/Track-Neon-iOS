@@ -87,7 +87,7 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
             addFact("Warm-up sets", "Left out")
             addFact("No RPE logged", "Saved as RIR \(CsvImport.defaultRir)")
             if found.bad > 0 { addFact("Unreadable rows", "\(Format.number(found.bad)) left out") }
-            if found.capped > 0 { addFact("Over Track's limit", "\(Format.plural(found.capped, "workout")) left out") }
+            if found.capped > 0 { addFact("Over Track’s limit", "\(Format.plural(found.capped, "workout")) left out") }
 
             if let u = found.unit {
                 bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
@@ -218,14 +218,12 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
                 }
             } else if !MuscleRanks.compute(state.sessions, bodyweightKg: Limits.bodyweightMin, choices: choices).filter({ $0.best != nil }).isEmpty {
                 let bwCard = GradientSurfaceView(kind: .float, radius: Tokens.Radius.card)
-                let hint = "Add your bodyweight to see where your imported lifts rank."
-                let line = makeLabel(hint, font: Tokens.Font.t14, color: Tokens.Color.muted)
+                let line = makeLabel(RankViewController.bodyweightRange, font: Tokens.Font.t14, color: Tokens.Color.muted)
                 let bwStack = UIStackView(arrangedSubviews: [
                     makeLabel("Unlock your ranks", font: Tokens.Font.t16),
                     line,
                     RankViewController.makeBodyweightForm(
                         line: line,
-                        hint: hint,
                         onValidChange: { [weak seeHistoryBtn] valid in
                             seeHistoryBtn?.setStyle(valid ? .secondary : .primary)
                         },
@@ -339,7 +337,7 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
                 switch result {
                 case .success(let pair):
                     if pair.found.sessions.isEmpty {
-                        ToastManager.shared.error("Everything in this file is already in Track.")
+                        ToastManager.shared.error("Already in Track.")
                         return
                     }
                     self.showPreview(fileName: fileName, rawText: pair.text, found: pair.found)

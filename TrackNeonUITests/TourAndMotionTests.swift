@@ -27,13 +27,17 @@ final class TourAndMotionTests: XCTestCase {
         }
     }
 
-    /// Closes the top sheet when one sheet sits on another: the covered Close can't be tapped.
-    private func closeTopSheet(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
-        guard let close = app.buttons.matching(identifier: "Close").allElementsBoundByIndex.last(where: { $0.isHittable }) else {
-            return XCTFail("No sheet to close", file: file, line: line)
+    /// Taps the button on the top sheet when what it covers has one of the same name.
+    private func tapOnTop(_ app: XCUIApplication, _ name: String, file: StaticString = #filePath, line: UInt = #line) {
+        guard let button = app.buttons.matching(identifier: name).allElementsBoundByIndex.last(where: { $0.isHittable }) else {
+            return XCTFail("No \(name) to tap", file: file, line: line)
         }
-        close.tap()
+        button.tap()
         usleep(700_000)
+    }
+
+    private func closeTopSheet(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        tapOnTop(app, "Close", file: file, line: line)
     }
 
     /// Swipes a row left, takes its picture, swipes it back, and says where its bin was.
@@ -61,15 +65,15 @@ final class TourAndMotionTests: XCTestCase {
         usleep(350_000)
     }
 
-    private func launchDemo(extraArgs: [String] = []) -> XCUIApplication {
+    private func launchDemo(_ file: String = "demo", extraArgs: [String] = []) -> XCUIApplication {
         let bundle = Bundle(for: TourAndMotionTests.self)
         let repoFixture = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
-            .appendingPathComponent("Fixtures/demo.json").path
-        let demoPath = bundle.path(forResource: "demo", ofType: "json")
-            ?? bundle.path(forResource: "demo", ofType: "json", inDirectory: "Fixtures")
+            .appendingPathComponent("Fixtures/\(file).json").path
+        let demoPath = bundle.path(forResource: file, ofType: "json")
+            ?? bundle.path(forResource: file, ofType: "json", inDirectory: "Fixtures")
             ?? (FileManager.default.fileExists(atPath: repoFixture) ? repoFixture : "")
-        XCTAssertFalse(demoPath.isEmpty, "demo.json fixture must exist for UI tests")
+        XCTAssertFalse(demoPath.isEmpty, "\(file).json fixture must exist for UI tests")
         let app = XCUIApplication()
         app.launchArguments = ["-ui-testing", "-demoData", demoPath] + extraArgs
         app.launch()
@@ -409,6 +413,51 @@ final class TourAndMotionTests: XCTestCase {
         tap(app.buttons["Keep for later"].firstMatch)
     }
 
+    /// An exercise added while training: Finish asks whether the split gets it too, and does what you answer.
+    func testFinishAsksAboutTheSplitShots() throws {
+        continueAfterFailure = false
+        let app = launchDemo()
+        let lift = "Back squat"
+
+        /// Does one set, adds the lift, finishes with `answer`, then opens Push on Home.
+        func finishPush(answer: String, shot: String) {
+            tap(app.buttons["Start workout"].firstMatch)
+            tap(app.buttons["Mark set 1 done"].firstMatch)
+            tap(app.buttons["Skip"]) // the rest bar would cover Add exercise
+            tap(app.buttons["Add exercise"].firstMatch)
+            tap(app.buttons["Add \(lift)"].firstMatch)
+            closeTopSheet(app)
+            tap(app.buttons["Finish"].firstMatch)
+            XCTAssertTrue(app.buttons["Keep going"].waitForExistence(timeout: patience), "Finishing early asks first")
+            tapOnTop(app, "Finish")
+            XCTAssertTrue(app.staticTexts["Update Push too?"].waitForExistence(timeout: patience), "Finish must ask about the split")
+            usleep(700_000)
+            snap(shot)
+            tap(app.buttons[answer])
+            tap(app.buttons["Continue"])
+            tap(app.buttons["Push"].firstMatch)
+            XCTAssertTrue(app.descendants(matching: .any)["Triceps pushdown"].firstMatch.waitForExistence(timeout: patience), "Push opens with its exercises")
+        }
+        let added = app.descendants(matching: .any)[lift].firstMatch
+
+        finishPush(answer: "Only this workout", shot: "finish-split-question")
+        XCTAssertFalse(added.exists, "Only this workout leaves the split alone")
+        finishPush(answer: "Update split", shot: "finish-split-question-again")
+        XCTAssertTrue(added.waitForExistence(timeout: patience), "Update split adds the exercise")
+        snap("finish-split-updated")
+    }
+
+    /// The message can't be seen here: without the intro its 6 s run out before Home is drawn. A unit test pictures it and taps its Undo.
+    func testAWorkoutLeftOpenIsInHistoryShot() throws {
+        continueAfterFailure = false
+        let app = launchDemo("left-open")
+        XCTAssertTrue(app.buttons["Start workout"].firstMatch.waitForExistence(timeout: patience), "No workout is running any more")
+        tap(app.buttons["History"])
+        XCTAssertTrue(app.descendants(matching: .any)["Evening push"].firstMatch.waitForExistence(timeout: patience), "It is saved")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '1h'")).firstMatch.exists, "It ends at its last set, not when the app opens")
+        snap("left-open-history")
+    }
+
     func testAddExercise20Shot() throws {
         continueAfterFailure = false
         let app = launchDemo(extraArgs: ["-shotAddExercise20"])
@@ -688,7 +737,7 @@ final class TourAndMotionTests: XCTestCase {
         tap(app.buttons["History"])
         snap("63-empty-history")
         tap(app.buttons["Progress"])
-        XCTAssertTrue(app.staticTexts["Your progress starts here"].exists, "A new user's Progress shows the first chart")
+        XCTAssertTrue(app.staticTexts["Finish your first workout"].exists, "A new user's Progress shows the first chart")
         XCTAssertTrue(app.staticTexts["First badges"].exists, "A new user's Progress shows the first badges")
         XCTAssertTrue(app.buttons["Next badge, First Step"].exists, "The first badge to earn is marked Next")
         tap(app.buttons["Next badge, First Step"])
@@ -805,10 +854,7 @@ final class TourAndMotionTests: XCTestCase {
             step("Tap Finish to stop any time", shot, tap: app.buttons["Finish"].firstMatch) { keepGoing.exists }
             sleep(1)
             snap("\(shot)-sheet")
-            guard let confirm = app.buttons.matching(identifier: "Finish").allElementsBoundByIndex.last(where: { $0.isHittable }) else {
-                return XCTFail("The app's own question must offer Finish")
-            }
-            confirm.tap()
+            tapOnTop(app, "Finish")
         }
         finish("tut-7-finish")
         explains("Your first real workout earns this", "tut-8-badge", then: "Tap Continue")

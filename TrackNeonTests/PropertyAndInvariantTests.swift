@@ -265,7 +265,7 @@ final class PropertyAndInvariantTests: XCTestCase {
     func testProperty_OverallRankBoundsAndMonotonicity() {
         var rng = SeededRNG(seed: 606)
         let topIdx = MuscleRanks.ranks.count - 1
-        let dummyBest = BestRankLift(exercise: "Bench press", lift: "Bench press", kg: 80, reps: 8, kind: .weight)
+        let dummyBest = BestRankLift(exercise: "Bench press", kg: 80, reps: 8, kind: .weight)
 
         for _ in 0..<150 {
             let n = rng.int(in: 1...5)
@@ -312,18 +312,18 @@ final class PropertyAndInvariantTests: XCTestCase {
             let pickedIdx = rng.int(in: 0...(count - 1))
             let lift = CGFloat(rng.int(in: 0...300))
             let rc = StackReorderController(stack: stack) { _, _ in }
-            rc.beginExternalDrag(row: rows[pickedIdx], fingerWindowY: 450, initialLift: lift)
+            rc.beginDrag(row: rows[pickedIdx], fingerWindowY: 450, initialLift: lift)
             XCTAssertEqual(rows[pickedIdx].transform.ty, lift, accuracy: 0.5, "Row must start glued at initialLift=\(lift) for count=\(count)")
 
             // Halfway back to its own slot: always inside the list, so the row moves exactly as far as the finger
-            rc.updateExternalDrag(fingerWindowY: 450 - lift / 2)
+            rc.updateDrag(fingerWindowY: 450 - lift / 2)
             XCTAssertEqual(rows[pickedIdx].transform.ty, lift / 2, accuracy: 0.5, "Row must move with the finger, initialLift=\(lift) count=\(count)")
             if pickedIdx > 0 {
                 let above = -rows[0].bounds.height / 2
-                rc.updateExternalDrag(fingerWindowY: 450 - lift + above)
+                rc.updateDrag(fingerWindowY: 450 - lift + above)
                 XCTAssertEqual(rows[pickedIdx].transform.ty, above, accuracy: 0.5, "Row must also move above its own slot, initialLift=\(lift) count=\(count)")
             }
-            rc.endExternalDrag(onSettled: nil)
+            rc.endDrag(onSettled: nil)
         }
     }
 
@@ -467,9 +467,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertNoThrow(try validateTraining(TrackStore.shared.state), "Swap > Always with >100-char name must still pass validateTraining")
 
         // C7: unreadableFiles() exports main + extra copies with unchanged bytes so Backup.parse still accepts a {"live","sessions"} main copy
-        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("track-c7-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tmpDir) }
+        let tmpDir = try temporaryFolder()
         let liveObj = try JSONSerialization.jsonObject(with: JSONEncoder().encode(Training.initial))
         let mainBytes = try JSONSerialization.data(withJSONObject: ["live": liveObj, "sessions": []], options: [.sortedKeys])
         let extraBytes = Data("{\"corrupt\":true}".utf8)
@@ -583,15 +581,8 @@ final class PropertyAndInvariantTests: XCTestCase {
         _ = vc.view
         vc.showDone(fileName: "strong.csv", found: found, added: 1)
 
-        func findAll<T: UIView>(_ type: T.Type, in root: UIView) -> [T] {
-            var out: [T] = []
-            if let hit = root as? T { out.append(hit) }
-            for sub in root.subviews { out.append(contentsOf: findAll(type, in: sub)) }
-            return out
-        }
-
-        let field = try XCTUnwrap(findAll(SunkField.self, in: vc.bodyStack).first)
-        let pills = findAll(PillButton.self, in: vc.bodyStack)
+        let field = try XCTUnwrap(subviews(SunkField.self, in: vc.bodyStack).first)
+        let pills = subviews(PillButton.self, in: vc.bodyStack)
         let saveBtn = try XCTUnwrap(pills.first { $0.title == "Save" })
         let seeHistoryBtn = try XCTUnwrap(pills.first { $0.title == "See History" })
 
@@ -621,7 +612,7 @@ final class PropertyAndInvariantTests: XCTestCase {
 
         // Default makeBodyweightForm (Rank & Settings) uses the same disabled primary Save look
         let defaultForm = RankViewController.makeBodyweightForm(line: UILabel(), onDone: nil)
-        let defaultSave = try XCTUnwrap(findAll(PillButton.self, in: defaultForm).first { $0.title == "Save" })
+        let defaultSave = try XCTUnwrap(subviews(PillButton.self, in: defaultForm).first { $0.title == "Save" })
         XCTAssertEqual(defaultSave.currentStyle, .primary, "Rank/Settings bodyweight form must keep primary Save style")
         XCTAssertFalse(defaultSave.isEnabled)
         XCTAssertEqual(defaultSave.bgView.surfaceKind, .control)
@@ -690,21 +681,14 @@ final class PropertyAndInvariantTests: XCTestCase {
         st.settings.unit = .kg
         TrackStore.shared.commit { _ in st }
 
-        func findAll<T: UIView>(_ type: T.Type, in root: UIView) -> [T] {
-            var out: [T] = []
-            if let hit = root as? T { out.append(hit) }
-            for sub in root.subviews { out.append(contentsOf: findAll(type, in: sub)) }
-            return out
-        }
-
         let line = UILabel()
         let form = RankViewController.makeBodyweightForm(line: line, onDone: nil)
-        let field = try XCTUnwrap(findAll(SunkField.self, in: form).first)
+        let field = try XCTUnwrap(subviews(SunkField.self, in: form).first)
         func isRed() -> Bool {
             XCTAssertEqual(field.isInvalid, line.textColor == Tokens.Color.red, "The box and its line turn red together")
             return field.isInvalid
         }
-        let saveBtn = try XCTUnwrap(findAll(PillButton.self, in: form).first { $0.title == "Save" })
+        let saveBtn = try XCTUnwrap(subviews(PillButton.self, in: form).first { $0.title == "Save" })
 
         // Typing "7" (on the way to "76"): no error while typing, Save stays disabled
         field.text = "7"
@@ -787,12 +771,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         impHost.setNeedsLayout()
         impHost.layoutIfNeeded()
 
-        func findField(in root: UIView) -> SunkField? {
-            if let f = root as? SunkField { return f }
-            for sub in root.subviews { if let hit = findField(in: sub) { return hit } }
-            return nil
-        }
-        let bwField = try XCTUnwrap(findField(in: impSheet.bodyStack))
+        let bwField = try XCTUnwrap(subviews(SunkField.self, in: impSheet.bodyStack).first)
         impSheet.activeField = bwField
         impSheet.scrollFocusedIntoView(animated: false)
         XCTAssertGreaterThan(impSheet.scrollView.contentOffset.y, 0, "Capped sheet must scroll focused field and Save into view")
@@ -899,13 +878,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         let vc = EditSessionSheetController(session: sess)
         _ = vc.view
 
-        func findFields(in root: UIView) -> [SunkField] {
-            var out: [SunkField] = []
-            if let f = root as? SunkField { out.append(f) }
-            for sub in root.subviews { out.append(contentsOf: findFields(in: sub)) }
-            return out
-        }
-        let allFields = findFields(in: vc.view)
+        let allFields = subviews(SunkField.self, in: vc.view)
         XCTAssertGreaterThanOrEqual(allFields.count, 6)
         XCTAssertNotNil(allFields[0].onNextField, "Weight field must chain to Reps via onNextField")
         XCTAssertNil(allFields.last?.onNextField, "Last RIR field must have no next field")
@@ -1825,6 +1798,80 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertTrue(nav.topViewController is WorkoutViewController)
         XCTAssertNotNil(nav.presentedViewController, "It asks first")
         XCTAssertEqual(TrackStore.shared.state.active?.id, "s_link", "Nothing ends without a yes")
+    }
+
+    /// Coming back hours later, with the workout page or its last question still open.
+    @MainActor
+    func testAWorkoutLeftOpenIsSavedAndUndoBringsItBack() throws {
+        let restoreStore = beginIsolatedStore()
+        let appNav = SceneDelegate.navController
+        defer {
+            SceneDelegate.navController = appNav
+            restoreStore()
+        }
+        let hour: Int64 = 3_600_000
+        for asking in [false, true] {
+            // Leg press was removed while training, so Finish has a question
+            let bench = Exercise(id: "lo_b", name: "Bench press", sets: [TrainingSet(kg: 80, reps: 8, rir: 1, done: true)])
+            let press = Exercise(id: "lo_p", name: "Leg press", sets: [TrainingSet()])
+            var open = Session(id: "s_lo", splitId: "sp_lo", name: "Push", exercises: [bench], startedAt: nowMs() - 9 * hour)
+            open.lastLoggedAt = open.startedAt + hour
+            var st = Training.initial
+            st.splits = [Split(id: "sp_lo", name: "Push", exercises: [bench, press])]
+            st.active = open
+            TrackStore.shared.commit { _ in st }
+
+            let page = WorkoutViewController()
+            shownPages.add(page)
+            let nav = TrackNavigationController(rootViewController: RootTabController())
+            nav.pushViewController(page, animated: false)
+            let win = realWindow(nav, width: 393)
+            defer { win.isHidden = true }
+            SceneDelegate.navController = nav
+            settle(win)
+            if asking {
+                page.finishTapped()
+                settle(win)
+                XCTAssertTrue(page.presentedViewController is AskSheetController, "Finish asks about the split")
+            }
+
+            ToastManager.shared.onScreenChanged() // an Undo from another test would join this one
+            SceneDelegate.saveForgottenWorkout()
+            let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            let toast = try XCTUnwrap(scenes.flatMap(\.windows).compactMap { $0 as? ToastWindow }.first)
+            let message = subviews(UIView.self, in: toast) // held here, so a frozen Mac can't take Undo away
+            settle(win)
+
+            XCTAssertTrue(message.contains { ($0 as? UILabel)?.text == "Workout saved." })
+            XCTAssertFalse(subviews(UILabel.self, in: toast).contains { $0.text == "No active workout." }, "It is saved once")
+            XCTAssertNil(nav.presentedViewController)
+            XCTAssertTrue(nav.topViewController is RootTabController, "The workout page closes")
+            let saved = TrackStore.shared.state
+            XCTAssertNil(saved.active)
+            XCTAssertEqual(saved.sessions.map(\.id), ["s_lo"])
+            XCTAssertEqual(saved.sessions.first?.finishedAt, open.lastLoggedAt, "It ends at its last set")
+            XCTAssertEqual(saved.splits.first?.exercises.map(\.name), ["Bench press", "Leg press"], "Nobody was asked, so the split stays")
+            if !asking {
+                let shotDir = URL(fileURLWithPath: "/tmp/track-neon-shots")
+                try? FileManager.default.createDirectory(at: shotDir, withIntermediateDirectories: true)
+                let shot = UIGraphicsImageRenderer(bounds: win.bounds).pngData { _ in
+                    _ = win.drawHierarchy(in: win.bounds, afterScreenUpdates: true)
+                    _ = toast.drawHierarchy(in: toast.bounds, afterScreenUpdates: true)
+                }
+                try? shot.write(to: shotDir.appendingPathComponent("unit-left-open-message.png"))
+            }
+
+            let undo = try XCTUnwrap(message.compactMap { $0 as? UIButton }.last { $0.currentTitle == "Undo" })
+            XCTAssertGreaterThanOrEqual(undo.bounds.width.rounded(.up), undo.intrinsicContentSize.width.rounded(.down), "A long message must not squash Undo")
+            undo.sendActions(for: .touchUpInside)
+            let back = TrackStore.shared.state
+            XCTAssertEqual(back.active?.id, "s_lo", "Undo brings the workout back")
+            XCTAssertEqual(back.active?.exercises, open.exercises)
+            XCTAssertTrue(back.sessions.isEmpty)
+            XCTAssertTrue(TrainingEngine.splitListChanged(back), "Finish can still ask about the split")
+            SceneDelegate.saveForgottenWorkout()
+            XCTAssertNotNil(TrackStore.shared.state.active, "Back to training: not saved again right away")
+        }
     }
 
     @MainActor

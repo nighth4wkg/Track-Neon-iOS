@@ -182,6 +182,15 @@ def cmd_precheck() -> int:
             if raw_wait_rx.search(line):
                 errors.append(f"{rel}:{ln}: a Mac that freezes uses up a fixed wait; use runLoop(seconds:) or settle()")
 
+    # Owner's rule: a message is one short line without a name in it (28 letters fit beside Undo, 38 without)
+    for f in sorted((ROOT / "TrackNeon/Sources").rglob("*.swift")):
+        for n, line in enumerate(f.read_text(encoding="utf-8", errors="ignore").splitlines(), 1):
+            for kind, msg in re.findall(r'\b(offerUndo|toast|error|TrackError\.message)\("((?:[^"\\]|\\\([^"]*?\)|\\.)*)"', line):
+                text = re.sub(r"\\\((?:[^()]|\([^()]*\))*\)", "00", msg)
+                if kind == "TrackError.message" and f.name == "AiImport.swift": continue  # shown in the sheet, not as a message
+                if len(text) > (28 if kind == "offerUndo" else 38) or ".name)" in msg:
+                    errors.append(f"{f.relative_to(ROOT).as_posix()}:{n}: message too long or with a name in it: {msg}")
+
     # 4. Calls and names that can't compile (replayed on past builds by `dev.py eval`)
     errors += callcheck.check({
         f.relative_to(ROOT).as_posix(): f.read_text(encoding="utf-8")

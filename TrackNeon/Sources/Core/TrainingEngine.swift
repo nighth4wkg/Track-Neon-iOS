@@ -59,13 +59,7 @@ enum SplitTemplates {
         Split(
             id: newId(),
             name: template.name,
-            exercises: template.exercises.map { name in
-                var ex = Sets.newExercise(name)
-                while ex.sets.count < 3 {
-                    ex.sets.append(TrainingSet())
-                }
-                return ex
-            }
+            exercises: template.exercises.map { Sets.withSets(Sets.newExercise($0)) }
         )
     }
 }
@@ -182,7 +176,7 @@ enum TrainingEngine {
 
     static func startSession(_ state: Training, split: Split, now: Int64 = nowMs(), carryOverProvided: Bool = false) throws -> Training {
         if state.active != nil { throw TrackError.message("Finish or discard your workout first.") }
-        if split.exercises.isEmpty { throw TrackError.message("Add at least one exercise before starting.") }
+        if split.exercises.isEmpty { throw TrackError.message("Add an exercise first.") }
 
         let lifts = lastByLift(state.sessions, splitId: split.id)
         let slots = state.splits.first { $0.id == split.id }?.exercises ?? []
@@ -199,12 +193,11 @@ enum TrainingEngine {
                     return TrainingSet(id: newId(), kg: nil, reps: nil, rir: nil, done: false, side: routineSet.side)
                 }
                 if carryOverProvided {
-                    let saved = validSet(routineSet) ? routineSet : nil
                     return TrainingSet(
                         id: newId(),
-                        kg: saved?.kg ?? routineSet.kg,
-                        reps: saved?.reps ?? routineSet.reps,
-                        rir: saved?.rir,
+                        kg: routineSet.kg,
+                        reps: routineSet.reps,
+                        rir: validSet(routineSet) ? routineSet.rir : nil,
                         done: false,
                         side: routineSet.side
                     )
@@ -241,11 +234,38 @@ enum TrainingEngine {
         return next
     }
 
+    /// A workout still open this long after its start gets a reminder, then saves itself.
+    static let remindAfterMs: Int64 = 4 * 3_600_000
+    static let saveAfterMs: Int64 = 5 * 3_600_000
+    /// No set for this long: the training is over, whatever the clock says.
+    static let idleMs: Int64 = 3_600_000
+
+    /// Notes when a set gets ticked, wherever that happened: the workout page or the Lock Screen.
+    static func stampLogged(_ next: Training, after before: Training, now: Int64 = nowMs()) -> Training {
+        guard let active = next.active, let old = before.active, active.id == old.id,
+              Sets.loggedCount(active.exercises) > Sets.loggedCount(old.exercises) else { return next }
+        var stamped = next
+        stamped.active?.lastLoggedAt = now
+        return stamped
+    }
+
+    /// Saves a workout that was left open, ending at its last set. Nil while someone may still be training, or with nothing to save.
+    static func finishForgotten(_ state: Training, now: Int64 = nowMs()) -> Training? {
+        // A workout begun before this version has no time for its last set: the last change is the closest.
+        guard var active = state.active, let last = active.lastLoggedAt ?? state.editedAt,
+              now - active.startedAt >= saveAfterMs, now - last >= idleMs else { return nil }
+        active.lastLoggedAt = last
+        var open = state
+        open.active = active
+        return try? finishSession(open, now: now)
+    }
+
     static func finishSession(_ state: Training, now: Int64 = nowMs()) throws -> Training {
         guard let active = state.active else { throw TrackError.message("No active workout.") }
-        if Sets.loggedCount(active.exercises) == 0 { throw TrackError.message("Mark at least one set done to save this workout.") }
+        if Sets.loggedCount(active.exercises) == 0 { throw TrackError.message("Mark at least one set done first.") }
 
-        let finishedAt = max(now, active.startedAt)
+        let end = active.lastLoggedAt.flatMap { now - $0 >= idleMs ? $0 : nil } ?? now
+        let finishedAt = max(end, active.startedAt)
         let cleanedExercises: [Exercise] = active.exercises.compactMap { ex in
             let doneSets = Sets.setGroups(ex.sets)
                 .filter { $0.allSatisfy { $0.done && validSet($0) } }
@@ -257,6 +277,7 @@ enum TrainingEngine {
         finished.finishedAt = finishedAt
         finished.exercises = cleanedExercises
         finished.repeats = nil
+        finished.lastLoggedAt = nil
 
         var next = state
         next.sessions.insert(finished, at: 0)
@@ -300,6 +321,24 @@ enum TrainingEngine {
         )
         var next = state
         next.splits[routineIdx] = updated
+        return next
+    }
+
+    /// Whether exercises were added to or removed from the running workout, so finishing would change its split's list.
+    static func splitListChanged(_ state: Training) -> Bool {
+        guard let active = state.active, active.repeats != true,
+              let split = state.splits.first(where: { $0.id == active.splitId }) else { return false }
+        return Set(split.exercises.map(\.id)) != Set(active.exercises.filter { $0.keptFrom == nil }.map(\.id))
+    }
+
+    /// Leaves the split's list as it is; a new name, a swap for good and set counts still reach it.
+    static func keepSplitList(_ state: Training) -> Training {
+        var next = syncRoutine(state)
+        guard let split = state.splits.first(where: { $0.id == state.active?.splitId }),
+              let at = next.splits.firstIndex(where: { $0.id == split.id }) else { return state }
+        let synced = next.splits[at].exercises
+        next.splits[at].exercises = split.exercises.map { own in synced.first { $0.id == own.id } ?? own }
+        next.active?.repeats = true
         return next
     }
 

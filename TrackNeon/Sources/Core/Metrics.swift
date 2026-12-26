@@ -5,7 +5,6 @@ enum ActivityPeriod: String, CaseIterable {
     var label: String {
         switch self { case .day: return "Day"; case .week: return "Week"; case .month: return "Month" }
     }
-    var shortLabel: String { String(label.prefix(1)) }
 }
 
 struct QuestDef {
@@ -70,8 +69,6 @@ struct Evidence {
 }
 
 struct Improvement {
-    enum Kind { case weight, reps }
-    let kind: Kind
     let before: Evidence
     let after: Evidence
 }
@@ -80,17 +77,11 @@ struct SessionReward {
     let sessionId: String
     let earned: Int
     let training: Int
-    let base: Int
-    let achievementBonus: Int
-    let questBonus: Int
-    let sets: Int
 }
 
 struct ProgressionResult {
     let total: Int
-    let current: Int
     let level: Int
-    let required: Int
     let rewards: [SessionReward]
 }
 
@@ -138,8 +129,7 @@ enum Metrics {
     static func sessionMinutes(_ session: Session) -> Int {
         guard let fin = session.finishedAt, fin >= session.startedAt else { return 0 }
         let mins = ((Double(fin) - Double(session.startedAt)) / 60_000).rounded()
-        guard mins.isFinite else { return 0 }
-        return max(1, Int(min(Double(Int.max), mins)))
+        return max(1, Int(mins))
     }
 
     static func dayKey(_ ms: Int64) -> String {
@@ -185,18 +175,6 @@ enum Metrics {
         return sessions.filter { $0.finishedAt.map(weekNumber) == week }
     }
 
-    static func previousPeriodTime(_ time: Int64, period: ActivityPeriod) -> Int64 {
-        let cal = Calendar.current
-        let date = Date(timeIntervalSince1970: Double(time) / 1000)
-        let prev: Date
-        switch period {
-        case .day: prev = cal.date(byAdding: .day, value: -1, to: date)!
-        case .week: prev = cal.date(byAdding: .day, value: -7, to: date)!
-        case .month: prev = cal.date(byAdding: .month, value: -1, to: date)!
-        }
-        return Int64(prev.timeIntervalSince1970 * 1000)
-    }
-
     static func weeklyStreak(_ sessions: [Session], at time: Int64) -> Int {
         let weeks = Set(sessions.compactMap { $0.finishedAt.map(weekNumber) })
         var week = weekNumber(time)
@@ -224,18 +202,15 @@ enum Metrics {
         return (clamped, current, level, levelRequirement(level))
     }
 
-    static func workoutReward(_ session: Session, priorDailySets: Int = 0) -> (base: Int, setBonus: Int, sets: Int) {
+    static func workoutReward(_ session: Session, priorDailySets: Int = 0) -> (xp: Int, sets: Int) {
         let sets = Sets.loggedSetCount(session)
         let prior = max(0, min(dailySetCap, priorDailySets))
-        if sets == 0 || prior >= dailySetCap { return (0, 0, 0) }
+        if sets == 0 || prior >= dailySetCap { return (0, 0) }
         let counted = min(dailySetCap - prior, sets)
-        let base = prior == 0 ? dailyStartXP : 0
-        return (base, counted * xpPerSet, counted)
+        return ((prior == 0 ? dailyStartXP : 0) + counted * xpPerSet, counted)
     }
 
     static func progression(_ sessions: [Session]) -> ProgressionResult {
-        var level = 1
-        var current = 0
         var total = 0
         var dailySets: [Int: Int] = [:]
         var rewards: [SessionReward] = []
@@ -246,28 +221,14 @@ enum Metrics {
         }
         for session in ordered {
             let key = dayNumber(session.finishedAt!)
-            let r = workoutReward(session, priorDailySets: dailySets[key, default: 0])
-            let training = session.xpEarned ?? (r.base + r.setBonus)
-            let questBonus = (session.questAwards ?? []).reduce(0) { $0 + $1.xp }
-            let earned = training + questBonus
+            let reward = workoutReward(session, priorDailySets: dailySets[key, default: 0])
+            let training = session.xpEarned ?? reward.xp
+            let earned = training + (session.questAwards ?? []).reduce(0) { $0 + $1.xp }
             total += earned
-            current += earned
-            rewards.append(SessionReward(
-                sessionId: session.id,
-                earned: earned,
-                training: training,
-                base: session.xpBase ?? session.xpEarned ?? (r.base + r.setBonus),
-                achievementBonus: session.xpBonus ?? 0,
-                questBonus: questBonus,
-                sets: r.sets
-            ))
-            while current >= levelRequirement(level) {
-                current -= levelRequirement(level)
-                level += 1
-            }
-            dailySets[key, default: 0] += r.sets
+            rewards.append(SessionReward(sessionId: session.id, earned: earned, training: training))
+            dailySets[key, default: 0] += reward.sets
         }
-        return ProgressionResult(total: total, current: current, level: level, required: levelRequirement(level), rewards: rewards)
+        return ProgressionResult(total: total, level: experienceProgress(total).level, rewards: rewards)
     }
 
     static func stabilizeSessionRewards(_ sessions: [Session]) -> [Session] {
@@ -332,13 +293,13 @@ enum Metrics {
                 for (kg, after) in day.reps {
                     let before = known.reps[kg]
                     if let before, after.reps <= before.reps { continue }
-                    if let before { records.append(Improvement(kind: .reps, before: before, after: after)) }
+                    if let before { records.append(Improvement(before: before, after: after)) }
                     known.reps[kg] = after
                 }
                 for (reps, after) in day.weight {
                     let before = known.weight[reps]
                     if let before, after.load <= before.load + 1e-3 { continue }
-                    if let before { records.append(Improvement(kind: .weight, before: before, after: after)) }
+                    if let before { records.append(Improvement(before: before, after: after)) }
                     known.weight[reps] = after
                 }
                 best[key] = known
@@ -609,7 +570,7 @@ enum Metrics {
 
     static func filterHistorySessions(_ sessions: [Session], query: String = "", from: String = "", to: String = "") -> [Session] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let terms = trimmed.isEmpty ? [] : trimmed.split(whereSeparator: \.isWhitespace).map(String.init)
+        let terms = trimmed.split(whereSeparator: \.isWhitespace).map(String.init)
         let datePattern = #"^\d{4}-\d{2}-\d{2}$"#
         var fromDate = from.range(of: datePattern, options: .regularExpression) != nil ? from : ""
         var toDate = to.range(of: datePattern, options: .regularExpression) != nil ? to : ""

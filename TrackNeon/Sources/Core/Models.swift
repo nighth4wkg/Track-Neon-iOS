@@ -10,7 +10,6 @@ enum Limits {
     static let sets: Int = 100
     static let exercises: Int = 200
     static let splits: Int = 100
-    static let sessions: Int = 5000
     /// Far above anything one workout or badge can earn; a bigger number is a broken file.
     static let xp: Int = 100_000
     static let bodyweightMin: Double = 20
@@ -148,6 +147,8 @@ struct Session: Codable, Equatable, Identifiable {
     var from: ImportApp?
     /// A past workout done again: it never changes the split. Only on the workout under way.
     var repeats: Bool?
+    /// When the last set was ticked, so a workout left open doesn't count the hours after it. Only on the workout under way.
+    var lastLoggedAt: Int64?
 
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
@@ -164,10 +165,11 @@ struct Session: Codable, Equatable, Identifiable {
         try c.encodeIfPresent(notes, forKey: .notes)
         try c.encodeIfPresent(from, forKey: .from)
         try c.encodeIfPresent(repeats, forKey: .repeats)
+        try c.encodeIfPresent(lastLoggedAt, forKey: .lastLoggedAt)
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, splitId, name, exercises, startedAt, finishedAt, xpEarned, xpBase, xpBonus, questAwards, notes, from, repeats
+        case id, splitId, name, exercises, startedAt, finishedAt, xpEarned, xpBase, xpBonus, questAwards, notes, from, repeats, lastLoggedAt
     }
 }
 
@@ -201,15 +203,7 @@ struct Settings: Codable, Equatable {
         unit: .kg,
         weeklyGoal: 3,
         restSeconds: 90,
-        theme: "dark",
-        bodyweight: nil,
-        logSets: nil,
-        lifts: nil,
-        suggest: nil,
-        adapt: nil,
-        repGoal: nil,
-        steps: nil,
-        notes: nil
+        theme: "dark"
     )
 }
 
@@ -223,16 +217,7 @@ struct Training: Codable, Equatable {
     var restUntil: Int64?
     var editedAt: Int64?
 
-    static let initial = Training(
-        version: 1,
-        splits: [],
-        sessions: [],
-        questVersion: 1,
-        active: nil,
-        settings: .default,
-        restUntil: nil,
-        editedAt: nil
-    )
+    static let initial = Training()
 
     init(version: Int = 1, splits: [Split] = [], sessions: [Session] = [], questVersion: Int = 1, active: Session? = nil, settings: Settings = .default, restUntil: Int64? = nil, editedAt: Int64? = nil) {
         self.version = version
@@ -309,7 +294,7 @@ func validateTraining(_ state: Training) throws {
         var exIds = Set<String>()
         for ex in exercises {
             guard !ex.id.isEmpty, exIds.insert(ex.id).inserted else {
-                throw TrackError.message("Exercise identifiers must be unique.")
+                throw TrackError.message("This backup is damaged.")
             }
             let name = ex.name.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !name.isEmpty, ex.name.count <= Limits.name else {
@@ -318,7 +303,7 @@ func validateTraining(_ state: Training) throws {
             var setIds = Set<String>()
             for set in ex.sets {
                 guard !set.id.isEmpty, setIds.insert(set.id).inserted else {
-                    throw TrackError.message("Set identifiers must be unique.")
+                    throw TrackError.message("This backup is damaged.")
                 }
                 if let kg = set.kg, !kg.isFinite || kg < 0 || kg > Limits.kg {
                     throw TrackError.message("Set weight is out of range.")
@@ -334,7 +319,7 @@ func validateTraining(_ state: Training) throws {
     }
 
     let splitIds = Set(state.splits.map(\.id))
-    guard splitIds.count == state.splits.count else { throw TrackError.message("Split identifiers must be unique.") }
+    guard splitIds.count == state.splits.count else { throw TrackError.message("This backup is damaged.") }
     for sp in state.splits {
         let name = sp.name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, sp.name.count <= Limits.name else { throw TrackError.message("Split name is invalid.") }
@@ -346,11 +331,11 @@ func validateTraining(_ state: Training) throws {
         throw TrackError.message("Rest timer date is invalid.")
     }
     let sessionIds = Set(state.sessions.map(\.id))
-    guard sessionIds.count == state.sessions.count else { throw TrackError.message("Session identifiers must be unique.") }
+    guard sessionIds.count == state.sessions.count else { throw TrackError.message("This backup is damaged.") }
     if let active = state.active {
         guard validTs(active.startedAt) else { throw TrackError.message("Session dates are invalid.") }
-        guard active.finishedAt == nil else { throw TrackError.message("An active workout cannot already be finished.") }
-        guard !sessionIds.contains(active.id) else { throw TrackError.message("Session identifiers must be unique.") }
+        guard active.finishedAt == nil else { throw TrackError.message("This backup is damaged.") }
+        guard !sessionIds.contains(active.id) else { throw TrackError.message("This backup is damaged.") }
         if let notes = active.notes, notes.count > Limits.notes { throw TrackError.message("Workout notes are too long.") }
         try validateExercises(active.exercises)
     }
@@ -361,7 +346,7 @@ func validateTraining(_ state: Training) throws {
         let xp = [s.xpEarned, s.xpBase, s.xpBonus].compactMap { $0 } + (s.questAwards ?? []).map(\.xp)
         guard xp.allSatisfy({ (0...Limits.xp).contains($0) }) else { throw TrackError.message("Workout XP is out of range.") }
         guard s.exercises.contains(where: { $0.sets.contains(where: \.done) }) else {
-            throw TrackError.message("Completed sessions must have done sets.")
+            throw TrackError.message("A finished workout needs a done set.")
         }
         if let notes = s.notes, notes.count > Limits.notes { throw TrackError.message("Workout notes are too long.") }
         try validateExercises(s.exercises)

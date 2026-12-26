@@ -40,11 +40,7 @@ final class RecapViewController: UIViewController, UIScrollViewDelegate {
         scrollView.addSubview(stack)
 
         titleBar.backButton.addAction(UIAction { [weak self] _ in
-            if let nav = self?.navigationController {
-                nav.popViewController(animated: true)
-            } else {
-                self?.dismiss(animated: true)
-            }
+            self?.navigationController?.popViewController(animated: true)
         }, for: .touchUpInside)
         let shareBtn = ControlButton(icon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.regular))
         shareBtn.accessibilityLabel = "Share recap"

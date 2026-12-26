@@ -39,18 +39,13 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
         Task { @MainActor in RestLive.syncOnActive() }
         completionHandler()
     }
-
-    func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
-        let config = UISceneConfiguration(name: "Default Configuration", sessionRole: connectingSceneSession.role)
-        config.delegateClass = SceneDelegate.self
-        return config
-    }
 }
 
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
     static weak var navController: TrackNavigationController?
     static weak var rootTabs: RootTabController?
+    private var hasStarted = false
 
     static var isAutomatedLaunch: Bool {
         let args = ProcessInfo.processInfo.arguments
@@ -74,10 +69,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
         ToastManager.shared.attach(to: ws)
 
-        let finishStartup = { [weak tabs] in
+        let finishStartup = { [weak self, weak tabs] in
+            self?.hasStarted = true
             if let err = TrackStore.shared.storageError {
                 ToastManager.shared.error(err)
             }
+            Self.saveForgottenWorkout()
             tabs?.presentTutorialIfNeeded()
             if let url = connectionOptions.urlContexts.first?.url { Self.follow(url, in: nav) }
         }
@@ -117,7 +114,43 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         if TrackStore.shared.reloadIfWaiting(), let err = TrackStore.shared.storageError {
             ToastManager.shared.error(err)
         }
+        WorkoutAlert.cancel()
+        if hasStarted { Self.saveForgottenWorkout() } // the launch does it after the intro, so its message is seen
         RestLive.syncOnActive()
+    }
+
+    /// Saves a workout left open for hours. iOS never wakes the app for this, so it happens on the way back in.
+    static func saveForgottenWorkout() {
+        let store = TrackStore.shared
+        guard !store.isDemoMode, let left = store.state.active,
+              let saved = TrainingEngine.finishForgotten(store.state) else { return }
+        if let nav = navController, let page = nav.viewControllers.compactMap({ $0 as? WorkoutViewController }).first {
+            page.isExiting = true
+            nav.dismiss(animated: false)
+            nav.popToRootViewController(animated: false)
+            ToastManager.shared.updateSheetTop(nil)
+            ToastManager.shared.setBottomBarHeight(Tokens.Size.nav)
+        }
+        RestAlert.cancel()
+        RestLive.end()
+        // Nobody is there to ask about the split: its list stays.
+        if TrainingEngine.splitListChanged(store.state) { store.commit(TrainingEngine.keepSplitList) }
+        store.commit { s in
+            var n = Metrics.awardLatestQuests(saved)
+            n.splits = s.splits
+            return n
+        }
+        ToastManager.shared.offerUndo("Workout saved.") {
+            guard store.state.active == nil else { return false }
+            store.commit { s in
+                var n = s
+                n.sessions.removeAll { $0.id == left.id }
+                n.active = left
+                n.active?.lastLoggedAt = nowMs() // back to training: the hour without sets starts again
+                return n
+            }
+            return true
+        }
     }
 
     func sceneWillResignActive(_ scene: UIScene) {
@@ -127,6 +160,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func sceneDidEnterBackground(_ scene: UIScene) {
         RestLive.onEnterBackground()
+        WorkoutAlert.schedule()
     }
 }
 
@@ -340,9 +374,7 @@ final class RootTabController: UIViewController {
 
         // Clean up any stale child VCs left from interrupted transitions
         for child in children where child !== prev && child !== next {
-            child.willMove(toParent: nil)
-            child.view.removeFromSuperview()
-            child.removeFromParent()
+            remove(child)
         }
 
         if next.parent !== self {
@@ -369,19 +401,19 @@ final class RootTabController: UIViewController {
                 guard let self, self.transitionToken == token else { return }
                 self.activeFade = nil
                 if prev !== self.currentVC {
-                    prev.willMove(toParent: nil)
-                    prev.view.removeFromSuperview()
-                    prev.removeFromParent()
+                    self.remove(prev)
                 }
             }
         } else {
             next.view.alpha = 1
-            if let prev, prev !== next {
-                prev.willMove(toParent: nil)
-                prev.view.removeFromSuperview()
-                prev.removeFromParent()
-            }
+            if let prev, prev !== next { remove(prev) }
         }
+    }
+
+    private func remove(_ child: UIViewController) {
+        child.willMove(toParent: nil)
+        child.view.removeFromSuperview()
+        child.removeFromParent()
     }
 }
 

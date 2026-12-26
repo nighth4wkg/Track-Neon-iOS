@@ -113,8 +113,6 @@ final class RankViewController: UIViewController {
         ])
         return makeCard([
             makeLabel("Every muscle gets a rank", font: Tokens.Font.t20),
-            spacer(Tokens.Space.s1),
-            makeLabel("Muscles light up as you get stronger.", font: Tokens.Font.t14, color: Tokens.Color.muted),
             spacer(Tokens.Space.s4),
             bodyHost,
             spacer(Tokens.Space.s4),
@@ -235,20 +233,12 @@ final class RankViewController: UIViewController {
         musclesStack.spacing = Tokens.Space.s3
         musclesStack.accessibilityIdentifier = "musclesStack"
         for rank in sortedRanks {
-            let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
-            card.clipsToBounds = true
+            let card = CardGroupView()
             let row = makeMuscleRow(rank, unit: unit)
-            row.translatesAutoresizingMaskIntoConstraints = false
             row.addAction(UIAction { [weak self] _ in
                 self?.openMuscleSheet(rank, counted: counted, unit: unit)
             }, for: .touchUpInside)
-            card.addSubview(row)
-            NSLayoutConstraint.activate([
-                row.topAnchor.constraint(equalTo: card.topAnchor),
-                row.bottomAnchor.constraint(equalTo: card.bottomAnchor),
-                row.leadingAnchor.constraint(equalTo: card.leadingAnchor),
-                row.trailingAnchor.constraint(equalTo: card.trailingAnchor),
-            ])
+            card.addRow(row)
             musclesStack.addArrangedSubview(card)
         }
         stack.addArrangedSubview(musclesStack)
@@ -414,7 +404,6 @@ final class RankViewController: UIViewController {
     /// `line` is the grey text over the box: it turns red for a weight out of range.
     static func makeBodyweightForm(
         line: UILabel,
-        hint: String = bodyweightRange,
         onValidChange: ((Bool) -> Void)? = nil,
         onDone: (() -> Void)?
     ) -> UIView {
@@ -434,7 +423,7 @@ final class RankViewController: UIViewController {
         saveBtn.isEnabled = initial.valid
 
         let show = { [weak line, weak field] (wrong: Bool) in
-            line?.showProblem(wrong ? bodyweightRange : nil, else: hint)
+            line?.showProblem(wrong ? bodyweightRange : nil, else: bodyweightRange)
             field?.isInvalid = wrong
         }
 

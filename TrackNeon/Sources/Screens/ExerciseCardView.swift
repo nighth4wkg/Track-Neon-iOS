@@ -125,7 +125,6 @@ final class ExerciseCardView: UIView {
     private var isHeaderArmed = false
     var setRowViews: [String: SetRowView] = [:]
     private var needsPreAnimationRowLayout = false
-    private var lastConfig: Config?
     private var renderedSetSignature: String = ""
 
     init(exerciseId: String) {
@@ -299,7 +298,6 @@ final class ExerciseCardView: UIView {
     @discardableResult
     func configure(_ cfg: Config, callbacks: Callbacks, animateToggle: Bool) -> Bool {
         self.callbacks = callbacks
-        self.lastConfig = cfg
         self.isHeaderArmed = cfg.armedHeader
         let wasExpanded = isExpanded
         let toggled = (wasExpanded != cfg.isExpanded)

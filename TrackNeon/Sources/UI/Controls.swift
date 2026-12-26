@@ -85,7 +85,6 @@ final class SegControl: UIView, UIGestureRecognizerDelegate {
 
         let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
         pan.delegate = self
-        pan.cancelsTouchesInView = true
         addGestureRecognizer(pan)
         if compact {
             setContentHuggingPriority(.required, for: .horizontal)
@@ -137,7 +136,7 @@ final class SegControl: UIView, UIGestureRecognizerDelegate {
     @objc private func pressedDown(_ sender: UIButton) {
         guard !isDraggingKnob, sender.tag < buttons.count else { return }
         updateColors(highlight: sender.tag)
-        animateKnob(to: buttons[sender.tag].frame, animated: true)
+        knobDriver.move(knob, to: buttons[sender.tag].frame, animated: true)
     }
 
     @objc private func pressCancelled(_ sender: UIButton) {
@@ -182,7 +181,7 @@ final class SegControl: UIView, UIGestureRecognizerDelegate {
             }
         case .ended, .cancelled:
             isDraggingKnob = false
-            let target = nearIndex ?? selectedIndex
+            let target = gr.state == .ended ? nearIndex ?? selectedIndex : selectedIndex // a call or a sheet cut the drag off: nothing was picked
             nearIndex = nil
             let changed = target != selectedIndex
             selectedIndex = target
@@ -206,14 +205,10 @@ final class SegControl: UIView, UIGestureRecognizerDelegate {
         return true
     }
 
-    private func animateKnob(to target: CGRect, animated: Bool) {
-        knobDriver.move(knob, to: target, animated: animated)
-    }
-
     private func updateSelection(animated: Bool) {
         updateColors()
         guard selectedIndex < buttons.count else { return }
-        animateKnob(to: buttons[selectedIndex].frame, animated: animated)
+        knobDriver.move(knob, to: buttons[selectedIndex].frame, animated: animated)
     }
 
     private func updateColors(highlight: Int? = nil) {
@@ -310,7 +305,6 @@ final class NavPillView: UIView, UIGestureRecognizerDelegate {
 
         let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
         pan.delegate = self
-        pan.cancelsTouchesInView = true
         addGestureRecognizer(pan)
         applyColors()
     }
@@ -339,21 +333,17 @@ final class NavPillView: UIView, UIGestureRecognizerDelegate {
         return true
     }
 
-    private func animateKnob(to target: CGRect, animated: Bool) {
-        knobDriver.move(knob, to: target, animated: animated)
-    }
-
     func setSelected(_ index: Int, animated: Bool) {
         selectedIndex = index
         applyColors()
         guard index < tabViews.count else { return }
-        animateKnob(to: tabViews[index].button.frame, animated: animated)
+        knobDriver.move(knob, to: tabViews[index].button.frame, animated: animated)
     }
 
     @objc private func tabDown(_ sender: UIControl) {
         guard !isDragging, sender.tag < tabViews.count else { return }
         applyColors(highlight: sender.tag)
-        animateKnob(to: tabViews[sender.tag].button.frame, animated: true)
+        knobDriver.move(knob, to: tabViews[sender.tag].button.frame, animated: true)
     }
 
     @objc private func tabCancel(_ sender: UIControl) {
@@ -395,7 +385,7 @@ final class NavPillView: UIView, UIGestureRecognizerDelegate {
             }
         case .ended, .cancelled:
             isDragging = false
-            let target = nearIndex ?? selectedIndex
+            let target = gr.state == .ended ? nearIndex ?? selectedIndex : selectedIndex // a call or a sheet cut the drag off: nothing was picked
             nearIndex = nil
             let changed = target != selectedIndex
             selectedIndex = target
@@ -423,14 +413,9 @@ final class RingView: UIView {
     private let ringSize: CGFloat
     private let strokeWidth: CGFloat
 
-    var value: CGFloat = 0 {
-        didSet { updateProgress(animated: false) }
-    }
-
     init(size: CGFloat, stroke: CGFloat, value: CGFloat = 0) {
         self.ringSize = size
         self.strokeWidth = stroke
-        self.value = value
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
@@ -446,7 +431,7 @@ final class RingView: UIView {
         }
         trackLayer.strokeColor = Tokens.Color.well.cgColor
         fillLayer.strokeColor = Tokens.Color.green.cgColor
-        updateProgress(animated: false)
+        setValue(value, animated: false)
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -472,10 +457,6 @@ final class RingView: UIView {
         if animated && abs(clamped - from) > 0.001 {
             Motion.tween(fillLayer, "strokeEnd", from: from, duration: duration ?? Motion.standard, linear: linear)
         }
-    }
-
-    private func updateProgress(animated: Bool) {
-        setValue(value, animated: animated)
     }
 }
 
@@ -549,16 +530,7 @@ final class BarView: UIView {
     private let fill = GradientSurfaceView(kind: .green, radius: Tokens.Size.bar / 2, circular: true)
     private var fillWidthConstraint: NSLayoutConstraint?
 
-    var value: CGFloat = 0 {
-        didSet { updateWidth(animated: false) }
-    }
-    var fillColor: UIColor = Tokens.Color.green {
-        didSet { applyFillColor() }
-    }
-
     init(value: CGFloat = 0, color: UIColor = Tokens.Color.green, height: CGFloat = Tokens.Size.bar) {
-        self.value = value
-        self.fillColor = color
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         track.translatesAutoresizingMaskIntoConstraints = false
@@ -566,7 +538,7 @@ final class BarView: UIView {
 
         fill.translatesAutoresizingMaskIntoConstraints = false
         track.addSubview(fill)
-        applyFillColor()
+        if color != Tokens.Color.green { fill.gradientLayer.colors = [color.cgColor, color.cgColor] }
 
         NSLayoutConstraint.activate([
             heightAnchor.constraint(equalToConstant: height),
@@ -578,26 +550,13 @@ final class BarView: UIView {
             fill.bottomAnchor.constraint(equalTo: track.bottomAnchor),
             fill.leadingAnchor.constraint(equalTo: track.leadingAnchor),
         ])
-        updateWidth(animated: false)
-    }
-
-    private func applyFillColor() {
-        if fillColor == Tokens.Color.green {
-            fill.gradientLayer.colors = [Tokens.Color.greenTop.cgColor, Tokens.Color.greenBot.cgColor]
-        } else {
-            fill.gradientLayer.colors = [fillColor.cgColor, fillColor.cgColor]
-        }
+        setValue(value, animated: false)
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
     func setValue(_ v: CGFloat, animated: Bool) {
-        value = v
-        updateWidth(animated: animated)
-    }
-
-    private func updateWidth(animated: Bool) {
-        let clamped = min(1, max(0, value))
+        let clamped = min(1, max(0, v))
         fillWidthConstraint?.isActive = false
         fillWidthConstraint = fill.widthAnchor.constraint(equalTo: track.widthAnchor, multiplier: max(0.0001, clamped))
         fillWidthConstraint?.isActive = true
@@ -635,12 +594,15 @@ final class RollNumberView: UIView {
             stack.trailingAnchor.constraint(equalTo: trailingAnchor),
             heightAnchor.constraint(equalToConstant: lineHeight),
         ])
+        isAccessibilityElement = true // or VoiceOver reads all ten digits of every column
+        accessibilityTraits = .staticText
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
     func setText(_ text: String, animated: Bool = true) {
         guard text != currentText else { return }
+        accessibilityLabel = text
         let chars = Array(text)
         let needsRebuild = chars.count != columns.count || zip(chars, columns).contains { ch, col in
             ch.isNumber != (col.strip != nil)

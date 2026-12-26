@@ -741,10 +741,10 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
 
     private func removeSet(_ setId: String, from ei: Int) {
         guard ei < exercises.count else { return }
-        let snapExercises = exercises
-        let snapTexts = texts
-        let snapOpen = openedExId
-        exercises[ei].sets = Sets.removingGroup(exercises[ei].sets, containing: setId)
+        let before = exercises[ei]
+        let wasOpen = openedExId == before.id
+        exercises[ei].sets = Sets.removingGroup(before.sets, containing: setId)
+        let left = Set(exercises[ei].sets.map(\.id))
         if exercises[ei].sets.isEmpty {
             if openedExId == exercises[ei].id { openedExId = nil }
             exercises.remove(at: ei)
@@ -752,9 +752,18 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
         render(animated: true)
         ToastManager.shared.offerUndo("Set removed.") { [weak self] in
             guard let self else { return false }
-            self.exercises = snapExercises
-            self.texts = snapTexts
-            self.openedExId = snapOpen
+            // Puts back only what was removed: everything typed or changed since stays.
+            var at = self.exercises.firstIndex { $0.id == before.id }
+            if at == nil {
+                var empty = before
+                empty.sets = []
+                at = min(ei, self.exercises.count)
+                self.exercises.insert(empty, at: at!)
+                if wasOpen { self.openedExId = before.id }
+            }
+            for (i, set) in before.sets.enumerated() where !left.contains(set.id) {
+                self.exercises[at!].sets.insert(set, at: min(i, self.exercises[at!].sets.count))
+            }
             self.render(animated: true)
             return true
         }
@@ -762,17 +771,14 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
 
     private func removeExercise(at ei: Int) {
         guard ei < exercises.count else { return }
-        let snapExercises = exercises
-        let snapTexts = texts
-        let snapOpen = openedExId
-        if openedExId == exercises[ei].id { openedExId = nil }
-        exercises.remove(at: ei)
+        let removed = exercises.remove(at: ei)
+        let wasOpen = openedExId == removed.id
+        if wasOpen { openedExId = nil }
         render(animated: true)
         ToastManager.shared.offerUndo("Exercise removed.") { [weak self] in
             guard let self else { return false }
-            self.exercises = snapExercises
-            self.texts = snapTexts
-            self.openedExId = snapOpen
+            self.exercises.insert(removed, at: min(ei, self.exercises.count))
+            if wasOpen { self.openedExId = removed.id }
             self.render(animated: true)
             return true
         }
@@ -819,7 +825,7 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
         }
         if edited.allSatisfy({ $0.sets.isEmpty }) {
             Haptics.alert()
-            ToastManager.shared.error("Keep at least one set, or delete the workout instead.")
+            ToastManager.shared.error("Keep at least one set.")
             return
         }
         if edited == original {
