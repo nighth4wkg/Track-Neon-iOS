@@ -559,6 +559,9 @@ final class TourAndMotionTests: XCTestCase {
         let photo = launchDemo(extraArgs: ["-shotCompleteSharePhoto"])
         tapAbove(photo.buttons["Remove photo"], by: 4)
         XCTAssertFalse(photo.buttons["Remove photo"].exists, "A tap 4 points above the x must remove the photo")
+        XCTAssertFalse(photo.staticTexts["Ink"].exists)
+        tapAbove(photo.buttons["Clear"], by: 5)
+        XCTAssertTrue(photo.staticTexts["Ink"].exists, "A tap 5 points above Clear, just outside its switch, must pick it")
         photo.terminate()
 
         let app = launchDemo()

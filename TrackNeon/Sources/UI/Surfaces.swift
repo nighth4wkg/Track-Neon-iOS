@@ -67,7 +67,8 @@ extension UIView {
                box.insetBy(dx: min(0, (box.width - Tokens.Size.control) / 2), dy: min(0, (box.height - Tokens.Size.control) / 2)).contains(spot) {
                 return control
             }
-            if !view.clipsToBounds || box.contains(spot), let found = view.smallControl(near: spot) { return found }
+            // What is clipped away can't be tapped; a well only clips its own drawing.
+            if !view.clipsToBounds || view is SunkWellView || box.contains(spot), let found = view.smallControl(near: spot) { return found }
         }
         return nil
     }
