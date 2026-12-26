@@ -4,7 +4,7 @@ final class CompleteViewController: UIViewController {
     private let sessionId: String
     private let scrollView = UIScrollView()
     private let stack = UIStackView()
-    private let continueBtn = PillButton(style: .primary, title: "Continue")
+    private let doneBtn = PillButton(style: .primary, title: "Done")
     private let fadeOverlay = BottomFadeView()
     private var levelRoll: RollNumberView?
     private var xpRoll: RollNumberView?
@@ -53,10 +53,11 @@ final class CompleteViewController: UIViewController {
         fadeOverlay.isUserInteractionEnabled = false
         view.addSubview(fadeOverlay)
 
-        continueBtn.addAction(UIAction { [weak self] _ in
+        doneBtn.accessibilityIdentifier = "finishDone"
+        doneBtn.addAction(UIAction { [weak self] _ in
             self?.navigationController?.popToRootViewController(animated: true)
         }, for: .touchUpInside)
-        view.addSubview(continueBtn)
+        view.addSubview(doneBtn)
 
         scrollEnd = scrollView.contentLayoutGuide.bottomAnchor.constraint(equalTo: stack.bottomAnchor, constant: Tokens.Size.dockBottom + Tokens.Size.primary + Tokens.Space.s3)
         NSLayoutConstraint.activate([
@@ -75,9 +76,9 @@ final class CompleteViewController: UIViewController {
             fadeOverlay.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             fadeOverlay.heightAnchor.constraint(equalToConstant: Tokens.Size.primary + 2 * Tokens.Space.s4 + Tokens.Size.navFadeTail),
 
-            continueBtn.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Tokens.Space.s4),
-            continueBtn.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Tokens.Space.s4),
-            continueBtn.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -Tokens.Size.dockBottom),
+            doneBtn.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Tokens.Space.s4),
+            doneBtn.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Tokens.Space.s4),
+            doneBtn.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -Tokens.Size.dockBottom),
         ])
 
         buildContent()
@@ -90,13 +91,13 @@ final class CompleteViewController: UIViewController {
 
     override func viewSafeAreaInsetsDidChange() {
         super.viewSafeAreaInsetsDidChange()
-        // The last card stops just above Continue; the scroll view adds the safe area itself.
+        // The last card stops just above Done; the scroll view adds the safe area itself.
         scrollEnd.constant = Tokens.Size.dockBottom + Tokens.Size.primary + Tokens.Space.s3 - view.safeAreaInsets.bottom
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        // Nothing slides under Continue when the page fits.
+        // Nothing slides under Done when the page fits.
         fadeOverlay.isHidden = scrollView.contentSize.height <= scrollView.bounds.inset(by: scrollView.adjustedContentInset).height + 1
     }
 
@@ -308,7 +309,7 @@ final class CompleteViewController: UIViewController {
         return parts.joined(separator: Format.dot)
     }
 
-    /// From under the header to just above Continue. The body gives way, so a normal day never scrolls.
+    /// From under the header to just above Done. The body gives way, so a normal day never scrolls.
     private func fillPage(shrinks: Bool) {
         let page = UILayoutGuide()
         view.addLayoutGuide(page)
@@ -316,7 +317,7 @@ final class CompleteViewController: UIViewController {
         fits.priority = WorkoutRanksCard.shrinksToFit
         NSLayoutConstraint.activate([
             page.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: Tokens.Space.s4),
-            page.bottomAnchor.constraint(equalTo: continueBtn.topAnchor, constant: -Tokens.Space.s3),
+            page.bottomAnchor.constraint(equalTo: doneBtn.topAnchor, constant: -Tokens.Space.s3),
             stack.heightAnchor.constraint(greaterThanOrEqualTo: page.heightAnchor),
         ])
         fits.isActive = shrinks

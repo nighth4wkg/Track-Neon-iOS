@@ -16,7 +16,7 @@ final class TutorialViewController: UIViewController {
         case effort
         case rest           // Rest bar: Skip, or let it end
         case finish         // Workout: Finish, then the app's own question
-        case complete       // Workout complete: Continue
+        case complete       // Workout complete: Done
         case openRank       // Progress: tap Rank
         case done           // Rank: Let's go
 
@@ -238,7 +238,7 @@ final class TutorialViewController: UIViewController {
         sawSheet = false
         updateBars(animated: true)
         if next == .complete {
-            // Continue slides back to Progress, and Rank is built before it's opened.
+            // Done slides back to Progress, and Rank is built before it's opened.
             TrackStore.shared.commit(Self.withRankedChest)
             demoTabs.selectTab(2, animated: false)
             demoTabs.prewarmTabs()
@@ -401,12 +401,12 @@ final class TutorialViewController: UIViewController {
         case .complete:
             // The badge and its gold dots play first.
             let shown = now - stepStart - Motion.travel * 4
-            guard shown > 0, let next = pill("Continue"),
+            guard shown > 0, let next = find(in: stage, { $0.accessibilityIdentifier == "finishDone" }),
                   let badge = find(in: stage, { $0.accessibilityIdentifier == "newBadges" }) else { return nil }
             bringIntoView(badge)
             // Opening the badge says more than the tip does, so then only the way on is left to say.
             if sawSheet || shown > Self.readTime {
-                return TutorialFocus(lit: [part(next), part(badge, Tokens.Radius.card)], tip: "Tap Continue", tipAbove: true)
+                return TutorialFocus(lit: [part(next), part(badge, Tokens.Radius.card)], tip: "Tap Done", tipAbove: true)
             }
             return TutorialFocus(lit: [part(badge, Tokens.Radius.card), part(next)], tip: "Your first real workout earns this", tipAbove: false)
 

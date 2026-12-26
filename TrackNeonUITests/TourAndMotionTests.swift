@@ -434,7 +434,7 @@ final class TourAndMotionTests: XCTestCase {
             usleep(700_000)
             snap(shot)
             tap(app.buttons[answer])
-            tap(app.buttons["Continue"])
+            tap(app.buttons["finishDone"])
             tap(app.buttons["Push"].firstMatch)
             XCTAssertTrue(app.descendants(matching: .any)["Triceps pushdown"].firstMatch.waitForExistence(timeout: patience), "Push opens with its exercises")
         }
@@ -577,7 +577,7 @@ final class TourAndMotionTests: XCTestCase {
         XCTAssertTrue(two.buttons["Building a Habit"].waitForExistence(timeout: patience))
         sleep(1)
         snap("badge-new-2")
-        tap(two.buttons["Continue"])
+        tap(two.buttons["finishDone"])
         tap(two.buttons["Progress"])
         tap(two.buttons["Badges"])
         XCTAssertTrue(two.staticTexts["8 of 24 completed"].exists)
@@ -857,21 +857,21 @@ final class TourAndMotionTests: XCTestCase {
             tapOnTop(app, "Finish")
         }
         finish("tut-7-finish")
-        explains("Your first real workout earns this", "tut-8-badge", then: "Tap Continue")
-        back(from: "Tap Continue", to: "Tap Finish to stop any time", "tut-8-back")
+        explains("Your first real workout earns this", "tut-8-badge", then: "Tap Done")
+        back(from: "Tap Done", to: "Tap Finish to stop any time", "tut-8-back")
         finish("tut-8-finish-again")
 
-        let onward = app.buttons["Continue"]
-        explains("Your first real workout earns this", "tut-9-badge", then: "Tap Continue")
+        let onward = app.buttons["finishDone"]
+        explains("Your first real workout earns this", "tut-9-badge", then: "Tap Done")
         let close = app.buttons["Close"]
-        step("Tap Continue", "tut-9-badge-tap", tap: app.buttons["New badge, First Step"]) { close.exists }
+        step("Tap Done", "tut-9-badge-tap", tap: app.buttons["New badge, First Step"]) { close.exists }
         sleep(1)
         snap("tut-9-badge-open")
         closeTopSheet(app)
-        step("Tap Continue", "tut-9-continue", tap: onward) { !onward.exists }
+        step("Tap Done", "tut-9-done", tap: onward) { !onward.exists }
         XCTAssertTrue(app.staticTexts["Tap Rank to see your muscles"].waitForExistence(timeout: patience))
-        back(from: "Tap Rank to see your muscles", to: "Tap Continue", "tut-10-back")
-        step("Tap Continue", "tut-10-continue-again", tap: onward) { !onward.exists }
+        back(from: "Tap Rank to see your muscles", to: "Tap Done", "tut-10-back")
+        step("Tap Done", "tut-10-done-again", tap: onward) { !onward.exists }
 
         let letsGo = app.buttons["Let’s go"]
         step("Tap Rank to see your muscles", "tut-10-progress", tap: app.buttons["Rank"]) { letsGo.exists }
