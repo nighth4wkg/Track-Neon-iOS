@@ -361,6 +361,7 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
             let secured = url.startAccessingSecurityScopedResource()
             defer { if secured { url.stopAccessingSecurityScopedResource() } }
             do {
+                try Limits.checkFileSize(url)
                 let text = try String(contentsOf: url, encoding: .utf8)
                 let found = try CsvImport.importCsv(text: text, existing: existing, unit: unit, library: library)
                 completion(.success((text, found)))

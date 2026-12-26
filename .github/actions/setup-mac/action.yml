@@ -1,13 +1,19 @@
 name: Set up the Mac
-description: Newest Xcode, the iPhone 16 simulator's id in SIM, and the Xcode project made from project.yml
+description: The chosen Xcode, the iPhone 16 simulator's id in SIM, and the Xcode project made from project.yml
 runs:
   using: composite
   steps:
-    - name: Select newest Xcode & find the simulator
+    # Fixed on purpose: apps built with Xcode 27 lose UIDesignRequiresCompatibility, which changes the whole look.
+    - name: Select Xcode & find the simulator
       shell: bash
+      env:
+        XCODE: /Applications/Xcode_26.3.app
       run: |
-        NEWEST=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
-        sudo xcode-select -s "$NEWEST/Contents/Developer"
+        if [ ! -d "$XCODE" ]; then
+          echo "::error::This Mac has no $XCODE; pick another version in setup-mac/action.yml and check the look"
+          exit 1
+        fi
+        sudo xcode-select -s "$XCODE/Contents/Developer"
         xcodebuild -version
         DEVICES=$(xcrun simctl list devices available)
         echo "$DEVICES"

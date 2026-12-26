@@ -1,6 +1,14 @@
 import Foundation
 
 enum Backup {
+    /// Reads a picked file. Slow with a long history: keep it off the main thread.
+    static func read(_ url: URL) throws -> Training {
+        let secured = url.startAccessingSecurityScopedResource()
+        defer { if secured { url.stopAccessingSecurityScopedResource() } }
+        try Limits.checkFileSize(url)
+        return try parse(Data(contentsOf: url))
+    }
+
     static func parse(_ data: Data) throws -> Training {
         let jsonData: Data
         if let decompressed = try? (data as NSData).decompressed(using: .lzfse) as Data,
