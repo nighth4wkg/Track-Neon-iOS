@@ -251,6 +251,12 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                         self?.confirmRemoveExercise(ex)
                     }, for: .touchUpInside)
 
+                    let chev = UIImageView(image: Tokens.symbol("chevron.down", size: Tokens.IconSize.medium, weight: .semibold))
+                    chev.tintColor = Tokens.Color.muted
+                    chev.transform = isExpanded ? CGAffineTransform(rotationAngle: .pi) : .identity
+                    chev.alpha = isArmed ? 0 : 1
+                    chev.isHidden = live // rows don't open while a workout runs
+
                     let topRow = UIStackView(arrangedSubviews: [tile, titles])
                     topRow.axis = .horizontal
                     topRow.alignment = .center
@@ -287,7 +293,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                                 self.render()
                             }
                         }, for: .touchUpInside)
-                        exArmUpdaters[ex.id] = { [weak trashBtn] on in Motion.swap(nil, for: trashBtn, on: on) }
+                        exArmUpdaters[ex.id] = { [weak chev, weak trashBtn] on in Motion.swap(chev, for: trashBtn, on: on) }
                         let handler = SwipeArmHandler(
                             view: card,
                             armed: { [weak self] in self?.armedExId == ex.id },
@@ -388,7 +394,9 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                     }
 
                     card.addSubview(cardStack)
+                    card.addSubview(chev)
                     card.addSubview(trashBtn)
+                    chev.translatesAutoresizingMaskIntoConstraints = false
                     trashBtn.translatesAutoresizingMaskIntoConstraints = false
                     NSLayoutConstraint.activate([
                         card.heightAnchor.constraint(greaterThanOrEqualToConstant: Tokens.Size.control + 2 * Tokens.Space.s3),
@@ -400,6 +408,8 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                         trashBtn.centerYAnchor.constraint(equalTo: topWrap.centerYAnchor),
                         // On the same spot as the arrow at the end of other rows.
                         trashBtn.centerXAnchor.constraint(equalTo: topWrap.trailingAnchor, constant: -Tokens.IconSize.small / 2),
+                        chev.centerXAnchor.constraint(equalTo: trashBtn.centerXAnchor),
+                        chev.centerYAnchor.constraint(equalTo: trashBtn.centerYAnchor),
                     ])
                     listStack.addArrangedSubview(card)
                 }

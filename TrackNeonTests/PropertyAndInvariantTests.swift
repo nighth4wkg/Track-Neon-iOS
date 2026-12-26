@@ -1070,6 +1070,28 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertFalse(titles.contains("Copy split"), "Share split already has Copy inside")
     }
 
+    @MainActor
+    func testAFastSecondTapLeavesOneSymbolOnTheButton() throws {
+        let btn = ControlButton(icon: Tokens.symbol("arrow.up.arrow.down"))
+        for name in ["checkmark", "arrow.up.arrow.down", "checkmark"] {
+            let next = try XCTUnwrap(Tokens.symbol(name))
+            btn.changeSymbol(to: next)
+            let icons = btn.subviews.compactMap { $0 as? UIImageView }
+            XCTAssertEqual(icons.count, 2, "Taps reuse the two pictures")
+            let shown = icons.filter { $0.alpha == 1 }
+            XCTAssertEqual(shown.map(\.image), [next])
+            XCTAssertEqual(shown.first?.transform, .identity)
+        }
+    }
+
+    @MainActor
+    func testLastTimesRepsGoUnderOnlyALongWeight() {
+        XCTAssertEqual(SetRowView.lastLines("146.25×10"), ["146.25", "×10"])
+        for short in ["80×8", "109×10", "46.25×9", "–"] {
+            XCTAssertEqual(SetRowView.lastLines(short), [short])
+        }
+    }
+
     // MARK: - Batch Item 7: Mid-set callout fires for the next rank only
     @MainActor
     func testBatch7_MidSetCalloutNextRankOnly() throws {

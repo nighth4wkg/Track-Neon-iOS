@@ -44,6 +44,32 @@ final class BodyView: UIView {
     }
 }
 
+/// A round close-up of one muscle on the body, green; "All" colours every muscle.
+final class BodyPartView: UIView {
+    init(muscle: String) {
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        isUserInteractionEnabled = false
+        clipsToBounds = true
+        layer.cornerRadius = Tokens.Size.control / 2
+
+        let shown = muscle == "All" ? MuscleRanks.muscles : [muscle]
+        let body = BodyView(side: muscle == "Back" ? .back : .front, colors: Dictionary(uniqueKeysWithValues: shown.map { ($0, Tokens.Color.green) }))
+        addSubview(body)
+        let closeUp = BodyShapes.closeUps[muscle] ?? BodyShapes.upperBody
+        let scale = Tokens.Size.control / closeUp.size
+        NSLayoutConstraint.activate([
+            widthAnchor.constraint(equalToConstant: Tokens.Size.control),
+            heightAnchor.constraint(equalToConstant: Tokens.Size.control),
+            body.heightAnchor.constraint(equalToConstant: BodyShapes.box.height * scale),
+            body.centerXAnchor.constraint(equalTo: centerXAnchor),
+            body.topAnchor.constraint(equalTo: topAnchor, constant: -closeUp.top * scale),
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+}
+
 /// The figure's right half: x = 0 is the centre line, y runs head to toe, 8 heads tall.
 /// An outline is a closed smooth curve through its "x,y" points; "!" marks a sharp corner.
 enum BodyShapes {
@@ -56,6 +82,11 @@ enum BodyShapes {
 
     static let box = CGSize(width: 200, height: 400)
     static let gap: CGFloat = 1.7
+
+    /// The square of the figure that shows a muscle best: where it starts, and how big it is. Every square is centred.
+    typealias CloseUp = (top: CGFloat, size: CGFloat)
+    static let upperBody: CloseUp = (40, 144)
+    static let closeUps: [String: CloseUp] = ["Chest": (45, 124), "Arms": (58, 160), "Legs": (166, 120), "Core": (94, 108)]
 
     static func points(_ outline: String) -> [Point] {
         outline.split(separator: " ").map { token in

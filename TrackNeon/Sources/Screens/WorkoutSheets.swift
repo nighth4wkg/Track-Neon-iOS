@@ -7,7 +7,7 @@ extension WorkoutViewController {
         let sheet = TrackSheetController(title: workout.name)
         let card1 = CardGroupView(inSheet: true)
 
-        let arrRow = ListRowButton(title: "Arrange exercises", trailingIcon: Tokens.rowArrow)
+        let arrRow = ListRowButton(title: "Arrange exercises", trailingIcon: Tokens.symbol("arrow.up.arrow.down", size: Tokens.IconSize.small))
         arrRow.isEnabled = workout.exercises.count >= 2
         arrRow.addAction(UIAction { [weak self, weak sheet] _ in
             sheet?.dismiss(animated: true)

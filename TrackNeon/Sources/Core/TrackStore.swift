@@ -238,7 +238,7 @@ final class TrackStore {
         setAside(liveFileURL, copied: copied && liveObj != nil)
         setAside(sessionsFileURL, copied: copied && sessObj != nil)
         hasUnreadableCopy = keptCopyExists
-        storageError = "Kept unreadable data in Settings › Data."
+        storageError = "Unreadable data is in Settings."
         state = .initial
     }
 
@@ -261,7 +261,7 @@ final class TrackStore {
             try? FileManager.default.moveItem(at: sourceURL, to: destURL)
         }
         hasUnreadableCopy = keptCopyExists
-        storageError = "Kept unreadable data in Settings › Data."
+        storageError = "Unreadable data is in Settings."
         state = .initial
     }
 

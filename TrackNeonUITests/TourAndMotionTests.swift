@@ -111,6 +111,14 @@ final class TourAndMotionTests: XCTestCase {
         // 17 Picker
         tap(app.buttons["Add exercise"].firstMatch)
         snap("17-picker")
+        tap(app.buttons["Muscle: All"])
+        snap("17-picker-muscles")
+        tapOnTop(app, "Chest")
+        XCTAssertTrue(app.buttons["Muscle: Chest"].waitForExistence(timeout: patience), "The button says which muscle is picked")
+        XCTAssertFalse(app.staticTexts["All exercises"].exists, "A picked muscle needs no second title")
+        snap("17-picker-chest")
+        tap(app.buttons["Muscle: Chest"])
+        tapOnTop(app, "All muscles")
         app.swipeUp()
         snap("17-picker-scrolled")
         tap(app.textFields["Search exercises"])
@@ -657,6 +665,8 @@ final class TourAndMotionTests: XCTestCase {
         tap(app.buttons["Legs"].firstMatch)
         let splitBin = swipedBin(app, row: "Back squat", bin: "Remove Back squat", shot: "bin-split")
         XCTAssertEqual(homeBin, splitBin, accuracy: 1, "The bin sits on one spot on Home and on a split")
+        tap(app.staticTexts["Back squat"].firstMatch)
+        snap("split-row-open")
         tap(app.buttons["Back"].firstMatch)
 
         // 1. Home: arranging splits, and the other two ways to add one

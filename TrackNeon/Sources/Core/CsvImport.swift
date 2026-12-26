@@ -292,7 +292,7 @@ enum CsvImport {
         let idxDuration = hevy ? -1 : col("duration (sec)", "duration", "workout duration")
 
         if idxTime < 0 || idxWorkout < 0 || idxExercise < 0 || idxReps < 0 || (idxKg < 0 && idxLb < 0 && idxWeight < 0) {
-            throw TrackError.message("Not supported yet.")
+            throw TrackError.message("Not a Strong or Hevy file.")
         }
 
         final class Draft {

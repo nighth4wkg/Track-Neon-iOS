@@ -765,6 +765,13 @@ func makeChevron() -> UIImageView {
     return chev
 }
 
+/// The green tick at the end of the chosen row in a list of choices.
+func makeCheckmark() -> UIImageView {
+    let check = UIImageView(image: Tokens.symbol("checkmark", size: Tokens.IconSize.medium, weight: .bold))
+    check.tintColor = Tokens.Color.green
+    return check
+}
+
 func spacer(_ height: CGFloat) -> UIView {
     let v = UIView()
     v.translatesAutoresizingMaskIntoConstraints = false

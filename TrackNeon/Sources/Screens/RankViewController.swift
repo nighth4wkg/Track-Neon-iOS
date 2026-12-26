@@ -481,12 +481,7 @@ final class RankViewController: UIViewController {
         let opts: [(value: String, label: String)] = [("", autoText)] + LiftDetection.shared.groups.map { ($0, $0) } + [(LiftDetection.noneChoice, "Doesn\u{2019}t count")]
 
         for opt in opts {
-            let check: UIView? = (current == opt.value) ? {
-                let iv = UIImageView(image: Tokens.symbol("checkmark", size: Tokens.IconSize.medium, weight: .bold))
-                iv.tintColor = Tokens.Color.green
-                return iv
-            }() : nil
-            let btn = ListRowButton(title: opt.label, trailingView: check)
+            let btn = ListRowButton(title: opt.label, trailingView: current == opt.value ? makeCheckmark() : nil)
             btn.addAction(UIAction { [weak sheet] _ in
                 let choice: String? = (opt.value.isEmpty || (row.auto.count == 1 && row.auto[0] == opt.value)) ? nil : opt.value
                 TrackStore.shared.commit { s in

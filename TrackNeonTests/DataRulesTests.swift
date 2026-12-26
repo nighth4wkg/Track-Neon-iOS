@@ -205,6 +205,12 @@ final class DataRulesTests: XCTestCase {
         }
     }
 
+    func testAnotherAppsFileSaysWhatTrackReads() {
+        XCTAssertThrowsError(try CsvImport.importCsv(text: "Name,Amount\nMilk,2", existing: .initial, unit: .kg, library: [])) {
+            XCTAssertEqual($0.localizedDescription, "Not a Strong or Hevy file.")
+        }
+    }
+
     func testTheRawLiveFileKeptAsideImports() throws {
         var live = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(backDay())) as? [String: Any])
         live.removeValue(forKey: "sessions")

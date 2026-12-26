@@ -538,7 +538,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
     private func exportUnreadable() {
         let copies = TrackStore.shared.unreadableFiles()
         guard !copies.isEmpty else {
-            ToastManager.shared.error("Can’t read the kept copy.")
+            ToastManager.shared.error("Couldn’t open it.")
             return
         }
         let day = Format.fileDay(nowMs())
@@ -552,7 +552,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
             }
         } catch {
             for u in urls { try? FileManager.default.removeItem(at: u) }
-            ToastManager.shared.error("Couldn’t export kept copy.")
+            ToastManager.shared.error("Couldn’t export it.")
             return
         }
         let exportedURLs = urls
@@ -560,8 +560,8 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         act.completionWithItemsHandler = { _, completed, _, err in
             for u in exportedURLs { try? FileManager.default.removeItem(at: u) }
             DispatchQueue.main.async {
-                if err != nil { ToastManager.shared.error("Couldn’t export kept copy.") }
-                else if completed { ToastManager.shared.toast("Kept copy exported.") }
+                if err != nil { ToastManager.shared.error("Couldn’t export it.") }
+                else if completed { ToastManager.shared.toast("Unreadable data exported.") }
             }
         }
         topMostPresenter.present(act, animated: true)
