@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.238",
+          "buildVersion": "238",
+          "date": "2026-12-26T07:26:14Z",
+          "localizedDescription": "Track asks before your split changes, saves a workout you left open, shorter messages, 12 small fixes",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.238/TrackNeon.ipa",
+          "size": 2036627,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.234",
           "buildVersion": "234",
           "date": "2026-12-25T11:44:25Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Rename app to Track",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.143/TrackNeon.ipa",
           "size": 1851623,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.134",
-          "buildVersion": "134",
-          "date": "2026-12-16T06:15:14Z",
-          "localizedDescription": "Export unreadable backup copies as separate restorable files",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.134/TrackNeon.ipa",
-          "size": 1851569,
           "minOSVersion": "26.0"
         }
       ],
