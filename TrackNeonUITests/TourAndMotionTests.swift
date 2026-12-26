@@ -548,6 +548,27 @@ final class TourAndMotionTests: XCTestCase {
         snap("complete-share-photo")
     }
 
+    /// Buttons drawn smaller than 44 points take a tap just outside what you see.
+    func testSmallButtonsTakeATapBesideThem() throws {
+        continueAfterFailure = false
+        func tapAbove(_ button: XCUIElement, by points: CGFloat) {
+            XCTAssertTrue(button.waitForExistence(timeout: patience))
+            button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: -points)).tap()
+            usleep(700_000)
+        }
+        let photo = launchDemo(extraArgs: ["-shotCompleteSharePhoto"])
+        tapAbove(photo.buttons["Remove photo"], by: 4)
+        XCTAssertFalse(photo.buttons["Remove photo"].exists, "A tap 4 points above the x must remove the photo")
+        photo.terminate()
+
+        let app = launchDemo()
+        tap(app.buttons["Progress"])
+        XCTAssertTrue(app.buttons["W"].isSelected)
+        tapAbove(app.buttons["M"], by: 4)
+        XCTAssertTrue(app.buttons["M"].isSelected, "A tap 4 points above M must show the months")
+        snap("progress-months")
+    }
+
     /// Days without a badge: the page fits, and a new rank swaps in on the body.
     func testFinishPageRanks() throws {
         continueAfterFailure = false

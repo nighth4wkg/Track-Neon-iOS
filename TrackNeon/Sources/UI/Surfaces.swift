@@ -49,6 +49,28 @@ class GradientSurfaceView: UIView {
             layer.cornerCurve = .circular
         }
     }
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        return hit == nil || hit is UIControl || hit is UITextInput ? hit : smallControl(near: point) ?? hit
+    }
+}
+
+extension UIView {
+    /// A control drawn smaller than 44 points still takes taps up to 44 round its middle. Only for a tap beside it:
+    /// one inside its box that didn't reach it is covered by something.
+    func smallControl(near point: CGPoint) -> UIView? {
+        for view in subviews.reversed() where !view.isHidden && view.alpha > 0.01 && view.isUserInteractionEnabled {
+            let spot = view.convert(point, from: self)
+            let box = view.bounds
+            if let control = view as? UIControl, control.isEnabled, !box.contains(spot),
+               box.insetBy(dx: min(0, (box.width - Tokens.Size.control) / 2), dy: min(0, (box.height - Tokens.Size.control) / 2)).contains(spot) {
+                return control
+            }
+            if !view.clipsToBounds || box.contains(spot), let found = view.smallControl(near: spot) { return found }
+        }
+        return nil
+    }
 }
 
 /// Sunk well container with inner top shadow look and 1px hairline border.

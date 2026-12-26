@@ -634,6 +634,11 @@ final class ListRowButton: UIControl {
     }
     private let isDanger: Bool
 
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        return hit === self ? smallControl(near: point) ?? hit : hit
+    }
+
     override var isHighlighted: Bool {
         didSet {
             guard isEnabled && !suppressHighlight else { return }

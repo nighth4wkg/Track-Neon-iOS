@@ -567,7 +567,8 @@ final class ProgressViewController: UIViewController {
             let btn = UIButton(type: .system)
             btn.setTitle(title, for: .normal)
             btn.titleLabel?.font = Tokens.Font.t14Strong
-            btn.setTitleColor(p == period ? Tokens.Color.text : Tokens.Color.placeholder, for: .normal)
+            btn.setTitleColor(p == period ? Tokens.Color.text : Tokens.Color.muted, for: .normal)
+            if p == period { btn.accessibilityTraits.insert(.selected) }
             btn.addAction(UIAction { [weak self] _ in
                 guard let self, self.period != p else { return }
                 Haptics.tap()
@@ -628,7 +629,7 @@ final class ProgressViewController: UIViewController {
             ])
 
             if b.value > 0 {
-                let tip = makeLabel(shortBarValue(b.value, unit: unit), font: Tokens.Font.t12, color: isHi ? Tokens.Color.text : Tokens.Color.placeholder, lines: 1)
+                let tip = makeLabel(shortBarValue(b.value, unit: unit), font: Tokens.Font.t12, color: isHi ? Tokens.Color.text : Tokens.Color.muted, lines: 1)
                 tip.textAlignment = .center
                 colStack.addArrangedSubview(tip)
 
