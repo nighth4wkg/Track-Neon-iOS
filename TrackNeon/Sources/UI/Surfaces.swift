@@ -63,7 +63,7 @@ extension UIView {
         for view in subviews.reversed() where !view.isHidden && view.alpha > 0.01 && view.isUserInteractionEnabled {
             let spot = view.convert(point, from: self)
             let box = view.bounds
-            if let control = view as? UIControl, control.isEnabled, !box.contains(spot),
+            if let control = view as? UIControl, control.isEnabled, !(control is UITextField), !box.contains(spot),
                box.insetBy(dx: min(0, (box.width - Tokens.Size.control) / 2), dy: min(0, (box.height - Tokens.Size.control) / 2)).contains(spot) {
                 return control
             }
