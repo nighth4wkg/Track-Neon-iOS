@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.234",
+          "buildVersion": "234",
+          "date": "2026-12-25T11:44:25Z",
+          "localizedDescription": "Last shows the right lift after a swap, Repeat keeps your split, cleaner share pictures, finishing a workout is faster",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.234/TrackNeon.ipa",
+          "size": 2041512,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.217",
           "buildVersion": "217",
           "date": "2026-12-24T14:02:31Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Export unreadable backup copies as separate restorable files",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.134/TrackNeon.ipa",
           "size": 1851569,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.132",
-          "buildVersion": "132",
-          "date": "2026-12-16T05:57:59Z",
-          "localizedDescription": "Fix Edit workout errors & bodyweight sets, CSV unit switch, Home Up next, and swipe-back",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.132/TrackNeon.ipa",
-          "size": 1851306,
           "minOSVersion": "26.0"
         }
       ],
