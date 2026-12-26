@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.241",
+          "buildVersion": "241",
+          "date": "2026-12-26T13:21:58Z",
+          "localizedDescription": "Pick a muscle from a list with body pictures, clearer arrows, arrange arrows turn into the tick, calmer Lock Screen card",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.241/TrackNeon.ipa",
+          "size": 2034332,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.238",
           "buildVersion": "238",
           "date": "2026-12-26T07:26:14Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Reveal your Rank after CSV import and add Photo row to Complete share",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.150/TrackNeon.ipa",
           "size": 1855121,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.143",
-          "buildVersion": "143",
-          "date": "2026-12-16T08:26:18Z",
-          "localizedDescription": "Rename app to Track",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.143/TrackNeon.ipa",
-          "size": 1851623,
           "minOSVersion": "26.0"
         }
       ],
