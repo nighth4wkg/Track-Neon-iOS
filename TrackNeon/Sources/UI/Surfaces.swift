@@ -241,7 +241,10 @@ final class PillButton: UIControl {
 /// 44x44 circular icon or short-label control button.
 final class ControlButton: UIControl {
     let bgView: GradientSurfaceView
-    private let iconView = UIImageView()
+    private var iconView = UIImageView()
+    /// The symbol before this one; it stays unseen under the new one and takes the next.
+    private var lastIcon: UIImageView?
+    private var symbolMoves: [UIViewPropertyAnimator] = []
     private let textLabel = UILabel()
     private let isFlat: Bool
 
@@ -280,11 +283,8 @@ final class ControlButton: UIControl {
         addSubview(bgView)
 
         iconView.image = icon
-        iconView.contentMode = .center
-        iconView.isUserInteractionEnabled = false
-        iconView.translatesAutoresizingMaskIntoConstraints = false
         iconView.isHidden = icon == nil
-        addSubview(iconView)
+        place(iconView)
 
         textLabel.text = label
         textLabel.font = Tokens.Font.t14Strong
@@ -301,8 +301,6 @@ final class ControlButton: UIControl {
             bgView.bottomAnchor.constraint(equalTo: bottomAnchor),
             bgView.leadingAnchor.constraint(equalTo: leadingAnchor),
             bgView.trailingAnchor.constraint(equalTo: trailingAnchor),
-            iconView.centerXAnchor.constraint(equalTo: centerXAnchor),
-            iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
             textLabel.centerXAnchor.constraint(equalTo: centerXAnchor),
             textLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
@@ -316,10 +314,37 @@ final class ControlButton: UIControl {
         iconView.isHidden = image == nil
     }
 
-    /// The new symbol pops up in the old one's place.
+    private func place(_ icon: UIImageView) {
+        icon.contentMode = .center
+        icon.isUserInteractionEnabled = false
+        icon.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(icon)
+        NSLayoutConstraint.activate([
+            icon.centerXAnchor.constraint(equalTo: centerXAnchor),
+            icon.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+    }
+
+    /// The old symbol shrinks away while the new one grows in its place.
     func changeSymbol(to image: UIImage) {
-        setIcon(image)
-        Motion.popIn(iconView)
+        symbolMoves.filter(\.isRunning).forEach { $0.stopAnimation(true) } // a fast second tap goes on from what is on screen
+        let small = CGAffineTransform(scaleX: Tokens.Size.symbolHiddenScale, y: Tokens.Size.symbolHiddenScale)
+        let old = iconView
+        let new = lastIcon ?? UIImageView()
+        if lastIcon == nil {
+            place(new)
+            new.transform = small
+            new.alpha = 0
+        }
+        new.image = image
+        iconView = new
+        lastIcon = old
+        updateColors()
+        layoutIfNeeded()
+        symbolMoves = [
+            Motion.animate(Motion.standard) { new.transform = .identity; old.transform = small },
+            Motion.fade(Motion.standard) { new.alpha = 1; old.alpha = 0 },
+        ]
     }
 
     private func updateColors() {

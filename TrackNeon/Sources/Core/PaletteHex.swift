@@ -55,9 +55,7 @@ enum WidgetMetrics {
     static let padV: CGFloat = 14
     static let stackGap: CGFloat = 14
     static let rowGap: CGFloat = 12
-    static let tightGap: CGFloat = 6
     static let microGap: CGFloat = 2
-    static let badgeFont: CGFloat = 11
     static let metaFont: CGFloat = 12
     static let bodyFont: CGFloat = 15
     static let titleFont: CGFloat = 16

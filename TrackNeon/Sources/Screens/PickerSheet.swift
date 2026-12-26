@@ -10,7 +10,7 @@ final class PickerSheetController: TrackSheetController {
     private let onPick: (String) -> Void
 
     private let searchField = SearchFieldView(accessibilityLabel: "Search exercises")
-    private let muscleSeg: SegControl
+    private let muscleBtn: MuscleButton
     private let muscles: [String]
     private var selectedMuscle = "All"
     private var query = ""
@@ -46,7 +46,7 @@ final class PickerSheetController: TrackSheetController {
         }
         self.recents = recentOut
         self.muscles = ["All"] + ld.groups
-        self.muscleSeg = SegControl(options: self.muscles, selected: 0, columns: 4)
+        self.muscleBtn = MuscleButton(muscles: ld.groups)
         super.init(title: title ?? "Add exercise", subtitle: subtitle, bare: false, tall: true)
     }
 
@@ -58,22 +58,46 @@ final class PickerSheetController: TrackSheetController {
         if let topView {
             pinnedContainer.addArrangedSubview(topView)
         }
-        pinnedContainer.addArrangedSubview(searchField)
-        pinnedContainer.addArrangedSubview(muscleSeg)
+        let searchRow = UIStackView(arrangedSubviews: [searchField, muscleBtn])
+        searchRow.axis = .horizontal
+        searchRow.spacing = Tokens.Space.s2
+        pinnedContainer.addArrangedSubview(searchRow)
 
         searchField.onInput = { [weak self] text in
             self?.query = text
             self?.shownCount = 30
             self?.rebuildList()
         }
-        muscleSeg.onChange = { [weak self] idx in
-            guard let self else { return }
-            self.selectedMuscle = self.muscles[idx]
-            self.shownCount = 30
-            self.rebuildList()
-        }
+        muscleBtn.addAction(UIAction { [weak self] _ in self?.openMuscles() }, for: .touchUpInside)
 
         rebuildList()
+    }
+
+    private func openMuscles() {
+        view.endEditing(true)
+        let sheet = TrackSheetController(title: "Muscle")
+        let card = CardGroupView(inSheet: true)
+        for muscle in muscles {
+            let isChosen = muscle == selectedMuscle
+            let row = ListRowButton(title: muscle == "All" ? "All muscles" : muscle, leadingView: BodyPartView(muscle: muscle), trailingView: isChosen ? makeCheckmark() : nil)
+            if isChosen { row.accessibilityTraits.insert(.selected) }
+            row.addAction(UIAction { [weak self, weak sheet] _ in
+                self?.choose(muscle)
+                sheet?.dismiss(animated: true)
+            }, for: .touchUpInside)
+            card.addRow(row)
+        }
+        sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+        sheet.bodyStack.addArrangedSubview(card)
+        present(sheet, animated: true)
+    }
+
+    private func choose(_ muscle: String) {
+        selectedMuscle = muscle
+        muscleBtn.show(muscle)
+        shownCount = 30
+        rebuildList()
+        scrollView.setContentOffset(CGPoint(x: 0, y: -scrollView.adjustedContentInset.top), animated: false)
     }
 
     private func rebuildList() {
@@ -115,8 +139,11 @@ final class PickerSheetController: TrackSheetController {
 
         if !results.isEmpty || trimmed.isEmpty {
             bodyStack.addArrangedSubview(spacer(bodyStack.arrangedSubviews.isEmpty ? Tokens.Space.s3 : Tokens.Space.s6))
-            bodyStack.addArrangedSubview(makeLabel(trimmed.isEmpty ? "All exercises" : Format.plural(results.count, "result"), font: Tokens.Font.t14, color: Tokens.Color.muted))
-            bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+            // With a muscle picked, the button beside the search already says what the list is.
+            if !trimmed.isEmpty || selectedMuscle == "All" {
+                bodyStack.addArrangedSubview(makeLabel(trimmed.isEmpty ? "All exercises" : Format.plural(results.count, "result"), font: Tokens.Font.t14, color: Tokens.Color.muted))
+                bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+            }
 
             let stack = makeStack()
             for name in results.prefix(shownCount) {
@@ -248,5 +275,57 @@ final class PickerSheetController: TrackSheetController {
             row.trailingAnchor.constraint(equalTo: hit.trailingAnchor, constant: -Tokens.Space.s4),
         ])
         return card
+    }
+}
+
+/// Opens the muscle list. As wide as the longest name, so picking one never resizes the search beside it.
+private final class MuscleButton: UIControl {
+    private let nameLabel = makeLabel("", font: Tokens.Font.t14Strong, lines: 1)
+
+    override var isHighlighted: Bool {
+        didSet { showPress(isHighlighted) }
+    }
+
+    init(muscles: [String]) {
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        isAccessibilityElement = true
+        accessibilityTraits = .button
+
+        let bg = GradientSurfaceView(kind: .control, radius: Tokens.Radius.inner)
+        bg.isUserInteractionEnabled = false
+        bg.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(bg)
+
+        let row = UIStackView(arrangedSubviews: [nameLabel, makeChevron()])
+        row.axis = .horizontal
+        row.alignment = .center
+        row.spacing = Tokens.Space.s2
+        row.isUserInteractionEnabled = false
+        row.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(row)
+
+        let widest = muscles.map { ($0 as NSString).size(withAttributes: [.font: Tokens.Font.t14Strong]).width }.max() ?? 0
+        nameLabel.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+        nameLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+        NSLayoutConstraint.activate([
+            heightAnchor.constraint(equalToConstant: Tokens.Size.control),
+            nameLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: widest.rounded(.up)),
+            bg.topAnchor.constraint(equalTo: topAnchor),
+            bg.bottomAnchor.constraint(equalTo: bottomAnchor),
+            bg.leadingAnchor.constraint(equalTo: leadingAnchor),
+            bg.trailingAnchor.constraint(equalTo: trailingAnchor),
+            row.centerYAnchor.constraint(equalTo: centerYAnchor),
+            row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Tokens.Space.s4),
+            row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Tokens.Space.s4),
+        ])
+        show("All")
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func show(_ muscle: String) {
+        nameLabel.text = muscle == "All" ? "Muscle" : muscle
+        accessibilityLabel = "Muscle: \(muscle)"
     }
 }

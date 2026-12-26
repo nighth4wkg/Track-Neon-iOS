@@ -535,6 +535,7 @@ final class SetRowView: UIStackView {
         lastBtn.setTitleColor(Tokens.Color.muted, for: .normal)
         lastBtn.titleLabel?.font = Tokens.Font.t12Num
         lastBtn.titleLabel?.adjustsFontSizeToFitWidth = true
+        lastBtn.titleLabel?.textAlignment = .center
         lastBtn.widthAnchor.constraint(equalToConstant: Tokens.Size.colLast).isActive = true
         lastBtn.heightAnchor.constraint(equalToConstant: Tokens.Size.control).isActive = true
         lastBtn.addAction(UIAction { [weak self] _ in
@@ -658,6 +659,13 @@ final class SetRowView: UIStackView {
         return SetInput(weight: w, reps: r, rir: i)
     }
 
+    /// Last time's set: the reps go under a weight too long to share its line, like "146.25×10".
+    static func lastLines(_ text: String) -> [String] {
+        let width = (text as NSString).size(withAttributes: [.font: Tokens.Font.t12Num]).width
+        guard width > Tokens.Size.colLast + Tokens.Space.s1, let cross = text.firstIndex(of: "×") else { return [text] }
+        return [String(text[..<cross]), String(text[cross...])]
+    }
+
     func configure(
         set: TrainingSet,
         label: String,
@@ -685,9 +693,12 @@ final class SetRowView: UIStackView {
         numLbl.textColor = isNext ? Tokens.Color.green : Tokens.Color.text
 
         let title = lastText ?? "–"
-        if lastBtn.title(for: .normal) != title {
+        if lastBtn.accessibilityLabel != title {
+            lastBtn.accessibilityLabel = title
+            let lines = Self.lastLines(title)
             UIView.performWithoutAnimation {
-                lastBtn.setTitle(title, for: .normal)
+                lastBtn.titleLabel?.numberOfLines = lines.count
+                lastBtn.setTitle(lines.joined(separator: "\n"), for: .normal)
                 lastBtn.layoutIfNeeded()
             }
         }

@@ -52,29 +52,12 @@ struct RestLiveWidget: Widget {
             let resting = isResting(context)
             ZStack {
                 LinearGradient(colors: [WidgetPalette.cardTop, WidgetPalette.cardBot], startPoint: .top, endPoint: .bottom)
-                RadialGradient(
-                    colors: [WidgetPalette.green.opacity(resting ? 0.14 : 0.22), .clear],
-                    center: .topTrailing,
-                    startRadius: 8,
-                    endRadius: 210
-                )
                 VStack(spacing: WidgetMetrics.stackGap) {
                     HStack(spacing: WidgetMetrics.rowGap) {
                         statusRing(state: context.state, resting: resting, wellSize: WidgetMetrics.wellLarge, ringSize: WidgetMetrics.ringLarge, checkSize: WidgetMetrics.checkLarge)
 
                         VStack(alignment: .leading, spacing: WidgetMetrics.microGap) {
-                            HStack(spacing: WidgetMetrics.tightGap) {
-                                if resting {
-                                    Text("REST")
-                                        .font(.system(size: WidgetMetrics.badgeFont, weight: .bold))
-                                        .tracking(0.8)
-                                        .foregroundStyle(WidgetPalette.green)
-                                        .padding(.horizontal, 7)
-                                        .padding(.vertical, WidgetMetrics.microGap)
-                                        .background(Capsule().fill(WidgetPalette.green.opacity(0.15)))
-                                }
-                                setCount(context.state, size: WidgetMetrics.metaFont)
-                            }
+                            setCount(context.state, size: WidgetMetrics.metaFont)
                             Text(context.attributes.workout)
                                 .font(.system(size: WidgetMetrics.titleFont, weight: .bold))
                                 .foregroundStyle(WidgetPalette.text)

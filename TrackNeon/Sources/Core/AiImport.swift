@@ -26,7 +26,7 @@ enum AiImport {
         let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedKey.isEmpty else { throw TrackError.message("Enter your Gemini API key first.") }
         guard !imageData.isEmpty && imageData.count <= maxPictureMB * 1024 * 1024 else {
-            throw TrackError.message("Choose a JPG, PNG, WebP or HEIC image up to \(maxPictureMB) MB.")
+            throw TrackError.message("Choose a photo up to \(maxPictureMB) MB.")
         }
 
         let prompt = """

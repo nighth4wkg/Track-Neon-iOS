@@ -108,6 +108,7 @@ enum Tokens {
         static let dot: CGFloat = 5
         static let activeDot: CGFloat = 7
         static let activeDotHiddenScale: CGFloat = 0.4
+        static let symbolHiddenScale: CGFloat = 0.4
         static let levelBadge: CGFloat = 28
         static let pasteBox: CGFloat = 112
         static let copyResetDelay: TimeInterval = 2.0
@@ -196,7 +197,6 @@ enum Tokens {
         static let inner: CGFloat = 12
         static let card: CGFloat = 12
         static let sheet: CGFloat = 28
-        static let wrap: CGFloat = 22
     }
 
     enum RingSpec {

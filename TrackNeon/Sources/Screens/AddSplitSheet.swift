@@ -37,7 +37,7 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
     private var aiUnit: WeightUnit = TrackStore.shared.state.settings.unit
     private var aiBusy = false
     private var aiError = ""
-    private let aiReadBtn = PillButton(style: .primary, title: "Read image", wide: true)
+    private let aiReadBtn = PillButton(style: .primary, title: "Read photo", wide: true)
     private let aiDraftFootRow = UIStackView()
     private let aiSaveBtn = PillButton(style: .primary, title: "Save split", wide: true)
 
@@ -361,7 +361,7 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
         aiContainer.addArrangedSubview(keyHead)
         aiContainer.addArrangedSubview(spacer(Tokens.Space.s2))
 
-        aiReadBtn.title = aiBusy ? "Reading…" : "Read image"
+        aiReadBtn.title = aiBusy ? "Reading…" : "Read photo"
         aiReadBtn.isEnabled = !aiBusy && imageData != nil && !apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 
         let keyField = SunkField(placeholder: "Paste your Gemini key")

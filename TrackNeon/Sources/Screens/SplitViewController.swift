@@ -18,6 +18,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
     private var expandedExId: String?
     private var armedExId: String?
     private var exArmUpdaters: [String: (Bool) -> Void] = [:]
+    private var exArrows: [String: UIImageView] = [:]
     private var swipeHandlers: [SwipeArmHandler] = []
     private var nameProblem: String?
 
@@ -133,6 +134,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
     private func render() {
         swipeHandlers.removeAll()
         exArmUpdaters.removeAll()
+        exArrows.removeAll()
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let data = TrackStore.shared.state
         guard let split = data.splits.first(where: { $0.id == splitId }) else {
@@ -251,6 +253,13 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                         self?.confirmRemoveExercise(ex)
                     }, for: .touchUpInside)
 
+                    let chev = UIImageView(image: Tokens.symbol("chevron.down", size: Tokens.IconSize.medium, weight: .semibold))
+                    chev.tintColor = Tokens.Color.muted
+                    chev.transform = isExpanded ? CGAffineTransform(rotationAngle: .pi) : .identity
+                    chev.alpha = isArmed ? 0 : 1
+                    chev.isHidden = live // rows don't open while a workout runs
+                    exArrows[ex.id] = chev
+
                     let topRow = UIStackView(arrangedSubviews: [tile, titles])
                     topRow.axis = .horizontal
                     topRow.alignment = .center
@@ -282,12 +291,15 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                                 self.render()
                                 if armed == ex.id { return }
                             }
-                            self.expandedExId = (self.expandedExId == ex.id) ? nil : ex.id
+                            let closing = self.expandedExId
+                            self.expandedExId = (closing == ex.id) ? nil : ex.id
                             Motion.glideList(in: self.scrollView, views: { self.stack.arrangedSubviews }) {
                                 self.render()
                             }
+                            self.turnArrow(of: closing, opening: false)
+                            self.turnArrow(of: self.expandedExId, opening: true)
                         }, for: .touchUpInside)
-                        exArmUpdaters[ex.id] = { [weak trashBtn] on in Motion.swap(nil, for: trashBtn, on: on) }
+                        exArmUpdaters[ex.id] = { [weak chev, weak trashBtn] on in Motion.swap(chev, for: trashBtn, on: on) }
                         let handler = SwipeArmHandler(
                             view: card,
                             armed: { [weak self] in self?.armedExId == ex.id },
@@ -388,7 +400,9 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                     }
 
                     card.addSubview(cardStack)
+                    card.addSubview(chev)
                     card.addSubview(trashBtn)
+                    chev.translatesAutoresizingMaskIntoConstraints = false
                     trashBtn.translatesAutoresizingMaskIntoConstraints = false
                     NSLayoutConstraint.activate([
                         card.heightAnchor.constraint(greaterThanOrEqualToConstant: Tokens.Size.control + 2 * Tokens.Space.s3),
@@ -400,6 +414,8 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                         trashBtn.centerYAnchor.constraint(equalTo: topWrap.centerYAnchor),
                         // On the same spot as the arrow at the end of other rows.
                         trashBtn.centerXAnchor.constraint(equalTo: topWrap.trailingAnchor, constant: -Tokens.IconSize.small / 2),
+                        chev.centerXAnchor.constraint(equalTo: trashBtn.centerXAnchor),
+                        chev.centerYAnchor.constraint(equalTo: trashBtn.centerYAnchor),
                     ])
                     listStack.addArrangedSubview(card)
                 }
@@ -495,6 +511,14 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
         } catch {
             ToastManager.shared.error(error.localizedDescription)
         }
+    }
+
+    /// A tap redraws the row with its arrow already turned, so the arrow turns from where it was.
+    private func turnArrow(of id: String?, opening: Bool) {
+        guard let id, let arrow = exArrows[id] else { return }
+        let turned = CGAffineTransform(rotationAngle: .pi)
+        arrow.transform = opening ? .identity : turned
+        Motion.animate(Motion.standard) { arrow.transform = opening ? turned : .identity }
     }
 
     private func confirmRemoveExercise(_ ex: Exercise) {

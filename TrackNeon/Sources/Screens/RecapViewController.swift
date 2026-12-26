@@ -223,13 +223,11 @@ final class RecapViewController: UIViewController, UIScrollViewDelegate {
             let list = UIStackView(); list.axis = .vertical; list.spacing = Tokens.Space.s3
             for rc in changes {
                 let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
-                let chev = UIImageView(image: Tokens.symbol("chevron.right", size: Tokens.IconSize.small))
-                chev.tintColor = Tokens.Color.muted
                 let row = UIStackView(arrangedSubviews: [
                     makeLabel(rc.muscle, font: Tokens.Font.t16),
                     UIView(),
                     makeLabel(MuscleRanks.ranks[rc.from], font: Tokens.Font.t14Strong, color: Tokens.Color.rank[rc.from]),
-                    chev,
+                    makeLabel("to", font: Tokens.Font.t14, color: Tokens.Color.muted),
                     makeLabel(MuscleRanks.ranks[rc.to], font: Tokens.Font.t14Strong, color: Tokens.Color.rank[rc.to]),
                 ])
                 row.axis = .horizontal; row.alignment = .center; row.spacing = Tokens.Space.s2

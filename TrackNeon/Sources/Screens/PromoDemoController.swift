@@ -225,7 +225,7 @@ final class PromoDemoController: UIViewController {
         guard await pause(1.2) else { return }
         dismissTopSheet()
         guard await pause(0.7) else { return }
-        tapButton(titleContains: "Continue")
+        tapButton(titleContains: "Done")
         guard await pause(0.9) else { return }
 
         // 4. History & Calendar Share (Dark -> Clear)

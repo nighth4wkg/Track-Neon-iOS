@@ -32,12 +32,11 @@ final class SlidingKnobDriver {
     }
 }
 
-/// Sliding, finger-draggable segmented control matching `.seg` (single row or 3-column wrap).
+/// Sliding, finger-draggable segmented control matching `.seg`.
 final class SegControl: UIView, UIGestureRecognizerDelegate {
     private let well: SunkWellView
     private let knob = GradientSurfaceView(kind: .control, circular: true)
     private var buttons: [UIButton] = []
-    private let columns: Int
     private let compact: Bool
 
     var selectedIndex: Int = 0
@@ -49,12 +48,10 @@ final class SegControl: UIView, UIGestureRecognizerDelegate {
     private let knobDriver = SlidingKnobDriver()
 
     /// `spoken`: VoiceOver names, for options that say too little on their own.
-    init(options: [String], spoken: [String]? = nil, selected: Int = 0, columns: Int = 0, compact: Bool = false) {
-        self.columns = columns
+    init(options: [String], spoken: [String]? = nil, selected: Int = 0, compact: Bool = false) {
         self.compact = compact
         self.selectedIndex = selected
-        let wrap = columns > 0
-        self.well = SunkWellView(radius: wrap ? Tokens.Radius.wrap : 0, circular: !wrap)
+        self.well = SunkWellView(circular: true)
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
 
@@ -96,9 +93,8 @@ final class SegControl: UIView, UIGestureRecognizerDelegate {
     required init?(coder: NSCoder) { fatalError() }
 
     override var intrinsicContentSize: CGSize {
-        let rows = columns > 0 ? Int(ceil(Double(buttons.count) / Double(columns))) : 1
         let pad = Tokens.Space.s1
-        if compact && columns == 0 {
+        if compact {
             let maxLabelW = buttons.map { btn -> CGFloat in
                 let title = btn.title(for: .normal) ?? ""
                 return (title as NSString).size(withAttributes: [.font: Tokens.Font.t14Strong]).width
@@ -108,25 +104,16 @@ final class SegControl: UIView, UIGestureRecognizerDelegate {
             let h = Tokens.Size.compact + 2 * pad
             return CGSize(width: w, height: h)
         }
-        let h = CGFloat(rows) * Tokens.Size.control + CGFloat(max(0, rows - 1)) * pad + 2 * pad
-        return CGSize(width: UIView.noIntrinsicMetric, height: h)
+        return CGSize(width: UIView.noIntrinsicMetric, height: Tokens.Size.control + 2 * pad)
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         let pad = Tokens.Space.s1
-        let cols = columns > 0 ? columns : max(1, buttons.count)
-        let rows = columns > 0 ? Int(ceil(Double(buttons.count) / Double(cols))) : 1
-        let cellW = (bounds.width - 2 * pad - CGFloat(cols - 1) * pad) / CGFloat(cols)
-        let cellH = (bounds.height - 2 * pad - CGFloat(rows - 1) * pad) / CGFloat(rows)
+        let count = CGFloat(max(1, buttons.count))
+        let cellW = (bounds.width - 2 * pad - (count - 1) * pad) / count
         for (i, btn) in buttons.enumerated() {
-            let r = i / cols, c = i % cols
-            btn.frame = CGRect(
-                x: pad + CGFloat(c) * (cellW + pad),
-                y: pad + CGFloat(r) * (cellH + pad),
-                width: cellW,
-                height: cellH
-            )
+            btn.frame = CGRect(x: pad + CGFloat(i) * (cellW + pad), y: pad, width: cellW, height: bounds.height - 2 * pad)
         }
         if !isDraggingKnob && !knobDriver.isRunning, selectedIndex < buttons.count {
             knob.frame = buttons[selectedIndex].frame
@@ -199,7 +186,6 @@ final class SegControl: UIView, UIGestureRecognizerDelegate {
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         if let pan = gestureRecognizer as? UIPanGestureRecognizer {
             let v = pan.velocity(in: self)
-            if columns > 0 { return abs(v.x) > 0 || abs(v.y) > 0 }
             return abs(v.x) > abs(v.y)
         }
         return true

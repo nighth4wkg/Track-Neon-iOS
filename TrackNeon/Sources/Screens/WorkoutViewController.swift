@@ -214,7 +214,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             self?.navigationController?.popToRootViewController(animated: true)
         }, for: .touchUpInside)
 
-        let titleTop = UIStackView(arrangedSubviews: [titleNameLabel, UIImageView(image: Tokens.symbol("chevron.down", size: Tokens.IconSize.chevron, weight: .semibold))])
+        let titleTop = UIStackView(arrangedSubviews: [titleNameLabel, UIImageView(image: Tokens.symbol("chevron.right", size: Tokens.IconSize.chevron, weight: .semibold))])
         titleTop.axis = .horizontal
         titleTop.alignment = .center
         titleTop.spacing = Tokens.Space.s1

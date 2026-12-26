@@ -394,6 +394,7 @@ final class ProgressViewController: UIViewController {
             let mins = Int(value.rounded())
             if mins >= 60 {
                 let h = mins / 60, r = mins % 60
+                if h >= 10 { return "\(Int((Double(mins) / 60).rounded()))h" } // "12h45m" is wider than its bar
                 return r > 0 ? "\(h)h\(r)m" : "\(h)h"
             }
             return "\(mins)m"
