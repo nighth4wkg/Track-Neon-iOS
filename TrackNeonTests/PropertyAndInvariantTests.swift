@@ -1800,6 +1800,79 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertEqual(TrackStore.shared.state.active?.id, "s_link", "Nothing ends without a yes")
     }
 
+    /// Coming back hours later, with the workout page or its last question still open.
+    @MainActor
+    func testAWorkoutLeftOpenIsSavedAndUndoBringsItBack() throws {
+        let restoreStore = beginIsolatedStore()
+        let appNav = SceneDelegate.navController
+        defer {
+            SceneDelegate.navController = appNav
+            restoreStore()
+        }
+        let hour: Int64 = 3_600_000
+        for asking in [false, true] {
+            // Leg press was removed while training, so Finish has a question
+            let bench = Exercise(id: "lo_b", name: "Bench press", sets: [TrainingSet(kg: 80, reps: 8, rir: 1, done: true)])
+            let press = Exercise(id: "lo_p", name: "Leg press", sets: [TrainingSet()])
+            var open = Session(id: "s_lo", splitId: "sp_lo", name: "Push", exercises: [bench], startedAt: nowMs() - 9 * hour)
+            open.lastLoggedAt = open.startedAt + hour
+            var st = Training.initial
+            st.splits = [Split(id: "sp_lo", name: "Push", exercises: [bench, press])]
+            st.active = open
+            TrackStore.shared.commit { _ in st }
+
+            let page = WorkoutViewController()
+            shownPages.add(page)
+            let nav = TrackNavigationController(rootViewController: RootTabController())
+            nav.pushViewController(page, animated: false)
+            let win = realWindow(nav, width: 393)
+            defer { win.isHidden = true }
+            SceneDelegate.navController = nav
+            settle(win)
+            if asking {
+                page.finishTapped()
+                settle(win)
+                XCTAssertTrue(page.presentedViewController is AskSheetController, "Finish asks about the split")
+            }
+
+            ToastManager.shared.onScreenChanged() // an Undo from another test would join this one
+            SceneDelegate.saveForgottenWorkout()
+            let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            let toast = try XCTUnwrap(scenes.flatMap(\.windows).compactMap { $0 as? ToastWindow }.first)
+            let message = subviews(UIView.self, in: toast) // held here, so a frozen Mac can't take Undo away
+            settle(win)
+
+            XCTAssertTrue(message.contains { ($0 as? UILabel)?.text == "Push was left open, so it’s saved." })
+            XCTAssertFalse(subviews(UILabel.self, in: toast).contains { $0.text == "No active workout." }, "It is saved once")
+            XCTAssertNil(nav.presentedViewController)
+            XCTAssertTrue(nav.topViewController is RootTabController, "The workout page closes")
+            let saved = TrackStore.shared.state
+            XCTAssertNil(saved.active)
+            XCTAssertEqual(saved.sessions.map(\.id), ["s_lo"])
+            XCTAssertEqual(saved.sessions.first?.finishedAt, open.lastLoggedAt, "It ends at its last set")
+            XCTAssertEqual(saved.splits.first?.exercises.map(\.name), ["Bench press", "Leg press"], "Nobody was asked, so the split stays")
+            if !asking {
+                let shotDir = URL(fileURLWithPath: "/tmp/track-neon-shots")
+                try? FileManager.default.createDirectory(at: shotDir, withIntermediateDirectories: true)
+                let shot = UIGraphicsImageRenderer(bounds: win.bounds).pngData { _ in
+                    _ = win.drawHierarchy(in: win.bounds, afterScreenUpdates: true)
+                    _ = toast.drawHierarchy(in: toast.bounds, afterScreenUpdates: true)
+                }
+                try? shot.write(to: shotDir.appendingPathComponent("unit-left-open-message.png"))
+            }
+
+            let undo = try XCTUnwrap(message.compactMap { $0 as? UIButton }.last { $0.currentTitle == "Undo" })
+            undo.sendActions(for: .touchUpInside)
+            let back = TrackStore.shared.state
+            XCTAssertEqual(back.active?.id, "s_lo", "Undo brings the workout back")
+            XCTAssertEqual(back.active?.exercises, open.exercises)
+            XCTAssertTrue(back.sessions.isEmpty)
+            XCTAssertTrue(TrainingEngine.splitListChanged(back), "Finish can still ask about the split")
+            SceneDelegate.saveForgottenWorkout()
+            XCTAssertNotNil(TrackStore.shared.state.active, "Back to training: not saved again right away")
+        }
+    }
+
     @MainActor
     func testWorkoutOpensFromHomesCardAndGoesBackToIt() throws {
         let restoreStore = beginIsolatedStore()

@@ -1291,8 +1291,10 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             action: "Update split",
             cancel: "Only this workout"
         ) { [weak self] yes in
+            // Left open for hours: the app saved the workout and closed this question itself.
+            guard let self, !self.isExiting else { return }
             if !yes { TrackStore.shared.commit(TrainingEngine.keepSplitList) }
-            self?.commitFinish()
+            self.commitFinish()
         }
     }
 

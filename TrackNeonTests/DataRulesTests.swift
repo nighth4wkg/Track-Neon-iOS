@@ -247,6 +247,13 @@ final class DataRulesTests: XCTestCase {
         state = swapped(state, to: sldl)
         XCTAssertGreaterThan(state.active!.exercises.count, 1, "The done set stays under its own name")
         XCTAssertFalse(TrainingEngine.splitListChanged(state))
+
+        var two = backDay()
+        two.splits[0].exercises.append(Exercise(id: "press", name: "Leg press", sets: [TrainingSet()]))
+        two = try TrainingEngine.startSession(two, split: two.splits[0], now: start)
+        two.active!.exercises.reverse()
+        XCTAssertFalse(TrainingEngine.splitListChanged(two))
+        XCTAssertEqual(TrainingEngine.syncRoutine(two).splits[0].exercises.map(\.name), ["Leg press", back], "The new order still reaches the split")
     }
 
     func testARemovedLiftKeepsItsHistory() throws {

@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "splits": [
+    {
+      "id": "push",
+      "name": "Push",
+      "exercises": [
+        { "id": "bench", "name": "Bench press", "sets": [{ "id": "s1", "done": false }, { "id": "s2", "done": false }] }
+      ]
+    }
+  ],
+  "sessions": [],
+  "questVersion": 1,
+  "active": {
+    "id": "open",
+    "splitId": "push",
+    "name": "Evening push",
+    "exercises": [
+      { "id": "bench", "name": "Bench press", "sets": [{ "id": "a1", "kg": 80, "reps": 8, "rir": 1, "done": true }, { "id": "a2", "done": false }] }
+    ],
+    "startedAt": 1750000000000,
+    "lastLoggedAt": 1750003600000
+  },
+  "settings": { "unit": "kg", "weeklyGoal": 4, "restSeconds": 120, "theme": "dark", "bodyweight": 76 }
+}
