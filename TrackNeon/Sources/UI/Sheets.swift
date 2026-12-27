@@ -32,6 +32,8 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
     private var dismissDurationOverride: TimeInterval?
     weak var activeField: UIView?
     var onDismissed: (() -> Void)?
+    private var contentsAnimator: UIViewPropertyAnimator?
+    private var leavingWords: [UIView] = []
     /// It lives on unseen under the sheet it turned into, and closes together with it.
     private var hasTurned = false
 
@@ -278,6 +280,58 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
         view.endEditing(true)
         presentAsk(from: self, title: "Discard changes?", message: "Your edits won’t be saved.", action: "Discard changes", danger: true) { [weak self] yes in
             if yes { self?.dismiss(animated: true) }
+        }
+    }
+
+    /// Changes what the sheet holds: the card glides to its new height while the old words make way for the new ones,
+    /// timed like one sheet turning into the next. Not `fading`: the words stay put and only the height glides.
+    func changeContents(fading: Bool = true, _ changes: () -> Void) {
+        guard !Motion.isReduced, view.window != nil, !isBeingPresented, !isBeingDismissed, surface.transform.isIdentity else {
+            changes()
+            return
+        }
+        // Read off the screen: a quick second tap, or a keyboard on its way down, goes on from there.
+        let parts: [UIView] = [surface, scrollView, footContainer]
+        let starts = parts.map { ($0.layer.presentation() ?? $0.layer).frame }
+        func leave(_ part: UIView) -> UIView? {
+            guard fading, let shown = part.superview, let words = part.snapshotView(afterScreenUpdates: false) else { return nil }
+            words.frame = (part.layer.presentation() ?? part.layer).frame
+            words.frame.origin = shown.convert(words.frame.origin, to: surface)
+            words.alpha = CGFloat((part.layer.presentation() ?? part.layer).opacity)
+            words.isUserInteractionEnabled = false
+            return words
+        }
+        let titles = titleLabel.superview ?? titleLabel
+        let oldTitle = titleLabel.text
+        let oldTitles = leave(titles), oldBody = leave(scrollView), oldFoot = leave(footContainer)
+
+        contentsAnimator?.stopAnimation(true)
+        leavingWords.forEach { $0.removeFromSuperview() }
+        parts.forEach { $0.layer.removeAllAnimations() }
+        [titles, scrollView, footContainer].forEach { $0.alpha = 1 }
+        changes()
+        view.layoutIfNeeded()
+
+        let ends = parts.map(\.frame)
+        let climb = max(abs(starts[0].minY - ends[0].minY), abs(starts[0].maxY - ends[0].maxY))
+        let titleChanged = titleLabel.text != oldTitle
+        let incoming: [UIView] = fading ? [scrollView, footContainer] + (titleChanged ? [titles] : []) : []
+        leavingWords = [oldBody, oldFoot, titleChanged ? oldTitles : nil].compactMap { $0 }
+        let leaving = leavingWords
+        incoming.forEach { $0.alpha = 0 }
+        leaving.forEach { surface.addSubview($0) }
+        zip(parts, starts).forEach { $0.frame = $1 }
+
+        let duration = Motion.paced(climb), swap = Motion.fast / 2
+        Motion.fade(swap) { leaving.forEach { $0.alpha = 0 } }
+        contentsAnimator = Motion.animate(duration, lateFrom: swap / duration) {
+            zip(parts, ends).forEach { $0.frame = $1 }
+            oldFoot?.frame.origin.y += ends[0].height - starts[0].height // the buttons keep to the bottom edge
+        } late: {
+            incoming.forEach { $0.alpha = 1 }
+        } completion: {
+            leaving.forEach { $0.removeFromSuperview() }
+            incoming.forEach { $0.alpha = 1 }
         }
     }
 

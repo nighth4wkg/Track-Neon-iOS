@@ -199,7 +199,9 @@ enum Motion {
         var before: [String: CGRect] = [:]
         for v in keyedViews(from: views()) {
             if let key = v.accessibilityIdentifier, !key.isEmpty {
-                before[key] = v.convert(v.bounds, to: container)
+                // Where it is seen: a second tap can come while it still glides.
+                let shown = v.layer.presentation()?.affineTransform() ?? v.transform
+                before[key] = v.convert(v.bounds, to: container).offsetBy(dx: shown.tx - v.transform.tx, dy: shown.ty - v.transform.ty)
             }
         }
         changes()

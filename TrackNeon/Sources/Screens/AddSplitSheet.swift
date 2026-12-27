@@ -44,7 +44,7 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate {
         pinnedContainer.addArrangedSubview(tabSeg)
         tabSeg.onChange = { [weak self] _ in
             self?.view.endEditing(true)
-            self?.syncTab()
+            self?.changeContents { self?.syncTab() }
         }
 
         buildNewTab()

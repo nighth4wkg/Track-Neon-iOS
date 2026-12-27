@@ -2028,6 +2028,67 @@ final class PropertyAndInvariantTests: XCTestCase {
         return (win, wvc)
     }
 
+    // MARK: - Heights glide, never jump
+    @MainActor
+    func testAddSplitPillsGlideTheHeight() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        let root = UIViewController()
+        let win = realWindow(root, width: 393)
+        defer { win.isHidden = true }
+        let sheet = AddSplitSheetController { _ in }
+        root.present(sheet, animated: false)
+        runLoop { sheet.view.window != nil && !sheet.isBeingPresented }
+        runLoop(seconds: 0.2)
+        let seg = try XCTUnwrap(subviews(SegControl.self, in: sheet.pinnedContainer).first)
+        func pick(_ i: Int) {
+            seg.setSelected(i, animated: false)
+            seg.onChange?(i)
+        }
+        let newHeight = sheet.surface.bounds.height, parts = sheet.surface.subviews.count
+
+        pick(1)
+        XCTAssertGreaterThan(abs(sheet.surface.bounds.height - newHeight), 1, "New and Paste differ in height")
+        XCTAssertFalse((sheet.surface.layer.animationKeys() ?? []).isEmpty, "The card must glide to the new height")
+
+        // Back again before the first glide ends
+        runLoop(seconds: 0.06)
+        pick(0)
+        XCTAssertFalse((sheet.surface.layer.animationKeys() ?? []).isEmpty, "A quick second tap must glide too")
+        runLoop { sheet.surface.subviews.count == parts }
+        XCTAssertEqual(sheet.surface.subviews.count, parts, "The old words must be gone")
+        XCTAssertEqual(sheet.surface.bounds.height, newHeight, accuracy: 0.5)
+        XCTAssertEqual(sheet.scrollView.alpha, 1)
+        XCTAssertEqual(sheet.footContainer.alpha, 1)
+    }
+
+    @MainActor
+    func testCalendarGlidesToAMonthWithOtherWeeks() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        let page = HistoryViewController()
+        let win = realWindow(page, width: 393)
+        defer { win.isHidden = true }
+        func back() throws -> (button: ControlButton, card: UIView) {
+            let button = try XCTUnwrap(subviews(ControlButton.self, in: page.view).first { $0.accessibilityLabel == "Previous month" })
+            var card: UIView = button
+            while !(card is GradientSurfaceView) || card is ControlButton { card = try XCTUnwrap(card.superview) }
+            return (button, card)
+        }
+        // Any twelve months in a row hold months with different numbers of weeks.
+        for _ in 0..<12 {
+            runLoop(seconds: 0.4)
+            let old = try back()
+            let height = old.card.bounds.height
+            old.button.sendActions(for: .touchUpInside)
+            let new = try back()
+            guard abs(new.card.bounds.height - height) > 1 else { continue }
+            XCTAssertFalse((new.card.layer.animationKeys() ?? []).isEmpty, "The calendar must glide to its new height")
+            return
+        }
+        XCTFail("No month with another number of weeks")
+    }
+
     /// Counts turns, not seconds: a Mac that freezes for a minute uses up one turn, not the whole wait.
     @MainActor
     private func runLoop(seconds: TimeInterval = 30, until isDone: () -> Bool = { false }) {

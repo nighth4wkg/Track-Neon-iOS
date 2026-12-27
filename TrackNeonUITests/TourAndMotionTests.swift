@@ -702,6 +702,9 @@ final class TourAndMotionTests: XCTestCase {
         tap(app.buttons["New split"])
         tap(app.buttons["Paste"])
         snap("new-split-paste")
+        tap(app.buttons["New"])
+        XCTAssertTrue(app.buttons["Create split"].isHittable, "New brings its own button back")
+        tap(app.buttons["Paste"])
         tap(app.buttons["Close"].firstMatch)
 
         // 2. A workout under way: its two menus, arranging, and a rest after four sets

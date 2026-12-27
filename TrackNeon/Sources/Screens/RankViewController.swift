@@ -20,6 +20,8 @@ final class RankViewController: UIViewController {
         return computed
     }
 
+    private var showsRanks = false
+
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = Tokens.Color.bg
@@ -49,7 +51,9 @@ final class RankViewController: UIViewController {
         observerId = TrackStore.shared.observe([.sessions, .settings]) { [weak self] _ in
             guard let self else { return }
             if self.view.window == nil { self.isDirty = true; return }
-            self.render()
+            // The first bodyweight turns the whole page into the ranks.
+            let turns = self.showsRanks != (TrackStore.shared.state.settings.bodyweight != nil)
+            Motion.crossFade(self.stack, animated: turns) { self.render() }
         }
         render()
     }
@@ -178,6 +182,7 @@ final class RankViewController: UIViewController {
         let data = TrackStore.shared.state
         let unit = data.settings.unit
         let bw = data.settings.bodyweight
+        showsRanks = bw != nil
         let choices = data.settings.lifts ?? [:]
         let ranks = bw.map { ranksFor(sessions: data.sessions, bw: $0, choices: choices) } ?? []
         let ranked = ranks.filter { $0.best != nil }

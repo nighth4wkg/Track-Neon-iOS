@@ -72,6 +72,8 @@ final class HistoryViewController: UIViewController {
             host.spacing = 0
             contentStack.addArrangedSubview(host)
         }
+        recapHost.accessibilityIdentifier = "historyRecap"
+        listHost.accessibilityIdentifier = "historyList"
         dateFilterHost.isHidden = true
         dateFilterHost.alpha = 0
         stack.addArrangedSubview(contentStack)
@@ -187,15 +189,43 @@ final class HistoryViewController: UIViewController {
         dateFilterHost.addArrangedSubview(grid)
     }
 
+    /// A month can have more or fewer weeks, and a recap or none: what is below glides to its new place.
+    private func showMonth(_ step: Int) {
+        Haptics.tap()
+        displayedMonth = Calendar.current.date(byAdding: .month, value: step, to: displayedMonth)!
+        let oldRecap = recapHost.isHidden || Motion.isReduced ? nil : recapHost.snapshotView(afterScreenUpdates: false)
+        oldRecap?.frame = recapHost.convert(recapHost.bounds, to: scrollView)
+        Motion.glideList(in: scrollView, views: { [recapHost, listHost].filter { !$0.isHidden } }) {
+            rebuildCalendar(animated: true)
+            rebuildRecap()
+            recapHost.isHidden = recapHost.arrangedSubviews.isEmpty
+            recapHost.alpha = recapHost.isHidden ? 0 : 1
+        }
+        guard recapHost.isHidden, let oldRecap else { return }
+        scrollView.insertSubview(oldRecap, at: 0)
+        Motion.fade(Motion.fast) { oldRecap.alpha = 0 } completion: { oldRecap.removeFromSuperview() }
+    }
+
     private func rebuildCalendar(animated: Bool) {
         let data = TrackStore.shared.state
         let todayKey = Metrics.localDateKey(nowMs())
-        let build = {
-            self.calendarHost.arrangedSubviews.forEach { $0.removeFromSuperview() }
-            self.calendarHost.addArrangedSubview(spacer(Tokens.Space.s3))
-            self.calendarHost.addArrangedSubview(self.makeCalendarCard(sessions: data.sessions, todayKey: todayKey))
-        }
-        Motion.crossFade(calendarHost, animated: animated, build: build)
+        let old = animated && !Motion.isReduced ? calendarHost.arrangedSubviews.last : nil
+        let oldHeight = (old?.layer.presentation() ?? old?.layer)?.bounds.height
+        let oldDays = old?.snapshotView(afterScreenUpdates: false)
+        calendarHost.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        calendarHost.addArrangedSubview(spacer(Tokens.Space.s3))
+        let card = makeCalendarCard(sessions: data.sessions, todayKey: todayKey)
+        calendarHost.addArrangedSubview(card)
+
+        guard let oldHeight else { return }
+        scrollView.layoutIfNeeded()
+        let end = card.frame
+        card.frame.size.height = oldHeight
+        Motion.animate(Motion.paced(end.height - oldHeight)) { card.frame = end }
+        guard let oldDays else { return }
+        oldDays.isUserInteractionEnabled = false
+        card.addSubview(oldDays)
+        Motion.fade(Motion.fast) { oldDays.alpha = 0 } completion: { oldDays.removeFromSuperview() }
     }
 
     private func rebuildRecap() {
@@ -387,20 +417,14 @@ final class HistoryViewController: UIViewController {
         let prevBtn = ControlButton(icon: Tokens.symbol("chevron.left", size: Tokens.IconSize.medium), flat: true)
         prevBtn.accessibilityLabel = "Previous month"
         prevBtn.addAction(UIAction { [weak self] _ in
-            guard let self else { return }
-            Haptics.tap()
-            self.displayedMonth = cal.date(byAdding: .month, value: -1, to: self.displayedMonth)!
-            self.renderAnimated()
+            self?.showMonth(-1)
         }, for: .touchUpInside)
 
         let nextBtn = ControlButton(icon: Tokens.symbol("chevron.right", size: Tokens.IconSize.medium), flat: true)
         nextBtn.accessibilityLabel = "Next month"
         nextBtn.isEnabled = displayedMonth < currentMonthStart
         nextBtn.addAction(UIAction { [weak self] _ in
-            guard let self else { return }
-            Haptics.tap()
-            self.displayedMonth = cal.date(byAdding: .month, value: 1, to: self.displayedMonth)!
-            self.renderAnimated()
+            self?.showMonth(1)
         }, for: .touchUpInside)
 
         let shareBtn = ControlButton(icon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small), flat: true)
