@@ -397,6 +397,8 @@ final class TourAndMotionTests: XCTestCase {
         let app = launchDemo(extraArgs: ["-AppleLocale", "th_TH@calendar=buddhist"])
         tap(app.buttons["History"])
         tap(app.buttons["Previous month"])
+        tap(app.buttons["Next month"]) // film shows Dec -> Nov -> Dec back-to-back
+        tap(app.buttons["Previous month"])
         tap(app.buttons.matching(NSPredicate(format: "label ENDSWITH ' recap'")).firstMatch)
         XCTAssertTrue(app.staticTexts["Time"].waitForExistence(timeout: patience))
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS ', 25'")).firstMatch.exists)
@@ -693,6 +695,9 @@ final class TourAndMotionTests: XCTestCase {
         XCTAssertEqual(homeBin, splitBin, accuracy: 1, "The bin sits on one spot on Home and on a split")
         tap(app.staticTexts["Back squat"].firstMatch)
         snap("split-row-open")
+        tap(app.staticTexts["Back squat"].firstMatch) // film shows it glide shut
+        tap(app.staticTexts["Back squat"].firstMatch) // quick second tap
+        tap(app.staticTexts["Back squat"].firstMatch)
         tap(app.buttons["Back"].firstMatch)
 
         // 1. Home: arranging splits, and the other two ways to add one
@@ -702,6 +707,12 @@ final class TourAndMotionTests: XCTestCase {
         tap(app.buttons["New split"])
         tap(app.buttons["Paste"])
         snap("new-split-paste")
+        tap(app.buttons["New"])
+        XCTAssertTrue(app.buttons["Create split"].isHittable, "New brings its own button back")
+        let splitName = app.textFields["Name, like Push A"].firstMatch
+        tap(splitName)
+        splitName.typeText("A")
+        tap(app.buttons["Paste"]) // switching from keyboard-open New to Paste
         tap(app.buttons["Close"].firstMatch)
 
         // 2. A workout under way: its two menus, arranging, and a rest after four sets
@@ -727,6 +738,8 @@ final class TourAndMotionTests: XCTestCase {
         tap(app.buttons["Share calendar"])
         snap("share-calendar")
         tap(app.buttons["Close"].firstMatch)
+        tap(app.buttons["Previous month"])
+        tap(app.buttons["Next month"]) // film shows Dec -> Nov -> Dec back-to-back
         tap(app.buttons["Previous month"])
         tap(app.buttons.matching(NSPredicate(format: "label ENDSWITH ' recap'")).firstMatch)
         snap("history-recap")

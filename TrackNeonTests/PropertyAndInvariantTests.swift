@@ -2382,4 +2382,190 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertFalse(hasRank(noWeight), "A bench press without weight doesn't rank")
         XCTAssertTrue(hasRank(TutorialViewController.withRankedChest(noWeight)), "The last page must still show a rank")
     }
+
+    // MARK: - Heights glide, never jump
+    @MainActor
+    func testAddSplitPillsGlideTheHeight() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        let root = UIViewController()
+        let win = realWindow(root, width: 393)
+        defer { win.isHidden = true }
+        let sheet = AddSplitSheetController { _ in }
+        root.present(sheet, animated: false)
+        runLoop { sheet.view.window != nil && !sheet.isBeingPresented }
+        runLoop(seconds: 0.2)
+        let seg = try XCTUnwrap(subviews(SegControl.self, in: sheet.pinnedContainer).first)
+        func pick(_ i: Int) {
+            seg.setSelected(i, animated: false)
+            seg.onChange?(i)
+        }
+        let newHeight = sheet.surface.bounds.height
+        let parts = sheet.surface.subviews.count
+
+        pick(1)
+        XCTAssertGreaterThan(abs(sheet.surface.bounds.height - newHeight), 1, "New and Paste differ in height")
+        XCTAssertFalse((sheet.surface.layer.animationKeys() ?? []).isEmpty, "The card must glide to the new height")
+
+        // Back again before the first glide ends
+        runLoop(seconds: 0.06)
+        pick(0)
+        XCTAssertFalse((sheet.surface.layer.animationKeys() ?? []).isEmpty, "A quick second tap must glide too")
+        runLoop { sheet.surface.subviews.count == parts && sheet.scrollView.alpha == 1 }
+        XCTAssertEqual(sheet.surface.subviews.count, parts, "All leaving snapshots must be gone")
+        XCTAssertEqual(sheet.surface.bounds.height, newHeight, accuracy: 0.5)
+        XCTAssertEqual(sheet.scrollView.alpha, 1)
+        XCTAssertEqual(sheet.footContainer.alpha, 1)
+    }
+
+    @MainActor
+    func testSplitRowGlidesOpenAndShut() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        let split = Split(id: "sp_glide", name: "Push", exercises: [
+            Exercise(name: "Bench press", sets: [TrainingSet(), TrainingSet()]),
+            Exercise(name: "Overhead press", sets: [TrainingSet()]),
+        ])
+        var st = Training.initial
+        st.splits = [split]
+        TrackStore.shared.commit { _ in st }
+        let page = SplitViewController(splitId: split.id)
+        let win = realWindow(page, width: 393)
+        defer { win.isHidden = true }
+        runLoop(seconds: 0.2)
+        func card() throws -> UIView {
+            try XCTUnwrap(subviews(GradientSurfaceView.self, in: page.view).first { $0.accessibilityIdentifier == "splitEx.\(split.exercises[0].id)" })
+        }
+        func addBtn() throws -> UIView {
+            try XCTUnwrap(subviews(UIView.self, in: page.view).first { $0.accessibilityIdentifier == "splitAdd" })
+        }
+        let shut = try card().bounds.height
+        for (opens, word) in [(true, "open"), (false, "shut")] {
+            let row = try card()
+            try XCTUnwrap(subviews(UIControl.self, in: row).first).sendActions(for: .touchUpInside)
+            let now = try card()
+            XCTAssertEqual(now.bounds.height > shut + 1, opens, "The row must be \(word)")
+            XCTAssertFalse((now.layer.animationKeys() ?? []).isEmpty, "The card must glide \(word)")
+            XCTAssertFalse((try addBtn().layer.animationKeys() ?? []).isEmpty, "Add exercise must glide \(word) with the card")
+            runLoop(seconds: 0.8)
+        }
+        let row = try card()
+        XCTAssertEqual(row.bounds.height, shut, accuracy: 0.5)
+        XCTAssertFalse(row.subviews.contains { $0.accessibilityElementsHidden }, "The closing strip must be gone")
+    }
+
+    @MainActor
+    func testCalendarGlidesToAMonthWithOtherWeeks() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        let cal = Calendar.current
+        let curStart = cal.date(from: cal.dateComponents([.year, .month], from: Date()))!
+        let prevDay = cal.date(byAdding: .day, value: -15, to: curStart)!
+        let prevMs = Int64(prevDay.timeIntervalSince1970 * 1000)
+        var st = Training.initial
+        st.sessions = [Session(
+            id: "s_cal_recap",
+            splitId: "sp_cal",
+            name: "Push",
+            exercises: [Exercise(name: "Bench press", sets: [TrainingSet(kg: 80, reps: 8, rir: 1, done: true)])],
+            startedAt: prevMs - 1_800_000,
+            finishedAt: prevMs
+        )]
+        TrackStore.shared.commit { _ in st }
+
+        let page = HistoryViewController()
+        let win = realWindow(page, width: 393)
+        defer { win.isHidden = true }
+        runLoop(seconds: 0.2)
+
+        func controls() throws -> (prev: ControlButton, next: ControlButton, card: UIView) {
+            let prev = try XCTUnwrap(subviews(ControlButton.self, in: page.view).first { $0.accessibilityLabel == "Previous month" })
+            let next = try XCTUnwrap(subviews(ControlButton.self, in: page.view).first { $0.accessibilityLabel == "Next month" })
+            var card: UIView = prev
+            while !(card is GradientSurfaceView) || card is ControlButton { card = try XCTUnwrap(card.superview) }
+            return (prev, next, card)
+        }
+        let recapHost = try XCTUnwrap(subviews(UIView.self, in: page.view).first { $0.accessibilityIdentifier == "historyRecap" })
+        let listHost = try XCTUnwrap(subviews(UIView.self, in: page.view).first { $0.accessibilityIdentifier == "historyList" })
+
+        // Current month -> previous month: recap fades in while list glides, days switch at once (no overlay)
+        try controls().prev.sendActions(for: .touchUpInside)
+        XCTAssertFalse(recapHost.isHidden, "Previous month has a recap")
+        XCTAssertFalse((listHost.layer.animationKeys() ?? []).isEmpty, "The list must glide for the recap")
+        XCTAssertEqual(try controls().card.subviews.count, 1, "Days must change at once with no fading overlay")
+        runLoop(seconds: 0.6)
+
+        // Previous month -> current month: recap leaves at once, list glides back
+        try controls().next.sendActions(for: .touchUpInside)
+        XCTAssertTrue(recapHost.isHidden, "Recap must leave at once when the month has none")
+        XCTAssertFalse((listHost.layer.animationKeys() ?? []).isEmpty, "The list must glide back up")
+
+        // Walk back up to 12 months until week count changes: calendar card height must glide
+        for _ in 0..<12 {
+            runLoop(seconds: 0.6)
+            let old = try controls()
+            let height = old.card.bounds.height
+            old.prev.sendActions(for: .touchUpInside)
+            let new = try controls()
+            guard abs(new.card.bounds.height - height) > 1 else { continue }
+            XCTAssertFalse((new.card.layer.animationKeys() ?? []).isEmpty, "The calendar must glide to its new height")
+            XCTAssertEqual(new.card.subviews.count, 1, "Days must change at once with no fading overlay")
+            return
+        }
+        XCTFail("No month with another number of weeks")
+    }
+
+    @MainActor
+    func testImportOfferDismissGlidesHomeSplitsHead() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        let defaults = UserDefaults.standard
+        let oldFlag = defaults.object(forKey: "track.neon.hideImportOffer")
+        defaults.set(false, forKey: "track.neon.hideImportOffer")
+        defer {
+            if let oldFlag { defaults.set(oldFlag, forKey: "track.neon.hideImportOffer") }
+            else { defaults.removeObject(forKey: "track.neon.hideImportOffer") }
+        }
+        var st = Training.initial
+        st.splits = [Split(id: "sp_home", name: "Push", exercises: [Exercise(name: "Bench press", sets: [TrainingSet()])])]
+        TrackStore.shared.commit { _ in st }
+
+        let page = TodayViewController()
+        let win = realWindow(page, width: 393)
+        defer { win.isHidden = true }
+        runLoop(seconds: 0.2)
+        let hideBtn = try XCTUnwrap(subviews(UIControl.self, in: page.view).first { $0.accessibilityLabel == "Hide this" })
+        hideBtn.sendActions(for: .touchUpInside)
+        let splitsHead = try XCTUnwrap(subviews(UIView.self, in: page.view).first { $0.accessibilityIdentifier == "homeSplitsHead" })
+        XCTAssertFalse((splitsHead.layer.animationKeys() ?? []).isEmpty, "Your splits header must glide up when import offer closes")
+    }
+
+    @MainActor
+    func testEditSessionAddSetGlidesHeight() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        let ex = Exercise(id: "ex_edit_glide", name: "Bench press", sets: [TrainingSet(kg: 80, reps: 8, rir: 1, done: true)])
+        let now = nowMs()
+        let session = Session(id: "s_edit_glide", splitId: "sp_e", name: "Push", exercises: [ex], startedAt: now - 1_800_000, finishedAt: now)
+        var st = Training.initial
+        st.sessions = [session]
+        TrackStore.shared.commit { _ in st }
+
+        let page = EditSessionSheetController(session: session)
+        let win = realWindow(page, width: 393)
+        defer { win.isHidden = true }
+        runLoop(seconds: 0.2)
+        func card() throws -> UIView {
+            try XCTUnwrap(subviews(GradientSurfaceView.self, in: page.view).first { $0.accessibilityIdentifier == "editEx.\(ex.id)" })
+        }
+        let oldH = try card().bounds.height
+        let addSetBtn = try XCTUnwrap(subviews(UIButton.self, in: page.view).first { $0.title(for: .normal) == " Add set" })
+        addSetBtn.sendActions(for: .touchUpInside)
+
+        let nowCard = try card()
+        let addExBtn = try XCTUnwrap(subviews(UIView.self, in: page.view).first { $0.accessibilityIdentifier == "editAdd" })
+        XCTAssertGreaterThan(nowCard.bounds.height, oldH + 1, "Adding a set must grow the card")
+        XCTAssertFalse((nowCard.layer.animationKeys() ?? []).isEmpty, "The card must glide when adding a set")
+        XCTAssertFalse((addExBtn.layer.animationKeys() ?? []).isEmpty, "Add exercise must glide down with the card")
+    }
 }

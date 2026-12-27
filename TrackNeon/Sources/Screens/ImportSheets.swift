@@ -28,6 +28,10 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
         render()
     }
 
+    private func redraw(fading: Bool = true) {
+        changeContents(fading: fading) { self.render() }
+    }
+
     private func render() {
         previewImportBtn = nil
         previewUnitSeg = nil
@@ -87,7 +91,7 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
                             switch result {
                             case .success(let reread):
                                 self.stage = .preview(fileName: fileName, found: reread)
-                                self.render()
+                                self.redraw(fading: false)
                             case .failure(let err):
                                 self.previewImportBtn?.isEnabled = true
                                 self.previewUnitSeg?.setSelected(u == .kg ? 0 : 1, animated: true)
@@ -206,8 +210,10 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
                             seeHistoryBtn?.setStyle(valid ? .secondary : .primary)
                         },
                         onDone: { [weak self] in
-                            self?.view.endEditing(true)
-                            self?.render()
+                            self?.changeContents {
+                                self?.view.endEditing(true)
+                                self?.render()
+                            }
                         }
                     ),
                 ])
@@ -279,13 +285,13 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
             like: item.name
         ) { [weak self] picked in
             self?.nameMap[item.name] = picked
-            self?.render()
+            self?.redraw(fading: false)
             onChanged?()
         }
         keepRow.addAction(UIAction { [weak self, weak picker] _ in
             self?.nameMap[item.name] = nil
             picker?.dismiss(animated: true) {
-                self?.render()
+                self?.redraw(fading: false)
                 onChanged?()
             }
         }, for: .touchUpInside)
@@ -326,12 +332,12 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
         self.rawText = rawText
         self.nameMap = Dictionary(uniqueKeysWithValues: found.names.map { ($0.name, $0.to) })
         self.stage = .preview(fileName: fileName, found: found)
-        self.render()
+        self.redraw()
     }
 
     func showDone(fileName: String, found: CsvImportResult, added: Int) {
         self.stage = .done(fileName: fileName, found: found, added: added)
-        self.render()
+        self.redraw()
     }
 
     nonisolated private static func parseCsvOffMain(

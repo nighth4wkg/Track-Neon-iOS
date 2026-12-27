@@ -73,7 +73,9 @@ final class TodayViewController: UIViewController {
                 return
             }
             if self.view.window == nil { self.isDirty = true; return }
-            self.render()
+            Motion.glideList(in: self.scrollView, views: { self.stack.arrangedSubviews }) {
+                self.render()
+            }
         }
         render()
     }
@@ -220,6 +222,7 @@ final class TodayViewController: UIViewController {
             let splitsHead = UIStackView(arrangedSubviews: [splitsTitle, UIView(), pair])
             splitsHead.axis = .horizontal
             splitsHead.alignment = .center
+            splitsHead.accessibilityIdentifier = "homeSplitsHead"
             stack.addArrangedSubview(splitsHead)
 
             stack.addArrangedSubview(spacer(Tokens.Space.s3))
@@ -254,11 +257,15 @@ final class TodayViewController: UIViewController {
             }
         } else if data.active == nil {
             stack.addArrangedSubview(spacer(Tokens.Space.s6))
-            stack.addArrangedSubview(makeLabel("Ready-made splits", font: Tokens.Font.t20))
+            let tmplHead = makeLabel("Ready-made splits", font: Tokens.Font.t20)
+            tmplHead.accessibilityIdentifier = "homeTemplatesHead"
+            stack.addArrangedSubview(tmplHead)
             stack.addArrangedSubview(spacer(Tokens.Space.s3))
-            stack.addArrangedSubview(AddSplitSheetController.makeTemplatesCard(SplitTemplates.all, inSheet: false) { [weak self] split in
+            let tmplCard = AddSplitSheetController.makeTemplatesCard(SplitTemplates.all, inSheet: false) { [weak self] split in
                 self?.addFirstSplit(split)
-            })
+            }
+            tmplCard.accessibilityIdentifier = "homeTemplatesCard"
+            stack.addArrangedSubview(tmplCard)
         }
     }
 
@@ -283,6 +290,7 @@ final class TodayViewController: UIViewController {
 
     private func makeUpNextCard(data: Training, nextSplit: Split?, weekDone: Int, goal: Int) -> UIView {
         let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
+        card.accessibilityIdentifier = "homeWorkoutCard"
         workoutCard = card
         let cardStack = UIStackView()
         cardStack.axis = .vertical

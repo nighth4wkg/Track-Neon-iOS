@@ -32,6 +32,11 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
     private var dismissDurationOverride: TimeInterval?
     weak var activeField: UIView?
     var onDismissed: (() -> Void)?
+    private var contentsAnimator: UIViewPropertyAnimator?
+    private var contentsFadeAnimator: UIViewPropertyAnimator?
+    private var contentsToken = 0
+    private var leavingViews: [UIView] = []
+    private var isChangingContents = false
     /// It lives on unseen under the sheet it turned into, and closes together with it.
     private var hasTurned = false
 
@@ -281,6 +286,136 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
         }
     }
 
+    /// Changes what the sheet holds: the card glides to its new height while the old words make way for the new ones,
+    /// timed like one sheet turning into the next. Not `fading`: the words stay put and only the height glides.
+    func changeContents(fading: Bool = true, _ changes: () -> Void) {
+        guard !Motion.isReduced, view.window != nil, !isBeingPresented, !isBeingDismissed, surface.transform.isIdentity else {
+            changes()
+            return
+        }
+        let parts: [UIView] = [surface, scrollView, footContainer]
+        let starts = parts.map { ($0.layer.presentation() ?? $0.layer).frame }
+        let startGrab = (grabZone.layer.presentation() ?? grabZone.layer).frame
+        let startPinned = (pinnedContainer.layer.presentation() ?? pinnedContainer.layer).frame
+
+        func snapPart(_ part: UIView) -> UIView? {
+            guard fading, let shown = part.superview, !part.isHidden, part.bounds.width > 0, part.bounds.height > 0 else { return nil }
+            let alpha = CGFloat((part.layer.presentation() ?? part.layer).opacity)
+            guard alpha > 0.05, let snap = part.snapshotView(afterScreenUpdates: false) else { return nil }
+            snap.frame = (part.layer.presentation() ?? part.layer).frame
+            snap.frame.origin = shown.convert(snap.frame.origin, to: surface)
+            snap.alpha = alpha
+            snap.isUserInteractionEnabled = false
+            return snap
+        }
+
+        let oldTitle = titleLabel.text
+        let oldSubtitle = subtitleLabel.text
+        let oldSubtitleHidden = subtitleLabel.isHidden
+        let oldTitleSnap = snapPart(titleLabel)
+        let oldSubSnap = snapPart(subtitleLabel)
+        let oldBodySnap = snapPart(scrollView)
+        let oldFootSnap = snapPart(footContainer)
+
+        // On a quick second tap before new words faded in, keep fading the still-visible leaving views.
+        let carryLeaving: [UIView] = (oldBodySnap == nil && fading) ? leavingViews.compactMap { v in
+            let alpha = CGFloat((v.layer.presentation() ?? v.layer).opacity)
+            guard alpha > 0.05 else { v.removeFromSuperview(); return nil }
+            v.frame = (v.layer.presentation() ?? v.layer).frame
+            v.layer.removeAllAnimations()
+            v.alpha = alpha
+            return v
+        } : []
+        if carryLeaving.isEmpty { leavingViews.forEach { $0.removeFromSuperview() } }
+
+        contentsToken += 1
+        let token = contentsToken
+        contentsAnimator?.stopAnimation(true)
+        contentsAnimator = nil
+        contentsFadeAnimator?.stopAnimation(true)
+        contentsFadeAnimator = nil
+        parts.forEach { $0.layer.removeAllAnimations() }
+        grabZone.layer.removeAllAnimations()
+        pinnedContainer.layer.removeAllAnimations()
+        [titleLabel, subtitleLabel, scrollView, footContainer].forEach { $0.alpha = 1 }
+
+        isChangingContents = true
+        changes()
+        isChangingContents = false
+        if fading {
+            scrollView.setContentOffset(.zero, animated: false)
+            topFade.alpha = 0
+        }
+        [view, surface].forEach { $0.setNeedsLayout() }
+        view.layoutIfNeeded()
+
+        let ends = parts.map(\.frame)
+        let endGrab = grabZone.frame
+        let endPinned = pinnedContainer.frame
+        let widthChanged = abs(starts[0].width - ends[0].width) > 0.5
+        let climb = max(abs(starts[0].minY - ends[0].minY), abs(starts[0].maxY - ends[0].maxY), abs(starts[0].width - ends[0].width))
+        let titleChanged = titleLabel.text != oldTitle
+        let subChanged = subtitleLabel.text != oldSubtitle || subtitleLabel.isHidden != oldSubtitleHidden
+
+        var incoming: [UIView] = []
+        if fading {
+            incoming.append(contentsOf: [scrollView, footContainer])
+            if titleChanged { incoming.append(titleLabel) }
+            if subChanged && !subtitleLabel.isHidden { incoming.append(subtitleLabel) }
+        }
+
+        // Clip outgoing body to the gliding scrollView frame so shrinking rows never collide with footer buttons.
+        var bodyClip: UIView?
+        if let oldBodySnap {
+            let clip = UIView(frame: starts[1])
+            clip.clipsToBounds = true
+            clip.isUserInteractionEnabled = false
+            oldBodySnap.frame = CGRect(origin: .zero, size: starts[1].size)
+            clip.addSubview(oldBodySnap)
+            bodyClip = clip
+        }
+
+        let freshLeaving = [bodyClip, oldFootSnap, titleChanged ? oldTitleSnap : nil, subChanged ? oldSubSnap : nil].compactMap { $0 }
+        freshLeaving.forEach { surface.addSubview($0) }
+        leavingViews = carryLeaving + freshLeaving
+        let leaving = leavingViews
+        incoming.forEach { $0.alpha = 0 }
+
+        zip(parts, starts).forEach { $0.frame = $1 }
+        if widthChanged {
+            grabZone.frame = startGrab
+            pinnedContainer.frame = startPinned
+            grabZone.layoutIfNeeded()
+            pinnedContainer.layoutIfNeeded()
+        }
+
+        let duration = Motion.paced(climb)
+        let swap = Motion.fast / 2
+        if !leaving.isEmpty {
+            contentsFadeAnimator = Motion.fade(swap) { leaving.forEach { $0.alpha = 0 } }
+        }
+        contentsAnimator = Motion.animate(duration, lateFrom: min(0.5, swap / duration)) {
+            zip(parts, ends).forEach { $0.frame = $1 }
+            bodyClip?.frame = ends[1]
+            oldFootSnap?.frame.origin.y += ends[0].height - starts[0].height
+            if widthChanged {
+                self.grabZone.frame = endGrab
+                self.pinnedContainer.frame = endPinned
+                self.grabZone.layoutIfNeeded()
+                self.pinnedContainer.layoutIfNeeded()
+            }
+        } late: {
+            incoming.forEach { $0.alpha = 1 }
+        } completion: { [weak self] in
+            guard let self, self.contentsToken == token else { return }
+            leaving.forEach { $0.removeFromSuperview() }
+            self.leavingViews.removeAll()
+            self.contentsAnimator = nil
+            self.contentsFadeAnimator = nil
+            incoming.forEach { $0.alpha = 1 }
+        }
+    }
+
     /// Becomes the sheet that `openNext` presents from `topMostPresenter`: the card stays and changes into it.
     func turnInto(_ openNext: @escaping () -> Void) {
         guard let handoff = SheetHandoff(self) else { dismissQuickly(completion: openNext); return }
@@ -353,6 +488,17 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
         surface.layer.maskedCorners = floating
             ? [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
             : [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+        if isChangingContents { return }
+        if contentsAnimator?.isRunning == true {
+            contentsToken += 1
+            contentsAnimator?.stopAnimation(true)
+            contentsAnimator = nil
+            contentsFadeAnimator?.stopAnimation(true)
+            contentsFadeAnimator = nil
+            leavingViews.forEach { $0.removeFromSuperview() }
+            leavingViews.removeAll()
+            [titleLabel, subtitleLabel, scrollView, footContainer].forEach { $0.alpha = 1 }
+        }
         Motion.withKeyboard(note) {
             self.view.layoutIfNeeded()
             if floating {

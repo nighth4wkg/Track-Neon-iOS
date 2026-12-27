@@ -320,6 +320,9 @@ final class CalendarShareSheetController: BaseShareSheetController {
         nextAspect.priority = .defaultHigh
         nextAspect.isActive = true
         aspectConstraint = nextAspect
+        if view.window != nil && !Motion.isReduced {
+            Motion.animate(Motion.standard) { self.previewBox.layoutIfNeeded() }
+        }
 
         let token = beginRender()
         let dataCopy = data
