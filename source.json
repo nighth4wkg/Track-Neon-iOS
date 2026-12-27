@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.244",
+          "buildVersion": "244",
+          "date": "2026-12-27T04:24:29Z",
+          "localizedDescription": "Small buttons are easier to tap, chart letters are easier to read, files over 50 MB are refused",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.244/TrackNeon.ipa",
+          "size": 2041748,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.241",
           "buildVersion": "241",
           "date": "2026-12-26T13:21:58Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Fix keyboard sheet scrolling and stop flashing bodyweight errors while typing",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.156/TrackNeon.ipa",
           "size": 1858354,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.150",
-          "buildVersion": "150",
-          "date": "2026-12-16T11:04:23Z",
-          "localizedDescription": "Reveal your Rank after CSV import and add Photo row to Complete share",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.150/TrackNeon.ipa",
-          "size": 1855121,
           "minOSVersion": "26.0"
         }
       ],
