@@ -598,14 +598,13 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
 
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         guard let url = urls.first else { return }
-        let secured = url.startAccessingSecurityScopedResource()
-        defer { if secured { url.stopAccessingSecurityScopedResource() } }
-        do {
-            let data = try Data(contentsOf: url)
-            let parsed = try Backup.parse(data)
-            openRestoreSheet(name: url.lastPathComponent, backup: parsed)
-        } catch {
-            ToastManager.shared.error(error.localizedDescription)
+        Task { [weak self] in
+            do {
+                let backup = try await Task.detached(priority: .userInitiated) { try Backup.read(url) }.value
+                self?.openRestoreSheet(name: url.lastPathComponent, backup: backup)
+            } catch {
+                ToastManager.shared.error(error.localizedDescription)
+            }
         }
     }
 

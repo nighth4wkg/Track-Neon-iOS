@@ -24,6 +24,15 @@ enum Limits {
     static let lbPerKg: Double = 2.2046226218
     static let minTimestamp: Int64 = -8_640_000_000_000_000
     static let maxTimestamp: Int64 = 8_640_000_000_000_000
+    /// About 14,000 workouts in a backup.
+    static let fileMB: Int = 50
+
+    /// Call before reading a picked file: a giant one would use up the phone's memory.
+    static func checkFileSize(_ url: URL) throws {
+        // Asked of the disk: a URL remembers the first size it saw.
+        let size = try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int ?? 0
+        guard size <= fileMB * 1024 * 1024 else { throw TrackError.message("Choose a file up to \(fileMB) MB.") }
+    }
 }
 
 enum WeightUnit: String, Codable, Equatable {

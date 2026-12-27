@@ -29,6 +29,23 @@ final class DataRulesTests: XCTestCase {
         XCTAssertNoThrow(try validateTraining(data))
     }
 
+    func testPickedFileOverTheLimitIsRefused() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        var data = Training.initial
+        data.questVersion = 1
+        data.sessions = [workout("a", start: start)]
+        let limit = Limits.fileMB * 1024 * 1024
+        var bytes = try JSONEncoder().encode(data)
+        bytes.append(Data(repeating: UInt8(ascii: " "), count: limit - bytes.count))
+        try bytes.write(to: url)
+        XCTAssertEqual(try Backup.read(url).sessions.map(\.id), ["a"], "Exactly the limit still opens")
+
+        bytes.append(UInt8(ascii: " "))
+        try bytes.write(to: url)
+        XCTAssertThrowsError(try Backup.read(url)) { XCTAssertEqual($0.localizedDescription, "Choose a file up to \(Limits.fileMB) MB.") }
+    }
+
     func testHugeWeightsAreWrittenOut() {
         XCTAssertEqual(Format.displayWeight(80, unit: .kg), "80")
         XCTAssertEqual(Format.displayWeight(82.5, unit: .kg), "82.5")
