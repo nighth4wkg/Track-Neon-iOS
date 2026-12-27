@@ -11,7 +11,7 @@
       "bundleIdentifier": "com.neon.trackios",
       "developerName": "Track",
       "subtitle": "Minimal workout tracker for iPhone",
-      "localizedDescription": "Native UIKit iOS 26 build of Track. Local-only storage, smooth Core Animation transitions, continuous hold-to-arrange, swipe gestures, rest timer, muscle ranks, XP, and CSV/AI import.",
+      "localizedDescription": "Native UIKit iOS 26 build of Track. Local-only storage, smooth Core Animation transitions, continuous hold-to-arrange, swipe gestures, rest timer, muscle ranks, XP, and CSV import.",
       "iconURL": "https://raw.githubusercontent.com/nighth4wkg/Track-Neon-iOS/main/TrackNeon/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
       "tintColor": "#4ADE80",
       "category": "utilities",
@@ -111,8 +111,7 @@
         "entitlements": [],
         "privacy": {
           "NSCameraUsageDescription": "Take a photo for your workout share picture.",
-          "NSPhotoLibraryAddUsageDescription": "Save your rank, month recap and workout pictures to Photos.",
-          "NSPhotoLibraryUsageDescription": "Choose a workout photo to import with AI."
+          "NSPhotoLibraryAddUsageDescription": "Save your rank, month recap and workout pictures to Photos."
         }
       }
     }

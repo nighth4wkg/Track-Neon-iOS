@@ -319,13 +319,9 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertTrue(prList.isEmpty)
     }
 
-    func testAiImportWeightsCarriedIntoStartSession() throws {
-        let workout = AiWorkout(name: "AI Push", exercises: [
-            AiExercise(name: "Bench Press", sets: [
-                AiSet(weight: 135, unit: .lb, reps: 8, rir: nil),
-            ]),
-        ])
-        let split = try AiImport.toImportedSplit(workout)
+    func testSplitWeightsCarriedIntoStartSession() throws {
+        // Splits read from a photo by an older version hold weights and reps without RIR.
+        let split = Split(name: "Push", exercises: [Exercise(name: "Bench Press", sets: [TrainingSet(kg: 135 / Limits.lbPerKg, reps: 8)])])
         let started = try TrainingEngine.startSession(.initial, split: split)
         let firstSet = try XCTUnwrap(started.active?.exercises.first?.sets.first)
         XCTAssertEqual(Format.displayWeight(firstSet.kg, unit: .lb), "135")
@@ -991,19 +987,11 @@ final class TrackCoreTests: XCTestCase {
             XCTAssertEqual(err.localizedDescription, "Bodyweight is out of range.")
         }
 
-        // #8 Unilateral detection on pasted split and AI import
+        // #8 Unilateral detection on a pasted split
         let pasted = try Backup.parseSharedSplit("Track Split: Arms\n- Single-arm row · 2")
         XCTAssertEqual(pasted.exercises[0].sets.count, 4)
         XCTAssertEqual(pasted.exercises[0].sets[0].side, .left)
         XCTAssertEqual(pasted.exercises[0].sets[1].side, .right)
-
-        let aiDraft = AiWorkout(name: "Back", exercises: [
-            AiExercise(name: "Single-arm row", sets: [AiSet(weight: 30, unit: .kg, reps: 10, rir: 2)]),
-        ])
-        let aiSplit = try AiImport.toImportedSplit(aiDraft)
-        XCTAssertEqual(aiSplit.exercises[0].sets.count, 2)
-        XCTAssertEqual(aiSplit.exercises[0].sets[0].side, .left)
-        XCTAssertEqual(aiSplit.exercises[0].sets[1].side, .right)
 
         // #9 Bench press & Benchpress unify in Rank countedNames and CSV, while nameKey fallback keeps legacy overrides
         let now = nowMs()

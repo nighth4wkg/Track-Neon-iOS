@@ -1,12 +1,10 @@
 import UIKit
-import PhotosUI
 
-/// Unified split creation & import sheet: `New | Paste | AI`.
-final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, PHPickerViewControllerDelegate {
+/// Unified split creation & import sheet: `New | Paste`.
+final class AddSplitSheetController: TrackSheetController, UITextViewDelegate {
     enum Tab: Int, CaseIterable {
         case new = 0
         case paste = 1
-        case ai = 2
     }
 
     private let onCreated: (Split) -> Void
@@ -26,27 +24,11 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
     private let pasteFootRow = UIStackView()
     private let importBtn = PillButton(style: .primary, title: "Import split", wide: true)
 
-    // AI tab
-    private let aiContainer = UIStackView()
-    private var apiKey = ""
-    private var showKey = false
-    private var imageData: Data?
-    private var mimeType = "image/jpeg"
-    private var previewImage: UIImage?
-    private var draft: AiWorkout?
-    private var aiUnit: WeightUnit = TrackStore.shared.state.settings.unit
-    private var aiBusy = false
-    private var aiError = ""
-    private let aiReadBtn = PillButton(style: .primary, title: "Read photo", wide: true)
-    private let aiDraftFootRow = UIStackView()
-    private let aiSaveBtn = PillButton(style: .primary, title: "Save split", wide: true)
-
     private var activeTab: Tab { Tab(rawValue: tabSeg.selectedIndex) ?? .new }
-    override var hasUnsavedChanges: Bool { draft != nil }
 
     init(onCreated: @escaping (Split) -> Void) {
         self.onCreated = onCreated
-        self.tabSeg = SegControl(options: ["New", "Paste", "AI"], selected: Tab.new.rawValue)
+        self.tabSeg = SegControl(options: ["New", "Paste"], selected: Tab.new.rawValue)
         super.init(title: "Add split")
     }
 
@@ -67,40 +49,29 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
 
         buildNewTab()
         buildPasteTab()
-        buildAiTab()
 
         bodyStack.addArrangedSubview(newContainer)
         bodyStack.addArrangedSubview(pasteContainer)
-        bodyStack.addArrangedSubview(aiContainer)
 
         footContainer.addArrangedSubview(createBtn)
         footContainer.addArrangedSubview(pasteFootRow)
-        footContainer.addArrangedSubview(aiReadBtn)
-        footContainer.addArrangedSubview(aiDraftFootRow)
 
         syncTab()
     }
 
     private func syncTab() {
         let tab = activeTab
-        let reviewingAi = tab == .ai && draft != nil
-        titleLabel.text = reviewingAi ? "Review your split" : "Add split"
         showProblem(nil)
-        tabSeg.isHidden = reviewingAi
 
         newContainer.isHidden = tab != .new
         pasteContainer.isHidden = tab != .paste
-        aiContainer.isHidden = tab != .ai
 
         createBtn.isHidden = tab != .new
         pasteFootRow.isHidden = tab != .paste
-        aiReadBtn.isHidden = !(tab == .ai && draft == nil)
-        aiDraftFootRow.isHidden = !(tab == .ai && draft != nil)
 
         switch tab {
         case .new: nameChanged()
         case .paste: syncPasteValidation(showError: true)
-        case .ai: renderAiTab()
         }
     }
 
@@ -303,322 +274,6 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate, P
         } catch {
             importBtn.isEnabled = false
             showPasteProblem(showError ? error.localizedDescription : nil)
-        }
-    }
-
-    // MARK: - AI Tab
-
-    private func buildAiTab() {
-        aiContainer.axis = .vertical
-        aiContainer.spacing = 0
-
-        aiReadBtn.isEnabled = false
-        aiReadBtn.addAction(UIAction { [weak self] _ in self?.runAiExtract() }, for: .touchUpInside)
-
-        let againBtn = ControlButton(icon: Tokens.symbol("arrow.counterclockwise", size: Tokens.IconSize.regular, weight: .semibold), size: Tokens.Size.primary)
-        againBtn.accessibilityLabel = "Another picture"
-        againBtn.addAction(UIAction { [weak self] _ in
-            self?.draft = nil
-            self?.aiError = ""
-            self?.syncTab()
-        }, for: .touchUpInside)
-        aiSaveBtn.addAction(UIAction { [weak self] _ in self?.saveAiDraft() }, for: .touchUpInside)
-
-        aiDraftFootRow.axis = .horizontal
-        aiDraftFootRow.alignment = .center
-        aiDraftFootRow.spacing = Tokens.Space.s2
-        aiDraftFootRow.addArrangedSubview(againBtn)
-        aiDraftFootRow.addArrangedSubview(aiSaveBtn)
-    }
-
-    private func renderAiTab() {
-        aiContainer.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        aiContainer.addArrangedSubview(spacer(Tokens.Space.s3))
-
-        if let current = draft {
-            renderAiDraft(current)
-        } else {
-            renderAiPickerStage()
-        }
-
-        if !aiError.isEmpty {
-            aiContainer.addArrangedSubview(spacer(Tokens.Space.s3))
-            aiContainer.addArrangedSubview(makeLabel(aiError, font: Tokens.Font.t14, color: Tokens.Color.red))
-        }
-        aiContainer.addArrangedSubview(spacer(Tokens.Space.s2))
-    }
-
-    private func renderAiPickerStage() {
-        let getKey = UIButton(type: .system)
-        getKey.setTitle("Get key", for: .normal)
-        getKey.setTitleColor(Tokens.Color.green, for: .normal)
-        getKey.titleLabel?.font = Tokens.Font.t14Strong
-        getKey.addAction(UIAction { _ in
-            if let url = URL(string: "https://aistudio.google.com/apikey") { UIApplication.shared.open(url) }
-        }, for: .touchUpInside)
-        let keyHead = UIStackView(arrangedSubviews: [makeLabel("Gemini API key", font: Tokens.Font.t14, color: Tokens.Color.muted), UIView(), getKey])
-        keyHead.axis = .horizontal; keyHead.alignment = .center
-        aiContainer.addArrangedSubview(keyHead)
-        aiContainer.addArrangedSubview(spacer(Tokens.Space.s2))
-
-        aiReadBtn.title = aiBusy ? "Reading…" : "Read photo"
-        aiReadBtn.isEnabled = !aiBusy && imageData != nil && !apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-
-        let keyField = SunkField(placeholder: "Paste your Gemini key")
-        keyField.isSecureTextEntry = !showKey
-        keyField.text = apiKey
-        keyField.isEnabled = !aiBusy
-        keyField.addAction(UIAction { [weak self, weak keyField] _ in
-            guard let self else { return }
-            self.apiKey = keyField?.text ?? ""
-            self.aiReadBtn.isEnabled = !self.aiBusy && self.imageData != nil && !self.apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        }, for: .editingChanged)
-        let eye = ControlButton(icon: Tokens.symbol(showKey ? "eye.slash" : "eye", size: Tokens.IconSize.medium), flat: true)
-        eye.accessibilityLabel = showKey ? "Hide key" : "Show key"
-        eye.addAction(UIAction { [weak self] _ in
-            self?.showKey.toggle()
-            self?.renderAiTab()
-        }, for: .touchUpInside)
-        keyField.rightView = eye
-        keyField.rightViewMode = .always
-        aiContainer.addArrangedSubview(keyField)
-
-        aiContainer.addArrangedSubview(spacer(Tokens.Space.s4 + Tokens.Space.s1))
-        if let img = previewImage {
-            let drop = UIControl()
-            drop.backgroundColor = Tokens.Color.well
-            drop.layer.cornerRadius = Tokens.Radius.inner
-            drop.layer.cornerCurve = .continuous
-            drop.layer.borderWidth = Tokens.Size.hairline
-            drop.layer.borderColor = Tokens.Color.line.cgColor
-            drop.heightAnchor.constraint(equalToConstant: Tokens.Size.dropPhoto).isActive = true
-            drop.addAction(UIAction { [weak self] _ in self?.pickAiPhoto() }, for: .touchUpInside)
-            let iv = UIImageView(image: img)
-            iv.contentMode = .scaleAspectFit
-            iv.isUserInteractionEnabled = false
-            iv.translatesAutoresizingMaskIntoConstraints = false
-            drop.addSubview(iv)
-            NSLayoutConstraint.activate([
-                iv.topAnchor.constraint(equalTo: drop.topAnchor, constant: Tokens.Space.s1),
-                iv.bottomAnchor.constraint(equalTo: drop.bottomAnchor, constant: -Tokens.Space.s1),
-                iv.leadingAnchor.constraint(equalTo: drop.leadingAnchor, constant: Tokens.Space.s1),
-                iv.trailingAnchor.constraint(equalTo: drop.trailingAnchor, constant: -Tokens.Space.s1),
-            ])
-            aiContainer.addArrangedSubview(drop)
-        } else {
-            let pickBtn = PillButton(style: .secondary, title: "Choose workout photo", icon: Tokens.symbol("photo", size: Tokens.IconSize.small, weight: .semibold), wide: true)
-            pickBtn.addAction(UIAction { [weak self] _ in self?.pickAiPhoto() }, for: .touchUpInside)
-            aiContainer.addArrangedSubview(pickBtn)
-        }
-    }
-
-    private func renderAiDraft(_ current: AiWorkout) {
-        aiContainer.addArrangedSubview(makeLabel("Split name", font: Tokens.Font.t14, color: Tokens.Color.muted))
-        aiContainer.addArrangedSubview(spacer(Tokens.Space.s2))
-        let draftNameField = SunkField(placeholder: "Split name")
-        draftNameField.text = current.name
-        draftNameField.addAction(UIAction { [weak self, weak draftNameField] _ in
-            self?.draft?.name = draftNameField?.text ?? ""
-            self?.aiError = ""
-        }, for: .editingChanged)
-        aiContainer.addArrangedSubview(draftNameField)
-
-        aiContainer.addArrangedSubview(spacer(Tokens.Space.s3))
-        let unitCard = CardGroupView(inSheet: true)
-        let uSeg = SegControl(options: ["kg", "lb"], selected: aiUnit == .kg ? 0 : 1, compact: true)
-        uSeg.onChange = { [weak self] idx in
-            guard let self else { return }
-            let nextUnit: WeightUnit = idx == 0 ? .kg : .lb
-            self.aiUnit = nextUnit
-            if var d = self.draft {
-                for ei in d.exercises.indices {
-                    for si in d.exercises[ei].sets.indices {
-                        d.exercises[ei].sets[si].unit = nextUnit
-                    }
-                }
-                self.draft = d
-            }
-            self.renderAiTab()
-        }
-        unitCard.addRow(ListRowButton(title: "Weight unit", trailingView: uSeg, minHeight: Tokens.Size.row))
-        aiContainer.addArrangedSubview(unitCard)
-
-        aiContainer.addArrangedSubview(spacer(Tokens.Space.s3))
-        for (ei, ex) in current.exercises.enumerated() {
-            let card = GradientSurfaceView(kind: .float, radius: Tokens.Radius.card)
-            let cs = UIStackView(); cs.axis = .vertical; cs.spacing = Tokens.Space.s2
-            card.addPadded(cs)
-            let exField = SunkField(placeholder: "Exercise name")
-            exField.text = ex.name
-            exField.addAction(UIAction { [weak self, weak exField] _ in self?.draft?.exercises[ei].name = exField?.text ?? "" }, for: .editingChanged)
-            let remEx = ControlButton(icon: Tokens.symbol("trash", size: Tokens.IconSize.medium), flat: true)
-            remEx.addAction(UIAction { [weak self] _ in
-                self?.draft?.exercises.remove(at: ei)
-                self?.renderAiTab()
-            }, for: .touchUpInside)
-            let h = UIStackView(arrangedSubviews: [exField, remEx])
-            h.axis = .horizontal; h.spacing = Tokens.Space.s2
-            cs.addArrangedSubview(h)
-
-            for (si, s) in ex.sets.enumerated() {
-                let kgVal = s.weight.map { s.unit == .lb ? $0 / Limits.lbPerKg : $0 }
-                let wField = SunkField(placeholder: aiUnit.rawValue, keyboard: .decimalPad)
-                wField.text = Format.displayWeight(kgVal, unit: aiUnit)
-                wField.textAlignment = .center
-                wField.addAction(UIAction { [weak self, weak wField] _ in
-                    guard let self, ei < (self.draft?.exercises.count ?? 0), si < (self.draft?.exercises[ei].sets.count ?? 0) else { return }
-                    let val = Double((wField?.text ?? "").replacingOccurrences(of: ",", with: "."))
-                    self.draft?.exercises[ei].sets[si].weight = val
-                    self.draft?.exercises[ei].sets[si].unit = self.aiUnit
-                }, for: .editingChanged)
-
-                let rField = SunkField(placeholder: "Reps", keyboard: .numberPad)
-                rField.text = s.reps.map(String.init) ?? ""
-                rField.textAlignment = .center
-                rField.addAction(UIAction { [weak self, weak rField] _ in
-                    guard let self, ei < (self.draft?.exercises.count ?? 0), si < (self.draft?.exercises[ei].sets.count ?? 0) else { return }
-                    self.draft?.exercises[ei].sets[si].reps = Int(rField?.text ?? "")
-                }, for: .editingChanged)
-
-                let rirField = SunkField(placeholder: "RIR", keyboard: .numberPad)
-                rirField.text = s.rir.map(String.init) ?? ""
-                rirField.textAlignment = .center
-                rirField.addAction(UIAction { [weak self, weak rirField] _ in
-                    guard let self, ei < (self.draft?.exercises.count ?? 0), si < (self.draft?.exercises[ei].sets.count ?? 0) else { return }
-                    self.draft?.exercises[ei].sets[si].rir = Int(rirField?.text ?? "")
-                }, for: .editingChanged)
-
-                let remSet = ControlButton(icon: Tokens.symbol("xmark", size: Tokens.IconSize.small), flat: true)
-                remSet.accessibilityLabel = "Remove set \(si + 1)"
-                remSet.addAction(UIAction { [weak self] _ in
-                    guard let self, ei < (self.draft?.exercises.count ?? 0), si < (self.draft?.exercises[ei].sets.count ?? 0) else { return }
-                    self.draft?.exercises[ei].sets.remove(at: si)
-                    if self.draft?.exercises[ei].sets.isEmpty == true {
-                        self.draft?.exercises.remove(at: ei)
-                    }
-                    self.renderAiTab()
-                }, for: .touchUpInside)
-
-                let idxLbl = makeLabel("\(si + 1)", font: Tokens.Font.t14Num, color: Tokens.Color.muted)
-                idxLbl.widthAnchor.constraint(equalToConstant: Tokens.Size.colIndex).isActive = true
-                let row = UIStackView(arrangedSubviews: [idxLbl, wField, rField, rirField, remSet])
-                row.axis = .horizontal; row.alignment = .center; row.spacing = Tokens.Space.s2
-                wField.widthAnchor.constraint(equalTo: rField.widthAnchor).isActive = true
-                rField.widthAnchor.constraint(equalTo: rirField.widthAnchor).isActive = true
-                cs.addArrangedSubview(row)
-            }
-            aiContainer.addArrangedSubview(card)
-            aiContainer.addArrangedSubview(spacer(Tokens.Space.s3))
-        }
-        aiSaveBtn.isEnabled = !current.exercises.isEmpty
-    }
-
-    private func pickAiPhoto() {
-        var cfg = PHPickerConfiguration()
-        cfg.filter = .images
-        cfg.selectionLimit = 1
-        let picker = PHPickerViewController(configuration: cfg)
-        picker.delegate = self
-        topMostPresenter.present(picker, animated: true)
-    }
-
-    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
-        picker.dismiss(animated: true)
-        guard let item = results.first?.itemProvider else { return }
-        guard item.canLoadObject(ofClass: UIImage.self) else {
-            aiError = "That photo format isn\u{2019}t supported."
-            renderAiTab()
-            return
-        }
-        Self.loadPickedImage(from: item) { [weak self] result in
-            Task { @MainActor in
-                guard let self else { return }
-                switch result {
-                case .success(let pair):
-                    self.previewImage = pair.image
-                    self.imageData = pair.data
-                    self.mimeType = "image/jpeg"
-                    self.aiError = ""
-                case .failure(let err):
-                    self.aiError = err.localizedDescription
-                }
-                self.renderAiTab()
-            }
-        }
-    }
-
-    nonisolated private static func loadPickedImage(
-        from item: NSItemProvider,
-        completion: @escaping @Sendable (Result<(image: UIImage, data: Data), Error>) -> Void
-    ) {
-        item.loadObject(ofClass: UIImage.self) { obj, err in
-            guard let rawImg = obj as? UIImage else {
-                completion(.failure(err ?? TrackError.message("Couldn’t load that photo.")))
-                return
-            }
-            let img = downscale(rawImg, maxEdge: 2048)
-            guard let data = img.jpegData(compressionQuality: 0.85) else {
-                completion(.failure(TrackError.message("Couldn’t prepare that photo.")))
-                return
-            }
-            completion(.success((img, data)))
-        }
-    }
-
-    nonisolated private static func downscale(_ image: UIImage, maxEdge: CGFloat) -> UIImage {
-        let size = image.size
-        let longest = max(size.width, size.height)
-        guard longest > maxEdge, longest > 0 else { return image }
-        let ratio = maxEdge / longest
-        let target = CGSize(width: floor(size.width * ratio), height: floor(size.height * ratio))
-        let fmt = UIGraphicsImageRendererFormat()
-        fmt.scale = 1
-        fmt.opaque = true
-        return UIGraphicsImageRenderer(size: target, format: fmt).image { _ in
-            image.draw(in: CGRect(origin: .zero, size: target))
-        }
-    }
-
-    private func runAiExtract() {
-        guard let data = imageData, !aiBusy else { return }
-        aiBusy = true; aiError = ""; renderAiTab()
-        let key = apiKey, u = aiUnit, mt = mimeType
-        Task {
-            do {
-                let result = try await AiImport.extractWorkout(imageData: data, mimeType: mt, apiKey: key, unit: u)
-                await MainActor.run {
-                    self.aiBusy = false
-                    self.imageData = nil
-                    self.previewImage = nil
-                    self.draft = result
-                    self.syncTab()
-                }
-            } catch {
-                await MainActor.run {
-                    self.aiBusy = false
-                    self.aiError = error.localizedDescription
-                    self.renderAiTab()
-                }
-            }
-        }
-    }
-
-    private func saveAiDraft() {
-        guard let draft else { return }
-        do {
-            var split = try AiImport.toImportedSplit(draft)
-            split.name = Backup.uniqueSplitName(split.name, existing: TrackStore.shared.state.splits)
-            guard TrackStore.shared.state.splits.count < Limits.splits else {
-                aiError = "You’ve reached the \(Limits.splits)-split limit."; renderAiTab(); return
-            }
-            TrackStore.shared.commit { s in var n = s; n.splits.append(split); return n }
-            dismiss(animated: true) {
-                self.onCreated(split)
-                ToastManager.shared.toast("Split imported.")
-            }
-        } catch {
-            aiError = error.localizedDescription
-            renderAiTab()
         }
     }
 }

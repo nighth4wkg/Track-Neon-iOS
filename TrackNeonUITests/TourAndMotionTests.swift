@@ -196,6 +196,7 @@ final class TourAndMotionTests: XCTestCase {
         snap("52-motion")
         tap(app.buttons["Close"].firstMatch)
         tap(app.buttons["Privacy"])
+        XCTAssertTrue(app.buttons["Privacy policy"].waitForExistence(timeout: patience), "The Privacy page links to the policy")
         snap("51-privacy")
     }
 
@@ -700,8 +701,6 @@ final class TourAndMotionTests: XCTestCase {
         tap(app.buttons["New split"])
         tap(app.buttons["Paste"])
         snap("new-split-paste")
-        tap(app.buttons["AI"])
-        snap("new-split-ai")
         tap(app.buttons["Close"].firstMatch)
 
         // 2. A workout under way: its two menus, arranging, and a rest after four sets

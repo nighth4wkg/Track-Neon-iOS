@@ -373,9 +373,6 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
         let verRow = ListRowButton(title: "Version", value: "\(ver) (\(build))", minHeight: Tokens.Size.rowControl)
         verRow.suppressHighlight = true
-        let promoHold = UILongPressGestureRecognizer(target: self, action: #selector(handleVersionHold(_:)))
-        promoHold.minimumPressDuration = 0.6
-        verRow.addGestureRecognizer(promoHold)
         card.addRow(verRow)
 
         contentStack.addArrangedSubview(card)
@@ -393,12 +390,6 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         }, for: .touchUpInside)
         contactCard.addRow(contactRow)
         contentStack.addArrangedSubview(contactCard)
-    }
-
-    @objc private func handleVersionHold(_ gr: UILongPressGestureRecognizer) {
-        guard gr.state == .began else { return }
-        Haptics.tap()
-        present(PromoDemoController(), animated: true)
     }
 
     private func openRestSheet() {
@@ -724,6 +715,8 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
 }
 
 final class PrivacyViewController: UIViewController, UIScrollViewDelegate {
+    private static let policyPage = URL(string: "https://trackk.pages.dev/privacy")!
+
     private let titleBar = TitleBarView(title: "Privacy")
     private let scrollView = UIScrollView()
     private let stack = UIStackView()
@@ -771,7 +764,6 @@ final class PrivacyViewController: UIViewController, UIScrollViewDelegate {
 
         let sections: [(String, String)] = [
             ("Saved on this iPhone", "Workouts, splits, settings and bodyweight. No account, no tracking."),
-            ("AI import", "Only the photo you pick is sent, to Google Gemini with your own API key."),
             ("Backup", "Export or restore any time in Settings › Data."),
         ]
         for (title, body) in sections {
@@ -781,6 +773,12 @@ final class PrivacyViewController: UIViewController, UIScrollViewDelegate {
             card.addPadded(s)
             stack.addArrangedSubview(card)
         }
+
+        let linkCard = CardGroupView()
+        let policyRow = ListRowButton(title: "Privacy policy", trailingIcon: Tokens.symbol("arrow.up.right", size: Tokens.IconSize.small), minHeight: Tokens.Size.rowControl)
+        policyRow.addAction(UIAction { _ in UIApplication.shared.open(Self.policyPage) }, for: .touchUpInside)
+        linkCard.addRow(policyRow)
+        stack.addArrangedSubview(linkCard)
     }
 
     override func viewDidLayoutSubviews() {

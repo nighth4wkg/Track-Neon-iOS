@@ -140,10 +140,8 @@ enum Tokens {
         static let colSet: CGFloat = 24
         static let colLast: CGFloat = 48
         static let colDone: CGFloat = 44
-        static let colIndex: CGFloat = 20
         static let stepValue: CGFloat = 28
         static let chartBar: CGFloat = 10
-        static let dropPhoto: CGFloat = 120
         static let sharePreview: CGFloat = 360
         static let liftScale: CGFloat = 1.02
         static let exitScale: CGFloat = 0.94
