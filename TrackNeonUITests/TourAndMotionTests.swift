@@ -233,7 +233,9 @@ final class TourAndMotionTests: XCTestCase {
         XCTAssertLessThan(repsField.frame.maxY, app.keyboards.firstMatch.frame.minY, "The empty box must sit above the keyboard")
         snap("edit-workout-error")
         app.typeText("6")
-        XCTAssertEqual(repsField.value as? String, "6", "Typing must go into the empty box")
+        // A Mac that stood still showed the "6" twelve seconds later (run 52081605830).
+        let typed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "6"), object: repsField)
+        XCTAssertEqual(XCTWaiter().wait(for: [typed], timeout: 3 * patience), .completed, "Typing must go into the empty box")
     }
 
     func testImportRankRevealShot() throws {
