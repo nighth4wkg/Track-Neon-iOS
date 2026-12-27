@@ -1,0 +1,27 @@
+name: Backup test app
+# Makes the throwaway app file only. It publishes nothing and never runs for main.
+on:
+  push:
+    branches: [ backup-folder-test ]
+permissions:
+  contents: read
+jobs:
+  app:
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-mac
+      - name: Build
+        working-directory: FolderTest
+        run: |
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
+          xcodebuild build -project FolderTest.xcodeproj -scheme FolderTest -configuration Release -sdk iphoneos \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
+          mkdir Payload && cp -R build/Build/Products/Release-iphoneos/FolderTest.app Payload/
+          zip -qr FolderTest.ipa Payload && unzip -l FolderTest.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FolderTest-IPA
+          path: FolderTest/FolderTest.ipa
+          if-no-files-found: error

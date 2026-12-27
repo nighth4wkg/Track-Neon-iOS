@@ -1,0 +1,20 @@
+name: FolderTest
+options:
+  bundleIdPrefix: com.neon
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    CODE_SIGNING_ALLOWED: NO
+targets:
+  FolderTest:
+    type: application
+    platform: iOS
+    sources: [FolderTest.swift]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.neon.foldertest
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Backup test
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
