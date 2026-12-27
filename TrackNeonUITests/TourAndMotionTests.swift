@@ -693,6 +693,7 @@ final class TourAndMotionTests: XCTestCase {
         XCTAssertEqual(homeBin, splitBin, accuracy: 1, "The bin sits on one spot on Home and on a split")
         tap(app.staticTexts["Back squat"].firstMatch)
         snap("split-row-open")
+        tap(app.staticTexts["Back squat"].firstMatch) // the film shows it close again
         tap(app.buttons["Back"].firstMatch)
 
         // 1. Home: arranging splits, and the other two ways to add one

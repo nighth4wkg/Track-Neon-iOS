@@ -178,6 +178,7 @@ enum Motion {
 
     /// GPU FLIP list glider: snapshots keyed views (`accessibilityIdentifier`) before `changes`,
     /// runs one layout pass, then animates moved views via `transform` and fades new views in.
+    /// A card that is now taller or shorter glides to its height, and what it loses fades.
     static func glideList(in container: UIView, views: () -> [UIView], excluding: Set<String> = [], changes: () -> Void) {
         if isReduced {
             changes()
@@ -196,27 +197,50 @@ enum Motion {
             for r in roots { walk(r) }
             return out
         }
-        var before: [String: CGRect] = [:]
+        var before: [String: (view: UIView, place: CGRect)] = [:]
         for v in keyedViews(from: views()) {
             if let key = v.accessibilityIdentifier, !key.isEmpty {
                 // Where it is seen: a second tap can come while it still glides.
-                let shown = v.layer.presentation()?.affineTransform() ?? v.transform
-                before[key] = v.convert(v.bounds, to: container).offsetBy(dx: shown.tx - v.transform.tx, dy: shown.ty - v.transform.ty)
+                let shown = v.layer.presentation() ?? v.layer
+                let shift = shown.affineTransform()
+                var place = v.convert(v.bounds, to: container).offsetBy(dx: shift.tx - v.transform.tx, dy: shift.ty - v.transform.ty)
+                place.size.height = shown.bounds.height
+                before[key] = (v, place)
             }
         }
         changes()
         container.layoutIfNeeded()
 
         var moves: [(view: UIView, dx: CGFloat, dy: CGFloat)] = []
+        var resized: [(view: UIView, from: CGFloat, bounds: CGRect, center: CGPoint)] = []
+        var lost: [UIView] = []
         var added: [UIView] = []
         var maxDist: CGFloat = 0
 
         for v in keyedViews(from: views()) {
             guard let key = v.accessibilityIdentifier, !key.isEmpty, !excluding.contains(key) else { continue }
             let after = v.convert(v.bounds, to: container)
-            if let old = before[key] {
+            if let (oldView, old) = before[key] {
                 let dx = old.minX - after.minX
                 let dy = old.minY - after.minY
+                let shrink = old.height - after.height
+                if v.clipsToBounds, abs(shrink) >= 1 {
+                    resized.append((v, old.height, v.bounds, v.center))
+                    maxDist = max(maxDist, abs(shrink))
+                    if shrink > 0, oldView !== v {
+                        // The old card lies over the new one, showing only the part that goes.
+                        oldView.translatesAutoresizingMaskIntoConstraints = true
+                        oldView.transform = .identity
+                        oldView.frame = CGRect(origin: .zero, size: old.size)
+                        oldView.isUserInteractionEnabled = false
+                        oldView.accessibilityElementsHidden = true
+                        let part = UIView(frame: CGRect(x: 0, y: after.height, width: old.width, height: shrink))
+                        part.backgroundColor = .black
+                        oldView.mask = part
+                        v.addSubview(oldView)
+                        lost.append(oldView)
+                    }
+                }
                 if abs(dx) >= 1 || abs(dy) >= 1 {
                     moves.append((v, dx, dy))
                     maxDist = max(maxDist, abs(dx), abs(dy))
@@ -226,13 +250,29 @@ enum Motion {
             }
         }
 
-        if !moves.isEmpty {
+        if !moves.isEmpty || !resized.isEmpty {
             let dur = paced(maxDist)
+            for view in moves.map(\.view) + resized.map(\.view) { view.layer.removeAllAnimations() }
+            for r in resized {
+                r.view.bounds.size.height = r.from
+                r.view.center.y -= (r.bounds.height - r.from) / 2 // its top edge stays
+            }
             for m in moves {
                 m.view.transform = CGAffineTransform(translationX: m.dx, y: m.dy)
             }
             animate(dur) {
+                for r in resized {
+                    r.view.bounds = r.bounds
+                    r.view.center = r.center
+                }
                 for m in moves { m.view.transform = .identity }
+            }
+        }
+        if !lost.isEmpty {
+            fade(fast) {
+                for v in lost { v.alpha = 0 }
+            } completion: {
+                for v in lost { v.removeFromSuperview() }
             }
         }
         if !added.isEmpty {

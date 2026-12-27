@@ -310,6 +310,8 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
         parts.forEach { $0.layer.removeAllAnimations() }
         [titles, scrollView, footContainer].forEach { $0.alpha = 1 }
         changes()
+        // A glide stopped halfway left the parts there: lay out even when the new contents are just as tall.
+        [view, surface].forEach { $0.setNeedsLayout() }
         view.layoutIfNeeded()
 
         let ends = parts.map(\.frame)

@@ -2063,6 +2063,37 @@ final class PropertyAndInvariantTests: XCTestCase {
     }
 
     @MainActor
+    func testSplitRowGlidesOpenAndShut() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        let split = Split(id: "sp_glide", name: "Push", exercises: [
+            Exercise(name: "Bench press", sets: [TrainingSet(), TrainingSet()]),
+            Exercise(name: "Overhead press", sets: [TrainingSet()]),
+        ])
+        var st = Training.initial
+        st.splits = [split]
+        TrackStore.shared.commit { _ in st }
+        let page = SplitViewController(splitId: split.id)
+        let win = realWindow(page, width: 393)
+        defer { win.isHidden = true }
+        runLoop(seconds: 0.2)
+        func card() throws -> UIView {
+            try XCTUnwrap(subviews(GradientSurfaceView.self, in: page.view).first { $0.accessibilityIdentifier == "splitEx.\(split.exercises[0].id)" })
+        }
+        let shut = try card().bounds.height
+        for (opens, word) in [(true, "open"), (false, "shut")] {
+            let row = try card()
+            try XCTUnwrap(subviews(UIControl.self, in: row).first).sendActions(for: .touchUpInside)
+            let now = try card()
+            XCTAssertEqual(now.bounds.height > shut + 1, opens, "The row must be \(word)")
+            XCTAssertFalse((now.layer.animationKeys() ?? []).isEmpty, "The card must glide \(word)")
+            runLoop(seconds: 1)
+        }
+        let row = try card()
+        XCTAssertFalse(row.subviews.contains { $0 is GradientSurfaceView }, "What the card lost must be gone")
+    }
+
+    @MainActor
     func testCalendarGlidesToAMonthWithOtherWeeks() throws {
         let restoreStore = beginIsolatedStore()
         defer { restoreStore() }
