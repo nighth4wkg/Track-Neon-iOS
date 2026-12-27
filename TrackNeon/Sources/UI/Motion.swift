@@ -197,7 +197,7 @@ enum Motion {
             for r in roots { walk(r) }
             return out
         }
-        var before: [String: (view: UIView, place: CGRect, snap: UIView?)] = [:]
+        var before: [String: (view: UIView, place: CGRect)] = [:]
         for v in keyedViews(from: views()) {
             if let key = v.accessibilityIdentifier, !key.isEmpty {
                 // Read exact visual frame on screen so a quick second tap continues from there.
@@ -207,8 +207,7 @@ enum Motion {
                 } else {
                     place = v.convert(v.bounds, to: container)
                 }
-                let snap = v.clipsToBounds && v.window != nil ? v.snapshotView(afterScreenUpdates: false) : nil
-                before[key] = (v, place, snap)
+                before[key] = (v, place)
             }
         }
         changes()
@@ -223,21 +222,28 @@ enum Motion {
         for v in keyedViews(from: views()) {
             guard let key = v.accessibilityIdentifier, !key.isEmpty, !excluding.contains(key) else { continue }
             let after = v.convert(v.bounds, to: container)
-            if let (oldView, old, oldSnap) = before[key] {
+            if let (oldView, old) = before[key] {
                 let dx = old.minX - after.minX
                 let dy = old.minY - after.minY
                 let shrink = old.height - after.height
                 if v.clipsToBounds, abs(shrink) >= 1 {
                     resized.append((v, old.height, v.bounds, v.center))
                     maxDist = max(maxDist, abs(shrink))
-                    if shrink > 0, oldView !== v, let snap = oldSnap {
-                        // GPU-clipped strip of only the outgoing bottom rows (no CALayer.mask off-screen pass).
+                    if shrink > 0, oldView !== v {
+                        // Reuse the outgoing view inside a GPU-clipped strip of only the rows that leave
+                        // (zero snapshotView overhead, zero CALayer.mask off-screen pass).
                         let strip = UIView(frame: CGRect(x: 0, y: after.height, width: old.width, height: shrink))
                         strip.clipsToBounds = true
                         strip.isUserInteractionEnabled = false
                         strip.accessibilityElementsHidden = true
-                        snap.frame = CGRect(x: 0, y: -after.height, width: old.width, height: old.height)
-                        strip.addSubview(snap)
+                        oldView.layer.removeAllAnimations()
+                        oldView.accessibilityIdentifier = nil
+                        oldView.translatesAutoresizingMaskIntoConstraints = true
+                        oldView.transform = .identity
+                        oldView.frame = CGRect(x: 0, y: -after.height, width: old.width, height: old.height)
+                        oldView.isUserInteractionEnabled = false
+                        oldView.accessibilityElementsHidden = true
+                        strip.addSubview(oldView)
                         v.addSubview(strip)
                         lost.append(strip)
                     }

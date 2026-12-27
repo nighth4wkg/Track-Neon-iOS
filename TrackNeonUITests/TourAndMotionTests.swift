@@ -696,8 +696,8 @@ final class TourAndMotionTests: XCTestCase {
         tap(app.staticTexts["Back squat"].firstMatch)
         snap("split-row-open")
         tap(app.staticTexts["Back squat"].firstMatch) // film shows it glide shut
-        tap(app.staticTexts["Back squat"].firstMatch) // quick second tap
-        tap(app.staticTexts["Back squat"].firstMatch)
+        app.staticTexts["Back squat"].firstMatch.doubleTap() // quick second tap mid-glide
+        usleep(700_000)
         tap(app.buttons["Back"].firstMatch)
 
         // 1. Home: arranging splits, and the other two ways to add one

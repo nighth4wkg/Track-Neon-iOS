@@ -387,6 +387,6 @@ final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDele
         }
         let added = TrackStore.shared.state.sessions.count - before
         stage = .done(fileName: fileName, found: found, added: added)
-        render()
+        redraw()
     }
 }

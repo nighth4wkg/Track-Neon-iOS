@@ -205,6 +205,7 @@ final class TodayViewController: UIViewController {
         if !data.splits.isEmpty {
             stack.addArrangedSubview(spacer(Tokens.Space.s6))
             let splitsTitle = makeLabel("Your splits", font: Tokens.Font.t20)
+            splitsTitle.accessibilityIdentifier = "homeSplitsHead"
             let pair = UIStackView()
             pair.axis = .horizontal
             pair.spacing = Tokens.Space.s1
@@ -222,7 +223,6 @@ final class TodayViewController: UIViewController {
             let splitsHead = UIStackView(arrangedSubviews: [splitsTitle, UIView(), pair])
             splitsHead.axis = .horizontal
             splitsHead.alignment = .center
-            splitsHead.accessibilityIdentifier = "homeSplitsHead"
             stack.addArrangedSubview(splitsHead)
 
             stack.addArrangedSubview(spacer(Tokens.Space.s3))

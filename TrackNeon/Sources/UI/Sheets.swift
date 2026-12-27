@@ -498,6 +498,7 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
             leavingViews.forEach { $0.removeFromSuperview() }
             leavingViews.removeAll()
             [titleLabel, subtitleLabel, scrollView, footContainer].forEach { $0.alpha = 1 }
+            [view, surface].forEach { $0.setNeedsLayout() }
         }
         Motion.withKeyboard(note) {
             self.view.layoutIfNeeded()

@@ -148,6 +148,7 @@ final class HistoryViewController: UIViewController {
         listHost.layer.removeAllAnimations()
         recapHost.transform = .identity
         listHost.transform = .identity
+        recapHost.alpha = recapHost.isHidden ? 0 : 1
     }
 
     private func renderAnimated(swapList: Bool = false, animateList: Bool = true) {
