@@ -240,7 +240,7 @@ enum Motion {
                         oldView.accessibilityIdentifier = nil
                         oldView.translatesAutoresizingMaskIntoConstraints = true
                         oldView.transform = .identity
-                        oldView.frame = CGRect(x: 0, y: -after.height, width: old.width, height: old.height)
+                        oldView.frame = CGRect(x: 0, y: -after.height, width: old.width, height: oldView.bounds.height)
                         oldView.isUserInteractionEnabled = false
                         oldView.accessibilityElementsHidden = true
                         strip.addSubview(oldView)
