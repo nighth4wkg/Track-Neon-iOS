@@ -1,7 +1,7 @@
 import XCTest
 @testable import TrackNeon
 
-/// Numbers from files, pictures and other apps: a wrong one is refused or left out, never saved and never a crash.
+/// Numbers from files and other apps: a wrong one is refused or left out, never saved and never a crash.
 final class DataRulesTests: XCTestCase {
     private let start: Int64 = 1_750_000_000_000
 
@@ -13,20 +13,13 @@ final class DataRulesTests: XCTestCase {
         return s
     }
 
-    private func pictureSplit(_ set: AiSet) throws -> Split {
-        try AiImport.toImportedSplit(AiWorkout(name: "Push", exercises: [AiExercise(name: "Bench press", sets: [set])]))
-    }
-
-    func testPictureImportRefusesNumbersTheAppCannotSave() throws {
-        for kg in [Double.nan, .infinity, -1] {
-            XCTAssertThrowsError(try pictureSplit(AiSet(weight: kg, unit: .kg, reps: 8, rir: 2)), "\(kg) kg")
-        }
-        for rir in [-1, Limits.rir + 1] {
-            XCTAssertThrowsError(try pictureSplit(AiSet(weight: 80, unit: .kg, reps: 8, rir: rir)), "RIR \(rir)")
-        }
-        var data = Training.initial
-        data.splits = [try pictureSplit(AiSet(weight: 80, unit: .kg, reps: 8, rir: Limits.rir))]
-        XCTAssertNoThrow(try validateTraining(data))
+    /// Apple wants this file inside the app, with a reason for each of these two uses.
+    func testAppCarriesItsPrivacyFile() throws {
+        let url = try XCTUnwrap(Bundle(for: TrackStore.self).url(forResource: "PrivacyInfo", withExtension: "xcprivacy"))
+        let file = try XCTUnwrap(PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil) as? [String: Any])
+        XCTAssertEqual(file["NSPrivacyTracking"] as? Bool, false)
+        let uses = try XCTUnwrap(file["NSPrivacyAccessedAPITypes"] as? [[String: Any]])
+        XCTAssertEqual(uses.compactMap { $0["NSPrivacyAccessedAPITypeReasons"] as? [String] }, [["CA92.1"], ["3B52.1"]])
     }
 
     func testPickedFileOverTheLimitIsRefused() throws {

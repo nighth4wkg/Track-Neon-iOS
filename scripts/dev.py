@@ -187,7 +187,6 @@ def cmd_precheck() -> int:
         for n, line in enumerate(f.read_text(encoding="utf-8", errors="ignore").splitlines(), 1):
             for kind, msg in re.findall(r'\b(offerUndo|toast|error|TrackError\.message)\("((?:[^"\\]|\\\([^"]*?\)|\\.)*)"', line):
                 text = re.sub(r"\\\((?:[^()]|\([^()]*\))*\)", "00", msg)
-                if kind == "TrackError.message" and f.name == "AiImport.swift": continue  # shown in the sheet, not as a message
                 if len(text) > (28 if kind == "offerUndo" else 38) or ".name)" in msg:
                     errors.append(f"{f.relative_to(ROOT).as_posix()}:{n}: message too long or with a name in it: {msg}")
 

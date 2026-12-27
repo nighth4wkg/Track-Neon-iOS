@@ -205,7 +205,7 @@ enum TrainingEngine {
                 if let prev = prevSet, validSet(prev) {
                     return TrainingSet(id: newId(), kg: prev.kg, reps: prev.reps, rir: prev.rir, done: false, side: routineSet.side)
                 }
-                // Fall back to routine weights/reps (e.g. AI-imported splits without RIR) when there is no prior history
+                // Fall back to routine weights/reps (e.g. a split read from a photo by an older version) when there is no prior history
                 return TrainingSet(
                     id: newId(),
                     kg: routineSet.kg,
