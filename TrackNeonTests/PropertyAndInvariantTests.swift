@@ -2419,6 +2419,48 @@ final class PropertyAndInvariantTests: XCTestCase {
     }
 
     @MainActor
+    func testAddSplitWordsNeverOverlap() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        let root = UIViewController()
+        let win = realWindow(root, width: 393)
+        defer { win.isHidden = true }
+        let sheet = AddSplitSheetController { _ in }
+        root.present(sheet, animated: false)
+        runLoop { sheet.view.window != nil && !sheet.isBeingPresented }
+        runLoop(seconds: 0.2)
+        let seg = try XCTUnwrap(subviews(SegControl.self, in: sheet.pinnedContainer).first)
+        let base = Set(sheet.surface.subviews.map(ObjectIdentifier.init))
+
+        for (target, label) in [(1, "New -> Paste"), (0, "Paste -> New")] {
+            seg.setSelected(target, animated: false)
+            seg.onChange?(target)
+            let leaving = sheet.surface.subviews.filter { !base.contains(ObjectIdentifier($0)) }
+            XCTAssertFalse(leaving.isEmpty, "\(label): expected outgoing snapshots while switching")
+
+            var peakOverlap: Float = 0
+            var sawOld = false
+            var sawNew = false
+            for _ in 0..<60 {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+                let oldAlpha = leaving
+                    .filter { $0.superview != nil }
+                    .map { ($0.layer.presentation() ?? $0.layer).opacity }
+                    .max() ?? 0
+                let newAlpha = max(
+                    (sheet.scrollView.layer.presentation() ?? sheet.scrollView.layer).opacity,
+                    (sheet.footContainer.layer.presentation() ?? sheet.footContainer.layer).opacity
+                )
+                if oldAlpha > 0.2 { sawOld = true }
+                if newAlpha > 0.2 { sawNew = true }
+                peakOverlap = max(peakOverlap, min(oldAlpha, newAlpha))
+            }
+            XCTAssertTrue(sawOld && sawNew, "\(label): must observe both old and new words during the switch")
+            XCTAssertLessThan(peakOverlap, 0.15, "\(label): old and new words overlapped (min visible opacity \(peakOverlap))")
+        }
+    }
+
+    @MainActor
     func testSplitRowGlidesOpenAndShut() throws {
         let restoreStore = beginIsolatedStore()
         defer { restoreStore() }

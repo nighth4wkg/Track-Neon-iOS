@@ -1,6 +1,20 @@
 import CoreHaptics
 import UIKit
 
+/// Stops a delayed `late` fade together with the main animator when interrupted.
+@MainActor
+private final class PairedAnimator: UIViewPropertyAnimator {
+    var lateAnim: UIViewPropertyAnimator?
+
+    override func stopAnimation(_ withoutFinishing: Bool) {
+        if let lateAnim, lateAnim.state != .inactive {
+            lateAnim.stopAnimation(withoutFinishing)
+        }
+        lateAnim = nil
+        super.stopAnimation(withoutFinishing)
+    }
+}
+
 @MainActor
 enum Motion {
     static let speeds: [(name: String, scale: Double)] = [
@@ -67,11 +81,25 @@ enum Motion {
             completion?()
             return UIViewPropertyAnimator(duration: 0, curve: .linear)
         }
-        let anim = UIViewPropertyAnimator(duration: duration, timingParameters: timing)
+        let anim = PairedAnimator(duration: duration, timingParameters: timing)
         anim.addAnimations(animations)
-        if let late { anim.addAnimations(late, delayFactor: lateFrom) }
-        if let completion {
-            anim.addCompletion { _ in completion() }
+        if let late {
+            let delay = max(0, min(1, TimeInterval(lateFrom))) * duration
+            let tail = max(0, duration - delay)
+            if delay <= 0 {
+                anim.addAnimations(late)
+            } else {
+                // UIViewPropertyAnimator.addAnimations(_:delayFactor:) maps through our front-loaded
+                // cubic curve and fires early; a separate fade animator uses true wall-clock delay.
+                let lateAnim = UIViewPropertyAnimator(duration: max(0.01, tail), timingParameters: fadeTiming)
+                lateAnim.addAnimations(late)
+                lateAnim.startAnimation(afterDelay: delay)
+                anim.lateAnim = lateAnim
+            }
+        }
+        anim.addCompletion { _ in
+            anim.lateAnim = nil
+            completion?()
         }
         anim.startAnimation()
         return anim
