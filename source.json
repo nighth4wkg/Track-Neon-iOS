@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.246",
+          "buildVersion": "246",
+          "date": "2026-12-27T11:25:40Z",
+          "localizedDescription": "AI photo import is gone: New split has New and Paste. Splits you imported stay",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.246/TrackNeon.ipa",
+          "size": 1982684,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.244",
           "buildVersion": "244",
           "date": "2026-12-27T04:24:29Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Keep bottom sheets at top when content fits and reset scroll after keyboard closes",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.160/TrackNeon.ipa",
           "size": 1858627,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.156",
-          "buildVersion": "156",
-          "date": "2026-12-16T14:21:31Z",
-          "localizedDescription": "Fix keyboard sheet scrolling and stop flashing bodyweight errors while typing",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.156/TrackNeon.ipa",
-          "size": 1858354,
           "minOSVersion": "26.0"
         }
       ],
