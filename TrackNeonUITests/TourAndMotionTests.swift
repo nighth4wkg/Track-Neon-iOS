@@ -196,7 +196,6 @@ final class TourAndMotionTests: XCTestCase {
         snap("52-motion")
         tap(app.buttons["Close"].firstMatch)
         tap(app.buttons["Privacy"])
-        XCTAssertTrue(app.buttons["Privacy policy"].waitForExistence(timeout: patience), "The Privacy page links to the policy")
         snap("51-privacy")
     }
 

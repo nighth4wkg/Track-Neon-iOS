@@ -715,8 +715,6 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
 }
 
 final class PrivacyViewController: UIViewController, UIScrollViewDelegate {
-    private static let policyPage = URL(string: "https://trackk.pages.dev/privacy")!
-
     private let titleBar = TitleBarView(title: "Privacy")
     private let scrollView = UIScrollView()
     private let stack = UIStackView()
@@ -773,12 +771,6 @@ final class PrivacyViewController: UIViewController, UIScrollViewDelegate {
             card.addPadded(s)
             stack.addArrangedSubview(card)
         }
-
-        let linkCard = CardGroupView()
-        let policyRow = ListRowButton(title: "Privacy policy", trailingIcon: Tokens.symbol("arrow.up.right", size: Tokens.IconSize.small), minHeight: Tokens.Size.rowControl)
-        policyRow.addAction(UIAction { _ in UIApplication.shared.open(Self.policyPage) }, for: .touchUpInside)
-        linkCard.addRow(policyRow)
-        stack.addArrangedSubview(linkCard)
     }
 
     override func viewDidLayoutSubviews() {
