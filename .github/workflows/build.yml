@@ -27,7 +27,7 @@ jobs:
   tests-and-ipa:
     name: Tests and app file
     needs: check
-    runs-on: macos-15-intel
+    runs-on: macos-15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -43,6 +43,21 @@ jobs:
             -destination "platform=iOS Simulator,id=$SIM" \
             -only-testing:TrackNeonTests \
             COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO
+
+      - name: Time a long history (trial only)
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/bench/Sources/bench" && cd "$RUNNER_TEMP/bench"
+          for f in Models Metrics LiftDetection Sets Format TrainingEngine SuggestedSets ExerciseSearch MuscleRanks CsvImport MonthRecap; do
+            cp "$GITHUB_WORKSPACE/TrackNeon/Sources/Core/$f.swift" Sources/bench/
+          done
+          cp "$GITHUB_WORKSPACE/scripts/longhist/main.swift" Sources/bench/
+          printf '%s\n' '// swift-tools-version:5.9' 'import PackageDescription' 'let package = Package(name: "bench", platforms: [.macOS(.v14)], targets: [.executableTarget(name: "bench")])' > Package.swift
+          swift build -c release
+          BIN=$(swift build -c release --show-bin-path)
+          cp "$GITHUB_WORKSPACE"/TrackNeon/Resources/{lifts,exercises}.json "$BIN/"
+          sysctl -n machdep.cpu.brand_string
+          "$BIN/bench"; "$BIN/bench"
 
       # Targeted screenshot proof for a single visible fix: "[shot:testName]" in commit body.
       - name: Run Targeted UI Screenshot Test (iPhone 16)
@@ -106,7 +121,7 @@ jobs:
     name: Screens (${{ matrix.film }})
     needs: check
     if: contains(github.event.head_commit.message, '[tour]') || github.event_name == 'workflow_dispatch'
-    runs-on: macos-15-intel
+    runs-on: macos-15
     strategy:
       fail-fast: false
       matrix:
