@@ -149,10 +149,38 @@ final class PhoneTest: NSObject {
     private func workout() async throws {
         await restart(asNew: false)
         try await smooth("open") { self.press(try await self.reach("Start workout")) }
+        notes.append("open, step by step: \(OpenClock.text)")
+        notes.append("\(TrackStore.shared.state.sessions.count) past workouts, \(TrackStore.shared.state.active?.exercises.count ?? 0) exercises")
         _ = try await reach("Finish")
         try expect(TrackStore.shared.state.active != nil, "No workout started")
         try await smooth("back") { self.press(try await self.reach("Keep for later")) }
         _ = try await reach("Continue workout")
+
+        guard !Motion.isReduced else { return } // the page then slides away, and nothing shrinks
+        try await tap("Continue workout")
+        guard let nav = delegate.window?.rootViewController as? TrackNavigationController, let page = nav.topViewController as? WorkoutViewController else {
+            throw Failure(why: "The workout did not open again")
+        }
+        let full = page.view.frame
+        await swipeBack(nav, to: 0.2)
+        await pause(0.7)
+        try expect(nav.topViewController === page && page.view.window != nil && page.view.frame == full, "A short swipe did not put the workout back")
+        _ = try await reach("Finish")
+        try await glide("Swipe back into the card", { (page.view.superview as? GradientSurfaceView)?.layer.presentation()?.frame.height }) {
+            await self.swipeBack(nav, to: 0.5)
+        }
+        _ = try await reach("Continue workout")
+    }
+
+    /// Moves the page like a finger would, over that share of the screen, and lets go without a flick.
+    private func swipeBack(_ nav: TrackNavigationController, to share: CGFloat) async {
+        let steps = 15
+        nav.dragBack(.began, x: 0, speed: 0)
+        for step in 1...steps {
+            await pause(1.0 / 60)
+            nav.dragBack(.changed, x: nav.view.bounds.width * share * CGFloat(step) / CGFloat(steps), speed: 0)
+        }
+        nav.dragBack(.ended, x: nav.view.bounds.width * share, speed: 0)
     }
 
     private func badges() async throws {
@@ -347,6 +375,13 @@ final class PhoneTest: NSObject {
         #endif
     }()
 
+    /// Asserts only run in a build made without speed optimization.
+    private static let isFastBuild: Bool = {
+        var isFast = true
+        assert({ isFast = false; return true }())
+        return isFast
+    }()
+
     /// Records one place on every frame while `act` moves it. A jump has no places between start and end.
     private func glide(_ name: String, _ place: @escaping @MainActor () -> CGFloat?, _ act: () async throws -> Void) async throws {
         let tape = FrameTape(place)
@@ -434,7 +469,7 @@ final class PhoneTest: NSObject {
         let failed = results.filter { $0.problem != nil }.count
         let title = failed == 0 ? "All \(results.count) passed" : "\(failed) of \(results.count) failed"
         let device = UIDevice.current
-        var lines = ["Track phone test: \(title)", "\(device.systemName) \(device.systemVersion), \(UIScreen.main.maximumFramesPerSecond) Hz, motion \(Motion.scale), reduced \(Motion.isReduced)"]
+        var lines = ["Track phone test: \(title)", "\(device.systemName) \(device.systemVersion), \(UIScreen.main.maximumFramesPerSecond) Hz, motion \(Motion.scale), reduced \(Motion.isReduced), \(Self.isFastBuild ? "Release" : "Debug") build"]
         for result in results {
             lines.append("\(result.problem == nil ? "PASS" : "FAIL") \(result.name)")
             if let problem = result.problem { lines.append("  why: \(problem)") }
@@ -443,7 +478,7 @@ final class PhoneTest: NSObject {
         let text = lines.joined(separator: "\n")
         try? text.write(to: URL.documentsDirectory.appending(path: "phone-test.txt"), atomically: true, encoding: .utf8)
 
-        let sheet = TrackSheetController(title: title, subtitle: "Copy the report and send it to Claude.", tall: true)
+        let sheet = TrackSheetController(title: title, subtitle: "Copy the report and send it to Claude.")
         sheet.loadViewIfNeeded()
         for result in results {
             sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
@@ -502,6 +537,24 @@ private final class FrameTape: NSObject {
     func stop() {
         link?.invalidate()
         link = nil
+    }
+}
+
+/// Says when each step of opening a workout ended, counted from the tap. Only in this test copy.
+@MainActor
+enum OpenClock {
+    private static var from: CFTimeInterval = 0
+    private static var marks: [String] = []
+
+    static var text: String { marks.joined(separator: ", ") }
+
+    static func start() {
+        from = CACurrentMediaTime()
+        marks = []
+    }
+
+    static func mark(_ step: String) {
+        marks.append("\(step) \(Int(((CACurrentMediaTime() - from) * 1000).rounded())) ms")
     }
 }
 

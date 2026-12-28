@@ -619,11 +619,13 @@ final class TodayViewController: UIViewController {
     }
 
     private func startWorkout(_ split: Split) {
+        OpenClock.start()
         do {
             let next = try TrainingEngine.startSession(TrackStore.shared.state, split: split)
             let lift = CardLift(workoutCard) // before the commit changes the card
             suppressNextRender = true
             TrackStore.shared.commit { _ in next }
+            OpenClock.mark("saved")
             openWorkout(from: lift)
         } catch {
             ToastManager.shared.error(error.localizedDescription)

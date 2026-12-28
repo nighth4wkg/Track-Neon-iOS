@@ -18,6 +18,7 @@ targets:
       base:
         INFOPLIST_FILE: Info.plist
         GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES # without it the app runs in a small old-iPhone window
         PRODUCT_BUNDLE_IDENTIFIER: studio.blackpaw.guest.p7ac4c0de
 schemes:
   TrackTest:

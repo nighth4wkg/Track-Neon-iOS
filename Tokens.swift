@@ -125,6 +125,7 @@ enum Tokens {
         static let pressScale: CGFloat = 0.97
         static let backDepth: CGFloat = 0.3
         static let backShade: CGFloat = 0.4
+        static let swipeShrink: CGFloat = 0.15 // how much smaller a workout gets by the end of a swipe back
         static let border: CGFloat = 2
         static let topShade: CGFloat = 3
         static let chartLine: CGFloat = 3

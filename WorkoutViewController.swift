@@ -87,9 +87,11 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        OpenClock.mark("page starts")
         view.backgroundColor = Tokens.Color.bg
         setupLayout()
         setupRestPill()
+        OpenClock.mark("page built")
 
         observerId = TrackStore.shared.observe([.active, .sessions, .settings, .rest]) { [weak self] change in
             guard let self, !self.isExiting else { return }
@@ -106,11 +108,14 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
 
         syncRestFrom()
         render(animated: false)
+        OpenClock.mark("first draw done")
         startTimer()
         DispatchQueue.main.async { [weak self] in
             guard let self, !self.isExiting else { return }
             self.deferHeavyCaches = false
+            OpenClock.mark("second draw starts")
             self.render(animated: false)
+            OpenClock.mark("second draw done")
         }
     }
 

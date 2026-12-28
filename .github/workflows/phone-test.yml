@@ -23,9 +23,9 @@ jobs:
           xcrun simctl boot "$SIM" || true
           xcrun simctl bootstatus "$SIM" -b
           xcrun simctl install "$SIM" build/Build/Products/Debug-iphonesimulator/TrackTest.app
-          xcrun simctl io "$SIM" recordVideo --codec h264 out/phone-test.mp4 &
+          xcrun simctl io "$SIM" recordVideo --codec h264 out/phone-test.mp4 2> film.log &
           FILM=$!
-          sleep 3
+          for _ in $(seq 60); do grep -q "Recording started" film.log && break; sleep 1; done
           xcrun simctl launch "$SIM" $APP -phone-test
           REPORT="$(xcrun simctl get_app_container "$SIM" $APP data)/Documents/phone-test.txt"
           for _ in $(seq 300); do [ -f "$REPORT" ] && break; sleep 1; done
