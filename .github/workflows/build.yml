@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 # Separate Macs work side by side; a release waits for all of them.
-# When GitHub runs out of these, macos-15-intel works too, but takes about twice as long.
+# The four screen groups use macos-15-intel: about twice as slow, but GitHub rarely has five macos-15 free at once.
 # When GitHub had no Mac for one: `gh run rerun <run> --failed` repeats only that one.
 permissions:
   contents: read
@@ -106,7 +106,7 @@ jobs:
     name: Screens (${{ matrix.film }})
     needs: check
     if: contains(github.event.head_commit.message, '[tour]') || github.event_name == 'workflow_dispatch'
-    runs-on: macos-15
+    runs-on: macos-15-intel
     strategy:
       fail-fast: false
       matrix:
