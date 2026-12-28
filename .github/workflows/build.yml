@@ -178,8 +178,12 @@ jobs:
   release:
     name: Release
     needs: [check, tests-and-ipa, tour]
-    # A push without a tour skips that job, which must not stop the release; a failed or stopped job must.
-    if: github.ref == 'refs/heads/main' && !failure() && !cancelled()
+    # A push without a tour skips that job, which must not stop the release. Anything else but a pass must:
+    # a job that never gets a Mac ends as cancelled, and neither failure() nor cancelled() sees that.
+    if: >-
+      github.ref == 'refs/heads/main' && !cancelled()
+      && needs.tests-and-ipa.result == 'success'
+      && (needs.tour.result == 'success' || needs.tour.result == 'skipped')
     runs-on: ubuntu-latest
     permissions:
       contents: write
