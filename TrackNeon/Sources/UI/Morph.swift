@@ -118,9 +118,9 @@ final class SheetHandoff {
     /// No sheet came: the card slides away as it would have.
     func leave() {
         Self.waiting = nil
+        cover.backgroundColor = .clear // at once, as when any sheet closes
         Motion.animate(Motion.fast) {
             self.card.transform = CGAffineTransform(translationX: 0, y: self.card.bounds.height + Tokens.Drag.offscreen)
-            self.cover.backgroundColor = .clear
         } completion: {
             self.cover.removeFromSuperview()
         }
