@@ -79,10 +79,11 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             if let url = connectionOptions.urlContexts.first?.url { Self.follow(url, in: nav) }
         }
 
-        if !Self.isAutomatedLaunch {
-            LaunchIntroView.play(in: win, onFinished: finishStartup)
-        } else {
+        // A new user meets the tutorial first, never Home behind the intro.
+        if Self.isAutomatedLaunch || TutorialViewController.isNew {
             finishStartup()
+        } else {
+            LaunchIntroView.play(in: win, onFinished: finishStartup)
         }
 
         // Pre-warm lift detection on background task so first Picker open is instant
@@ -339,8 +340,8 @@ final class RootTabController: UIViewController {
     func presentTutorialIfNeeded() {
         guard !checkedTutorial else { return }
         checkedTutorial = true
-        if !SceneDelegate.isAutomatedLaunch && !TrackStore.shared.isDemoMode && !UserDefaults.standard.bool(forKey: TutorialViewController.seenKey) && presentedViewController == nil {
-            present(TutorialViewController(), animated: true)
+        if !SceneDelegate.isAutomatedLaunch && !TrackStore.shared.isDemoMode && TutorialViewController.isNew && presentedViewController == nil {
+            present(TutorialViewController(), animated: false)
         }
     }
 
