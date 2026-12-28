@@ -664,6 +664,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             cachedWeightSteps = [:]
             cachedRecords = nil
         }
+        if deferHeavyCaches { OpenClock.mark("history read") }
         if !deferHeavyCaches && cachedRecords == nil {
             cachedRecords = Dictionary(uniqueKeysWithValues: Metrics.personalRecords(data.sessions).map { (LiftDetection.shared.exerciseKey($0.name), $0.kg) })
         }
@@ -718,6 +719,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         RestLive.openExercise = expandedId
         // Keep Live Activity next-set button fresh using the cached HintContext and weight steps
         RestLive.syncNextSet(state: data, hintContext: hintCtx, stepFor: stepFor)
+        if deferHeavyCaches { OpenClock.mark("next set found") }
 
         if arranging {
             cardsCanvas.isHidden = true
@@ -876,6 +878,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             }
             if ex.id == currentExId { currentCardView = card }
         }
+        if deferHeavyCaches { OpenClock.mark("cards made") }
         justCompletedSetId = nil
         cardsCanvas.bringSubviewToFront(addExBtn)
 
