@@ -1,0 +1,14 @@
+{
+  "formatVersion": 2,
+  "name": "Track test",
+  "displayName": "Track test",
+  "bundleID": "studio.blackpaw.guest.p7ac4c0de",
+  "icon": {
+    "symbol": "dumbbell.fill",
+    "tint": "blue"
+  },
+  "build": {
+    "swiftMode": 6,
+    "sdkVersion": "27.2"
+  }
+}

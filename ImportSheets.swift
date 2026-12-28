@@ -1,0 +1,392 @@
+import UIKit
+import UniformTypeIdentifiers
+
+// MARK: - CSV History Import Sheet (Strong / Hevy)
+final class CsvImportSheetController: TrackSheetController, UIDocumentPickerDelegate {
+    private enum Stage {
+        case file
+        case preview(fileName: String, found: CsvImportResult)
+        case done(fileName: String, found: CsvImportResult, added: Int)
+    }
+
+    private var stage: Stage = .file
+    private var rawText = ""
+    private var nameMap: [String: String?] = [:]
+    private var rereadToken = 0
+    weak var previewImportBtn: PillButton?
+    weak var previewUnitSeg: SegControl?
+    private let onExportBackup: (() -> Void)?
+
+    init(onExportBackup: (() -> Void)? = nil) {
+        self.onExportBackup = onExportBackup
+        super.init(title: "Import history")
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        render()
+    }
+
+    private func redraw(fading: Bool = true) {
+        changeContents(fading: fading) { self.render() }
+    }
+
+    private func render() {
+        previewImportBtn = nil
+        previewUnitSeg = nil
+        bodyStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        footContainer.arrangedSubviews.forEach { $0.removeFromSuperview() }
+
+        switch stage {
+        case .file:
+            titleLabel.text = "Import history"
+            subtitleLabel.text = "Strong or Hevy CSV export"
+            subtitleLabel.isHidden = false
+
+            bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+
+            let pickBtn = PillButton(style: .primary, title: "Choose CSV file", wide: true)
+            pickBtn.addAction(UIAction { [weak self] _ in self?.pickFile() }, for: .touchUpInside)
+            footContainer.addArrangedSubview(pickBtn)
+
+        case .preview(let fileName, let found):
+            titleLabel.text = "From \(found.app.rawValue)"
+            subtitleLabel.text = fileName
+            subtitleLabel.isHidden = false
+
+            bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+            bodyStack.addArrangedSubview(makeLabel(Format.plural(found.sessions.count, "workout"), font: Tokens.Font.t20))
+            bodyStack.addArrangedSubview(makeLabel("\(Format.plural(found.names.count, "exercise"))\(Format.dot)\(Format.number(found.sets)) sets\(Format.dot)\(Format.months(found.range))", font: Tokens.Font.t14, color: Tokens.Color.muted))
+            bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+
+            func addFact(_ k: String, _ v: String) {
+                let r = UIStackView(arrangedSubviews: [makeLabel(k, font: Tokens.Font.t14, color: Tokens.Color.muted), UIView(), makeLabel(v, font: Tokens.Font.t14, color: Tokens.Color.muted)])
+                r.axis = .horizontal
+                bodyStack.addArrangedSubview(r)
+            }
+            if found.skipped > 0 { addFact("Already in Track", "\(Format.number(found.skipped)) skipped") }
+            addFact("Warm-up sets", "Left out")
+            addFact("No RPE logged", "Saved as RIR \(CsvImport.defaultRir)")
+            if found.bad > 0 { addFact("Unreadable rows", "\(Format.number(found.bad)) left out") }
+            if found.capped > 0 { addFact("Over Track’s limit", "\(Format.plural(found.capped, "workout")) left out") }
+
+            if let u = found.unit {
+                bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+                let card = CardGroupView(inSheet: true)
+                let seg = SegControl(options: ["kg", "lb"], selected: u == .kg ? 0 : 1, compact: true)
+                self.previewUnitSeg = seg
+                seg.onChange = { [weak self] idx in
+                    guard let self else { return }
+                    let nextUnit: WeightUnit = idx == 0 ? .kg : .lb
+                    let snapshot = TrackStore.shared.state
+                    let lib = LiftDetection.shared.withOwnNames(snapshot)
+                    let text = self.rawText
+                    self.rereadToken += 1
+                    let token = self.rereadToken
+                    self.previewImportBtn?.isEnabled = false
+                    Self.parseCsvOffMain(text: text, existing: snapshot, unit: nextUnit, library: lib) { [weak self] result in
+                        Task { @MainActor in
+                            guard let self, self.rereadToken == token, case .preview = self.stage else { return }
+                            switch result {
+                            case .success(let reread):
+                                self.stage = .preview(fileName: fileName, found: reread)
+                                self.redraw(fading: false)
+                            case .failure(let err):
+                                self.previewImportBtn?.isEnabled = true
+                                self.previewUnitSeg?.setSelected(u == .kg ? 0 : 1, animated: true)
+                                ToastManager.shared.error(err.localizedDescription)
+                            }
+                        }
+                    }
+                }
+                card.addRow(ListRowButton(title: "Weight unit", trailingView: seg, minHeight: Tokens.Size.rowControl))
+                bodyStack.addArrangedSubview(card)
+            }
+
+            let unmatched = found.names.filter { $0.to == nil }
+            let matched = found.names.filter { $0.to != nil }
+            if !unmatched.isEmpty {
+                bodyStack.addArrangedSubview(spacer(Tokens.Space.s6))
+                bodyStack.addArrangedSubview(makeLabel("To match\(Format.dot)\(Format.number(unmatched.count))", font: Tokens.Font.t14, color: Tokens.Color.muted))
+                bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+                let card = CardGroupView(inSheet: true)
+                for item in unmatched { card.addRow(makeNameMatchRow(item)) }
+                bodyStack.addArrangedSubview(card)
+            }
+            if !matched.isEmpty {
+                bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+                let card = CardGroupView(inSheet: true)
+                let row = ListRowButton(title: "Matched\(Format.dot)\(Format.number(matched.count))", trailingIcon: Tokens.rowArrow)
+                row.addAction(UIAction { [weak self] _ in self?.openMatchedSheet(matched) }, for: .touchUpInside)
+                card.addRow(row)
+                bodyStack.addArrangedSubview(card)
+            }
+            if let onExport = onExportBackup {
+                bodyStack.addArrangedSubview(spacer(Tokens.Space.s4))
+                let link = UIButton(type: .system)
+                link.setTitle("Export a backup first", for: .normal)
+                link.setTitleColor(Tokens.Color.green, for: .normal)
+                link.titleLabel?.font = Tokens.Font.t14Strong
+                link.addAction(UIAction { _ in onExport() }, for: .touchUpInside)
+                bodyStack.addArrangedSubview(link)
+            }
+
+            let importBtn = PillButton(style: .primary, title: "Import \(Format.plural(found.sessions.count, "workout"))")
+            importBtn.addAction(UIAction { [weak self] _ in self?.commitImport(fileName: fileName, found: found) }, for: .touchUpInside)
+            self.previewImportBtn = importBtn
+            footContainer.addArrangedSubview(importBtn)
+
+        case .done(let fileName, let found, let added):
+            titleLabel.text = "Imported"
+            subtitleLabel.text = fileName
+            subtitleLabel.isHidden = false
+
+            let sumCard = GradientSurfaceView(kind: .float, radius: Tokens.Radius.card)
+            let s = UIStackView(arrangedSubviews: [
+                makeLabel("\(Format.plural(added, "workout")) added", font: Tokens.Font.t20),
+                makeLabel("From \(found.app.rawValue)\(Format.dot)\(Format.months(found.range))", font: Tokens.Font.t14, color: Tokens.Color.muted),
+            ])
+            s.axis = .vertical; s.spacing = Tokens.Space.tight
+            sumCard.addPadded(s)
+
+            bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+            bodyStack.addArrangedSubview(sumCard)
+            let skippedCount = found.skipped + found.sessions.count - added
+            if skippedCount > 0 {
+                let facts = CardGroupView(inSheet: true)
+                facts.addRow(ListRowButton(title: "Already in Track", value: "\(Format.number(skippedCount)) skipped"))
+                bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+                bodyStack.addArrangedSubview(facts)
+            }
+
+            let state = TrackStore.shared.state
+            let choices = state.settings.lifts ?? [:]
+            var hasRankReveal = false
+
+            let seeHistoryBtn = PillButton(style: .primary, title: "See History", wide: true)
+            seeHistoryBtn.addAction(UIAction { [weak self] _ in
+                self?.dismiss(animated: true) {
+                    SceneDelegate.navController?.popToRootViewController(animated: true)
+                    SceneDelegate.rootTabs?.selectTab(1, animated: true)
+                    ToastManager.shared.toast("\(Format.plural(added, "workout")) added to History.")
+                }
+            }, for: .touchUpInside)
+
+            if let bw = state.settings.bodyweight {
+                let ranked = MuscleRanks.compute(state.sessions, bodyweightKg: bw, choices: choices).filter { $0.best != nil }
+                if !ranked.isEmpty {
+                    hasRankReveal = true
+                    seeHistoryBtn.setStyle(.secondary)
+                    let (overall, _) = MuscleRanks.overallRank(ranked)
+                    let closest = MuscleRanks.closestWin(ranked)
+                    let tierName = MuscleRanks.ranks[overall]
+                    let accent = Tokens.Color.rank[overall]
+
+                    let rankCard = GradientSurfaceView(kind: .float, radius: Tokens.Radius.card)
+                    var rankRows: [UIView] = [
+                        makeLabel("Your rank", font: Tokens.Font.t12, color: Tokens.Color.muted),
+                        makeLabel(tierName, font: Tokens.Font.t28, color: accent),
+                    ]
+                    if let win = closest, let next = win.next, let best = win.best {
+                        let target = "\(Format.liftWeight(next.kg, kind: best.kind, unit: state.settings.unit, target: true))\(Format.times)\(next.reps)"
+                        rankRows.append(makeLabel("\(MuscleRanks.closestWinTitle(win)) (\(target))", font: Tokens.Font.t14, color: Tokens.Color.muted))
+                    }
+                    let rStack = UIStackView(arrangedSubviews: rankRows)
+                    rStack.axis = .vertical; rStack.spacing = Tokens.Space.tight
+                    rankCard.addPadded(rStack)
+                    bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+                    bodyStack.addArrangedSubview(rankCard)
+                }
+            } else if !MuscleRanks.compute(state.sessions, bodyweightKg: Limits.bodyweightMin, choices: choices).filter({ $0.best != nil }).isEmpty {
+                let bwCard = GradientSurfaceView(kind: .float, radius: Tokens.Radius.card)
+                let line = makeLabel(RankViewController.bodyweightRange, font: Tokens.Font.t14, color: Tokens.Color.muted)
+                let bwStack = UIStackView(arrangedSubviews: [
+                    makeLabel("Unlock your ranks", font: Tokens.Font.t16),
+                    line,
+                    RankViewController.makeBodyweightForm(
+                        line: line,
+                        onValidChange: { [weak seeHistoryBtn] valid in
+                            seeHistoryBtn?.setStyle(valid ? .secondary : .primary)
+                        },
+                        onDone: { [weak self] in
+                            self?.changeContents {
+                                self?.view.endEditing(true)
+                                self?.render()
+                            }
+                        }
+                    ),
+                ])
+                bwStack.axis = .vertical; bwStack.spacing = Tokens.Space.s2
+                bwCard.addPadded(bwStack)
+                bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+                bodyStack.addArrangedSubview(bwCard)
+            }
+
+            bodyStack.addArrangedSubview(spacer(Tokens.Space.s4))
+            if hasRankReveal {
+                let seeRankBtn = PillButton(style: .primary, title: "See your Rank", wide: true)
+                seeRankBtn.addAction(UIAction { [weak self] _ in
+                    self?.dismiss(animated: true) {
+                        SceneDelegate.navController?.popToRootViewController(animated: true)
+                        SceneDelegate.rootTabs?.selectTab(3, animated: true)
+                    }
+                }, for: .touchUpInside)
+                bodyStack.addArrangedSubview(seeRankBtn)
+                bodyStack.addArrangedSubview(spacer(Tokens.Space.s2))
+            }
+            bodyStack.addArrangedSubview(seeHistoryBtn)
+        }
+    }
+
+    private func makeNameMatchRow(_ item: CsvImportName, onChanged: (() -> Void)? = nil) -> UIView {
+        let mapped = nameMap[item.name] ?? nil
+        let row = ListRowButton(
+            title: item.name,
+            value: mapped.map { "→ \($0)" } ?? "Own",
+            valueColor: mapped != nil ? Tokens.Color.green : Tokens.Color.muted,
+            trailingIcon: Tokens.rowArrow
+        )
+        row.addAction(UIAction { [weak self] _ in self?.openNameMatcher(item, onChanged: onChanged) }, for: .touchUpInside)
+        return row
+    }
+
+    private func openMatchedSheet(_ items: [CsvImportName]) {
+        let sheet = TrackSheetController(title: "Matched\(Format.dot)\(Format.number(items.count))")
+        let card = CardGroupView(inSheet: true)
+        fillMatched(card, items)
+        sheet.bodyStack.addArrangedSubview(spacer(Tokens.Space.s3))
+        sheet.bodyStack.addArrangedSubview(card)
+        present(sheet, animated: true)
+    }
+
+    /// Weak: the card keeps its rows, and each row keeps this closure.
+    private func fillMatched(_ card: CardGroupView, _ items: [CsvImportName]) {
+        card.clearRows()
+        for item in items {
+            card.addRow(makeNameMatchRow(item, onChanged: { [weak self, weak card] in
+                if let card { self?.fillMatched(card, items) }
+            }))
+        }
+    }
+
+    private func openNameMatcher(_ item: CsvImportName, onChanged: (() -> Void)? = nil) {
+        let keepCard = CardGroupView(inSheet: true)
+        let isOwn = (nameMap[item.name] ?? nil) == nil
+        let notRanked = LiftDetection.shared.rankingFor(item.name, choices: TrackStore.shared.state.settings.lifts ?? [:]) == nil
+        let keepRow = ListRowButton(title: "Keep as its own", subtitle: notRanked ? "Not ranked" : nil, trailingView: isOwn ? makeCheckmark() : nil)
+        keepCard.addRow(keepRow)
+
+        let picker = PickerSheetController(
+            title: item.name,
+            subtitle: "\(Format.plural(item.sets, "set"))\(Format.dot)match to Track",
+            top: keepCard,
+            match: LiftDetection.shared.musclesFor(item.name).first,
+            like: item.name
+        ) { [weak self] picked in
+            self?.nameMap[item.name] = picked
+            self?.redraw(fading: false)
+            onChanged?()
+        }
+        keepRow.addAction(UIAction { [weak self, weak picker] _ in
+            self?.nameMap[item.name] = nil
+            picker?.dismiss(animated: true) {
+                self?.redraw(fading: false)
+                onChanged?()
+            }
+        }, for: .touchUpInside)
+        topMostPresenter.present(picker, animated: true)
+    }
+
+    private func pickFile() {
+        let types: [UTType] = [.commaSeparatedText, .plainText]
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types)
+        picker.delegate = self
+        topMostPresenter.present(picker, animated: true)
+    }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        guard let url = urls.first else { return }
+        let fileName = url.lastPathComponent
+        let state = TrackStore.shared.state
+        let unit = state.settings.unit
+        let library = LiftDetection.shared.withOwnNames(state)
+        Self.loadCsvOffMain(url: url, existing: state, unit: unit, library: library) { [weak self] result in
+            Task { @MainActor in
+                guard let self else { return }
+                switch result {
+                case .success(let pair):
+                    if pair.found.sessions.isEmpty {
+                        ToastManager.shared.error("Already in Track.")
+                        return
+                    }
+                    self.showPreview(fileName: fileName, rawText: pair.text, found: pair.found)
+                case .failure(let error):
+                    ToastManager.shared.error(error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    func showPreview(fileName: String, rawText: String, found: CsvImportResult) {
+        self.rawText = rawText
+        self.nameMap = Dictionary(uniqueKeysWithValues: found.names.map { ($0.name, $0.to) })
+        self.stage = .preview(fileName: fileName, found: found)
+        self.redraw()
+    }
+
+    func showDone(fileName: String, found: CsvImportResult, added: Int) {
+        self.stage = .done(fileName: fileName, found: found, added: added)
+        self.redraw()
+    }
+
+    nonisolated private static func parseCsvOffMain(
+        text: String,
+        existing: Training,
+        unit: WeightUnit,
+        library: [String],
+        completion: @escaping @Sendable (Result<CsvImportResult, Error>) -> Void
+    ) {
+        Task.detached(priority: .userInitiated) {
+            do {
+                completion(.success(try CsvImport.importCsv(text: text, existing: existing, unit: unit, library: library)))
+            } catch {
+                completion(.failure(error))
+            }
+        }
+    }
+
+    nonisolated private static func loadCsvOffMain(
+        url: URL,
+        existing: Training,
+        unit: WeightUnit,
+        library: [String],
+        completion: @escaping @Sendable (Result<(text: String, found: CsvImportResult), Error>) -> Void
+    ) {
+        Task.detached(priority: .userInitiated) {
+            let secured = url.startAccessingSecurityScopedResource()
+            defer { if secured { url.stopAccessingSecurityScopedResource() } }
+            do {
+                try Limits.checkFileSize(url)
+                let text = try String(contentsOf: url, encoding: .utf8)
+                let found = try CsvImport.importCsv(text: text, existing: existing, unit: unit, library: library)
+                completion(.success((text, found)))
+            } catch {
+                completion(.failure(error))
+            }
+        }
+    }
+
+    private func commitImport(fileName: String, found: CsvImportResult) {
+        let before = TrackStore.shared.state.sessions.count
+        let renamed = CsvImport.nameImported(found.sessions, to: nameMap)
+        TrackStore.shared.commit { s in
+            var n = s
+            n.sessions = Metrics.awardMissedQuests(CsvImport.addImported(existing: s.sessions, imported: renamed))
+            return n
+        }
+        let added = TrackStore.shared.state.sessions.count - before
+        stage = .done(fileName: fileName, found: found, added: added)
+        redraw()
+    }
+}
