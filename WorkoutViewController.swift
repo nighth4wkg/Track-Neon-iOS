@@ -877,6 +877,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                 toggledIds.append(ex.id)
             }
             if ex.id == currentExId { currentCardView = card }
+            if deferHeavyCaches { OpenClock.mark("card \(exIdx + 1)\(isExpanded ? " open" : "")") }
         }
         if deferHeavyCaches { OpenClock.mark("cards made") }
         justCompletedSetId = nil
@@ -889,6 +890,8 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
     /// When `animated == true`, card heights and sibling Y positions animate in the SAME
     /// UIViewPropertyAnimator so the 12pt gap between every pair of cards is preserved on every frame (zero collision).
     private func layoutCards(animated: Bool, toggledIds: [String]) {
+        // No width before the first layout pass; viewDidLayoutSubviews calls this again once there is one.
+        guard scrollView.bounds.width > 0 else { return }
         let width = max(200, scrollView.bounds.width - 2 * Tokens.Space.s4)
         lastLayoutWidth = width
 
