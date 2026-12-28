@@ -57,6 +57,8 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
 
     // Floating Jump button (wrapped in holder so press-alpha never fights fade-out)
     private let jumpHolder = UIView()
+    private var jumpFade: BarFadeView!
+    private var jumpLayers: [UIView] { [jumpHolder, jumpFade] }
     private let jumpBtn = ControlButton(icon: Tokens.symbol("chevron.up", size: Tokens.IconSize.regular, weight: .bold), surface: .float)
     private var jumpBottomConstraint: NSLayoutConstraint!
 
@@ -313,12 +315,13 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
 
         // Jump button inside holder
         jumpHolder.translatesAutoresizingMaskIntoConstraints = false
-        jumpHolder.alpha = 0
         jumpHolder.isHidden = true
         jumpBtn.accessibilityLabel = "Go to the current set"
         jumpBtn.addAction(UIAction { [weak self] _ in self?.goToCurrent() }, for: .touchUpInside)
         jumpHolder.addSubview(jumpBtn)
         view.addSubview(jumpHolder)
+        jumpFade = BarFadeView(behind: jumpHolder, in: view, toEdge: true)
+        jumpLayers.forEach { $0.alpha = 0 }
         jumpBottomConstraint = jumpHolder.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -(Tokens.Space.s4 + (Tokens.Size.nav - Tokens.Size.control) / 2))
         NSLayoutConstraint.activate([
             jumpHolder.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -(2 * Tokens.Space.s4)),
@@ -511,7 +514,13 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             ToastManager.shared.setBottomBarHeight(0)
         }
         let extra = shouldShowPill ? (Tokens.Size.nav + Tokens.Space.s3) : 0
-        jumpBottomConstraint.constant = -(keyboardHeight + Tokens.Space.s4 + (Tokens.Size.nav - Tokens.Size.control) / 2 + extra)
+        let jumpBottom = -(keyboardHeight + Tokens.Space.s4 + (Tokens.Size.nav - Tokens.Size.control) / 2 + extra)
+        guard jumpBottomConstraint.constant != jumpBottom else { return }
+        // On screen, the arrow and its fade move together with the timer coming or going.
+        let slides = animateLayout && !jumpHolder.isHidden
+        if slides { view.layoutIfNeeded() }
+        jumpBottomConstraint.constant = jumpBottom
+        if slides { Motion.animate(Motion.standard) { self.view.layoutIfNeeded() } }
     }
 
     private func shiftRest(_ deltaMs: Int64) {
@@ -557,7 +566,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
 
     private func updateJumpVisibility() {
         guard let card = currentCardView, !arranging else {
-            jumpHolder.isHidden = true
+            jumpLayers.forEach { $0.isHidden = true }
             return
         }
         let rect = card.convert(card.bounds, to: view)
@@ -566,13 +575,19 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         let offUp = rect.maxY <= topLimit
         let offDown = rect.minY >= bottomLimit
         if offUp || offDown {
-            jumpHolder.isHidden = false
+            jumpLayers.forEach { $0.isHidden = false }
             Motion.animate(Motion.fast) {
-                self.jumpHolder.alpha = 1
+                self.jumpLayers.forEach { $0.alpha = 1 }
                 self.jumpBtn.transform = offDown ? CGAffineTransform(rotationAngle: .pi) : .identity
             }
         } else if !jumpHolder.isHidden {
-            Motion.fade(Motion.fast) { self.jumpHolder.alpha = 0 } completion: { self.jumpHolder.isHidden = true }
+            Motion.fade(Motion.fast) {
+                self.jumpLayers.forEach { $0.alpha = 0 }
+            } completion: {
+                // Scrolled away again meanwhile: it is on its way back in.
+                guard self.jumpHolder.alpha == 0 else { return }
+                self.jumpLayers.forEach { $0.isHidden = true }
+            }
         }
     }
 

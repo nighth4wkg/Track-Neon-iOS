@@ -2703,4 +2703,79 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertEqual(sheet.surface.subviews.count, parts, "All leaving snapshots must be gone")
         XCTAssertEqual(sheet.scrollView.alpha, 1)
     }
+
+    /// The panel is lighter than the page, so a card in it must be lighter still, down to its lower edge.
+    @MainActor
+    func testExerciseCardsStandOutFromTheirPanel() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        let root = UIViewController()
+        let win = realWindow(root, width: 393)
+        defer { win.isHidden = true }
+        let sheet = PickerSheetController(onPick: { _ in })
+        root.present(sheet, animated: false)
+        runLoop { sheet.view.window != nil && !sheet.isBeingPresented }
+
+        let rows = subviews(UIControl.self, in: sheet.view).filter { $0.accessibilityLabel?.hasPrefix("Add ") == true }
+        XCTAssertFalse(rows.isEmpty, "The list has exercises")
+        func light(_ color: CGColor) -> CGFloat { (color.components ?? []).prefix(3).reduce(0, +) }
+        let panel = try XCTUnwrap(sheet.surface.surfaceKind.colors.map(light).max())
+        for row in rows {
+            let card = try XCTUnwrap(row.superview as? GradientSurfaceView)
+            XCTAssertGreaterThan(try XCTUnwrap(card.surfaceKind.colors.map(light).min()), panel, row.accessibilityLabel ?? "")
+        }
+    }
+
+    @MainActor
+    func testArrowToTheCurrentSetKeepsItsFade() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        let exercises = ["Bench Press", "Overhead Press", "Barbell row", "Back squat", "Romanian deadlift", "Leg press", "Lat pulldown", "Dip", "Pull-up", "Cable fly", "Leg curl", "Leg extension", "Face pull", "Hip thrust"].enumerated().map { i, name in
+            Exercise(id: "arrow_\(i)", name: name, sets: [TrainingSet(id: "arrow_\(i)_1", kg: 50, reps: 8, rir: 1, done: false)])
+        }
+        let (win, wvc) = mountWorkoutInRealWindow(Session(id: "s_arrow", splitId: "sp_arrow", name: "Push", exercises: exercises, startedAt: nowMs()))
+        defer { win.isHidden = true }
+        settle(win)
+        let page = try XCTUnwrap(wvc.view)
+        let scroll = try XCTUnwrap(subviews(UIScrollView.self, in: page).first)
+        let arrow = try XCTUnwrap(subviews(ControlButton.self, in: page).first { $0.accessibilityLabel == "Go to the current set" }?.superview)
+        let fade = try XCTUnwrap(subviews(BarFadeView.self, in: page).first { $0.frame == arrow.frame }, "The arrow has a fade of its own")
+        XCTAssertTrue(arrow.isHidden && fade.isHidden, "Not needed while the current set is in sight")
+
+        let top = scroll.contentOffset
+        let end = CGPoint(x: 0, y: scroll.contentSize.height - scroll.bounds.height)
+        scroll.setContentOffset(end, animated: false)
+        XCTAssertFalse(arrow.isHidden || fade.isHidden, "Scrolled away from the current set")
+        // Back and away again before it has faded out.
+        scroll.setContentOffset(top, animated: false)
+        scroll.setContentOffset(end, animated: false)
+        runLoop(seconds: 1)
+        XCTAssertFalse(arrow.isHidden || fade.isHidden, "The first fade-out must not hide it for good")
+
+        func assertReachesTheEdge(_ when: String) throws {
+            XCTAssertEqual(fade.frame, arrow.frame, when)
+            let parts = fade.subviews.map { fade.convert($0.frame, to: page) }.sorted { $0.minY < $1.minY }
+            XCTAssertEqual(parts.count, 2, when)
+            XCTAssertEqual(parts[0].maxY, parts[1].minY, accuracy: 0.5, "\(when): no gap in the fade")
+            XCTAssertGreaterThanOrEqual(parts[1].maxY, page.bounds.maxY, "\(when): nothing shows below the fade")
+            XCTAssertTrue(parts.allSatisfy { $0.width == page.bounds.width }, when)
+        }
+        try assertReachesTheEdge("no timer")
+        let low = arrow.frame.minY
+
+        TrackStore.shared.commit { s in var n = s; n.restUntil = nowMs() + 90_000; return n }
+        XCTAssertFalse((arrow.layer.animationKeys() ?? []).isEmpty, "The arrow glides up with the timer")
+        XCTAssertFalse((fade.layer.animationKeys() ?? []).isEmpty, "Its fade goes with it")
+        runLoop(seconds: 1)
+        XCTAssertLessThanOrEqual(arrow.frame.maxY, wvc.restPill.frame.minY, "The arrow is above the timer")
+        try assertReachesTheEdge("timer")
+        let shotDir = URL(fileURLWithPath: "/tmp/track-neon-shots")
+        try? FileManager.default.createDirectory(at: shotDir, withIntermediateDirectories: true)
+        let shot = UIGraphicsImageRenderer(bounds: win.bounds).pngData { _ in _ = win.drawHierarchy(in: win.bounds, afterScreenUpdates: true) }
+        try? shot.write(to: shotDir.appendingPathComponent("unit-workout-arrow-timer.png"))
+
+        TrackStore.shared.commit { s in var n = s; n.restUntil = nil; return n }
+        runLoop(seconds: 1)
+        XCTAssertEqual(arrow.frame.minY, low, accuracy: 0.5, "Back down when the timer goes")
+    }
 }

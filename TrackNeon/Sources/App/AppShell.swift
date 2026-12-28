@@ -453,7 +453,8 @@ final class BottomFadeView: UIView {
 /// Behind a floating bar: the page fades out down to the edge under it, and softly round the bar itself.
 /// A view of its own because the bar clips. It keeps the bar's frame; hide, fade and move it with the bar.
 final class BarFadeView: UIView {
-    init(behind bar: UIView, in host: UIView) {
+    /// `toEdge`: the bar sits higher than the dock, so plain page colour fills the rest down to the edge.
+    init(behind bar: UIView, in host: UIView, toEdge: Bool = false) {
         super.init(frame: .zero)
         isUserInteractionEnabled = false
         isHidden = bar.isHidden
@@ -476,6 +477,17 @@ final class BarFadeView: UIView {
             fade.bottomAnchor.constraint(equalTo: bottomAnchor, constant: Tokens.Size.dockBottom),
             fade.leadingAnchor.constraint(equalTo: host.leadingAnchor),
             fade.trailingAnchor.constraint(equalTo: host.trailingAnchor),
+        ])
+        guard toEdge else { return }
+        let floor = UIView()
+        floor.backgroundColor = Tokens.Color.bg
+        floor.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(floor)
+        NSLayoutConstraint.activate([
+            floor.topAnchor.constraint(equalTo: fade.bottomAnchor),
+            floor.heightAnchor.constraint(equalTo: host.heightAnchor),
+            floor.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+            floor.trailingAnchor.constraint(equalTo: host.trailingAnchor),
         ])
     }
 
