@@ -311,7 +311,11 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         canvasBottom.isActive = true
 
         pinBehavior = PinHeaderBehavior(header: headerContainer)
-        pinBehavior.onMove = { [weak self] in self?.updateJumpVisibility() }
+        pinBehavior.onMove = { [weak self] in
+            // While the page opens its cards have no places yet.
+            guard let self, self.hasScrolledToInitialActive else { return }
+            self.updateJumpVisibility()
+        }
 
         // Jump button inside holder
         jumpHolder.translatesAutoresizingMaskIntoConstraints = false

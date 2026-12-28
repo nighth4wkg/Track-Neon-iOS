@@ -488,6 +488,12 @@ final class TourAndMotionTests: XCTestCase {
         usleep(300_000)
         dragSmall(app)
         snap("slop-fade-workout")
+
+        // The arrow and its fade leave as soon as the page arrives, not at the next clock tick
+        let arrow = app.buttons["Go to the current set"]
+        tap(arrow)
+        XCTAssertTrue(arrow.waitForNonExistence(timeout: patience), "The arrow goes once the current set is in sight")
+        snap("workout-arrow-gone")
     }
 
     func testSlopGuideShots() throws {
