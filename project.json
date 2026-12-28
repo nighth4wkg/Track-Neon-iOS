@@ -9,6 +9,6 @@
   },
   "build": {
     "swiftMode": 6,
-    "sdkVersion": "27.2"
+    "sdkVersion": "27.3"
   }
 }

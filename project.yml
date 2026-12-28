@@ -1,0 +1,26 @@
+# Only for the Mac check on GitHub. Appwright skips this file.
+name: TrackTest
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    CODE_SIGNING_ALLOWED: NO
+targets:
+  TrackTest:
+    type: application
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: .
+        includes: ["*.swift", "Assets/*.json"]
+    settings:
+      base:
+        INFOPLIST_FILE: Info.plist
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: studio.blackpaw.guest.p7ac4c0de
+schemes:
+  TrackTest:
+    build:
+      targets:
+        TrackTest: all

@@ -6,6 +6,7 @@ import UIKit
 /// and says what to do in a few words. It moves on when the app's state shows the step done.
 final class TutorialViewController: UIViewController {
     static let seenKey = "track.neon.tutorialSeen"
+    static var isNew: Bool { !UserDefaults.standard.bool(forKey: seenKey) }
 
     private enum Step: Int {
         case welcome        // First page: what Track does

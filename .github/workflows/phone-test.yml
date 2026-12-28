@@ -1,0 +1,41 @@
+name: Phone test
+on:
+  push:
+    branches: [ appwright-test ]
+permissions:
+  contents: read
+jobs:
+  phone-test:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      # The same Mac setup as the real app's tests
+      - uses: nighth4wkg/Track-Neon-iOS/.github/actions/setup-mac@main
+      - name: Build
+        run: |
+          xcodebuild build -project TrackTest.xcodeproj -scheme TrackTest -configuration Debug \
+            -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath build COMPILER_INDEX_STORE_ENABLE=NO
+      - name: Run the phone test on film
+        run: |
+          APP=studio.blackpaw.guest.p7ac4c0de
+          mkdir -p out
+          xcrun simctl boot "$SIM" || true
+          xcrun simctl bootstatus "$SIM" -b
+          xcrun simctl install "$SIM" build/Build/Products/Debug-iphonesimulator/TrackTest.app
+          xcrun simctl io "$SIM" recordVideo --codec h264 out/phone-test.mp4 &
+          FILM=$!
+          sleep 3
+          xcrun simctl launch "$SIM" $APP -phone-test
+          REPORT="$(xcrun simctl get_app_container "$SIM" $APP data)/Documents/phone-test.txt"
+          for _ in $(seq 300); do [ -f "$REPORT" ] && break; sleep 1; done
+          sleep 3
+          xcrun simctl io "$SIM" screenshot out/end.png
+          kill -INT $FILM && wait $FILM || true
+          cat "$REPORT" | tee out/phone-test.txt
+          grep -q "All .* passed" out/phone-test.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phone-test
+          path: out

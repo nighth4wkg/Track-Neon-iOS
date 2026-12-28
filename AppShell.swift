@@ -63,6 +63,15 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let ws = scene as? UIWindowScene else { return }
+        start(in: ws, url: connectionOptions.urlContexts.first?.url)
+        // Test copy only
+        if ProcessInfo.processInfo.arguments.contains("-phone-test") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { PhoneTest.start(in: ws) }
+        }
+    }
+
+    /// Apart from `scene`, so the phone test can start the app again.
+    func start(in ws: UIWindowScene, url: URL?) {
         let win = UIWindow(windowScene: ws)
         win.overrideUserInterfaceStyle = .dark
         win.backgroundColor = Tokens.Color.bg
@@ -85,13 +94,14 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             }
             Self.saveForgottenWorkout()
             tabs?.presentTutorialIfNeeded()
-            if let url = connectionOptions.urlContexts.first?.url { Self.follow(url, in: nav) }
+            if let url { Self.follow(url, in: nav) }
         }
 
-        if !Self.isAutomatedLaunch {
-            LaunchIntroView.play(in: win, onFinished: finishStartup)
-        } else {
+        // A new user meets the tutorial first, never Home behind the intro.
+        if Self.isAutomatedLaunch || TutorialViewController.isNew {
             finishStartup()
+        } else {
+            LaunchIntroView.play(in: win, onFinished: finishStartup)
         }
 
         // Pre-warm lift detection on background task so first Picker open is instant
@@ -348,8 +358,8 @@ final class RootTabController: UIViewController {
     func presentTutorialIfNeeded() {
         guard !checkedTutorial else { return }
         checkedTutorial = true
-        if !SceneDelegate.isAutomatedLaunch && !TrackStore.shared.isDemoMode && !UserDefaults.standard.bool(forKey: TutorialViewController.seenKey) && presentedViewController == nil {
-            present(TutorialViewController(), animated: true)
+        if !SceneDelegate.isAutomatedLaunch && !TrackStore.shared.isDemoMode && TutorialViewController.isNew && presentedViewController == nil {
+            present(TutorialViewController(), animated: false)
         }
     }
 
@@ -462,7 +472,8 @@ final class BottomFadeView: UIView {
 /// Behind a floating bar: the page fades out down to the edge under it, and softly round the bar itself.
 /// A view of its own because the bar clips. It keeps the bar's frame; hide, fade and move it with the bar.
 final class BarFadeView: UIView {
-    init(behind bar: UIView, in host: UIView) {
+    /// `toEdge`: the bar sits higher than the dock, so plain page colour fills the rest down to the edge.
+    init(behind bar: UIView, in host: UIView, toEdge: Bool = false) {
         super.init(frame: .zero)
         isUserInteractionEnabled = false
         isHidden = bar.isHidden
@@ -486,6 +497,17 @@ final class BarFadeView: UIView {
             fade.leadingAnchor.constraint(equalTo: host.leadingAnchor),
             fade.trailingAnchor.constraint(equalTo: host.trailingAnchor),
         ])
+        guard toEdge else { return }
+        let floor = UIView()
+        floor.backgroundColor = Tokens.Color.bg
+        floor.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(floor)
+        NSLayoutConstraint.activate([
+            floor.topAnchor.constraint(equalTo: fade.bottomAnchor),
+            floor.heightAnchor.constraint(equalTo: host.heightAnchor),
+            floor.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+            floor.trailingAnchor.constraint(equalTo: host.trailingAnchor),
+        ])
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -501,7 +523,7 @@ final class BarFadeView: UIView {
 /// followed by a subtle 3D perspective zoom-out into the live app (~0.84s total, zero assets).
 /// Never mutates the root view controller's transform so UIKit safeAreaInsets stay untouched.
 @MainActor
-private final class LaunchIntroView: UIView {
+final class LaunchIntroView: UIView {
     static func play(in window: UIWindow, onFinished: @escaping () -> Void) {
         let intro = LaunchIntroView(frame: window.bounds)
         intro.autoresizingMask = [.flexibleWidth, .flexibleHeight]

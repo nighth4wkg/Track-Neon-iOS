@@ -375,6 +375,13 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         }, for: .touchUpInside)
         card.addRow(tutRow)
 
+        // Test copy only
+        let testRow = ListRowButton(title: "Run phone test", trailingIcon: Tokens.rowArrow, minHeight: Tokens.Size.rowControl)
+        testRow.addAction(UIAction { [weak self] _ in
+            if let scene = self?.view.window?.windowScene { PhoneTest.start(in: scene) }
+        }, for: .touchUpInside)
+        card.addRow(testRow)
+
         let motionName = Motion.speeds.first(where: { $0.scale == Motion.scale })?.name ?? "Default"
         let motionRow = ListRowButton(title: "Motion", value: motionName, trailingIcon: Tokens.rowArrow, minHeight: Tokens.Size.rowControl)
         motionRow.addAction(UIAction { [weak self] _ in self?.openMotionSheet() }, for: .touchUpInside)

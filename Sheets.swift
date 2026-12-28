@@ -569,6 +569,7 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
     }
 }
 
+/// The page behind darkens the moment a sheet opens and clears the moment it closes; only the sheet moves.
 private final class TrackSheetPresentationController: UIPresentationController {
     private let dimView = UIView()
     private(set) var handoff: SheetHandoff?
@@ -580,17 +581,10 @@ private final class TrackSheetPresentationController: UIPresentationController {
         dimView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         container.insertSubview(dimView, at: 0)
         handoff = SheetHandoff.take(into: container)
-        dimView.alpha = handoff == nil ? 0 : 1 // already dimmed for the sheet before it
-
-        presentedViewController.transitionCoordinator?.animate(alongsideTransition: { _ in
-            self.dimView.alpha = 1
-        })
     }
 
     override func dismissalTransitionWillBegin() {
-        presentedViewController.transitionCoordinator?.animate(alongsideTransition: { _ in
-            self.dimView.alpha = 0
-        })
+        dimView.alpha = 0
     }
 
     override func dismissalTransitionDidEnd(_ completed: Bool) {
