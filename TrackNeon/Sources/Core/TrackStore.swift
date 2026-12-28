@@ -148,7 +148,7 @@ final class TrackStore {
                     if hasSessions {
                         let sRaw = try read(sessionsFileURL)
                         let sJson = try (sRaw as NSData).decompressed(using: .lzfse) as Data
-                        sessions = try JSONDecoder().decode([Session].self, from: sJson)
+                        sessions = try HistoryReader.sessions(from: sJson)
                     } else {
                         sessions = []
                     }

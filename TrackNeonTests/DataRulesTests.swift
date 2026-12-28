@@ -22,6 +22,48 @@ final class DataRulesTests: XCTestCase {
         XCTAssertEqual(uses.compactMap { $0["NSPrivacyAccessedAPITypeReasons"] as? [String] }, [["CA92.1"], ["3B52.1"]])
     }
 
+    /// Names and notes full of the signs a list is cut at, so a cut in the wrong place would show.
+    private func longHistory(_ count: Int) -> [Session] {
+        (0..<count).map { i in
+            var s = workout("w\(i)", start: start + Int64(i))
+            s.name = [#"Push, "heavy" ],[ },{"#, #"ends with \"#, "ดันอก 💪", ""][i % 4]
+            s.notes = i % 3 == 0 ? "a\n\"],[{\\\"" : nil
+            return s
+        }
+    }
+
+    func testLongHistoryReadInPartsIsTheSame() throws {
+        for count in [0, 1, 2, 7, 400] {
+            let history = longHistory(count)
+            let list = try JSONEncoder().encode(history)
+            XCTAssertEqual(try HistoryReader.sessions(from: list), history, "\(count) workouts")
+            for parts in [1, 3, 12, 1_000] {
+                let cut = try XCTUnwrap(HistoryReader.parts(of: list, count: parts))
+                XCTAssertEqual(try cut.flatMap { try JSONDecoder().decode([Session].self, from: $0) }, history, "\(count) workouts, \(parts) parts")
+                if count == 400, parts > 1 { XCTAssertGreaterThan(cut.count, 1, "It was never cut") }
+            }
+        }
+    }
+
+    /// Damaged or oddly written files get the same answer as reading them whole.
+    func testPartsNeverChangeWhatCountsAsUnreadable() throws {
+        let history = longHistory(40)
+        let list = try JSONEncoder().encode(history)
+        let text = String(decoding: list, as: UTF8.self)
+        let pretty = JSONEncoder()
+        pretty.outputFormatting = .prettyPrinted
+        XCTAssertEqual(try HistoryReader.sessions(from: pretty.encode(history)), history)
+        XCTAssertEqual(try HistoryReader.sessions(from: Data((" " + text + "\n").utf8)), history)
+
+        var damaged = [Data(), Data("[".utf8), Data("{}".utf8), Data((text + text).utf8), Data((text + "]").utf8),
+                       Data((text.dropLast() + ",,]").utf8), Data(text.replacingOccurrences(of: #""id":"w20""#, with: #""id":20"#).utf8)]
+        damaged += stride(from: 1, to: list.count, by: 97).map { list.prefix($0) }
+        for bad in damaged {
+            XCTAssertThrowsError(try JSONDecoder().decode([Session].self, from: bad))
+            XCTAssertThrowsError(try HistoryReader.sessions(from: bad), "\(bad.count) bytes")
+        }
+    }
+
     func testPickedFileOverTheLimitIsRefused() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".json")
         defer { try? FileManager.default.removeItem(at: url) }
