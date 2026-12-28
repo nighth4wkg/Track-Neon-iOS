@@ -16,6 +16,8 @@ final class HistoryViewController: UIViewController {
     private var sessionArmUpdaters: [String: (Bool) -> Void] = [:]
     private var swipeHandlers: [SwipeArmHandler] = []
     private var deleting = false
+    private var monthAnimator: UIViewPropertyAnimator?
+    private var monthToken = 0
 
     private static let pageSize = 20
 
@@ -72,6 +74,8 @@ final class HistoryViewController: UIViewController {
             host.spacing = 0
             contentStack.addArrangedSubview(host)
         }
+        recapHost.accessibilityIdentifier = "historyRecap"
+        listHost.accessibilityIdentifier = "historyList"
         dateFilterHost.isHidden = true
         dateFilterHost.alpha = 0
         stack.addArrangedSubview(contentStack)
@@ -136,7 +140,19 @@ final class HistoryViewController: UIViewController {
         }
     }
 
+    private func stopMonthGlide() {
+        monthToken += 1
+        monthAnimator?.stopAnimation(true)
+        monthAnimator = nil
+        recapHost.layer.removeAllAnimations()
+        listHost.layer.removeAllAnimations()
+        recapHost.transform = .identity
+        listHost.transform = .identity
+        recapHost.alpha = recapHost.isHidden ? 0 : 1
+    }
+
     private func renderAnimated(swapList: Bool = false, animateList: Bool = true) {
+        stopMonthGlide()
         let hasQuery = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         if showDateFilter { rebuildDateFilter() }
         if !hasQuery {
@@ -158,6 +174,7 @@ final class HistoryViewController: UIViewController {
     }
 
     private func render() {
+        stopMonthGlide()
         let hasQuery = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         rebuildDateFilter()
         dateFilterHost.isHidden = !showDateFilter
@@ -185,6 +202,73 @@ final class HistoryViewController: UIViewController {
         ])
         grid.axis = .horizontal; grid.distribution = .fillEqually; grid.spacing = Tokens.Space.s3
         dateFilterHost.addArrangedSubview(grid)
+    }
+
+    /// Changes the displayed month in place: month name and days switch at once,
+    /// the calendar height and list glide together, and a new recap fades in after the list clears it.
+    private func showMonth(_ step: Int) {
+        Haptics.tap()
+        displayedMonth = Calendar.current.date(byAdding: .month, value: step, to: displayedMonth)!
+        let animate = !Motion.isReduced && view.window != nil
+
+        let oldCard = calendarHost.arrangedSubviews.last
+        let oldCalHeight: CGFloat? = animate ? oldCard.map { ($0.layer.presentation() ?? $0.layer).bounds.height } : nil
+        let recapOpacity = (recapHost.layer.presentation() ?? recapHost.layer).opacity
+        let hadRecap = !recapHost.isHidden && recapOpacity > 0.05
+        let oldRecapMinY: CGFloat? = (animate && hadRecap)
+            ? recapHost.superview?.convert((recapHost.layer.presentation() ?? recapHost.layer).frame, to: scrollView).minY
+            : nil
+        let oldListMinY: CGFloat? = animate
+            ? listHost.superview?.convert((listHost.layer.presentation() ?? listHost.layer).frame, to: scrollView).minY
+            : nil
+
+        stopMonthGlide()
+        let token = monthToken
+
+        rebuildCalendar(animated: false)
+        rebuildRecap()
+        let showRecap = !recapHost.arrangedSubviews.isEmpty
+        recapHost.isHidden = !showRecap // leaves at once when the new month has no recap
+        recapHost.alpha = showRecap ? 1 : 0
+        scrollView.layoutIfNeeded()
+
+        guard animate else { return }
+        let newCard = calendarHost.arrangedSubviews.last
+        let calDelta = (oldCalHeight != nil && newCard != nil) ? newCard!.bounds.height - oldCalHeight! : 0
+        let recapDy = (hadRecap && showRecap && oldRecapMinY != nil)
+            ? oldRecapMinY! - recapHost.convert(recapHost.bounds, to: scrollView).minY
+            : 0
+        let listDy = oldListMinY.map { $0 - listHost.convert(listHost.bounds, to: scrollView).minY } ?? 0
+        let recapAppeared = !hadRecap && showRecap
+        let maxDist = max(abs(calDelta), abs(recapDy), abs(listDy))
+        guard maxDist >= 1 || recapAppeared else { return }
+
+        let endCardBounds = newCard?.bounds ?? .zero
+        let endCardCenter = newCard?.center ?? .zero
+        let glideCal = newCard != nil && oldCalHeight != nil && abs(calDelta) >= 1
+        if glideCal, let card = newCard, let oldH = oldCalHeight {
+            card.bounds.size.height = oldH
+            card.center.y -= (endCardBounds.height - oldH) / 2
+        }
+        if abs(recapDy) >= 1 { recapHost.transform = CGAffineTransform(translationX: 0, y: recapDy) }
+        if abs(listDy) >= 1 { listHost.transform = CGAffineTransform(translationX: 0, y: listDy) }
+        if recapAppeared { recapHost.alpha = 0 }
+
+        let dur = Motion.paced(maxDist)
+        monthAnimator = Motion.animate(dur, lateFrom: recapAppeared ? 0.45 : 0) {
+            if glideCal, let card = newCard {
+                card.bounds = endCardBounds
+                card.center = endCardCenter
+            }
+            self.recapHost.transform = .identity
+            self.listHost.transform = .identity
+        } late: {
+            if recapAppeared { self.recapHost.alpha = 1 }
+        } completion: { [weak self] in
+            guard let self, self.monthToken == token else { return }
+            self.monthAnimator = nil
+            self.recapHost.alpha = showRecap ? 1 : 0
+        }
     }
 
     private func rebuildCalendar(animated: Bool) {
@@ -260,6 +344,7 @@ final class HistoryViewController: UIViewController {
                 if results.count > self.shownCount {
                     let moreGap = spacer(Tokens.Space.s3)
                     let more = PillButton(style: .secondary, title: "Show more", wide: true)
+                    more.accessibilityIdentifier = "historyMore"
                     more.addAction(UIAction { [weak self, weak list, weak moreGap, weak more] _ in
                         guard let self, let list else { return }
                         let prev = self.shownCount
@@ -267,21 +352,15 @@ final class HistoryViewController: UIViewController {
                         let curUnit = TrackStore.shared.state.settings.unit
                         self.shownCount += Self.pageSize
                         let nextSlice = latest.dropFirst(prev).prefix(Self.pageSize)
-                        var added: [UIView] = []
-                        for session in nextSlice {
-                            let card = self.makeSessionCard(session, unit: curUnit)
-                            card.accessibilityIdentifier = "session.\(session.id)"
-                            if !Motion.isReduced { card.alpha = 0 }
-                            list.addArrangedSubview(card)
-                            added.append(card)
-                        }
-                        if latest.count <= self.shownCount {
-                            moreGap?.removeFromSuperview()
-                            more?.removeFromSuperview()
-                        }
-                        if !Motion.isReduced && !added.isEmpty {
-                            Motion.fade(Motion.fast) {
-                                for c in added { c.alpha = 1 }
+                        Motion.glideList(in: self.scrollView, views: { self.listHost.arrangedSubviews }) {
+                            for session in nextSlice {
+                                let card = self.makeSessionCard(session, unit: curUnit)
+                                card.accessibilityIdentifier = "session.\(session.id)"
+                                list.addArrangedSubview(card)
+                            }
+                            if latest.count <= self.shownCount {
+                                moreGap?.removeFromSuperview()
+                                more?.removeFromSuperview()
                             }
                         }
                     }, for: .touchUpInside)
@@ -387,20 +466,14 @@ final class HistoryViewController: UIViewController {
         let prevBtn = ControlButton(icon: Tokens.symbol("chevron.left", size: Tokens.IconSize.medium), flat: true)
         prevBtn.accessibilityLabel = "Previous month"
         prevBtn.addAction(UIAction { [weak self] _ in
-            guard let self else { return }
-            Haptics.tap()
-            self.displayedMonth = cal.date(byAdding: .month, value: -1, to: self.displayedMonth)!
-            self.renderAnimated()
+            self?.showMonth(-1)
         }, for: .touchUpInside)
 
         let nextBtn = ControlButton(icon: Tokens.symbol("chevron.right", size: Tokens.IconSize.medium), flat: true)
         nextBtn.accessibilityLabel = "Next month"
         nextBtn.isEnabled = displayedMonth < currentMonthStart
         nextBtn.addAction(UIAction { [weak self] _ in
-            guard let self else { return }
-            Haptics.tap()
-            self.displayedMonth = cal.date(byAdding: .month, value: 1, to: self.displayedMonth)!
-            self.renderAnimated()
+            self?.showMonth(1)
         }, for: .touchUpInside)
 
         let shareBtn = ControlButton(icon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small), flat: true)

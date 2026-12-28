@@ -145,13 +145,20 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         }
         contentFade?.stopAnimation(true)
         contentFade = nil
-        contentStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        trainingBuilt = false
-
-        switch selectedTab {
-        case 0: renderTraining()
-        case 1: renderData()
-        default: renderAbout()
+        let glideData = selectedTab == 1 && !fade && !contentStack.arrangedSubviews.isEmpty && view.window != nil
+        let build = {
+            self.contentStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+            self.trainingBuilt = false
+            switch self.selectedTab {
+            case 0: self.renderTraining()
+            case 1: self.renderData()
+            default: self.renderAbout()
+            }
+        }
+        if glideData {
+            Motion.glideList(in: scrollView, views: { self.contentStack.arrangedSubviews }, changes: build)
+        } else {
+            build()
         }
 
         if fade {
@@ -307,6 +314,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         contentStack.addArrangedSubview(spacer(Tokens.Space.s3))
 
         let impCard = CardGroupView()
+        impCard.accessibilityIdentifier = "settingsDataImport"
         let csvRow = ListRowButton(title: "Import history", trailingIcon: Tokens.rowArrow, minHeight: Tokens.Size.rowControl)
         csvRow.addAction(UIAction { [weak self] _ in
             self?.present(CsvImportSheetController(onExportBackup: { [weak self] in self?.exportBackup() }), animated: true)
@@ -324,10 +332,13 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         contentStack.addArrangedSubview(impCard)
 
         contentStack.addArrangedSubview(spacer(Tokens.Space.s6))
-        contentStack.addArrangedSubview(makeLabel("Backup", font: Tokens.Font.t14, color: Tokens.Color.muted))
+        let bakLabel = makeLabel("Backup", font: Tokens.Font.t14, color: Tokens.Color.muted)
+        bakLabel.accessibilityIdentifier = "settingsDataBackupTitle"
+        contentStack.addArrangedSubview(bakLabel)
         contentStack.addArrangedSubview(spacer(Tokens.Space.s3))
 
         let bakCard = CardGroupView()
+        bakCard.accessibilityIdentifier = "settingsDataBackup"
         let expRow = ListRowButton(title: "Export backup", trailingIcon: Tokens.symbol("arrow.down.to.line", size: Tokens.IconSize.small), minHeight: Tokens.Size.rowControl)
         expRow.addAction(UIAction { [weak self] _ in self?.exportBackup() }, for: .touchUpInside)
         bakCard.addRow(expRow)

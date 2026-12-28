@@ -2382,4 +2382,325 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertFalse(hasRank(noWeight), "A bench press without weight doesn't rank")
         XCTAssertTrue(hasRank(TutorialViewController.withRankedChest(noWeight)), "The last page must still show a rank")
     }
+
+    // MARK: - Heights glide, never jump
+    @MainActor
+    func testAddSplitPillsGlideTheHeight() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        let root = UIViewController()
+        let win = realWindow(root, width: 393)
+        defer { win.isHidden = true }
+        let sheet = AddSplitSheetController { _ in }
+        root.present(sheet, animated: false)
+        runLoop { sheet.view.window != nil && !sheet.isBeingPresented }
+        runLoop(seconds: 0.2)
+        let seg = try XCTUnwrap(subviews(SegControl.self, in: sheet.pinnedContainer).first)
+        func pick(_ i: Int) {
+            seg.setSelected(i, animated: false)
+            seg.onChange?(i)
+        }
+        let newHeight = sheet.surface.bounds.height
+        let parts = sheet.surface.subviews.count
+
+        pick(1)
+        XCTAssertGreaterThan(abs(sheet.surface.bounds.height - newHeight), 1, "New and Paste differ in height")
+        XCTAssertFalse((sheet.surface.layer.animationKeys() ?? []).isEmpty, "The card must glide to the new height")
+
+        // Back again before the first glide ends
+        runLoop(seconds: 0.06)
+        pick(0)
+        XCTAssertFalse((sheet.surface.layer.animationKeys() ?? []).isEmpty, "A quick second tap must glide too")
+        runLoop { sheet.surface.subviews.count == parts && sheet.scrollView.alpha == 1 }
+        XCTAssertEqual(sheet.surface.subviews.count, parts, "All leaving snapshots must be gone")
+        XCTAssertEqual(sheet.surface.bounds.height, newHeight, accuracy: 0.5)
+        XCTAssertEqual(sheet.scrollView.alpha, 1)
+        XCTAssertEqual(sheet.footContainer.alpha, 1)
+    }
+
+    @MainActor
+    func testAddSplitWordsNeverOverlap() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        let root = UIViewController()
+        let win = realWindow(root, width: 393)
+        defer { win.isHidden = true }
+        let sheet = AddSplitSheetController { _ in }
+        root.present(sheet, animated: false)
+        runLoop { sheet.view.window != nil && !sheet.isBeingPresented }
+        runLoop(seconds: 0.2)
+        let seg = try XCTUnwrap(subviews(SegControl.self, in: sheet.pinnedContainer).first)
+        let base = Set(sheet.surface.subviews.map(ObjectIdentifier.init))
+
+        for (target, label) in [(1, "New -> Paste"), (0, "Paste -> New")] {
+            seg.setSelected(target, animated: false)
+            seg.onChange?(target)
+            let leaving = sheet.surface.subviews.filter { !base.contains(ObjectIdentifier($0)) }
+            XCTAssertFalse(leaving.isEmpty, "\(label): expected outgoing snapshots while switching")
+
+            var peakOverlap: Float = 0
+            var sawOld = false
+            var sawNew = false
+            for _ in 0..<60 {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+                let oldAlpha = leaving
+                    .filter { $0.superview != nil }
+                    .map { ($0.layer.presentation() ?? $0.layer).opacity }
+                    .max() ?? 0
+                let newAlpha = max(
+                    (sheet.scrollView.layer.presentation() ?? sheet.scrollView.layer).opacity,
+                    (sheet.footContainer.layer.presentation() ?? sheet.footContainer.layer).opacity
+                )
+                if oldAlpha > 0.2 { sawOld = true }
+                if newAlpha > 0.2 { sawNew = true }
+                peakOverlap = max(peakOverlap, min(oldAlpha, newAlpha))
+            }
+            XCTAssertTrue(sawOld && sawNew, "\(label): must observe both old and new words during the switch")
+            XCTAssertLessThan(peakOverlap, 0.15, "\(label): old and new words overlapped (min visible opacity \(peakOverlap))")
+        }
+    }
+
+    @MainActor
+    func testSplitRowGlidesOpenAndShut() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        let split = Split(id: "sp_glide", name: "Push", exercises: [
+            Exercise(name: "Bench press", sets: [TrainingSet(), TrainingSet()]),
+            Exercise(name: "Overhead press", sets: [TrainingSet()]),
+        ])
+        var st = Training.initial
+        st.splits = [split]
+        TrackStore.shared.commit { _ in st }
+        let page = SplitViewController(splitId: split.id)
+        let win = realWindow(page, width: 393)
+        defer { win.isHidden = true }
+        runLoop(seconds: 0.2)
+        func card() throws -> UIView {
+            try XCTUnwrap(subviews(GradientSurfaceView.self, in: page.view).first { $0.accessibilityIdentifier == "splitEx.\(split.exercises[0].id)" })
+        }
+        func addBtn() throws -> PillButton {
+            try XCTUnwrap(subviews(PillButton.self, in: page.view).first { $0.title == "Add exercise" })
+        }
+        let shut = try card().bounds.height
+        for (opens, word) in [(true, "open"), (false, "shut")] {
+            let row = try card()
+            try XCTUnwrap(subviews(UIControl.self, in: row).first).sendActions(for: .touchUpInside)
+            let now = try card()
+            XCTAssertEqual(now.bounds.height > shut + 1, opens, "The row must be \(word)")
+            XCTAssertFalse((now.layer.animationKeys() ?? []).isEmpty, "The card must glide \(word)")
+            XCTAssertFalse((try addBtn().layer.animationKeys() ?? []).isEmpty, "Add exercise must glide \(word) with the card")
+            runLoop(seconds: 0.8)
+        }
+        let settled = try card()
+        XCTAssertEqual(settled.bounds.height, shut, accuracy: 0.5)
+        XCTAssertFalse(settled.subviews.contains { $0.accessibilityElementsHidden }, "The closing strip must be gone")
+
+        // Quick second tap while still gliding open
+        try XCTUnwrap(subviews(UIControl.self, in: settled).first).sendActions(for: .touchUpInside)
+        runLoop(seconds: 0.06)
+        let mid = try card()
+        try XCTUnwrap(subviews(UIControl.self, in: mid).first).sendActions(for: .touchUpInside)
+        let back = try card()
+        XCTAssertEqual(back.bounds.height, shut, accuracy: 0.5, "A quick second tap must shut the row")
+        XCTAssertFalse((back.layer.animationKeys() ?? []).isEmpty, "A quick second tap must glide shut too")
+        runLoop(seconds: 0.8)
+        let afterQuick = try card()
+        XCTAssertEqual(afterQuick.bounds.height, shut, accuracy: 0.5)
+        XCTAssertFalse(afterQuick.subviews.contains { $0.accessibilityElementsHidden }, "The closing strip must be gone after a quick second tap")
+    }
+
+    @MainActor
+    func testCalendarGlidesToAMonthWithOtherWeeks() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        let page = HistoryViewController()
+        let win = realWindow(page, width: 393)
+        defer { win.isHidden = true }
+        runLoop(seconds: 0.2)
+
+        func back() throws -> (button: ControlButton, card: UIView, host: UIView) {
+            let button = try XCTUnwrap(subviews(ControlButton.self, in: page.view).first { $0.accessibilityLabel == "Previous month" })
+            var card: UIView = button
+            while !(card is GradientSurfaceView) || card is ControlButton { card = try XCTUnwrap(card.superview) }
+            let host = try XCTUnwrap(card.superview)
+            return (button, card, host)
+        }
+        // Any twelve months in a row hold months with different numbers of weeks.
+        for _ in 0..<12 {
+            runLoop(seconds: 0.6)
+            let old = try back()
+            let height = old.card.bounds.height
+            old.button.sendActions(for: .touchUpInside)
+            let new = try back()
+            guard abs(new.card.bounds.height - height) > 1 else { continue }
+            XCTAssertFalse((new.card.layer.animationKeys() ?? []).isEmpty, "The calendar must glide to its new height")
+            XCTAssertTrue((new.host.layer.animationKeys() ?? []).isEmpty, "Days must change at once with no cross-fade on calendarHost")
+            return
+        }
+        XCTFail("No month with another number of weeks")
+    }
+
+    @MainActor
+    func testCalendarRecapGlidesListAndLeavesAtOnce() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        let cal = Calendar.current
+        let curStart = cal.date(from: cal.dateComponents([.year, .month], from: Date()))!
+        let prevDay = cal.date(byAdding: .day, value: -15, to: curStart)!
+        let prevMs = Int64(prevDay.timeIntervalSince1970 * 1000)
+        var st = Training.initial
+        st.sessions = [Session(
+            id: "s_cal_recap",
+            splitId: "sp_cal",
+            name: "Push",
+            exercises: [Exercise(name: "Bench press", sets: [TrainingSet(kg: 80, reps: 8, rir: 1, done: true)])],
+            startedAt: prevMs - 1_800_000,
+            finishedAt: prevMs
+        )]
+        TrackStore.shared.commit { _ in st }
+
+        let page = HistoryViewController()
+        let win = realWindow(page, width: 393)
+        defer { win.isHidden = true }
+        runLoop(seconds: 0.2)
+
+        func monthControls() throws -> (prev: ControlButton, next: ControlButton, calendarHost: UIView, recapHost: UIView, listHost: UIView) {
+            let prev = try XCTUnwrap(subviews(ControlButton.self, in: page.view).first { $0.accessibilityLabel == "Previous month" })
+            let next = try XCTUnwrap(subviews(ControlButton.self, in: page.view).first { $0.accessibilityLabel == "Next month" })
+            var card: UIView = prev
+            while !(card is GradientSurfaceView) || card is ControlButton { card = try XCTUnwrap(card.superview) }
+            let calendarHost = try XCTUnwrap(card.superview)
+            let contentStack = try XCTUnwrap(calendarHost.superview as? UIStackView)
+            return (prev, next, calendarHost, contentStack.arrangedSubviews[2], contentStack.arrangedSubviews[3])
+        }
+
+        let initial = try monthControls()
+        initial.prev.sendActions(for: .touchUpInside)
+        XCTAssertFalse(initial.recapHost.isHidden, "Previous month has a recap")
+        let downKeys = initial.listHost.layer.animationKeys() ?? []
+        XCTAssertFalse(downKeys.isEmpty, "The list must glide for the recap")
+        XCTAssertFalse(downKeys.contains("transition"), "The list must glide, not cross-fade")
+        XCTAssertTrue((initial.calendarHost.layer.animationKeys() ?? []).isEmpty, "Days must change at once with no cross-fade on calendarHost")
+        runLoop(seconds: 0.6)
+
+        try monthControls().next.sendActions(for: .touchUpInside)
+        XCTAssertTrue(initial.recapHost.isHidden, "Recap must leave at once when the month has none")
+        let upKeys = initial.listHost.layer.animationKeys() ?? []
+        XCTAssertFalse(upKeys.isEmpty, "The list must glide back up")
+        XCTAssertFalse(upKeys.contains("transition"), "The list must glide back up, not cross-fade")
+    }
+
+    @MainActor
+    func testImportOfferDismissGlidesHomeSplitsHead() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        let defaults = UserDefaults.standard
+        let oldFlag = defaults.object(forKey: "track.neon.hideImportOffer")
+        defaults.set(false, forKey: "track.neon.hideImportOffer")
+        defer {
+            if let oldFlag { defaults.set(oldFlag, forKey: "track.neon.hideImportOffer") }
+            else { defaults.removeObject(forKey: "track.neon.hideImportOffer") }
+        }
+        var st = Training.initial
+        st.splits = [Split(id: "sp_home", name: "Push", exercises: [Exercise(name: "Bench press", sets: [TrainingSet()])])]
+        TrackStore.shared.commit { _ in st }
+
+        let page = TodayViewController()
+        let win = realWindow(page, width: 393)
+        defer { win.isHidden = true }
+        runLoop(seconds: 0.2)
+        let hideBtn = try XCTUnwrap(subviews(UIControl.self, in: page.view).first { $0.accessibilityLabel == "Hide this" })
+        hideBtn.sendActions(for: .touchUpInside)
+        let splitsTitle = try XCTUnwrap(subviews(UILabel.self, in: page.view).first { $0.text == "Your splits" })
+        XCTAssertFalse((splitsTitle.layer.animationKeys() ?? []).isEmpty, "Your splits title must glide up when import offer closes")
+    }
+
+    @MainActor
+    func testHomeArrangeGlidesButtons() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        var st = Training.initial
+        st.splits = [
+            Split(id: "sp_arr1", name: "Push", exercises: [Exercise(name: "Bench press", sets: [TrainingSet()])]),
+            Split(id: "sp_arr2", name: "Pull", exercises: [Exercise(name: "Overhead press", sets: [TrainingSet()])]),
+        ]
+        TrackStore.shared.commit { _ in st }
+
+        let page = TodayViewController()
+        let win = realWindow(page, width: 393)
+        defer { win.isHidden = true }
+        runLoop(seconds: 0.2)
+
+        let arrangeBtn = try XCTUnwrap(subviews(ControlButton.self, in: page.view).first { $0.accessibilityLabel == "Arrange splits" })
+        arrangeBtn.sendActions(for: .touchUpInside)
+        XCTAssertFalse((arrangeBtn.layer.animationKeys() ?? []).isEmpty, "Arrange button must glide sideways into place")
+        runLoop(seconds: 0.6)
+
+        let doneBtn = try XCTUnwrap(subviews(ControlButton.self, in: page.view).first { $0.accessibilityLabel == "Done arranging splits" })
+        doneBtn.sendActions(for: .touchUpInside)
+        XCTAssertFalse((doneBtn.layer.animationKeys() ?? []).isEmpty, "Arrange button must glide back when done")
+        let plusBtn = try XCTUnwrap(subviews(ControlButton.self, in: page.view).first { $0.accessibilityLabel == "New split" })
+        XCTAssertFalse((plusBtn.layer.animationKeys() ?? []).isEmpty, "New split button must fade back in after arranging")
+    }
+
+    @MainActor
+    func testEditSessionAddSetGlidesHeight() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        let ex = Exercise(id: "ex_edit_glide", name: "Bench press", sets: [TrainingSet(kg: 80, reps: 8, rir: 1, done: true)])
+        let now = nowMs()
+        let session = Session(id: "s_edit_glide", splitId: "sp_e", name: "Push", exercises: [ex], startedAt: now - 1_800_000, finishedAt: now)
+        var st = Training.initial
+        st.sessions = [session]
+        TrackStore.shared.commit { _ in st }
+
+        let page = EditSessionSheetController(session: session)
+        let win = realWindow(page, width: 393)
+        defer { win.isHidden = true }
+        runLoop(seconds: 0.2)
+        func card() throws -> UIView {
+            try XCTUnwrap(subviews(GradientSurfaceView.self, in: page.view).first { $0.accessibilityIdentifier == "editEx.\(ex.id)" })
+        }
+        let oldH = try card().bounds.height
+        let addSetBtn = try XCTUnwrap(subviews(UIButton.self, in: page.view).first { $0.title(for: .normal) == " Add set" })
+        addSetBtn.sendActions(for: .touchUpInside)
+
+        let nowCard = try card()
+        XCTAssertGreaterThan(nowCard.bounds.height, oldH + 1, "Adding a set must grow the card")
+        XCTAssertFalse((nowCard.layer.animationKeys() ?? []).isEmpty, "The card must glide when adding a set")
+        let addExBtn = try XCTUnwrap(subviews(PillButton.self, in: page.view).first { $0.title == "Add exercise" })
+        XCTAssertFalse((addExBtn.layer.animationKeys() ?? []).isEmpty, "Add exercise must glide down with the card")
+    }
+
+    @MainActor
+    func testImportResultGlidesHeight() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        let csv = "Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,RPE\n2024-03-01 18:00:00,Push,45m,Bench Press (Barbell),1,100,8,9"
+        let found = try CsvImport.importCsv(text: csv, existing: .initial, unit: .kg, library: [])
+
+        let root = UIViewController()
+        let win = realWindow(root, width: 393)
+        defer { win.isHidden = true }
+        let sheet = CsvImportSheetController()
+        root.present(sheet, animated: false)
+        runLoop { sheet.view.window != nil && !sheet.isBeingPresented }
+        runLoop(seconds: 0.2)
+        let fileHeight = sheet.surface.bounds.height
+        let parts = sheet.surface.subviews.count
+
+        sheet.showPreview(fileName: "strong.csv", rawText: csv, found: found)
+        XCTAssertGreaterThan(abs(sheet.surface.bounds.height - fileHeight), 1, "File and preview steps differ in height")
+        XCTAssertFalse((sheet.surface.layer.animationKeys() ?? []).isEmpty, "Preview must glide to its new height")
+        runLoop { sheet.surface.subviews.count == parts && sheet.scrollView.alpha == 1 }
+        let previewHeight = sheet.surface.bounds.height
+
+        let importBtn = try XCTUnwrap(sheet.previewImportBtn)
+        importBtn.sendActions(for: .touchUpInside)
+        XCTAssertGreaterThan(abs(sheet.surface.bounds.height - previewHeight), 1, "Preview and result steps differ in height")
+        XCTAssertFalse((sheet.surface.layer.animationKeys() ?? []).isEmpty, "Import result must glide from preview to done")
+        runLoop { sheet.surface.subviews.count == parts && sheet.scrollView.alpha == 1 }
+        XCTAssertEqual(sheet.surface.subviews.count, parts, "All leaving snapshots must be gone")
+        XCTAssertEqual(sheet.scrollView.alpha, 1)
+    }
 }

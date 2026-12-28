@@ -100,7 +100,9 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
         observerId = TrackStore.shared.observe([.splits, .sessions, .active, .settings]) { [weak self] _ in
             guard let self else { return }
             if self.view.window == nil { self.isDirty = true; return }
-            self.render()
+            Motion.glideList(in: self.scrollView, views: { self.stack.arrangedSubviews }) {
+                self.render()
+            }
         }
         render()
     }
@@ -165,9 +167,11 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
         if editing {
             nameProblem = nil
             let line = makeLabel("Split name", font: Tokens.Font.t14, color: Tokens.Color.muted)
+            line.accessibilityIdentifier = "splitNameLine"
             stack.addArrangedSubview(line)
             stack.addArrangedSubview(spacer(Tokens.Space.s2))
             let field = SunkField(placeholder: "Split name")
+            field.accessibilityIdentifier = "splitNameField"
             field.text = split.name
             field.addAction(UIAction { [weak self, weak field, weak line] _ in
                 guard let self, field?.markedTextRange == nil, let text = field?.text else { return }
@@ -433,6 +437,7 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
                 }
                 self?.present(picker, animated: true)
             }, for: .touchUpInside)
+            addBtn.accessibilityIdentifier = "splitAdd"
             stack.addArrangedSubview(addBtn)
         }
 
@@ -440,10 +445,12 @@ final class SplitViewController: UIViewController, UIScrollViewDelegate {
             stack.addArrangedSubview(spacer(Tokens.Space.s6))
             let delBtn = PillButton(style: .discard, title: "Delete split")
             delBtn.addAction(UIAction { [weak self] _ in self?.confirmDeleteSplit(split) }, for: .touchUpInside)
+            delBtn.accessibilityIdentifier = "splitDelete"
             stack.addArrangedSubview(delBtn)
         } else if let last = lastSession {
             stack.addArrangedSubview(spacer(Tokens.Space.s6))
             let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
+            card.accessibilityIdentifier = "splitLast"
             let left = UIStackView(arrangedSubviews: [
                 makeLabel("Last time", font: Tokens.Font.t14, color: Tokens.Color.muted),
                 makeLabel(Format.longDay(last.finishedAt!), font: Tokens.Font.t16),

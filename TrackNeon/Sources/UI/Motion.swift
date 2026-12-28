@@ -1,6 +1,20 @@
 import CoreHaptics
 import UIKit
 
+/// Stops a delayed `late` fade together with the main animator when interrupted.
+@MainActor
+private final class PairedAnimator: UIViewPropertyAnimator {
+    var lateAnim: UIViewPropertyAnimator?
+
+    override func stopAnimation(_ withoutFinishing: Bool) {
+        if let lateAnim, lateAnim.state != .inactive {
+            lateAnim.stopAnimation(withoutFinishing)
+        }
+        lateAnim = nil
+        super.stopAnimation(withoutFinishing)
+    }
+}
+
 @MainActor
 enum Motion {
     static let speeds: [(name: String, scale: Double)] = [
@@ -67,11 +81,25 @@ enum Motion {
             completion?()
             return UIViewPropertyAnimator(duration: 0, curve: .linear)
         }
-        let anim = UIViewPropertyAnimator(duration: duration, timingParameters: timing)
+        let anim = PairedAnimator(duration: duration, timingParameters: timing)
         anim.addAnimations(animations)
-        if let late { anim.addAnimations(late, delayFactor: lateFrom) }
-        if let completion {
-            anim.addCompletion { _ in completion() }
+        if let late {
+            let delay = max(0, min(1, TimeInterval(lateFrom))) * duration
+            let tail = max(0, duration - delay)
+            if delay <= 0 {
+                anim.addAnimations(late)
+            } else {
+                // UIViewPropertyAnimator.addAnimations(_:delayFactor:) maps through our front-loaded
+                // cubic curve and fires early; a separate fade animator uses true wall-clock delay.
+                let lateAnim = UIViewPropertyAnimator(duration: max(0.01, tail), timingParameters: fadeTiming)
+                lateAnim.addAnimations(late)
+                lateAnim.startAnimation(afterDelay: delay)
+                anim.lateAnim = lateAnim
+            }
+        }
+        anim.addCompletion { _ in
+            anim.lateAnim = nil
+            completion?()
         }
         anim.startAnimation()
         return anim
@@ -177,7 +205,8 @@ enum Motion {
     }
 
     /// GPU FLIP list glider: snapshots keyed views (`accessibilityIdentifier`) before `changes`,
-    /// runs one layout pass, then animates moved views via `transform` and fades new views in.
+    /// runs one layout pass, then animates moved views via `transform`, glides resized cards'
+    /// height with GPU clipping, and fades new views in.
     static func glideList(in container: UIView, views: () -> [UIView], excluding: Set<String> = [], changes: () -> Void) {
         if isReduced {
             changes()
@@ -196,25 +225,57 @@ enum Motion {
             for r in roots { walk(r) }
             return out
         }
-        var before: [String: CGRect] = [:]
+        var before: [String: (view: UIView, place: CGRect)] = [:]
         for v in keyedViews(from: views()) {
             if let key = v.accessibilityIdentifier, !key.isEmpty {
-                before[key] = v.convert(v.bounds, to: container)
+                // Read exact visual frame on screen so a quick second tap continues from there.
+                let place: CGRect
+                if let shown = v.layer.presentation(), let parent = v.superview {
+                    place = parent.convert(shown.frame, to: container)
+                } else {
+                    place = v.convert(v.bounds, to: container)
+                }
+                before[key] = (v, place)
             }
         }
         changes()
         container.layoutIfNeeded()
 
         var moves: [(view: UIView, dx: CGFloat, dy: CGFloat)] = []
+        var resized: [(view: UIView, from: CGFloat, bounds: CGRect, center: CGPoint)] = []
+        var lost: [UIView] = []
         var added: [UIView] = []
         var maxDist: CGFloat = 0
 
         for v in keyedViews(from: views()) {
             guard let key = v.accessibilityIdentifier, !key.isEmpty, !excluding.contains(key) else { continue }
             let after = v.convert(v.bounds, to: container)
-            if let old = before[key] {
+            if let (oldView, old) = before[key] {
                 let dx = old.minX - after.minX
                 let dy = old.minY - after.minY
+                let shrink = old.height - after.height
+                if v.clipsToBounds, abs(shrink) >= 1 {
+                    resized.append((v, old.height, v.bounds, v.center))
+                    maxDist = max(maxDist, abs(shrink))
+                    if shrink > 0, oldView !== v {
+                        // Reuse the outgoing view inside a GPU-clipped strip of only the rows that leave
+                        // (zero snapshotView overhead, zero CALayer.mask off-screen pass).
+                        let strip = UIView(frame: CGRect(x: 0, y: after.height, width: old.width, height: shrink))
+                        strip.clipsToBounds = true
+                        strip.isUserInteractionEnabled = false
+                        strip.accessibilityElementsHidden = true
+                        oldView.layer.removeAllAnimations()
+                        oldView.accessibilityIdentifier = nil
+                        oldView.translatesAutoresizingMaskIntoConstraints = true
+                        oldView.transform = .identity
+                        oldView.frame = CGRect(x: 0, y: -after.height, width: old.width, height: oldView.bounds.height)
+                        oldView.isUserInteractionEnabled = false
+                        oldView.accessibilityElementsHidden = true
+                        strip.addSubview(oldView)
+                        v.addSubview(strip)
+                        lost.append(strip)
+                    }
+                }
                 if abs(dx) >= 1 || abs(dy) >= 1 {
                     moves.append((v, dx, dy))
                     maxDist = max(maxDist, abs(dx), abs(dy))
@@ -224,13 +285,29 @@ enum Motion {
             }
         }
 
-        if !moves.isEmpty {
+        if !moves.isEmpty || !resized.isEmpty {
             let dur = paced(maxDist)
+            for view in moves.map(\.view) + resized.map(\.view) { view.layer.removeAllAnimations() }
+            for r in resized {
+                r.view.bounds.size.height = r.from
+                r.view.center.y -= (r.bounds.height - r.from) / 2 // top edge stays pinned while height glides
+            }
             for m in moves {
                 m.view.transform = CGAffineTransform(translationX: m.dx, y: m.dy)
             }
             animate(dur) {
+                for r in resized {
+                    r.view.bounds = r.bounds
+                    r.view.center = r.center
+                }
                 for m in moves { m.view.transform = .identity }
+            }
+        }
+        if !lost.isEmpty {
+            fade(fast) {
+                for v in lost { v.alpha = 0 }
+            } completion: {
+                for v in lost { v.removeFromSuperview() }
             }
         }
         if !added.isEmpty {

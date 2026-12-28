@@ -43,8 +43,10 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate {
         pinnedContainer.addArrangedSubview(spacer(0))
         pinnedContainer.addArrangedSubview(tabSeg)
         tabSeg.onChange = { [weak self] _ in
-            self?.view.endEditing(true)
-            self?.syncTab()
+            self?.changeContents {
+                self?.view.endEditing(true)
+                self?.syncTab()
+            }
         }
 
         buildNewTab()
@@ -125,7 +127,14 @@ final class AddSplitSheetController: TrackSheetController, UITextViewDelegate {
     }
 
     @objc private func nameEditingBegan() { setTemplatesHidden(true) }
-    @objc private func nameEditingEnded() { setTemplatesHidden(false) }
+    @objc private func nameEditingEnded() {
+        if activeTab == .new {
+            setTemplatesHidden(false)
+        } else {
+            templatesSection.isHidden = false
+            templatesSection.alpha = 1
+        }
+    }
 
     private func setTemplatesHidden(_ hidden: Bool) {
         guard templatesSection.isHidden != hidden else { return }

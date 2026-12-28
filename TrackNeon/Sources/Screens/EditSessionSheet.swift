@@ -327,6 +327,7 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
 
             self.stack.addArrangedSubview(spacer(Tokens.Space.s3))
             let addExBtn = PillButton(style: .secondary, title: "Add exercise", icon: Tokens.symbol("plus", size: Tokens.IconSize.medium), wide: true)
+            addExBtn.accessibilityIdentifier = "editAdd"
             addExBtn.addAction(UIAction { [weak self] _ in
                 self?.present(PickerSheetController { name in self?.addExercise(name) }, animated: true)
             }, for: .touchUpInside)
@@ -334,13 +335,7 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
         }
 
         if animated && !Motion.isReduced {
-            UIView.performWithoutAnimation {
-                rebuild()
-                self.stack.layoutIfNeeded()
-            }
-            Motion.animate(Motion.standard) {
-                self.scrollView.layoutIfNeeded()
-            }
+            Motion.glideList(in: scrollView, views: { self.stack.arrangedSubviews }, changes: rebuild)
         } else {
             rebuild()
         }

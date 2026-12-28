@@ -307,7 +307,10 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
             textView.text = ""
             textView.textColor = Tokens.Color.text
         }
-        noteDoneBtn?.isHidden = false
+        Motion.animate(Motion.fast) {
+            self.noteDoneBtn?.isHidden = false
+            self.scrollView.layoutIfNeeded()
+        }
         repeatBtn.isHidden = true
         fadeOverlay.isHidden = true
         NotificationCenter.default.post(name: .trackTypingChanged, object: nil, userInfo: ["typing": true])
@@ -321,7 +324,10 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
     }
 
     func textViewDidEndEditing(_ textView: UITextView) {
-        noteDoneBtn?.isHidden = true
+        Motion.animate(Motion.fast) {
+            self.noteDoneBtn?.isHidden = true
+            self.scrollView.layoutIfNeeded()
+        }
         repeatBtn.isHidden = false
         fadeOverlay.isHidden = false
         NotificationCenter.default.post(name: .trackTypingChanged, object: nil, userInfo: ["typing": false])

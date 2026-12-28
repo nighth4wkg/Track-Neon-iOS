@@ -8,6 +8,7 @@ final class RankViewController: UIViewController {
     private var cachedRanksKey: (rev: Int, bw: Double, choices: [String: String])?
     private var cachedRanks: [MuscleRank] = []
     private var bodySide = BodyView.Side.front
+    private var showsRanks = false
 
     private func ranksFor(sessions: [Session], bw: Double, choices: [String: String]) -> [MuscleRank] {
         let rev = TrackStore.shared.currentSessionsRevision
@@ -49,7 +50,10 @@ final class RankViewController: UIViewController {
         observerId = TrackStore.shared.observe([.sessions, .settings]) { [weak self] _ in
             guard let self else { return }
             if self.view.window == nil { self.isDirty = true; return }
-            self.render()
+            // The first bodyweight (or removing it) turns the whole page into/out of ranks.
+            let turns = self.showsRanks != (TrackStore.shared.state.settings.bodyweight != nil)
+            if turns { self.view.endEditing(true) }
+            Motion.crossFade(self.stack, animated: turns) { self.render() }
         }
         render()
     }
@@ -178,6 +182,7 @@ final class RankViewController: UIViewController {
         let data = TrackStore.shared.state
         let unit = data.settings.unit
         let bw = data.settings.bodyweight
+        showsRanks = bw != nil
         let choices = data.settings.lifts ?? [:]
         let ranks = bw.map { ranksFor(sessions: data.sessions, bw: $0, choices: choices) } ?? []
         let ranked = ranks.filter { $0.best != nil }
