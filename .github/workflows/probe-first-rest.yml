@@ -1,0 +1,33 @@
+name: First rest probe
+
+on:
+  push:
+    branches: [ probe-first-rest ]
+
+permissions:
+  contents: read
+
+# Publishes nothing: looks for what makes the older Macs' simulator hang on the first rest.
+jobs:
+  probe:
+    name: Mac ${{ matrix.start }}
+    runs-on: macos-15-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        start: [ 0, 1, 2, 3 ]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-mac
+      - name: Tick the first set again and again
+        timeout-minutes: 75
+        run: |
+          ARGS=(-only-testing:TrackNeonUITests/TourAndMotionTests/testFirstRestProbe -project TrackNeon.xcodeproj -scheme TrackNeon
+            -destination "platform=iOS Simulator,id=$SIM" -destination-timeout 300 CODE_SIGNING_ALLOWED=NO)
+          xcodebuild build-for-testing "${ARGS[@]}" COMPILER_INDEX_STORE_ENABLE=NO > /tmp/build.log 2>&1 || { grep -E "error:" /tmp/build.log; tail -30 /tmp/build.log; exit 1; }
+          bash scripts/probe-first-rest.sh ${{ matrix.start }} "${ARGS[@]}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe-${{ matrix.start }}
+          path: /tmp/track-neon-shots

@@ -81,6 +81,24 @@ final class TourAndMotionTests: XCTestCase {
         return app
     }
 
+    /// Probe only: the first set ticked on a wiped iPhone, with the question, the card, both or neither.
+    func testFirstRestProbe() throws {
+        continueAfterFailure = false
+        let mode = try String(contentsOf: shotDir.appendingPathComponent("mode"), encoding: .utf8)
+        var off: [String] = []
+        if mode == "card" || mode == "none" { off.append("-probe-no-ask") }
+        if mode == "ask" || mode == "none" { off.append("-probe-no-card") }
+        let app = launchDemo(extraArgs: off)
+        tap(app.buttons["Start workout"].firstMatch)
+        tap(app.buttons["Mark set 1 done"].firstMatch)
+        let ticked = Date()
+        try "ticked".write(to: shotDir.appendingPathComponent("ticked"), atomically: true, encoding: .utf8)
+        tap(app.buttons["Finish"].firstMatch)
+        XCTAssertTrue(app.buttons["Keep going"].waitForExistence(timeout: patience))
+        try String(format: "%.1f", Date().timeIntervalSince(ticked))
+            .write(to: shotDir.appendingPathComponent("done"), atomically: true, encoding: .utf8)
+    }
+
     func testDemoTourScreenshots() throws {
         let app = launchDemo()
 

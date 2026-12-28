@@ -32,6 +32,7 @@ enum RestAlert {
     private static var generation = 0
 
     static func schedule(untilMs: Int64) {
+        if ProcessInfo.processInfo.arguments.contains("-probe-no-ask") { return }
         if TrackStore.shared.isDemoMode { return }
         generation += 1
         let gen = generation
