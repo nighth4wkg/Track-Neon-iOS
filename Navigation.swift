@@ -241,6 +241,7 @@ private struct CardStage {
         shade.frame = full
         shade.backgroundColor = Tokens.Color.scrim
         shell.clipsToBounds = true
+        shell.autoresizesSubviews = false // or the page grows with the card and hangs half a screen off
         shell.layer.cornerCurve = .continuous
         container.addSubview(shade)
         container.addSubview(shell)

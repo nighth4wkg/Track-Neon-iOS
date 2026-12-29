@@ -157,10 +157,14 @@ final class PhoneTest: NSObject {
         _ = try await reach("Continue workout")
 
         guard !Motion.isReduced else { return } // the page then slides away, and nothing shrinks
-        try await tap("Continue workout")
+        press(try await reach("Continue workout"))
         guard let nav = delegate.window?.rootViewController as? TrackNavigationController, let page = nav.topViewController as? WorkoutViewController else {
             throw Failure(why: "The workout did not open again")
         }
+        for _ in 0..<60 where !(page.view.superview is GradientSurfaceView) { await pause(1.0 / 60) }
+        try expect(page.view.superview is GradientSurfaceView && page.view.bounds.size == nav.view.bounds.size, "The workout was stretched while its card grew")
+        _ = try await reach("Finish")
+        await pause(0.7)
         let full = page.view.frame
         // Held still on the way, so a film shows every stage; then nearly back, and let go.
         nav.dragBack(.began, x: 0, speed: 0)
