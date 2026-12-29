@@ -134,9 +134,17 @@ struct CardLift {
     let frame: CGRect // in the window
 
     init?(_ card: UIView?) {
-        guard let card, let window = card.window, let frame = Morph.place(of: card, in: window),
-              let words = card.snapshotView(afterScreenUpdates: false) else { return nil }
-        self.words = words
+        guard let card, let window = card.window, let frame = Morph.place(of: card, in: window) else { return nil }
+        // Only what is on the card: its own background would show as a second card inside the growing one.
+        // Drawn from the layers, because on the way back Home has not been on screen yet.
+        words = UIImageView(image: UIGraphicsImageRenderer(bounds: card.bounds).image { draw in
+            for part in card.subviews where !part.isHidden {
+                draw.cgContext.saveGState()
+                draw.cgContext.translateBy(x: part.frame.minX, y: part.frame.minY)
+                part.layer.render(in: draw.cgContext)
+                draw.cgContext.restoreGState()
+            }
+        })
         self.frame = frame
     }
 }

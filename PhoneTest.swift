@@ -166,7 +166,7 @@ final class PhoneTest: NSObject {
         await pause(0.7)
         try expect(nav.topViewController === page && page.view.window != nil && page.view.frame == full, "A short swipe did not put the workout back")
         _ = try await reach("Finish")
-        try await glide("Swipe back into the card", { (page.view.superview as? GradientSurfaceView)?.layer.presentation()?.frame.height }) {
+        try await glide("Swipe back into the card", { page.view.superview?.subviews.compactMap { $0 as? GradientSurfaceView }.last?.layer.presentation()?.frame.height }) {
             await self.swipeBack(nav, to: 0.5)
         }
         _ = try await reach("Continue workout")

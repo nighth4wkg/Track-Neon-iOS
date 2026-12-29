@@ -212,43 +212,75 @@ private final class SlideTransitionAnimator: NSObject, UIViewControllerAnimatedT
     }
 }
 
-/// The shell a workout page moves in between full screen and Home's card, and the shade behind it.
+/// The one card a workout page and Home's card turn into each other in, and the shade behind it.
 @MainActor
 private struct CardStage {
     let page: UIView
+    let sheet: UIView // what rides in the card: the page, or a picture of it on the way back
     let full: CGRect
+    let small: CGRect? // nil when Home's card is out of sight: the page then slides
+    let top: CGFloat // the strip behind the clock, which a card has no use for
+    let words: UIView?
+    let card: UIView? // hidden meanwhile, so there is only ever one
     let shade = UIView()
     // Single GPU-clipped card shell: zero UIView.mask off-screen render pass.
     let shell = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
 
-    init(page: UIView, full: CGRect, in container: UIView) {
+    init(page: UIView, full: CGRect, opening: Bool, lift: CardLift?, card: UIView?, in container: UIView) {
+        // A moved page gets another safe area and lays its header out again, so on the way back a picture moves.
+        let picture = opening ? nil : page.snapshotView(afterScreenUpdates: false)
         self.page = page
         self.full = full
+        sheet = picture ?? page
+        small = lift.map { container.convert($0.frame, from: nil) }
+        top = container.safeAreaInsets.top
+        words = lift?.words
+        self.card = lift == nil ? nil : card
+        self.card?.alpha = 0
+        if picture != nil { page.alpha = 0 }
         shade.frame = full
         shade.backgroundColor = Tokens.Color.scrim
         shell.clipsToBounds = true
         shell.layer.cornerCurve = .continuous
         container.addSubview(shade)
         container.addSubview(shell)
-        shell.addSubview(page)
+        shell.addSubview(sheet)
+        if let words { shell.addSubview(words) }
     }
 
-    /// Full screen, or the size of the card at `small`.
-    func show(small: CGRect?) {
-        let box = small ?? full
-        shell.transform = .identity // a swipe moved it
+    /// 0 is the full page, 1 is Home's card.
+    func show(_ share: CGFloat) {
+        func between(_ from: CGFloat, _ to: CGFloat) -> CGFloat { from + (to - from) * share }
+        let box = small.map {
+            CGRect(x: between(full.minX, $0.minX), y: between(full.minY, $0.minY),
+                   width: between(full.width, $0.width), height: between(full.height, $0.height))
+        } ?? full.offsetBy(dx: full.width * share, dy: 0)
+        let size = box.width / max(1, full.width)
+        let cut = small == nil ? 0 : top * share
         shell.frame = box
-        shell.layer.cornerRadius = small == nil ? 0 : Tokens.Radius.card
-        page.frame = CGRect(x: full.minX - box.minX, y: full.minY - box.minY, width: full.width, height: full.height)
-        shade.alpha = small == nil ? Tokens.Size.backShade : 0
+        shell.layer.cornerRadius = small == nil ? 0 : Tokens.Radius.card * min(1, share / Tokens.Drag.backFraction)
+        sheet.transform = CGAffineTransform(scaleX: size, y: size)
+        sheet.center = CGPoint(x: box.width / 2, y: (full.height / 2 - cut) * size)
+        shade.alpha = Tokens.Size.backShade * (1 - share)
     }
 
-    func close(into small: CGRect, completion: @escaping () -> Void) {
-        Motion.fade(Motion.standard) { page.alpha = 0 }
-        Motion.animate(Motion.travel, lateFrom: 0.35) {
-            show(small: small)
+    /// The page is gone before the card's words come, so they never overlap.
+    func mix(_ share: CGFloat) {
+        guard let words else { return }
+        func passed(_ part: ClosedRange<CGFloat>) -> CGFloat {
+            min(1, max(0, (share - part.lowerBound) / (part.upperBound - part.lowerBound)))
+        }
+        sheet.alpha = 1 - passed(Tokens.Drag.pageLeaves)
+        words.alpha = passed(Tokens.Drag.cardComes)
+    }
+
+    func close(completion: @escaping () -> Void) {
+        let wait = 0.25 * sheet.alpha // none when a swipe has already faded the page
+        Motion.fade(Motion.fast / 2) { sheet.alpha = 0 }
+        Motion.animate(Motion.travel, lateFrom: wait) {
+            show(1)
         } late: {
-            shell.alpha = 0 // the real card is right under it
+            words?.alpha = 1
         } completion: {
             remove()
             completion()
@@ -256,20 +288,22 @@ private struct CardStage {
     }
 
     func putBack(in container: UIView) {
-        container.addSubview(page)
+        page.transform = .identity
         page.frame = full
+        container.addSubview(page)
         remove()
     }
 
     func remove() {
         if page.superview === shell { page.removeFromSuperview() }
         page.alpha = 1
+        card?.alpha = 1
         shade.removeFromSuperview()
         shell.removeFromSuperview()
     }
 }
 
-/// A swipe back from a running workout: the page follows the finger, then shrinks into Home's card or grows back.
+/// A swipe back from a running workout: the finger turns the page into Home's card, and back again.
 private final class CardSwipe: NSObject, UIViewControllerInteractiveTransitioning {
     private let tabs: RootTabController
     private let onEnd: () -> Void
@@ -293,9 +327,8 @@ private final class CardSwipe: NSObject, UIViewControllerInteractiveTransitionin
         home.view.frame = full
         ctx.containerView.insertSubview(home.view, at: 0)
         home.view.layoutIfNeeded()
-        let stage = CardStage(page: page, full: full, in: ctx.containerView)
-        stage.show(small: nil)
-        stage.shell.layoutIfNeeded()
+        let card = tabs.workoutCard
+        let stage = CardStage(page: page, full: full, opening: false, lift: CardLift(card), card: card, in: ctx.containerView)
         self.ctx = ctx
         self.stage = stage
         move(to: x)
@@ -306,10 +339,8 @@ private final class CardSwipe: NSObject, UIViewControllerInteractiveTransitionin
         self.x = x
         guard let stage, closing == nil else { return }
         let share = min(1, x / max(1, stage.full.width))
-        let size = 1 - Tokens.Size.swipeShrink * share
-        stage.shell.transform = CGAffineTransform(translationX: x, y: 0).scaledBy(x: size, y: size)
-        stage.shell.layer.cornerRadius = Tokens.Radius.card * min(1, share / Tokens.Drag.backFraction)
-        stage.shade.alpha = Tokens.Size.backShade * (1 - share)
+        stage.show(share)
+        stage.mix(share)
         ctx?.updateInteractiveTransition(share)
     }
 
@@ -323,7 +354,8 @@ private final class CardSwipe: NSObject, UIViewControllerInteractiveTransitionin
         guard closing else {
             ctx.cancelInteractiveTransition()
             Motion.animate(Motion.fast) {
-                stage.show(small: nil)
+                stage.show(0)
+                stage.mix(0)
             } completion: {
                 stage.putBack(in: ctx.containerView)
                 self.tabs.view.removeFromSuperview()
@@ -332,12 +364,11 @@ private final class CardSwipe: NSObject, UIViewControllerInteractiveTransitionin
             return
         }
         ctx.finishInteractiveTransition()
-        if let small = Morph.place(of: tabs.workoutCard, in: ctx.containerView) {
-            stage.close(into: small) { self.end(true) }
-        } else { // the card is scrolled out of sight
+        if stage.small != nil {
+            stage.close { self.end(true) }
+        } else {
             Motion.animate(Motion.fast) {
-                stage.shell.transform = CGAffineTransform(translationX: stage.full.width, y: 0)
-                stage.shade.alpha = 0
+                stage.show(1)
             } completion: {
                 stage.remove()
                 self.end(true)
@@ -357,6 +388,7 @@ private final class CardSwipe: NSObject, UIViewControllerInteractiveTransitionin
 private final class CardTransitionAnimator: NSObject, UIViewControllerAnimatedTransitioning {
     private let tabs: RootTabController
     private let lift: CardLift? // nil on the way back
+    private var opening: Bool { lift != nil }
 
     init(tabs: RootTabController, lift: CardLift?) {
         self.tabs = tabs
@@ -370,7 +402,7 @@ private final class CardTransitionAnimator: NSObject, UIViewControllerAnimatedTr
     func animateTransition(using ctx: UIViewControllerContextTransitioning) {
         guard let fromVC = ctx.viewController(forKey: .from),
               let toVC = ctx.viewController(forKey: .to),
-              let page = lift == nil ? fromVC.view : toVC.view else {
+              let page = opening ? toVC.view : fromVC.view else {
             ctx.completeTransition(false)
             return
         }
@@ -378,35 +410,32 @@ private final class CardTransitionAnimator: NSObject, UIViewControllerAnimatedTr
         let full = ctx.finalFrame(for: toVC)
         toVC.view.frame = full
         // On screen before its first layout, which reads the safe area and scrolls to the current set.
-        container.insertSubview(toVC.view, at: lift == nil ? 0 : container.subviews.count)
+        container.insertSubview(toVC.view, at: opening ? container.subviews.count : 0)
         OpenClock.mark("layout starts")
         toVC.view.layoutIfNeeded()
         OpenClock.mark("layout done")
 
         let card = tabs.workoutCard
-        guard let small = lift.map({ container.convert($0.frame, from: nil) }) ?? Morph.place(of: card, in: container) else {
+        guard let lift = lift ?? CardLift(card) else {
             SlideTransitionAnimator(isPush: false).animateTransition(using: ctx)
             return
         }
 
-        let stage = CardStage(page: page, full: full, in: container)
-        stage.show(small: lift == nil ? nil : small)
-        stage.shell.layoutIfNeeded()
-        guard let words = lift?.words else {
-            stage.close(into: small) { ctx.completeTransition(!ctx.transitionWasCancelled) }
+        let stage = CardStage(page: page, full: full, opening: opening, lift: lift, card: card, in: container)
+        stage.show(opening ? 1 : 0)
+        stage.mix(opening ? 1 : 0)
+        guard opening else {
+            stage.close { ctx.completeTransition(!ctx.transitionWasCancelled) }
             return
         }
-        stage.shell.addSubview(words)
-        page.alpha = 0
-        card?.alpha = 0
-        Motion.fade(Motion.fast / 2) { words.alpha = 0 }
+        // No layout between here and the end place: the page keeps the safe area it was just laid out with.
+        Motion.fade(Motion.fast / 2) { stage.words?.alpha = 0 }
         Motion.animate(Motion.travel, lateFrom: 0.25) {
-            stage.show(small: nil)
+            stage.show(0)
         } late: {
             page.alpha = 1
         } completion: {
             stage.putBack(in: container)
-            card?.alpha = 1
             ctx.completeTransition(!ctx.transitionWasCancelled)
         }
     }
