@@ -1923,8 +1923,11 @@ final class PropertyAndInvariantTests: XCTestCase {
         wait()
         let lift = try XCTUnwrap(CardLift(tabs.workoutCard), "Home's card is in sight")
         nav.push(WorkoutViewController(), from: lift)
-        wait()
         let page = try XCTUnwrap(nav.topViewController as? WorkoutViewController)
+        runLoop { page.view.superview is GradientSurfaceView }
+        XCTAssertTrue(page.view.superview is GradientSurfaceView, "The page grows inside the card")
+        XCTAssertEqual(page.view.bounds.size, win.bounds.size, "The card must not stretch the page")
+        wait()
         XCTAssertEqual(try places(), slid, "The page lands where a plain slide puts it")
         XCTAssertNil(page.view.mask)
         XCTAssertEqual(page.view.alpha, 1)
