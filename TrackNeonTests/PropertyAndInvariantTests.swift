@@ -1984,6 +1984,23 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertTrue(nav.topViewController === tabs)
         XCTAssertNil(swiped.view.window)
         XCTAssertEqual(tabs.workoutCard?.alpha, 1)
+
+        // A quick flick: the finger is up before iOS starts the way back.
+        nav.push(WorkoutViewController(), from: CardLift(tabs.workoutCard))
+        wait()
+        let flicked = try XCTUnwrap(nav.topViewController as? WorkoutViewController)
+        nav.dragBack(.began, x: 0, speed: 1500)
+        nav.dragBack(.changed, x: 25, speed: 1500)
+        nav.dragBack(.ended, x: 25, speed: 1500)
+        var heights: [CGFloat] = []
+        runLoop {
+            if let box = flicked.view.superview?.subviews.compactMap({ $0 as? GradientSurfaceView }).last?.layer.presentation()?.frame { heights.append(box.height) }
+            return flicked.view.window == nil
+        }
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(heights.min()), small.height - 1, "The card shrinks from the page, it never grows out of nothing")
+        wait()
+        XCTAssertTrue(nav.topViewController === tabs)
+        XCTAssertEqual(tabs.workoutCard?.alpha, 1)
     }
 
     func testLockScreenCardOffersTheRightNextStep() {
