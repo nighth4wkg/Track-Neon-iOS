@@ -1943,6 +1943,44 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertTrue(nav.topViewController === tabs)
         XCTAssertNil(page.view.window)
         XCTAssertEqual(tabs.workoutCard?.alpha, 1)
+
+        // By finger: the page turns into the card in step with it, and there is never a second card.
+        nav.push(WorkoutViewController(), from: CardLift(tabs.workoutCard))
+        wait()
+        let swiped = try XCTUnwrap(nav.topViewController as? WorkoutViewController)
+        let settled = try places()
+        let home = try XCTUnwrap(tabs.workoutCard)
+        let small = home.convert(home.bounds, to: nil)
+        func shell() -> GradientSurfaceView? { swiped.view.superview?.subviews.compactMap { $0 as? GradientSurfaceView }.last }
+        func drag(to share: CGFloat) throws {
+            nav.dragBack(.changed, x: win.bounds.width * share, speed: 0)
+            let box = try XCTUnwrap(shell(), "The page moves inside the card").frame
+            XCTAssertEqual(box.minX, small.minX * share, accuracy: 0.5, "It must not float along with the finger")
+            XCTAssertEqual(box.minY, small.minY * share, accuracy: 0.5)
+            XCTAssertEqual(box.height, win.bounds.height + (small.height - win.bounds.height) * share, accuracy: 0.5)
+            XCTAssertEqual(home.alpha, 0, "Home's own card would be a second card")
+            XCTAssertEqual(shell()?.alpha, 1)
+        }
+        nav.dragBack(.began, x: 0, speed: 0)
+        runLoop(seconds: 0.1)
+        for share in [0.3, 0.8, 0.2] as [CGFloat] { try drag(to: share) }
+        nav.dragBack(.ended, x: win.bounds.width * 0.2, speed: 0)
+        wait()
+        XCTAssertTrue(nav.topViewController === swiped, "Let go early: the workout grows back")
+        XCTAssertEqual(try places(), settled)
+        XCTAssertEqual(swiped.view.alpha, 1)
+        XCTAssertNil(shell())
+        XCTAssertEqual(home.alpha, 1)
+
+        nav.dragBack(.began, x: 0, speed: 0)
+        runLoop(seconds: 0.1)
+        try drag(to: 0.5)
+        nav.dragBack(.ended, x: win.bounds.width * 0.5, speed: 0)
+        XCTAssertEqual(home.alpha, 0, "Still one card while it lands")
+        wait()
+        XCTAssertTrue(nav.topViewController === tabs)
+        XCTAssertNil(swiped.view.window)
+        XCTAssertEqual(tabs.workoutCard?.alpha, 1)
     }
 
     func testLockScreenCardOffersTheRightNextStep() {

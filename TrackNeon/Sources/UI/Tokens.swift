@@ -125,7 +125,6 @@ enum Tokens {
         static let pressScale: CGFloat = 0.97
         static let backDepth: CGFloat = 0.3
         static let backShade: CGFloat = 0.4
-        static let swipeShrink: CGFloat = 0.15 // how much smaller a workout gets by the end of a swipe back
         static let border: CGFloat = 2
         static let topShade: CGFloat = 3
         static let chartLine: CGFloat = 3
@@ -182,6 +181,8 @@ enum Tokens {
         static let armVelocity: CGFloat = 250
         static let backFraction: CGFloat = 1.0 / 3.0
         static let backVelocity: CGFloat = 500
+        static let pageLeaves: ClosedRange<CGFloat> = 0.5...0.72 // of a swipe back: a workout fades out
+        static let cardComes: ClosedRange<CGFloat> = 0.72...0.95 // and Home's card fades in
         static let dismissFraction: CGFloat = 0.4
         static let dismissVelocity: CGFloat = 1200
         static let dismissMinSpeed: CGFloat = 700
