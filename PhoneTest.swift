@@ -180,6 +180,24 @@ final class PhoneTest: NSObject {
         try await glide("Swipe back into the card", { page.view.superview?.subviews.compactMap { $0 as? GradientSurfaceView }.last?.layer.presentation()?.frame.height }) {
             await self.swipeBack(nav, to: 0.5)
         }
+        // Quick flicks: with 0 frames the finger is up before iOS has even started the way back.
+        for frames in [0, 1, 3] {
+            try await tap("Continue workout")
+            _ = try await reach("Finish")
+            guard let page = nav.topViewController as? WorkoutViewController else { throw Failure(why: "The workout did not open again") }
+            let tape = FrameTape { page.view.superview?.subviews.compactMap { $0 as? GradientSurfaceView }.last?.layer.presentation()?.frame.height }
+            nav.dragBack(.began, x: 0, speed: 1500)
+            for step in 0..<max(1, frames) {
+                if frames > 0 { await pause(1.0 / 60) }
+                nav.dragBack(.changed, x: 25 * CGFloat(step + 1), speed: 1500)
+            }
+            nav.dragBack(.ended, x: 25 * CGFloat(max(1, frames)), speed: 1500)
+            await pause(1)
+            tape.stop()
+            guard let card = tape.places.last, let least = tape.places.min(), let most = tape.places.max() else { throw Failure(why: "Quick flick: nothing to measure") }
+            notes.append("Quick flick, \(frames) frames: from \(Int(most)) to \(Int(card)) pt, smallest \(Int(least)), \(tape.pace)")
+            try expect(least >= card - 1, "Quick flick: the card grew out of nothing instead of shrinking")
+        }
         _ = try await reach("Continue workout")
     }
 

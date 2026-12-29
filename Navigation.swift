@@ -332,13 +332,13 @@ private final class CardSwipe: NSObject, UIViewControllerInteractiveTransitionin
         let stage = CardStage(page: page, full: full, opening: false, lift: CardLift(card), card: card, in: ctx.containerView)
         self.ctx = ctx
         self.stage = stage
-        move(to: x)
-        settle() // a quick flick can be over before this starts
+        move(to: x) // also when a quick flick is already over: without a place the card grows out of the corner
+        settle()
     }
 
     func move(to x: CGFloat) {
         self.x = x
-        guard let stage, closing == nil else { return }
+        guard let stage else { return }
         let share = min(1, x / max(1, stage.full.width))
         stage.show(share)
         stage.mix(share)
