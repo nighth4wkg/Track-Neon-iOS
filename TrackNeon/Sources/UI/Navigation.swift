@@ -277,9 +277,9 @@ private struct CardStage {
 
     func close(completion: @escaping () -> Void) {
         // The size does most of its way at the start, so the words must not wait: the card would be blank.
-        Motion.fade(Motion.fast / 2 * sheet.alpha) { sheet.alpha = 0 } completion: {
-            Motion.fade(Motion.fast / 2) { words?.alpha = 1 }
-        }
+        let gone = Motion.fast / 2 * sheet.alpha
+        Motion.fade(gone) { sheet.alpha = 0 }
+        Motion.fade(Motion.fast / 2, after: gone) { words?.alpha = 1 }
         Motion.animate(Motion.travel) {
             show(1)
         } completion: {
@@ -428,9 +428,8 @@ private final class CardTransitionAnimator: NSObject, UIViewControllerAnimatedTr
             return
         }
         // No layout between here and the end place: the page keeps the safe area it was just laid out with.
-        Motion.fade(Motion.fast / 4) { stage.words?.alpha = 0 } completion: {
-            Motion.fade(Motion.fast / 2) { page.alpha = 1 }
-        }
+        Motion.fade(Motion.fast / 4) { stage.words?.alpha = 0 }
+        Motion.fade(Motion.fast / 2, after: Motion.fast / 4) { page.alpha = 1 }
         Motion.animate(Motion.travel) {
             stage.show(0)
         } completion: {
