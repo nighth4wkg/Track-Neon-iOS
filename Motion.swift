@@ -105,8 +105,9 @@ enum Motion {
         return anim
     }
 
+    /// `after` waits on iOS's own clock, so a busy app cannot make it later. A fade begun in a completion can be.
     @discardableResult
-    static func fade(_ duration: TimeInterval, animations: @escaping () -> Void, completion: (() -> Void)? = nil) -> UIViewPropertyAnimator {
+    static func fade(_ duration: TimeInterval, after delay: TimeInterval = 0, animations: @escaping () -> Void, completion: (() -> Void)? = nil) -> UIViewPropertyAnimator {
         if duration <= 0 {
             animations()
             completion?()
@@ -117,7 +118,7 @@ enum Motion {
         if let completion {
             anim.addCompletion { _ in completion() }
         }
-        anim.startAnimation()
+        if delay > 0 { anim.startAnimation(afterDelay: delay) } else { anim.startAnimation() }
         return anim
     }
 
