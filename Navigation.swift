@@ -275,12 +275,12 @@ private struct CardStage {
     }
 
     func close(completion: @escaping () -> Void) {
-        let wait = 0.25 * sheet.alpha // none when a swipe has already faded the page
-        Motion.fade(Motion.fast / 2) { sheet.alpha = 0 }
-        Motion.animate(Motion.travel, lateFrom: wait) {
+        // The size does most of its way at the start, so the words must not wait: the card would be blank.
+        Motion.fade(Motion.fast / 2 * sheet.alpha) { sheet.alpha = 0 } completion: {
+            Motion.fade(Motion.fast / 2) { words?.alpha = 1 }
+        }
+        Motion.animate(Motion.travel) {
             show(1)
-        } late: {
-            words?.alpha = 1
         } completion: {
             remove()
             completion()
@@ -429,11 +429,11 @@ private final class CardTransitionAnimator: NSObject, UIViewControllerAnimatedTr
             return
         }
         // No layout between here and the end place: the page keeps the safe area it was just laid out with.
-        Motion.fade(Motion.fast / 2) { stage.words?.alpha = 0 }
-        Motion.animate(Motion.travel, lateFrom: 0.25) {
+        Motion.fade(Motion.fast / 4) { stage.words?.alpha = 0 } completion: {
+            Motion.fade(Motion.fast / 2) { page.alpha = 1 }
+        }
+        Motion.animate(Motion.travel) {
             stage.show(0)
-        } late: {
-            page.alpha = 1
         } completion: {
             stage.putBack(in: container)
             ctx.completeTransition(!ctx.transitionWasCancelled)

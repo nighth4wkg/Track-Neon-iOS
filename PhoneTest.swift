@@ -162,7 +162,14 @@ final class PhoneTest: NSObject {
             throw Failure(why: "The workout did not open again")
         }
         let full = page.view.frame
-        await swipeBack(nav, to: 0.2)
+        // Held still on the way, so a film shows every stage; then nearly back, and let go.
+        nav.dragBack(.began, x: 0, speed: 0)
+        for share in [0.15, 0.3, 0.45, 0.6, 0.7, 0.8, 0.9, 0.2] as [CGFloat] {
+            await pause(0.35)
+            nav.dragBack(.changed, x: nav.view.bounds.width * share, speed: 0)
+        }
+        await pause(0.35)
+        nav.dragBack(.ended, x: nav.view.bounds.width * 0.2, speed: 0)
         await pause(0.7)
         try expect(nav.topViewController === page && page.view.window != nil && page.view.frame == full, "A short swipe did not put the workout back")
         _ = try await reach("Finish")
