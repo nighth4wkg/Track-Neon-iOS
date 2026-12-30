@@ -1927,7 +1927,11 @@ final class PropertyAndInvariantTests: XCTestCase {
         runLoop { page.view.superview is GradientSurfaceView }
         XCTAssertTrue(page.view.superview is GradientSurfaceView, "The page grows inside the card")
         XCTAssertEqual(page.view.bounds.size, win.bounds.size, "The card must not stretch the page")
+        let finish = try XCTUnwrap(subviews(PillButton.self, in: page.view).first { $0.title == "Finish" })
+        XCTAssertEqual(finish.alpha, 0, "The travelling button stands in for the page's own")
         wait()
+        XCTAssertEqual(finish.alpha, 1)
+        XCTAssertEqual(page.view.viewWithTag(MorphTag.name)?.alpha, 1)
         XCTAssertEqual(try places(), slid, "The page lands where a plain slide puts it")
         XCTAssertNil(page.view.mask)
         XCTAssertEqual(page.view.alpha, 1)
@@ -1954,6 +1958,10 @@ final class PropertyAndInvariantTests: XCTestCase {
         let settled = try places()
         let home = try XCTUnwrap(tabs.workoutCard)
         let small = home.convert(home.bounds, to: nil)
+        let finish = try XCTUnwrap(swiped.view.viewWithTag(MorphTag.button))
+        let from = finish.convert(finish.bounds, to: nil)
+        let goOn = try XCTUnwrap(home.viewWithTag(MorphTag.button))
+        let to = goOn.convert(goOn.bounds, to: nil)
         func shell() -> GradientSurfaceView? { swiped.view.superview?.subviews.compactMap { $0 as? GradientSurfaceView }.last }
         func drag(to share: CGFloat) throws {
             nav.dragBack(.changed, x: win.bounds.width * share, speed: 0)
@@ -1963,10 +1971,15 @@ final class PropertyAndInvariantTests: XCTestCase {
             XCTAssertEqual(box.height, win.bounds.height + (small.height - win.bounds.height) * share, accuracy: 0.5)
             XCTAssertEqual(home.alpha, 0, "Home's own card would be a second card")
             XCTAssertEqual(shell()?.alpha, 1)
+            let pills = try subviews(GradientSurfaceView.self, in: XCTUnwrap(shell())).filter { $0.surfaceKind == .green && $0 !== shell() }
+            XCTAssertEqual(pills.count, 1, "One green button, never two")
+            let pill = try XCTUnwrap(pills.first).convert(XCTUnwrap(pills.first).bounds, to: nil)
+            if share == 0 { XCTAssertEqual(pill.minX, from.minX, accuracy: 1, "It leaves from Finish"); XCTAssertEqual(pill.width, from.width, accuracy: 1) }
+            if share == 1 { XCTAssertEqual(pill.minX, to.minX, accuracy: 1, "It lands on Continue workout"); XCTAssertEqual(pill.minY, to.minY, accuracy: 1); XCTAssertEqual(pill.width, to.width, accuracy: 1) }
         }
         nav.dragBack(.began, x: 0, speed: 0)
         runLoop(seconds: 0.1)
-        for share in [0.3, 0.8, 0.2] as [CGFloat] { try drag(to: share) }
+        for share in [0, 0.3, 0.8, 1, 0.2] as [CGFloat] { try drag(to: share) }
         nav.dragBack(.ended, x: win.bounds.width * 0.2, speed: 0)
         wait()
         XCTAssertTrue(nav.topViewController === swiped, "Let go early: the workout grows back")
@@ -2001,6 +2014,16 @@ final class PropertyAndInvariantTests: XCTestCase {
         wait()
         XCTAssertTrue(nav.topViewController === tabs)
         XCTAssertEqual(tabs.workoutCard?.alpha, 1)
+    }
+
+    @MainActor
+    func testSpringEndsWhereItShouldWithoutSwingingPast() {
+        for kick in [-3, 0, 4, 50] as [CGFloat] {
+            let way = (0...60).map { Motion.spring(CGFloat($0) / 60, kick: kick) }
+            XCTAssertEqual(way[0], 0, accuracy: 0.0001)
+            XCTAssertEqual(way[60], 1, accuracy: 0.0001)
+            XCTAssertTrue(zip(way, way.dropFirst()).allSatisfy { $0 <= $1 }, "It never turns back, kick \(kick)")
+        }
     }
 
     func testLockScreenCardOffersTheRightNextStep() {

@@ -109,7 +109,7 @@ final class TrackNavigationController: UINavigationController, UINavigationContr
             interactionController?.update(progress)
         case .ended, .cancelled:
             let shouldFinish = state == .ended && (progress > Tokens.Drag.backFraction || vx > Tokens.Drag.backVelocity)
-            cardSwipe?.letGo(closing: shouldFinish)
+            cardSwipe?.letGo(closing: shouldFinish, speed: vx)
             interactionController?.completionSpeed = max(1, CGFloat(Motion.travel / max(0.01, Motion.fast)))
             if shouldFinish { interactionController?.finish() } else { interactionController?.cancel() }
             interactionController = nil
@@ -212,80 +212,175 @@ private final class SlideTransitionAnimator: NSObject, UIViewControllerAnimatedT
     }
 }
 
-/// The one card a workout page and Home's card turn into each other in, and the shade behind it.
+/// The one card a workout page and Home's card turn into each other in, with Home fading behind it.
+/// Everything in it follows one number, so a finger, a flick and a tap all take the same way.
 @MainActor
-private struct CardStage {
+private final class CardStage {
     let page: UIView
-    let sheet: UIView // what rides in the card: the page, or a picture of it on the way back
     let full: CGRect
     let small: CGRect? // nil when Home's card is out of sight: the page then slides
-    let top: CGFloat // the strip behind the clock, which a card has no use for
-    let words: UIView?
-    let card: UIView? // hidden meanwhile, so there is only ever one
-    let shade = UIView()
+    private let top: CGFloat // the strip behind the clock, which a card has no use for
+    private let card: UIView? // hidden meanwhile, so there is only ever one
+    private var hidden: [UIView] = [] // the page's own name and button, while others travel in their place
+    private let shade = UIView()
     // Single GPU-clipped card shell: zero UIView.mask off-screen render pass.
-    let shell = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
+    private let shell = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
+    private var tracks: [(layer: CALayer, key: String, value: @MainActor (CGFloat) -> Any)] = []
+    private var share: CGFloat = 0 // 0 is the full page, 1 is Home's card
 
     init(page: UIView, full: CGRect, opening: Bool, lift: CardLift?, card: UIView?, in container: UIView) {
-        // A moved page gets another safe area and lays its header out again, so on the way back a picture moves.
-        let picture = opening ? nil : page.snapshotView(afterScreenUpdates: false)
         self.page = page
         self.full = full
-        sheet = picture ?? page
         small = lift.map { container.convert($0.frame, from: nil) }
         top = container.safeAreaInsets.top
-        words = lift?.words
         self.card = lift == nil ? nil : card
+        let mates = (lift?.parts ?? []).map { part in (part, Self.mate(of: part, on: page)) }
+        // A moved page gets another safe area and lays its header out again, so on the way back a picture moves.
+        let picture = opening ? nil : page.snapshotView(afterScreenUpdates: false)
+        let sheet = picture == nil ? page : UIView(frame: full)
+        if let picture {
+            sheet.addSubview(picture)
+            page.alpha = 0
+        }
         self.card?.alpha = 0
-        if picture != nil { page.alpha = 0 }
         shade.frame = full
-        shade.backgroundColor = Tokens.Color.scrim
+        shade.backgroundColor = lift == nil ? Tokens.Color.scrim : Tokens.Color.bg
         shell.clipsToBounds = true
         shell.autoresizesSubviews = false // or the page grows with the card and hangs half a screen off
         shell.layer.cornerCurve = .continuous
         container.addSubview(shade)
         container.addSubview(shell)
         shell.addSubview(sheet)
-        if let words { shell.addSubview(words) }
+        trackCard(sheet, fades: lift != nil)
+        guard let lift else { return }
+        shell.addSubview(lift.words)
+        track(lift.words, "opacity") { Self.passed(Tokens.Drag.cardComes, $0) }
+        for (part, mate) in mates {
+            guard let mate else {
+                part.picture.frame = part.frame
+                lift.words.addSubview(part.picture)
+                continue
+            }
+            if picture == nil {
+                mate.view.alpha = 0
+                hidden.append(mate.view)
+            } else {
+                let patch = UIView(frame: mate.place)
+                patch.backgroundColor = Tokens.Color.bg
+                sheet.addSubview(patch)
+            }
+            travel(part, to: mate.view, at: mate.place)
+        }
     }
 
-    /// 0 is the full page, 1 is Home's card.
+    /// The same thing on the page, when it is in sight there too.
+    private static func mate(of part: CardLift.Part, on page: UIView) -> (view: UIView, place: CGRect)? {
+        guard let view = page.viewWithTag(part.tag), !view.isHidden, let place = Morph.place(of: view, in: page) else { return nil }
+        if let label = view as? UILabel {
+            let isWhole = label.intrinsicContentSize.width <= label.bounds.width + 1
+            guard label.text == part.text, isWhole else { return nil }
+        }
+        return (view, place)
+    }
+
+    /// How much of `part` lies behind `share`, from 0 to 1.
+    private static func passed(_ part: ClosedRange<CGFloat>, _ share: CGFloat) -> CGFloat {
+        min(1, max(0, (share - part.lowerBound) / (part.upperBound - part.lowerBound)))
+    }
+
+    private static func between(_ from: CGRect, _ to: CGRect, _ share: CGFloat) -> CGRect {
+        func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * share }
+        return CGRect(x: mix(from.minX, to.minX), y: mix(from.minY, to.minY),
+                      width: mix(from.width, to.width), height: mix(from.height, to.height))
+    }
+
+    private func track(_ view: UIView, _ key: String, _ value: @escaping @MainActor (CGFloat) -> Any) {
+        tracks.append((view.layer, key, value))
+    }
+
+    private func trackFrame(_ view: UIView, _ frame: @escaping @MainActor (CGFloat) -> CGRect) {
+        track(view, "position") { share in
+            let box = frame(share)
+            return CGPoint(x: box.midX, y: box.midY)
+        }
+        track(view, "bounds") { CGRect(origin: .zero, size: frame($0).size) }
+    }
+
+    private func trackCard(_ sheet: UIView, fades: Bool) {
+        let full = full, small = small, top = small == nil ? 0 : top
+        func box(_ share: CGFloat) -> CGRect {
+            Self.between(full, small ?? full.offsetBy(dx: full.width, dy: 0), share)
+        }
+        trackFrame(shell, box)
+        track(shell, "cornerRadius") { small == nil ? 0 : Tokens.Radius.card * min(1, $0 / Tokens.Drag.backFraction) }
+        track(sheet, "transform.scale") { box($0).width / max(1, full.width) }
+        track(sheet, "position") { share in
+            let size = box(share).width / max(1, full.width)
+            return CGPoint(x: full.width / 2 * size, y: (full.height / 2 - top * share) * size)
+        }
+        track(shade, "opacity") { fades ? 1 - Self.passed(Tokens.Drag.homeComes, $0) : Tokens.Size.backShade * (1 - $0) }
+        if fades { track(sheet, "opacity") { 1 - Self.passed(Tokens.Drag.pageLeaves, $0) } }
+    }
+
+    /// Rides with the page while that shows, then crosses over to its place on the card.
+    private func travel(_ part: CardLift.Part, to mate: UIView, at place: CGRect) {
+        let full = full, small = small ?? full, top = top
+        func spot(_ share: CGFloat) -> CGRect {
+            let size = Self.between(full, small, share).width / max(1, full.width)
+            let onPage = CGRect(x: place.minX * size, y: (place.minY - top * share) * size,
+                                width: place.width * size, height: place.height * size)
+            let way = Self.passed(Tokens.Drag.partsMove, share)
+            return Self.between(onPage, part.frame, way * way * (3 - 2 * way))
+        }
+        guard let button = mate as? PillButton, let label = part.label else {
+            shell.addSubview(part.picture)
+            track(part.picture, "transform.scale") { spot($0).width / max(1, part.frame.width) }
+            track(part.picture, "position") { share in
+                let box = spot(share)
+                return CGPoint(x: box.midX, y: box.midY)
+            }
+            return
+        }
+        let pill = GradientSurfaceView(kind: .green, circular: true)
+        shell.addSubview(pill)
+        trackFrame(pill, spot)
+        track(pill, "cornerRadius") { spot($0).height / 2 }
+        let finish = button.stack.picture()
+        for words in [finish, label] {
+            pill.addSubview(words)
+            track(words, "position") { share in
+                let box = spot(share)
+                return CGPoint(x: box.width / 2, y: box.height / 2)
+            }
+        }
+        track(finish, "opacity") { 1 - Self.passed(Tokens.Drag.finishLeaves, $0) }
+        track(label, "opacity") { Self.passed(Tokens.Drag.continueComes, $0) }
+    }
+
     func show(_ share: CGFloat) {
-        func between(_ from: CGFloat, _ to: CGFloat) -> CGFloat { from + (to - from) * share }
-        let box = small.map {
-            CGRect(x: between(full.minX, $0.minX), y: between(full.minY, $0.minY),
-                   width: between(full.width, $0.width), height: between(full.height, $0.height))
-        } ?? full.offsetBy(dx: full.width * share, dy: 0)
-        let size = box.width / max(1, full.width)
-        let cut = small == nil ? 0 : top * share
-        shell.frame = box
-        shell.layer.cornerRadius = small == nil ? 0 : Tokens.Radius.card * min(1, share / Tokens.Drag.backFraction)
-        sheet.transform = CGAffineTransform(scaleX: size, y: size)
-        sheet.center = CGPoint(x: box.width / 2, y: (full.height / 2 - cut) * size)
-        shade.alpha = Tokens.Size.backShade * (1 - share)
+        self.share = share
+        for track in tracks { track.layer.setValue(track.value(share), forKeyPath: track.key) }
     }
 
-    /// The page is gone before the card's words come, so they never overlap.
-    func mix(_ share: CGFloat) {
-        guard let words else { return }
-        func passed(_ part: ClosedRange<CGFloat>) -> CGFloat {
-            min(1, max(0, (share - part.lowerBound) / (part.upperBound - part.lowerBound)))
-        }
-        sheet.alpha = 1 - passed(Tokens.Drag.pageLeaves)
-        words.alpha = passed(Tokens.Drag.cardComes)
-    }
-
-    func close(completion: @escaping () -> Void) {
-        // The size does most of its way at the start, so the words must not wait: the card would be blank.
-        let gone = Motion.fast / 2 * sheet.alpha
-        Motion.fade(gone) { sheet.alpha = 0 }
-        Motion.fade(Motion.fast / 2, after: gone) { words?.alpha = 1 }
-        Motion.animate(Motion.travel) {
-            show(1)
-        } completion: {
-            remove()
+    /// Goes the rest of the way. iOS plays it alone, so a busy app can't hold it up. `speed` is the finger's, in points a second.
+    func glide(to end: CGFloat, speed: CGFloat = 0, completion: @escaping () -> Void) {
+        let start = share
+        let duration = Motion.travel
+        guard duration > 0, start != end else {
+            show(end)
             completion()
+            return
         }
+        let kick = speed / max(1, full.width) * CGFloat(duration) / (end - start)
+        let steps = 60
+        let shares = (0...steps).map { start + (end - start) * Motion.spring(CGFloat($0) / CGFloat(steps), kick: kick) }
+        CATransaction.begin()
+        CATransaction.setCompletionBlock(completion)
+        for track in tracks {
+            Motion.keyframes(track.layer, track.key, values: shares.map { track.value($0) }, duration: duration)
+        }
+        show(end)
+        CATransaction.commit()
     }
 
     func putBack(in container: UIView) {
@@ -299,6 +394,7 @@ private struct CardStage {
         if page.superview === shell { page.removeFromSuperview() }
         page.alpha = 1
         card?.alpha = 1
+        hidden.forEach { $0.alpha = 1 }
         shade.removeFromSuperview()
         shell.removeFromSuperview()
     }
@@ -312,6 +408,7 @@ private final class CardSwipe: NSObject, UIViewControllerInteractiveTransitionin
     private var stage: CardStage?
     private var x: CGFloat = 0
     private var closing: Bool? // nil while the finger is down
+    private var speed: CGFloat = 0 // of the finger as it lets go
 
     init(tabs: RootTabController, onEnd: @escaping () -> Void) {
         self.tabs = tabs
@@ -341,12 +438,12 @@ private final class CardSwipe: NSObject, UIViewControllerInteractiveTransitionin
         guard let stage else { return }
         let share = min(1, x / max(1, stage.full.width))
         stage.show(share)
-        stage.mix(share)
         ctx?.updateInteractiveTransition(share)
     }
 
-    func letGo(closing: Bool) {
+    func letGo(closing: Bool, speed: CGFloat) {
         self.closing = closing
+        self.speed = speed
         settle()
     }
 
@@ -354,10 +451,7 @@ private final class CardSwipe: NSObject, UIViewControllerInteractiveTransitionin
         guard let ctx, let stage, let closing else { return }
         guard closing else {
             ctx.cancelInteractiveTransition()
-            Motion.animate(Motion.fast) {
-                stage.show(0)
-                stage.mix(0)
-            } completion: {
+            stage.glide(to: 0, speed: speed) {
                 stage.putBack(in: ctx.containerView)
                 self.tabs.view.removeFromSuperview()
                 self.end(false)
@@ -365,15 +459,9 @@ private final class CardSwipe: NSObject, UIViewControllerInteractiveTransitionin
             return
         }
         ctx.finishInteractiveTransition()
-        if stage.small != nil {
-            stage.close { self.end(true) }
-        } else {
-            Motion.animate(Motion.fast) {
-                stage.show(1)
-            } completion: {
-                stage.remove()
-                self.end(true)
-            }
+        stage.glide(to: 1, speed: speed) {
+            stage.remove()
+            self.end(true)
         }
     }
 
@@ -422,18 +510,9 @@ private final class CardTransitionAnimator: NSObject, UIViewControllerAnimatedTr
 
         let stage = CardStage(page: page, full: full, opening: opening, lift: lift, card: card, in: container)
         stage.show(opening ? 1 : 0)
-        stage.mix(opening ? 1 : 0)
-        guard opening else {
-            stage.close { ctx.completeTransition(!ctx.transitionWasCancelled) }
-            return
-        }
         // No layout between here and the end place: the page keeps the safe area it was just laid out with.
-        Motion.fade(Motion.fast / 4) { stage.words?.alpha = 0 }
-        Motion.fade(Motion.fast / 2, after: Motion.fast / 4) { page.alpha = 1 }
-        Motion.animate(Motion.travel) {
-            stage.show(0)
-        } completion: {
-            stage.putBack(in: container)
+        stage.glide(to: opening ? 0 : 1) {
+            if self.opening { stage.putBack(in: container) } else { stage.remove() }
             ctx.completeTransition(!ctx.transitionWasCancelled)
         }
     }
