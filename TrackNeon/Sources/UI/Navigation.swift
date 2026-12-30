@@ -14,6 +14,7 @@ final class TrackNavigationController: UINavigationController, UINavigationContr
     private var slidesBack = false
     private var lift: CardLift?
     private var cardSwipe: CardSwipe?
+    private var goesBack = false // where the finger is now, letting go leaves the page
 
     /// A push that grows out of the tapped card, or slides when the card wasn't wholly in sight.
     func push(_ page: UIViewController, from lift: CardLift?) {
@@ -95,6 +96,7 @@ final class TrackNavigationController: UINavigationController, UINavigationContr
         switch state {
         case .began:
             view.endEditing(true)
+            goesBack = false
             if let tabs = homeWithCard {
                 cardSwipe = CardSwipe(tabs: tabs) { [weak self] in self?.cardSwipe = nil }
                 if popViewController(animated: true) == nil { cardSwipe = nil }
@@ -107,6 +109,10 @@ final class TrackNavigationController: UINavigationController, UINavigationContr
         case .changed:
             cardSwipe?.move(to: tx)
             interactionController?.update(progress)
+            if goesBack != (progress > Tokens.Drag.backFraction) {
+                goesBack.toggle()
+                Haptics.tap()
+            }
         case .ended, .cancelled:
             let shouldFinish = state == .ended && (progress > Tokens.Drag.backFraction || vx > Tokens.Drag.backVelocity)
             cardSwipe?.letGo(closing: shouldFinish, speed: vx)
