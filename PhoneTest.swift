@@ -171,6 +171,7 @@ final class PhoneTest: NSObject {
         for share in [0.15, 0.3, 0.45, 0.6, 0.7, 0.8, 0.9, 0.2] as [CGFloat] {
             await pause(0.35)
             nav.dragBack(.changed, x: nav.view.bounds.width * share, speed: 0)
+            try expect(greenButtons(beside: page) == 1, "\(greenButtons(beside: page)) green buttons on the card, there must be one")
         }
         await pause(0.35)
         nav.dragBack(.ended, x: nav.view.bounds.width * 0.2, speed: 0)
@@ -199,6 +200,12 @@ final class PhoneTest: NSObject {
             try expect(least >= card - 1, "Quick flick: the card grew out of nothing instead of shrinking")
         }
         _ = try await reach("Continue workout")
+    }
+
+    /// How many green buttons travel in the card that `page` turns into.
+    private func greenButtons(beside page: UIViewController) -> Int {
+        let shell = page.view.superview?.subviews.compactMap { $0 as? GradientSurfaceView }.last
+        return shell?.subviews.filter { ($0 as? GradientSurfaceView)?.surfaceKind == .green }.count ?? 0
     }
 
     /// Moves the page like a finger would, over that share of the screen, and lets go without a flick.

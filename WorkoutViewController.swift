@@ -250,6 +250,8 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         titleBtn.addAction(UIAction { [weak self] _ in self?.openWorkoutOptions() }, for: .touchUpInside)
 
         finishBtn.addAction(UIAction { [weak self] _ in self?.finishTapped() }, for: .touchUpInside)
+        titleNameLabel.tag = MorphTag.name
+        finishBtn.tag = MorphTag.button
         doneArrangeBtn.isHidden = true
         doneArrangeBtn.addAction(UIAction { [weak self] _ in
             self?.arranging = false
