@@ -55,7 +55,8 @@ final class TrackNavigationController: UINavigationController, UINavigationContr
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         guard gestureRecognizer === fullPan else { return true }
-        guard viewControllers.count > 1, presentedViewController == nil, cardSwipe == nil else { return false }
+        guard viewControllers.count > 1, presentedViewController == nil, cardSwipe == nil,
+              transitionCoordinator == nil else { return false } // a page still on its way in can't also leave
         let vel = fullPan.velocity(in: view)
         guard vel.x > 0 && abs(vel.x) > abs(vel.y) else { return false }
         // Don't hijack drags inside controls, text inputs, reorder grips, or armed swipe-to-delete rows
