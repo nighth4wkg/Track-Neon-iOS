@@ -186,8 +186,8 @@ enum Tokens {
         static let cardComes: ClosedRange<CGFloat> = 0.62...1
         static let homeComes: ClosedRange<CGFloat> = 0.6...1
         static let partsMove: ClosedRange<CGFloat> = 0.3...1 // the name and the green button, from page to card
-        static let finishLeaves: ClosedRange<CGFloat> = 0.35...0.6
-        static let continueComes: ClosedRange<CGFloat> = 0.6...0.85
+        static let finishLeaves: ClosedRange<CGFloat> = 0.4...0.65
+        static let continueComes: ClosedRange<CGFloat> = 0.5...0.75
         static let dismissFraction: CGFloat = 0.4
         static let dismissVelocity: CGFloat = 1200
         static let dismissMinSpeed: CGFloat = 700

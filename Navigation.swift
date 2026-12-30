@@ -14,6 +14,7 @@ final class TrackNavigationController: UINavigationController, UINavigationContr
     private var slidesBack = false
     private var lift: CardLift?
     private var cardSwipe: CardSwipe?
+    private var goesBack = false // where the finger is now, letting go leaves the page
 
     /// A push that grows out of the tapped card, or slides when the card wasn't wholly in sight.
     func push(_ page: UIViewController, from lift: CardLift?) {
@@ -54,7 +55,8 @@ final class TrackNavigationController: UINavigationController, UINavigationContr
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         guard gestureRecognizer === fullPan else { return true }
-        guard viewControllers.count > 1, presentedViewController == nil, cardSwipe == nil else { return false }
+        guard viewControllers.count > 1, presentedViewController == nil, cardSwipe == nil,
+              transitionCoordinator == nil else { return false } // a page still on its way in can't also leave
         let vel = fullPan.velocity(in: view)
         guard vel.x > 0 && abs(vel.x) > abs(vel.y) else { return false }
         // Don't hijack drags inside controls, text inputs, reorder grips, or armed swipe-to-delete rows
@@ -95,6 +97,7 @@ final class TrackNavigationController: UINavigationController, UINavigationContr
         switch state {
         case .began:
             view.endEditing(true)
+            goesBack = false
             if let tabs = homeWithCard {
                 cardSwipe = CardSwipe(tabs: tabs) { [weak self] in self?.cardSwipe = nil }
                 if popViewController(animated: true) == nil { cardSwipe = nil }
@@ -107,6 +110,10 @@ final class TrackNavigationController: UINavigationController, UINavigationContr
         case .changed:
             cardSwipe?.move(to: tx)
             interactionController?.update(progress)
+            if goesBack != (progress > Tokens.Drag.backFraction) {
+                goesBack.toggle()
+                Haptics.tap()
+            }
         case .ended, .cancelled:
             let shouldFinish = state == .ended && (progress > Tokens.Drag.backFraction || vx > Tokens.Drag.backVelocity)
             cardSwipe?.letGo(closing: shouldFinish, speed: vx)
@@ -517,6 +524,7 @@ private final class CardTransitionAnimator: NSObject, UIViewControllerAnimatedTr
             if self.opening { stage.putBack(in: container) } else { stage.remove() }
             ctx.completeTransition(!ctx.transitionWasCancelled)
         }
+        OpenClock.mark("card moves")
     }
 }
 

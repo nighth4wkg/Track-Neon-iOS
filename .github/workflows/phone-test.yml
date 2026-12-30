@@ -6,6 +6,11 @@ permissions:
   contents: read
 jobs:
   phone-test:
+    name: ${{ matrix.kind }}
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [ Debug, Release ] # Release is as fast as the real app
     runs-on: macos-15
     timeout-minutes: 30
     steps:
@@ -14,7 +19,7 @@ jobs:
       - uses: nighth4wkg/Track-Neon-iOS/.github/actions/setup-mac@main
       - name: Build
         run: |
-          xcodebuild build -project TrackTest.xcodeproj -scheme TrackTest -configuration Debug \
+          xcodebuild build -project TrackTest.xcodeproj -scheme TrackTest -configuration ${{ matrix.kind }} \
             -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath build COMPILER_INDEX_STORE_ENABLE=NO
       - name: Run the phone test on film
         run: |
@@ -22,7 +27,7 @@ jobs:
           mkdir -p out
           xcrun simctl boot "$SIM" || true
           xcrun simctl bootstatus "$SIM" -b
-          xcrun simctl install "$SIM" build/Build/Products/Debug-iphonesimulator/TrackTest.app
+          xcrun simctl install "$SIM" build/Build/Products/${{ matrix.kind }}-iphonesimulator/TrackTest.app
           xcrun simctl io "$SIM" recordVideo --codec h264 out/phone-test.mp4 2> film.log &
           FILM=$!
           for _ in $(seq 60); do grep -q "Recording started" film.log && break; sleep 1; done
@@ -37,5 +42,20 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: phone-test
+          name: phone-test-${{ matrix.kind }}
           path: out
+      - name: App file for SideStore
+        if: matrix.kind == 'Release'
+        run: |
+          xcodebuild build -project TrackTest.xcodeproj -scheme TrackTest -configuration Release -sdk iphoneos \
+            -derivedDataPath device COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO \
+            PRODUCT_BUNDLE_IDENTIFIER=com.neon.tracktest INFOPLIST_KEY_CFBundleDisplayName="Track test" \
+            MARKETING_VERSION=1.0 CURRENT_PROJECT_VERSION=${{ github.run_number }}
+          mkdir Payload
+          cp -R device/Build/Products/Release-iphoneos/TrackTest.app Payload/
+          zip -qr Track-test.ipa Payload
+      - uses: actions/upload-artifact@v4
+        if: matrix.kind == 'Release'
+        with:
+          name: Track-test-app
+          path: Track-test.ipa
