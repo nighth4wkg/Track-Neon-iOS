@@ -73,6 +73,13 @@ final class AutoBackupTests: XCTestCase {
         return t
     }
 
+    private func newFolder() throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("own-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        return folder
+    }
+
     private func setUpBackup() throws -> (backup: AutoBackup, folder: URL, defaults: UserDefaults) {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("picked-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -125,5 +132,133 @@ final class AutoBackupTests: XCTestCase {
         await save?.value
         XCTAssertFalse(backup.isOn)
         XCTAssertFalse(AutoBackup(defaults: defaults).isOn)
+    }
+
+    func testSwitchingOnSavesInTracksOwnFolder() async throws {
+        let own = try newFolder(), defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
+        let backup = AutoBackup(defaults: defaults, ownFolder: own)
+        backup.turnOn()
+        XCTAssertTrue(backup.isOn)
+        XCTAssertEqual(backup.folderText, "Track")
+        await backup.save(training(2))?.value
+        XCTAssertTrue(backup.status.hasPrefix("Saved today, "), backup.status)
+        XCTAssertEqual(backup.folderText, "Track")
+
+        // An update can give the app a new address: the next copy goes there.
+        let moved = try newFolder()
+        let later = AutoBackup(defaults: defaults, ownFolder: moved)
+        XCTAssertEqual(later.folderText, "Track")
+        await later.save(training(3))?.value
+        XCTAssertFalse(later.failed)
+        let files = try FileManager.default.contentsOfDirectory(at: moved, includingPropertiesForKeys: nil)
+        XCTAssertEqual(try Backup.read(XCTUnwrap(files.first)).sessions.count, 3)
+    }
+
+    func testAnotherFolderAndBackToTracksOwn() async throws {
+        let own = try newFolder(), other = try newFolder()
+        let backup = AutoBackup(defaults: try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString)), ownFolder: own)
+        backup.turnOn()
+        try backup.choose(other)
+        XCTAssertEqual(backup.folderText, other.lastPathComponent)
+        await backup.save(training(1))?.value
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: other.path).count, 1)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: own.path), [])
+        try backup.choose(own)
+        XCTAssertEqual(backup.folderText, "Track")
+    }
+
+    func testOwnFolderSwitchedOffWhileSavingStaysOff() async throws {
+        let backup = AutoBackup(defaults: try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString)), ownFolder: try newFolder())
+        backup.turnOn()
+        let save = backup.save(training(1))
+        await Task.yield() // the save has begun
+        backup.turnOff()
+        await save?.value
+        XCTAssertFalse(backup.isOn)
+    }
+
+    func testBothFoldersAreInTheFilesApp() {
+        XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "UIFileSharingEnabled") as? Bool, true)
+        XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "LSSupportsOpeningDocumentsInPlace") as? Bool, true)
+    }
+
+    /// Workouts saved by an older version are all there after the move, and the new version saves on.
+    func testOldWorkoutsSurviveTheMove() throws {
+        let old = try newFolder(), new = try newFolder().appendingPathComponent("Track")
+        let before = TrackStore(directory: old)
+        before.commit { _ in self.training(3) }
+        before.flushSync()
+        let home = TrackStore.moveData(from: old, to: new)
+        XCTAssertEqual(home, new)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: old.path), [], "Nothing of the live data shows in Files")
+        let after = TrackStore(directory: home)
+        XCTAssertEqual(after.state.sessions.map(\.id), before.state.sessions.map(\.id))
+        XCTAssertNil(after.storageError)
+    }
+}
+
+/// The live data moves out of the folder the Files app shows.
+final class MoveDataTests: XCTestCase {
+    private var old: URL!, new: URL!
+    private let live = "track-neon-live.lzfse", sessions = "track-neon-sessions.lzfse"
+
+    override func setUpWithError() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("move-\(UUID().uuidString)")
+        old = root.appendingPathComponent("old")
+        new = root.appendingPathComponent("support/Track")
+        try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: old.appendingPathComponent(sessions).path)
+        try? FileManager.default.removeItem(at: old.deletingLastPathComponent())
+    }
+
+    private func put(_ text: String, _ name: String, in folder: URL) throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: folder.appendingPathComponent(name))
+    }
+
+    private func contents(_ folder: URL) -> [String: String] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return Dictionary(uniqueKeysWithValues: names.map { ($0, (try? String(contentsOf: folder.appendingPathComponent($0), encoding: .utf8)) ?? "?") })
+    }
+
+    func testMovesOnlyTheLiveData() throws {
+        try put("L", live, in: old); try put("S", sessions, in: old)
+        try put("B", "track-auto-2026-12-31-120000.json", in: old)
+        XCTAssertEqual(TrackStore.moveData(from: old, to: new), new)
+        XCTAssertEqual(contents(new), [live: "L", sessions: "S"])
+        XCTAssertEqual(contents(old), ["track-auto-2026-12-31-120000.json": "B"])
+        XCTAssertEqual(TrackStore.moveData(from: old, to: new), new, "Every later start changes nothing")
+        XCTAssertEqual(contents(new), [live: "L", sessions: "S"])
+    }
+
+    func testAMoveStoppedHalfwayGoesOn() throws {
+        try put("S", sessions, in: new); try put("L", live, in: old)
+        XCTAssertEqual(TrackStore.moveData(from: old, to: new), new)
+        XCTAssertEqual(contents(new), [live: "L", sessions: "S"])
+    }
+
+    func testNeverOverwritesTheDataInUse() throws {
+        try put("now", live, in: new); try put("older", live, in: old)
+        XCTAssertEqual(TrackStore.moveData(from: old, to: new), new)
+        XCTAssertEqual(contents(new), [live: "now"])
+        XCTAssertEqual(contents(old), [live: "older"])
+    }
+
+    func testAFileThatCannotMoveKeepsAllDataTogether() throws {
+        try put("L", live, in: new) // moved by an earlier start
+        try put("S", sessions, in: old)
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: old.appendingPathComponent(sessions).path)
+        XCTAssertEqual(TrackStore.moveData(from: old, to: new), old)
+        XCTAssertEqual(contents(old), [live: "L", sessions: "S"])
+    }
+
+    func testNoRoomForTheNewFolderKeepsTheOldOne() throws {
+        try put("L", live, in: old)
+        try put("in the way", "support", in: old.deletingLastPathComponent())
+        XCTAssertEqual(TrackStore.moveData(from: old, to: new), old)
+        XCTAssertEqual(contents(old), [live: "L"])
     }
 }

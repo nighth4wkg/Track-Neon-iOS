@@ -367,11 +367,8 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         let isOn = AutoBackup.shared.isOn
         let autoSwitch = TrackSwitch(isOn: isOn)
         autoSwitch.accessibilityLabel = "Automatic backup"
-        autoSwitch.addAction(UIAction { [weak self, weak autoSwitch] _ in
-            guard let self else { return }
-            guard autoSwitch?.isOn == true else { return AutoBackup.shared.turnOff() }
-            // Goes back off behind the picker: only a picked folder turns it on.
-            AutoBackup.shared.pickFolder(from: self) { [weak self] in self?.syncBackup() }
+        autoSwitch.addAction(UIAction { [weak autoSwitch] _ in
+            if autoSwitch?.isOn == true { AutoBackup.shared.turnOn() } else { AutoBackup.shared.turnOff() }
         }, for: .valueChanged)
         let autoRow = ListRowButton(title: "Automatic backup", subtitle: AutoBackup.shared.status, trailingView: autoSwitch, minHeight: Tokens.Size.rowControl)
         bakCard.addRow(autoRow)
