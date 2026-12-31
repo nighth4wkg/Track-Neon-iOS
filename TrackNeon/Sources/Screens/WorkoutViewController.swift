@@ -1330,6 +1330,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             RestAlert.cancel()
             RestLive.end()
             TrackStore.shared.commit { _ in awarded }
+            AutoBackup.shared.save(TrackStore.shared.forBackup)
             var vcs = navigationController?.viewControllers ?? []
             if !vcs.isEmpty { vcs.removeLast() }
             vcs.append(CompleteViewController(sessionId: sessionId))

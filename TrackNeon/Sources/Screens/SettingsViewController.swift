@@ -34,6 +34,11 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
     private var adaptDivider: HairlineView?
     private var workoutCard: CardGroupView?
 
+    private var backupSwitch: TrackSwitch?
+    private var backupRow: ListRowButton?
+    private var folderRow: ListRowButton?
+    private var folderDivider: HairlineView?
+
     private let restPresets = [60, 90, 120, 150, 180, 240, 300]
 
     init() {
@@ -105,6 +110,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
             if self.view.window == nil { self.isDirty = true; return }
             self.renderContent(fade: false)
         }
+        AutoBackup.shared.onChange = { [weak self] in self?.syncBackup() }
         renderContent(fade: false)
     }
 
@@ -200,6 +206,25 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
                 self.workoutCard?.layoutIfNeeded()
                 self.contentStack.layoutIfNeeded()
             }
+        }
+    }
+
+    private func syncBackup() {
+        guard let backupSwitch, let backupRow, let folderRow, let folderDivider else { return }
+        let backup = AutoBackup.shared
+        if backupSwitch.isOn != backup.isOn { backupSwitch.setOn(backup.isOn, animated: true) }
+        backupRow.subtitleLabel.text = backup.status
+        backupRow.subtitleLabel.textColor = backup.failed ? Tokens.Color.red : Tokens.Color.muted
+        if backup.isOn {
+            folderRow.valueLabel.text = backup.folderText
+            folderRow.accessibilityValue = backup.folderText
+        }
+        guard folderRow.isHidden == backup.isOn else { return }
+        Motion.animate(Motion.standard) {
+            folderDivider.isHidden = !backup.isOn
+            folderRow.isHidden = !backup.isOn
+            folderRow.alpha = backup.isOn ? 1 : 0
+            self.contentStack.layoutIfNeeded()
         }
     }
 
@@ -339,6 +364,36 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
 
         let bakCard = CardGroupView()
         bakCard.accessibilityIdentifier = "settingsDataBackup"
+        let isOn = AutoBackup.shared.isOn
+        let autoSwitch = TrackSwitch(isOn: isOn)
+        autoSwitch.accessibilityLabel = "Automatic backup"
+        autoSwitch.addAction(UIAction { [weak self, weak autoSwitch] _ in
+            guard let self else { return }
+            guard autoSwitch?.isOn == true else { return AutoBackup.shared.turnOff() }
+            // Goes back off behind the picker: only a picked folder turns it on.
+            AutoBackup.shared.pickFolder(from: self) { [weak self] in self?.syncBackup() }
+        }, for: .valueChanged)
+        let autoRow = ListRowButton(title: "Automatic backup", subtitle: AutoBackup.shared.status, trailingView: autoSwitch, minHeight: Tokens.Size.rowControl)
+        bakCard.addRow(autoRow)
+
+        let pickRow = ListRowButton(title: "Folder", value: "", trailingIcon: Tokens.rowArrow, minHeight: Tokens.Size.rowControl)
+        pickRow.valueLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal) // a long name is cut off
+        pickRow.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            AutoBackup.shared.pickFolder(from: self)
+        }, for: .touchUpInside)
+        let pickDivider = HairlineView()
+        pickDivider.isHidden = !isOn
+        pickRow.isHidden = !isOn
+        pickRow.alpha = isOn ? 1 : 0
+        bakCard.stack.addArrangedSubview(pickDivider)
+        bakCard.stack.addArrangedSubview(pickRow)
+        backupSwitch = autoSwitch
+        backupRow = autoRow
+        folderRow = pickRow
+        folderDivider = pickDivider
+        syncBackup()
+
         let expRow = ListRowButton(title: "Export backup", trailingIcon: Tokens.symbol("arrow.down.to.line", size: Tokens.IconSize.small), minHeight: Tokens.Size.rowControl)
         expRow.addAction(UIAction { [weak self] _ in self?.exportBackup() }, for: .touchUpInside)
         bakCard.addRow(expRow)
@@ -773,7 +828,7 @@ final class PrivacyViewController: UIViewController, UIScrollViewDelegate {
 
         let sections: [(String, String)] = [
             ("Saved on this iPhone", "Workouts, splits, settings and bodyweight. No account, no tracking."),
-            ("Backup", "Export or restore any time in Settings › Data."),
+            ("Backup", "Copies go only where you choose, in Settings › Data."),
         ]
         for (title, body) in sections {
             let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)

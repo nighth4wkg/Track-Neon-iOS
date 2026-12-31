@@ -483,11 +483,16 @@ final class TrackStore {
         }
     }
 
-    func exportJSONData() -> Data? {
+    func exportJSONData() -> Data? { try? Self.json(state) }
+
+    nonisolated static func json(_ training: Training) throws -> Data {
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return try? enc.encode(state)
+        return try enc.encode(training)
     }
+
+    /// Nil while these are not the person's own saved workouts.
+    var forBackup: Training? { isTestLaunch() || isDemoMode || waitsForFiles ? nil : state }
 
     func unreadableFiles() -> [(name: String, data: Data)] {
         var out: [(name: String, data: Data)] = []

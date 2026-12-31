@@ -603,6 +603,49 @@ final class TourAndMotionTests: XCTestCase {
         up.terminate()
     }
 
+    func testAutomaticBackupShots() throws {
+        continueAfterFailure = false
+        func data(_ app: XCUIApplication) {
+            tap(app.buttons["Settings"])
+            tap(app.buttons["Data"])
+            usleep(500_000)
+        }
+        let on = launchDemo(extraArgs: ["-shotBackup", "iCloud Drive"])
+        data(on)
+        let folder = on.buttons["Folder"]
+        XCTAssertTrue(folder.waitForExistence(timeout: patience))
+        XCTAssertTrue(on.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Saved today, '")).firstMatch.exists)
+        snap("backup-on")
+        tap(on.buttons["Automatic backup"])
+        XCTAssertTrue(folder.waitForNonExistence(timeout: patience), "Off takes the folder row away")
+        usleep(500_000)
+        snap("backup-off")
+        on.terminate()
+
+        let failed = launchDemo(extraArgs: ["-shotBackup", "iCloud Drive", "-shotBackupFailed"])
+        data(failed)
+        XCTAssertTrue(failed.staticTexts["Last backup failed"].waitForExistence(timeout: patience))
+        snap("backup-failed")
+        failed.terminate()
+
+        let long = launchDemo(extraArgs: ["-shotBackup", "My very long folder name for all the workouts I ever did"])
+        data(long)
+        XCTAssertTrue(long.buttons["Folder"].waitForExistence(timeout: patience))
+        snap("backup-long-name")
+        long.terminate()
+
+        let ask = launchDemo(extraArgs: ["-shotNewBadges", "b89dc62f", "-track.neon.autoBackupAsked", "NO"])
+        XCTAssertTrue(ask.buttons["finishDone"].waitForExistence(timeout: patience))
+        sleep(2)
+        tap(ask.buttons["finishDone"])
+        XCTAssertTrue(ask.staticTexts["Back up your workouts?"].waitForExistence(timeout: patience))
+        usleep(700_000)
+        snap("backup-question")
+        tap(ask.buttons["Not now"])
+        XCTAssertTrue(ask.buttons["Not now"].waitForNonExistence(timeout: patience))
+        ask.terminate()
+    }
+
     func testNewBadgesOnWorkoutComplete() throws {
         continueAfterFailure = false
         let one = launchDemo(extraArgs: ["-shotNewBadges", "efa63def"])

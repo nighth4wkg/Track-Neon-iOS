@@ -141,6 +141,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             n.splits = s.splits
             return n
         }
+        AutoBackup.shared.save(store.forBackup)
         ToastManager.shared.offerUndo("Workout saved.") {
             guard store.state.active == nil else { return false }
             store.commit { s in
@@ -272,6 +273,9 @@ final class RootTabController: UIViewController {
                     sheet.setPickedPhoto(img)
                 }
             }
+        } else if let at = args.firstIndex(of: "-shotBackup"), at + 1 < args.count {
+            didPresentDebugShot = true
+            AutoBackup.shared.showForShot(folder: args[at + 1], failed: args.contains("-shotBackupFailed"))
         } else if args.contains("-shotAddExercise20") {
             didPresentDebugShot = true
             let names = [

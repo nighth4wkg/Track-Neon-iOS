@@ -33,6 +33,7 @@ enum Format {
     /// Always the Western year, whatever calendar the phone uses.
     private static let fileDayFormatter = dates("yyyy-MM-dd")
     private static let monthTwoYearFormatter = dates("MMM yy")
+    private static let clockFormatter = dates("h:mm a")
 
     static func displayWeight(_ kg: Double?, unit: WeightUnit) -> String {
         guard let kg else { return "" }
@@ -174,5 +175,11 @@ enum Format {
         let days = cal.dateComponents([.day], from: d1, to: d2).day ?? 0
         if days <= 1 { return days == 1 ? "Yesterday" : "Today" }
         return "\(days) days ago"
+    }
+
+    /// The end of "Saved …": `today, 2:36 PM`, `yesterday`, `3 days ago`.
+    static func savedWhen(_ ms: Int64, now: Int64 = nowMs()) -> String {
+        let day = ago(ms, now: now).lowercased()
+        return day == "today" ? "today, \(clockFormatter.string(from: Date(timeIntervalSince1970: Double(ms) / 1000)))" : day
     }
 }
