@@ -1952,16 +1952,19 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertEqual(tabs.workoutCard?.alpha, 1)
 
         // By finger: the page turns into the card in step with it, and there is never a second card.
+        // Measured while Home is on screen: off screen, iOS answers 0, 0 for where the card is.
+        let resting = try XCTUnwrap(tabs.workoutCard)
+        let small = resting.convert(resting.bounds, to: nil)
+        let goOn = try XCTUnwrap(resting.viewWithTag(MorphTag.button))
+        let to = goOn.convert(goOn.bounds, to: nil)
+        XCTAssertGreaterThan(small.minY, 0)
         nav.push(WorkoutViewController(), from: CardLift(tabs.workoutCard))
         wait()
         let swiped = try XCTUnwrap(nav.topViewController as? WorkoutViewController)
         let settled = try places()
         let home = try XCTUnwrap(tabs.workoutCard)
-        let small = home.convert(home.bounds, to: nil)
         let finishPill = try XCTUnwrap(swiped.view.viewWithTag(MorphTag.button))
         let from = finishPill.convert(finishPill.bounds, to: nil)
-        let goOn = try XCTUnwrap(home.viewWithTag(MorphTag.button))
-        let to = goOn.convert(goOn.bounds, to: nil)
         func shell() -> GradientSurfaceView? { swiped.view.superview?.subviews.compactMap { $0 as? GradientSurfaceView }.last }
         func drag(to share: CGFloat) throws {
             nav.dragBack(.changed, x: win.bounds.width * share, speed: 0)
