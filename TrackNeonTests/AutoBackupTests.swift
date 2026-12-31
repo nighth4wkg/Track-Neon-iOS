@@ -255,6 +255,13 @@ final class MoveDataTests: XCTestCase {
         XCTAssertEqual(contents(old), [live: "L", sessions: "S"])
     }
 
+    func testAnUnreadableOldFolderStillOpensTheHistory() throws {
+        try put("L", live, in: new); try put("S", sessions, in: new)
+        try FileManager.default.removeItem(at: old)
+        XCTAssertEqual(TrackStore.moveData(from: old, to: new), new)
+        XCTAssertEqual(contents(new), [live: "L", sessions: "S"])
+    }
+
     func testNoRoomForTheNewFolderKeepsTheOldOne() throws {
         try put("L", live, in: old)
         try put("in the way", "support", in: old.deletingLastPathComponent())

@@ -599,7 +599,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         var urls: [URL] = []
         do {
             for copy in copies {
-                let name = copy.name == "track-neon-unreadable.json" ? "track-unreadable-\(day).json" : copy.name
+                let name = copy.name == "track-neon-unreadable.json" ? "track-unreadable-\(day).json" : copy.name.replacingOccurrences(of: "track-neon-", with: "track-")
                 let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
                 try copy.data.write(to: url, options: .atomic)
                 urls.append(url)
@@ -825,7 +825,7 @@ final class PrivacyViewController: UIViewController, UIScrollViewDelegate {
 
         let sections: [(String, String)] = [
             ("Saved on this iPhone", "Workouts, splits, settings and bodyweight. No account, no tracking."),
-            ("Backup", "Copies go only where you choose, in Settings › Data."),
+            ("Backup", "Copies go to Track’s folder in Files, or one you choose."),
         ]
         for (title, body) in sections {
             let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)

@@ -70,7 +70,12 @@ final class TrackStore {
             return new
         } catch {
             for name in (try? names(in: new)) ?? [] { try? move(name, from: new, to: old) }
-            return old
+            // Some may be stuck in the new folder: the app opens the one that holds the history.
+            func holdsHistory(_ folder: URL) -> Bool {
+                ["track-neon-sessions.lzfse", "track-neon-data.lzfse", "track-neon-data.json"]
+                    .contains { fm.fileExists(atPath: folder.appendingPathComponent($0).path) }
+            }
+            return holdsHistory(new) && !holdsHistory(old) ? new : old
         }
     }
 
