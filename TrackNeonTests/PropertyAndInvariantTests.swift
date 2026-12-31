@@ -2187,7 +2187,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         defer { restoreStore() }
 
         var anyInterrupted = false
-        for delay in [0.01, 0.03, 0.06] {
+        for delay in [0, 0.01, 0.03, 0.06] { // 0: see 7a
             let now = nowMs()
             let ex0 = Exercise(id: "i7b_0", name: "Bench Press", sets: [
                 TrainingSet(id: "i7b_0_1", kg: 80, reps: 8, rir: 1, done: false),
@@ -2207,7 +2207,7 @@ final class PropertyAndInvariantTests: XCTestCase {
             // Open card A for the first time with animations on
             wvc.openedId = exA.id
             wvc.render(animated: true)
-            RunLoop.main.run(until: Date().addingTimeInterval(delay))
+            if delay > 0 { RunLoop.main.run(until: Date().addingTimeInterval(delay)) }
 
             let wasRunning = wvc.cardAnimator?.isRunning == true
             let rowA = try XCTUnwrap(wvc.cardsById[exA.id]?.setRowViews["i7b_A_1"])
@@ -2230,7 +2230,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         defer { restoreStore() }
 
         var anyInterrupted = false
-        for delay in [0.01, 0.03, 0.06] {
+        for delay in [0, 0.01, 0.03, 0.06] { // 0: see 7a
             let now = nowMs()
             let ex0 = Exercise(id: "i7c_0", name: "Bench Press", sets: [
                 TrainingSet(id: "i7c_0_1", kg: 80, reps: 8, rir: 1, done: false),
@@ -2249,7 +2249,7 @@ final class PropertyAndInvariantTests: XCTestCase {
                 }
             }
             let addedId1 = try XCTUnwrap(TrackStore.shared.state.active?.exercises[0].sets.last?.id)
-            RunLoop.main.run(until: Date().addingTimeInterval(delay))
+            if delay > 0 { RunLoop.main.run(until: Date().addingTimeInterval(delay)) }
 
             let wasRunning = wvc.cardAnimator?.isRunning == true
             let row1 = try XCTUnwrap(wvc.cardsById[ex0.id]?.setRowViews[addedId1])
