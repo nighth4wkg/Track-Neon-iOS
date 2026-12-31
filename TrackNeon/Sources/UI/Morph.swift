@@ -118,25 +118,63 @@ final class SheetHandoff {
     /// No sheet came: the card slides away as it would have.
     func leave() {
         Self.waiting = nil
+        cover.backgroundColor = .clear // at once, as when any sheet closes
         Motion.animate(Motion.fast) {
             self.card.transform = CGAffineTransform(translationX: 0, y: self.card.bounds.height + Tokens.Drag.offscreen)
-            self.cover.backgroundColor = .clear
         } completion: {
             self.cover.removeFromSuperview()
         }
     }
 }
 
+/// What Home's workout card and the workout page both show, so it can travel from one to the other.
+enum MorphTag {
+    static let name = 7101
+    static let button = 7102
+}
+
+extension UIView {
+    /// Drawn from the layers, so it also works before the view has been on screen.
+    func picture() -> UIImageView {
+        UIImageView(image: UIGraphicsImageRenderer(bounds: bounds).image { self.layer.render(in: $0.cgContext) })
+    }
+}
+
 /// Home's workout card as it looked when tapped, for the workout page to grow out of.
 @MainActor
 struct CardLift {
+    /// The name or the green button, lifted off the card.
+    struct Part {
+        let tag: Int
+        let picture: UIView
+        let label: UIView? // a button's own words
+        let text: String?
+        let frame: CGRect // in the card
+    }
+
     let words: UIView
+    let parts: [Part]
     let frame: CGRect // in the window
 
     init?(_ card: UIView?) {
-        guard let card, let window = card.window, let frame = Morph.place(of: card, in: window),
-              let words = card.snapshotView(afterScreenUpdates: false) else { return nil }
-        self.words = words
+        guard let card, let window = card.window, let frame = Morph.place(of: card, in: window) else { return nil }
+        let views = [MorphTag.name, MorphTag.button].compactMap { card.viewWithTag($0) }.filter { !$0.isHidden }
+        parts = views.map {
+            Part(tag: $0.tag, picture: $0.picture(), label: ($0 as? PillButton)?.stack.picture(),
+                 text: ($0 as? UILabel)?.text, frame: $0.convert($0.bounds, to: card))
+        }
+        let alphas = views.map(\.alpha)
+        views.forEach { $0.alpha = 0 }
+        // Only what is on the card: its own background would show as a second card inside the growing one.
+        words = UIImageView(image: UIGraphicsImageRenderer(bounds: card.bounds).image { draw in
+            for part in card.subviews where !part.isHidden {
+                draw.cgContext.saveGState()
+                draw.cgContext.translateBy(x: part.frame.minX, y: part.frame.minY)
+                part.layer.render(in: draw.cgContext)
+                draw.cgContext.restoreGState()
+            }
+        })
+        for (view, alpha) in zip(views, alphas) { view.alpha = alpha }
         self.frame = frame
     }
 }

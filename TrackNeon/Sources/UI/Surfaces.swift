@@ -124,7 +124,7 @@ final class PillButton: UIControl {
     enum Style { case primary, secondary, discard, primaryCompact }
 
     let bgView: GradientSurfaceView
-    private let stack = UIStackView()
+    let stack = UIStackView()
     private let iconView = UIImageView()
     private let titleLabel = UILabel()
     private var style: Style

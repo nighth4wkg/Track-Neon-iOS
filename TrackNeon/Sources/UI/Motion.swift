@@ -186,14 +186,22 @@ enum Motion {
         layer.add(anim, forKey: keyPath)
     }
 
-    /// One timing for the whole move, or one for each step.
-    static func keyframes(_ layer: CALayer, _ keyPath: String, values: [CGFloat], keyTimes: [NSNumber]? = nil, duration: TimeInterval, timings: [CAMediaTimingFunction]) {
+    /// One timing for the whole move, one for each step, or none when the values already hold the pace.
+    static func keyframes(_ layer: CALayer, _ keyPath: String, values: [Any], keyTimes: [NSNumber]? = nil, duration: TimeInterval, timings: [CAMediaTimingFunction] = []) {
         let anim = CAKeyframeAnimation(keyPath: keyPath)
         anim.values = values
         anim.keyTimes = keyTimes
         anim.duration = duration
-        if timings.count == 1 { anim.timingFunction = timings[0] } else { anim.timingFunctions = timings }
+        if timings.count == 1 { anim.timingFunction = timings[0] } else if !timings.isEmpty { anim.timingFunctions = timings }
         layer.add(anim, forKey: keyPath)
+    }
+
+    /// A spring that never swings past its end. `kick` is the speed it starts with, in ways per whole move.
+    static func spring(_ time: CGFloat, kick: CGFloat = 0) -> CGFloat {
+        let stiffness: CGFloat = 8.5
+        let slack = stiffness - min(stiffness, max(0, kick))
+        func way(_ t: CGFloat) -> CGFloat { 1 - (1 + slack * t) * exp(-stiffness * t) }
+        return way(time) / way(1)
     }
 
     /// Runs `changes` in step with the keyboard, on its own time and curve.

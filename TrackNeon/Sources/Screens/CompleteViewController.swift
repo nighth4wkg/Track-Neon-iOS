@@ -101,6 +101,13 @@ final class CompleteViewController: UIViewController {
         fadeOverlay.isHidden = scrollView.contentSize.height <= scrollView.bounds.inset(by: scrollView.adjustedContentInset).height + 1
     }
 
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        let mayAsk = !SceneDelegate.isAutomatedLaunch || ProcessInfo.processInfo.arguments.contains("-\(AutoBackup.askedKey)")
+        guard isMovingFromParent, mayAsk, let home = SceneDelegate.rootTabs else { return }
+        DispatchQueue.main.async { AutoBackup.shared.askOnce(from: home) } // once the move Home is over
+    }
+
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         if !hasCelebrated && !Motion.isReduced {

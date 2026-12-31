@@ -330,6 +330,7 @@ final class TodayViewController: UIViewController {
         if let active = data.active {
             info.addArrangedSubview(makeLabel("In progress", font: Tokens.Font.t14, color: Tokens.Color.muted))
             let nameLbl = makeLabel(active.name, font: Tokens.Font.t20)
+            nameLbl.tag = MorphTag.name
             self.activeNameLabel = nameLbl
             info.addArrangedSubview(nameLbl)
             let dur = makeLabel(Format.duration(max(0, Double(nowMs() - active.startedAt) / 1000)), font: Tokens.Font.t14Num, color: Tokens.Color.muted)
@@ -341,6 +342,7 @@ final class TodayViewController: UIViewController {
         } else if let split = nextSplit {
             info.addArrangedSubview(makeLabel("Up next", font: Tokens.Font.t14, color: Tokens.Color.muted))
             let nameLbl = makeLabel(split.name, font: Tokens.Font.t20)
+            nameLbl.tag = MorphTag.name
             let detailLbl = makeLabel("\(Format.plural(split.exercises.count, "exercise"))\(Format.dot)\(Format.plural(Sets.plannedCount(split.exercises), "set"))", font: Tokens.Font.t14, color: Tokens.Color.muted)
             let lastFin = TrainingEngine.latestSplitSession(data.sessions, splitId: split.id)?.finishedAt
             let lastLbl = makeLabel(lastFin.map { Format.ago($0) } ?? "Not done yet", font: Tokens.Font.t14, color: Tokens.Color.muted)
@@ -362,6 +364,7 @@ final class TodayViewController: UIViewController {
         if data.active != nil {
             let btnBox = UIView()
             let contBtn = PillButton(style: .primary, title: "Continue workout", icon: Tokens.symbol("play.fill", size: Tokens.IconSize.small))
+            contBtn.tag = MorphTag.button
             contBtn.addAction(UIAction { [weak self] _ in
                 self?.openWorkout(from: CardLift(self?.workoutCard))
             }, for: .touchUpInside)
@@ -402,6 +405,7 @@ final class TodayViewController: UIViewController {
             swipeHandlers.append(handler)
         } else if let split = nextSplit {
             let btn = PillButton(style: .primary, title: "Start workout", icon: Tokens.symbol("play.fill", size: Tokens.IconSize.small))
+            btn.tag = MorphTag.button
             btn.addAction(UIAction { [weak self] _ in
                 guard let self else { return }
                 let picked = self.userPickedSplitId.flatMap { id in TrackStore.shared.state.splits.first(where: { $0.id == id }) } ?? split
