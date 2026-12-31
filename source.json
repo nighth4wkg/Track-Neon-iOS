@@ -114,28 +114,6 @@
           "NSPhotoLibraryAddUsageDescription": "Save your rank, month recap and workout pictures to Photos."
         }
       }
-    },
-    {
-      "name": "Backup test",
-      "bundleIdentifier": "com.neon.foldertest",
-      "developerName": "Track",
-      "localizedDescription": "Small test for Track's automatic backup. It saves a tiny file in a folder you pick and never touches Track or your workouts.",
-      "iconURL": "https://raw.githubusercontent.com/nighth4wkg/Track-Neon-iOS/main/TrackNeon/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
-      "versions": [
-        {
-          "version": "1.0",
-          "buildVersion": "1",
-          "date": "2026-12-31",
-          "localizedDescription": "Checks that the picked folder still works after a restart and a refresh.",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/backup-test/Backup-test.ipa",
-          "size": 46447,
-          "minOSVersion": "26.0"
-        }
-      ],
-      "appPermissions": {
-        "entitlements": [],
-        "privacy": {}
-      }
     }
   ],
   "news": []
