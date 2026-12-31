@@ -70,7 +70,8 @@ enum MonthRecap {
             .sorted { a, b in
                 if a.after.date != b.after.date { return a.after.date < b.after.date }
                 if a.after.load != b.after.load { return a.after.load < b.after.load }
-                return a.after.reps < b.after.reps
+                if a.after.reps != b.after.reps { return a.after.reps < b.after.reps }
+                return a.after.exercise.localizedCompare(b.after.exercise) == .orderedDescending
             }
         var bestOrder: [String] = []
         var bestMap: [String: MonthRecapData.NewBest] = [:]

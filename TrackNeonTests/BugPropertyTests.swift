@@ -372,6 +372,20 @@ final class BugPropertyTests: XCTestCase {
         }
     }
 
+    func testBestsOfOneWorkoutComeInAFixedOrder() throws {
+        var rng = SeededRNG(seed: 20)
+        for _ in 0..<40 {
+            let names = lifts.filter { !LiftDetection.shared.isAssisted($0) }.sorted { _, _ in rng.bool() }
+            let kg = Double(rng.int(in: 1...100))
+            let sessions = [kg + 5, kg].enumerated().map { i, kg in
+                Session(id: "\(i)", splitId: "", name: "", exercises: names.map { Exercise(name: $0, sets: [TrainingSet(kg: kg, reps: 8, rir: 1, done: true)]) }, startedAt: start - Int64(i) * day, finishedAt: start - Int64(i) * day)
+            }
+            let when = Calendar.current.dateComponents([.year, .month], from: Date(timeIntervalSince1970: Double(start) / 1000))
+            let recap = try XCTUnwrap(MonthRecap.compute(sessions, year: when.year!, month: when.month!, now: start + 90 * day))
+            XCTAssertEqual(recap.bests.map(\.now.exercise), names.sorted { $0.localizedCompare($1) == .orderedAscending })
+        }
+    }
+
     func testHistoryDatesPickedTheWrongWayRoundFindTheSame() {
         var rng = SeededRNG(seed: 21)
         let sessions = rng.history(40)
