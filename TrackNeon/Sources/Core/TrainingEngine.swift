@@ -109,8 +109,10 @@ enum TrainingEngine {
     static func typedSet(_ set: TrainingSet, input: SetInput, unit: WeightUnit, autoLog: Bool = false, bodyweight: Bool = false) -> TrainingSet {
         let logging = set.done || (autoLog && !input.rir.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         let kg: Double?
-        if input.weight == Format.displayWeight(set.kg, unit: unit) {
-            kg = set.kg ?? (logging && bodyweight ? 0 : nil)
+        if logging && bodyweight && input.weight.isEmpty {
+            kg = 0
+        } else if input.weight == Format.displayWeight(set.kg, unit: unit) {
+            kg = set.kg
         } else {
             kg = Format.weightInKg(input.weight, unit: unit)
         }

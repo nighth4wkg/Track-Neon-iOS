@@ -257,6 +257,17 @@ final class BugPropertyTests: XCTestCase {
         }
     }
 
+    /// On a pull-up an empty weight means bodyweight, before the tick and after it.
+    func testEmptyingTheWeightOfABodyweightSetKeepsItsTick() {
+        var rng = SeededRNG(seed: 12)
+        for _ in 0..<200 {
+            let set = rng.loggedSet()
+            let read = TrainingEngine.parseSetInput(set, input: SetInput(weight: "", reps: "\(set.reps!)", rir: "\(set.rir!)"), unit: .kg, bodyweight: true)
+            XCTAssertTrue(read.done, "\(set.kg!) kg × \(set.reps!)")
+            XCTAssertEqual(read.kg, 0)
+        }
+    }
+
     func testAnyNameFitsOnceItIsAnExercise() throws {
         var rng = SeededRNG(seed: 13)
         for _ in 0..<300 {
