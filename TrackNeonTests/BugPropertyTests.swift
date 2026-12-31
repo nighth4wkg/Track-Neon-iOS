@@ -597,6 +597,96 @@ final class BugPropertyTests: XCTestCase {
 
 /// Rules nobody wrote down but the app leans on.
 final class InvariantTests: XCTestCase {
+    /// A state that breaks a rule is set aside at the next launch and the app opens empty,
+    /// so no order of taps may ever make one.
+    func testNoOrderOfTapsMakesDataTheAppRefuses() throws {
+        var rng = SeededRNG(seed: 50)
+        let names = lifts + ["Single-leg press", "One-arm cable curl", "My own lift"]
+        for run in 0..<150 {
+            var state = Training.initial
+            state.splits = [Split(id: "sp", name: "Push", exercises: names.prefix(4).map { Sets.withSets(Sets.newExercise($0)) })]
+            var now = start, log: [String] = []
+            for step in 0..<40 {
+                now += Int64(rng.int(in: -20...90)) * minute
+                let before = state
+                func change(_ what: String, _ update: (Exercise) -> Exercise) {
+                    guard let active = state.active, !active.exercises.isEmpty else { return }
+                    let ex = rng.pick(active.exercises)
+                    log.append("\(what) \(ex.name)")
+                    state = TrainingEngine.updateActiveExercise(state, exerciseId: ex.id, update)
+                }
+                switch rng.int(in: 0...12) {
+                case 0:
+                    log.append("start")
+                    let repeated = state.sessions.isEmpty ? nil : rng.pick(state.sessions)
+                    let split = rng.bool() ? state.splits[0] : repeated.map { Split(id: $0.splitId, name: $0.name, exercises: $0.exercises) }
+                    if let split { state = (try? TrainingEngine.startSession(state, split: split, now: now, carryOverProvided: split.id != "sp" || rng.bool())) ?? state }
+                case 1...4:
+                    let all = rng.rarely(3)
+                    change(all ? "tick all of" : "tick") { ex in
+                        var c = ex
+                        for i in c.sets.indices where all || rng.bool() {
+                            c.sets[i].kg = Double(rng.int(in: 0...100)); c.sets[i].reps = rng.int(in: 1...15)
+                            c.sets[i] = (try? TrainingEngine.toggleDone(c.sets[i])) ?? c.sets[i]
+                        }
+                        return c
+                    }
+                case 5: change("add set to") { var c = $0; c.sets = Sets.addSet(c); return c }
+                case 6: change("change sides of", Sets.cycleSides)
+                case 7, 8:
+                    guard let active = state.active, !active.exercises.isEmpty else { break }
+                    let ex = rng.pick(active.exercises), name = rng.pick(names), kept = newId()
+                    log.append("swap \(ex.name) for \(name)")
+                    let swapped = try TrainingEngine.swapActiveExercise(state, id: ex.id, name: name, was: rng.bool() ? ex.name : nil, keptId: kept)
+                    if rng.bool() {
+                        log.append("undo it")
+                        let back = try XCTUnwrap(TrainingEngine.unswapActiveExercise(swapped, sessionId: active.id, before: ex, keptId: kept))
+                        XCTAssertEqual(back, state, "Undo changed something: \(log)")
+                        state = back
+                    } else { state = swapped }
+                case 9:
+                    guard let active = state.active, let ex = active.exercises.last else { break }
+                    log.append("remove \(ex.name)")
+                    state.active?.exercises.removeLast()
+                    if rng.bool() {
+                        log.append("undo it")
+                        state = try XCTUnwrap(TrainingEngine.restoreActiveExercise(state, sessionId: active.id, exercise: ex, at: active.exercises.count - 1))
+                        XCTAssertEqual(state, before, "\(log)")
+                    }
+                case 10, 11:
+                    log.append("finish")
+                    guard let done = try? TrainingEngine.finishSession(state, now: now) else { break }
+                    var next = done
+                    next.active = state.active
+                    next = TrainingEngine.syncRoutine(next)
+                    next.active = nil
+                    state = Metrics.awardLatestQuests(next)
+                default:
+                    guard !state.sessions.isEmpty else { break }
+                    let session = rng.pick(state.sessions)
+                    if rng.bool() {
+                        log.append("delete \(session.id)")
+                        state.sessions = Metrics.removeHistorySession(state.sessions, id: session.id).sessions
+                    } else {
+                        log.append("repeat a set in \(session.id)")
+                        state.sessions = Metrics.editHistorySession(state.sessions, id: session.id, exercises: session.exercises.map {
+                            var c = $0; c.sets = Sets.repeatLastGroup(c); return c
+                        }).sessions
+                    }
+                }
+                state = TrainingEngine.stampLogged(state, after: before, now: now)
+                let input = "Run \(run), step \(step): \(log.suffix(6))"
+                do { try validateTraining(state) } catch { return XCTFail("\(error.localizedDescription) \(input)") }
+                XCTAssertEqual(try JSONDecoder().decode(Training.self, from: JSONEncoder().encode(state)), state, input)
+                for ex in (state.active?.exercises ?? []) + state.splits[0].exercises where Sets.usesSides(ex) {
+                    guard Sets.setGroups(ex.sets).allSatisfy({ $0.count == 2 }) else { return XCTFail("\(ex.name) has a side without its other: \(Sets.setLabels(ex.sets)). \(input)") }
+                }
+                let awards = state.sessions.flatMap { ($0.questAwards ?? []).map(\.questId) }
+                XCTAssertEqual(Set(awards).count, awards.count, "A badge given twice. \(input)")
+            }
+        }
+    }
+
     func testSetGroupsLoseNothing() {
         // Every list of up to eight sets, each plain, left or right.
         let sides: [Side?] = [nil, .left, .right]

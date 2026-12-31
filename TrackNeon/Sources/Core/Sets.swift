@@ -154,7 +154,8 @@ enum Sets {
 
     static func newExercise(_ name: String) -> Exercise {
         let trimmed = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Limits.name))
-        return Exercise(name: trimmed, sets: [TrainingSet(side: firstSide(trimmed))])
+        let side = firstSide(trimmed)
+        return Exercise(name: trimmed, sets: [TrainingSet(side: side)] + (side.map { [TrainingSet(side: $0.other)] } ?? []))
     }
 
     static func withSets(_ exercise: Exercise) -> Exercise {
