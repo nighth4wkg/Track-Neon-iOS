@@ -1958,8 +1958,8 @@ final class PropertyAndInvariantTests: XCTestCase {
         let settled = try places()
         let home = try XCTUnwrap(tabs.workoutCard)
         let small = home.convert(home.bounds, to: nil)
-        let finish = try XCTUnwrap(swiped.view.viewWithTag(MorphTag.button))
-        let from = finish.convert(finish.bounds, to: nil)
+        let finishPill = try XCTUnwrap(swiped.view.viewWithTag(MorphTag.button))
+        let from = finishPill.convert(finishPill.bounds, to: nil)
         let goOn = try XCTUnwrap(home.viewWithTag(MorphTag.button))
         let to = goOn.convert(goOn.bounds, to: nil)
         func shell() -> GradientSurfaceView? { swiped.view.superview?.subviews.compactMap { $0 as? GradientSurfaceView }.last }
