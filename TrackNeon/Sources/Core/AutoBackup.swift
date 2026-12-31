@@ -131,6 +131,7 @@ final class AutoBackup: NSObject, UIDocumentPickerDelegate {
     /// Settings as it looks with a folder, without the phone's own picker.
     func showForShot(folder: String, failed: Bool) {
         saved = Saved(bookmark: Data(), folderName: folder, savedAt: nowMs(), failed: failed)
+        defaults.removeObject(forKey: Self.key) // gone again at the next launch
     }
     #endif
 }
