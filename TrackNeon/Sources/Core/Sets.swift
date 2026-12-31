@@ -89,6 +89,13 @@ enum Sets {
         LiftDetection.shared.isAssisted(name) ? -(kg ?? 0) : kg ?? 0
     }
 
+    /// Below this two weights are one weight, rounded when it was shown in the other unit (0.005 kg at most).
+    private static let sameWeight = 0.006
+
+    static func beats(_ kg: Double?, _ other: Double?, of name: String) -> Bool {
+        load(kg, of: name) > load(other, of: name) + sameWeight
+    }
+
     static func bestSet(_ sets: [TrainingSet], of name: String) -> TrainingSet? {
         sets.filter(TrainingEngine.validSet).max { a, b in
             let ak = load(a.kg, of: name), bk = load(b.kg, of: name)

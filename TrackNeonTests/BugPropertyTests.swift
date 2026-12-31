@@ -199,6 +199,21 @@ final class BugPropertyTests: XCTestCase {
         }
     }
 
+    func testTheSameWeightReadInTheOtherUnitIsNoRecord() throws {
+        var rng = SeededRNG(seed: 8)
+        for _ in 0..<1000 {
+            let unit = rng.pick([WeightUnit.kg, .lb])
+            let old = unit == .lb ? Double(rng.int(in: 1...800)) / 4 : Double(rng.int(in: 1...2000)) / 4 / Limits.lbPerKg
+            let again = try XCTUnwrap(Format.weightInKg(Format.displayWeight(old, unit: unit), unit: unit))
+            let days = [old, again].enumerated().map { i, kg in
+                Session(id: "\(i)", splitId: "", name: "", exercises: [Exercise(id: "e", name: lifts[0], sets: [TrainingSet(kg: kg, reps: 8, rir: 1, done: true)])], startedAt: start + Int64(i) * day, finishedAt: start + Int64(i) * day)
+            }
+            let input = "\(old) kg shown as \(Format.weight(old, unit: unit)), logged as \(again) kg"
+            XCTAssertTrue(Metrics.improvements(days).isEmpty, input)
+            XCTAssertTrue(Metrics.freshBestIds(days, session: days[1]).isEmpty, input)
+        }
+    }
+
     func testAnAssistedLiftsRecordIsTheLeastHelp() {
         var rng = SeededRNG(seed: 9)
         for _ in 0..<200 {

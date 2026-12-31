@@ -298,7 +298,7 @@ enum Metrics {
                 }
                 for (reps, after) in day.weight {
                     let before = known.weight[reps]
-                    if let before, after.load <= before.load + 1e-3 { continue }
+                    if let before, !Sets.beats(after.kg, before.kg, of: after.exercise) { continue }
                     if let before { records.append(Improvement(before: before, after: after)) }
                     known.weight[reps] = after
                 }
@@ -629,7 +629,7 @@ enum Metrics {
         let before = Dictionary(uniqueKeysWithValues: personalRecords(earlier).map { (LiftDetection.shared.exerciseKey($0.name), $0.kg) })
         return Set(session.exercises.compactMap { ex in
             guard let best = Sets.bestSet(ex.sets, of: ex.name), let prev = before[LiftDetection.shared.exerciseKey(ex.name)] else { return nil }
-            return Sets.load(best.kg, of: ex.name) > Sets.load(prev, of: ex.name) ? ex.id : nil
+            return Sets.beats(best.kg, prev, of: ex.name) ? ex.id : nil
         })
     }
 }
