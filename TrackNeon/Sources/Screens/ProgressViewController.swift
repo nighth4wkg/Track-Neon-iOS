@@ -718,8 +718,7 @@ final class ProgressViewController: UIViewController {
             }
             for (k, entry) in perSession {
                 let was = map[k]
-                let load = Sets.load(entry.kg, of: entry.name)
-                let record = was.map { load > Sets.load($0.kg, of: entry.name) + 1e-3 } ?? false
+                let record = was.map { Sets.beats(entry.kg, $0.kg, of: entry.name) } ?? false
                 map[k] = LiftSummary(
                     name: entry.name,
                     kg: was == nil || record ? entry.kg : was!.kg,

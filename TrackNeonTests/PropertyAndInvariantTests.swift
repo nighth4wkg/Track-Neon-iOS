@@ -24,34 +24,6 @@ private func beginIsolatedStore() -> () -> Void {
     }
 }
 
-/// Deterministic seeded PRNG so every property-test failure is 100% reproducible in CI.
-private struct SeededRNG {
-    private var state: UInt64
-    init(seed: UInt64 = 0x5EED_CAFE_BABE_1337) { self.state = seed }
-
-    mutating func next() -> UInt64 {
-        state &+= 0x9E37_79B9_7F4A_7C15
-        var z = state
-        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
-        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
-        return z ^ (z >> 31)
-    }
-
-    mutating func int(in range: ClosedRange<Int>) -> Int {
-        let span = UInt64(range.upperBound - range.lowerBound + 1)
-        return range.lowerBound + Int(next() % span)
-    }
-
-    mutating func double(in range: ClosedRange<Double>) -> Double {
-        let unit = Double(next() & 0xFFFF_FFFF) / Double(UInt32.max)
-        return range.lowerBound + unit * (range.upperBound - range.lowerBound)
-    }
-
-    mutating func bool() -> Bool { (next() & 1) == 1 }
-
-    mutating func pick<T>(_ items: [T]) -> T { items[int(in: 0...(items.count - 1))] }
-}
-
 final class PropertyAndInvariantTests: XCTestCase {
 
     private func makeExercise(_ name: String, sets count: Int) -> Exercise {
@@ -2215,7 +2187,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         defer { restoreStore() }
 
         var anyInterrupted = false
-        for delay in [0.01, 0.03, 0.06] {
+        for delay in [0, 0.01, 0.03, 0.06] { // 0: see 7a
             let now = nowMs()
             let ex0 = Exercise(id: "i7b_0", name: "Bench Press", sets: [
                 TrainingSet(id: "i7b_0_1", kg: 80, reps: 8, rir: 1, done: false),
@@ -2235,7 +2207,7 @@ final class PropertyAndInvariantTests: XCTestCase {
             // Open card A for the first time with animations on
             wvc.openedId = exA.id
             wvc.render(animated: true)
-            RunLoop.main.run(until: Date().addingTimeInterval(delay))
+            if delay > 0 { RunLoop.main.run(until: Date().addingTimeInterval(delay)) }
 
             let wasRunning = wvc.cardAnimator?.isRunning == true
             let rowA = try XCTUnwrap(wvc.cardsById[exA.id]?.setRowViews["i7b_A_1"])
@@ -2258,7 +2230,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         defer { restoreStore() }
 
         var anyInterrupted = false
-        for delay in [0.01, 0.03, 0.06] {
+        for delay in [0, 0.01, 0.03, 0.06] { // 0: see 7a
             let now = nowMs()
             let ex0 = Exercise(id: "i7c_0", name: "Bench Press", sets: [
                 TrainingSet(id: "i7c_0_1", kg: 80, reps: 8, rir: 1, done: false),
@@ -2277,7 +2249,7 @@ final class PropertyAndInvariantTests: XCTestCase {
                 }
             }
             let addedId1 = try XCTUnwrap(TrackStore.shared.state.active?.exercises[0].sets.last?.id)
-            RunLoop.main.run(until: Date().addingTimeInterval(delay))
+            if delay > 0 { RunLoop.main.run(until: Date().addingTimeInterval(delay)) }
 
             let wasRunning = wvc.cardAnimator?.isRunning == true
             let row1 = try XCTUnwrap(wvc.cardsById[ex0.id]?.setRowViews[addedId1])

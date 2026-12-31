@@ -458,7 +458,7 @@ final class ExerciseCardView: UIView {
                 isNext: isNext,
                 unit: cfg.unit,
                 autoLog: cfg.autoLog,
-                prKg: cfg.prKg.flatMap { Sets.load(set.kg, of: cfg.exercise.name) > Sets.load($0, of: cfg.exercise.name) + 1e-3 ? $0 : nil },
+                prKg: cfg.prKg.flatMap { Sets.beats(set.kg, $0, of: cfg.exercise.name) ? $0 : nil },
                 hint: hint,
                 lastText: lastText,
                 lastObj: lastObj,
