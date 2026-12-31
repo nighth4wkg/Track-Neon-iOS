@@ -361,6 +361,17 @@ final class BugPropertyTests: XCTestCase {
         }
     }
 
+    /// Two launches must show the same order, so nothing may follow the order of a dictionary.
+    func testBadgesWonTogetherComeInTheListsOrder() throws {
+        var rng = SeededRNG(seed: 19)
+        for _ in 0..<40 {
+            var state = Training.initial
+            state.sessions = rng.history(rng.int(in: 6...20), every: 12...30).map { var bare = $0; bare.questAwards = nil; return bare }
+            let given = try XCTUnwrap(Metrics.awardLatestQuests(state).sessions.first?.questAwards).map(\.questId)
+            XCTAssertEqual(given, Metrics.quests.map(\.id).filter(given.contains))
+        }
+    }
+
     func testHistoryDatesPickedTheWrongWayRoundFindTheSame() {
         var rng = SeededRNG(seed: 21)
         let sessions = rng.history(40)

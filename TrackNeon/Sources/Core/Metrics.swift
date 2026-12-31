@@ -492,7 +492,7 @@ enum Metrics {
         let tl = qualificationTimeline(prepared.sessions)
         guard let latest = tl.history.last, let fin = latest.finishedAt else { return prepared }
         let awarded = Set(prepared.sessions.flatMap { ($0.questAwards ?? []).map(\.questId) })
-        let nextIds = tl.qualified.filter { !awarded.contains($0) }
+        let nextIds = quests.map(\.id).filter { tl.qualified.contains($0) && !awarded.contains($0) }
         if nextIds.isEmpty { return prepared }
         prepared.sessions = prepared.sessions.map { s in
             guard s.id == latest.id else { return s }
