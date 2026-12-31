@@ -176,6 +176,29 @@ final class BugPropertyTests: XCTestCase {
         }
     }
 
+    /// No suggested number may be one that ticking then refuses.
+    func testEverySuggestionCanBeLogged() {
+        var rng = SeededRNG(seed: 7)
+        for _ in 0..<2000 {
+            let edge = rng.bool()
+            let last = TrainingSet(
+                kg: edge ? rng.pick([0, 1, Limits.kg - 1, Limits.kg]) : Double(rng.int(in: 0...400)) / 2,
+                reps: edge ? rng.pick([1, Limits.reps - 1, Limits.reps]) : rng.int(in: 1...30), rir: rng.int(in: 0...9), done: true
+            )
+            let step = rng.pick(SuggestedSets.stepsKg) * (rng.bool() ? 1 : -1)
+            let goal = rng.int(in: Limits.repGoalMin...Limits.repGoalMax), adapt = rng.bool(), body = rng.bool()
+            let ex = Exercise(name: "", sets: [last, TrainingSet()])
+            let input = "\(last.kg!) kg × \(last.reps!) @ \(last.rir!), step \(step), goal \(goal), adapt \(adapt), body only \(body)"
+            for target in [
+                SuggestedSets.suggestedSet(last: last, step: step, repGoal: goal, bodyOnly: body),
+                SuggestedSets.targetForSet(exercise: ex, index: 1, lastSessionSet: nil, step: step, repGoal: goal, adapt: adapt, bodyOnly: body),
+            ] {
+                guard let target else { XCTFail("No suggestion: \(input)"); continue }
+                XCTAssertNil(TrainingEngine.setProblem(TrainingSet(kg: target.kg, reps: target.reps, rir: target.rir)), input)
+            }
+        }
+    }
+
     func testAnAssistedLiftsRecordIsTheLeastHelp() {
         var rng = SeededRNG(seed: 9)
         for _ in 0..<200 {
