@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.264",
+          "buildVersion": "264",
+          "date": "2026-12-31T14:34:33Z",
+          "localizedDescription": "Automatic backup after every workout, the workout and its Home card are one card, faster opening",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.264/TrackNeon.ipa",
+          "size": 2075667,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.256",
           "buildVersion": "256",
           "date": "2026-12-28T06:48:42Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "New workout complete page with your muscles and ranks, a way back in the tutorial, and fairer ranks for long sets",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.201/TrackNeon.ipa",
           "size": 1990080,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.191",
-          "buildVersion": "191",
-          "date": "2026-12-23T09:47:16Z",
-          "localizedDescription": "New tutorial, medal badges and a coloured body on Rank, now with Core",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.191/TrackNeon.ipa",
-          "size": 1954693,
           "minOSVersion": "26.0"
         }
       ],
