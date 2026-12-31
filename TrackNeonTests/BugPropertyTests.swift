@@ -176,6 +176,48 @@ final class BugPropertyTests: XCTestCase {
         }
     }
 
+    /// A lighter or heavier setup (another cuff, another machine), or one odd jump, says nothing about the usual step.
+    func testAnOddSetupNeverChangesTheStep() {
+        var rng = SeededRNG(seed: 35)
+        func day(_ weights: [Double]) -> Session {
+            Session(id: newId(), splitId: "", name: "", exercises: [Exercise(name: lifts[0], sets: weights.map { TrainingSet(kg: $0, reps: 8, rir: 1, done: true) })], startedAt: start, finishedAt: start)
+        }
+        for _ in 0..<200 {
+            let now = Double(rng.int(in: 24...60)) * 2.5, step = rng.pick([1.25, 2.5, 5]), odd = rng.pick([3.75, 6.25, 7.5])
+            let usual = day((0...3).map { now - Double($0) * step })
+            let far = rng.bool() ? now * 0.1 : now * 2.5
+            let other = day((0...5).map { far + Double($0) * odd }.filter { $0 < now * 0.4 || $0 > now * 2.2 })
+            let input = "\(now) kg in steps of \(step), and \(other.exercises[0].sets.map { $0.kg! })"
+            XCTAssertEqual(SuggestedSets.weightStep(sessions: [other, usual], name: lifts[0], currentKg: now), step, input)
+            let jumps = day([now, now - step, now - step - odd])
+            XCTAssertEqual(SuggestedSets.weightStep(sessions: [jumps], name: lifts[0], currentKg: now), SuggestedSets.estimatedStep(name: lifts[0], currentKg: now), "\(now) kg, one jump of \(step) and one of \(odd)")
+        }
+    }
+
+    func testNothingLeftInTheTankAsksForTheSameAgain() {
+        var rng = SeededRNG(seed: 36)
+        for _ in 0..<300 {
+            let goal = rng.int(in: Limits.repGoalMin...Limits.repGoalMax), kg = Double(rng.int(in: 1...80)) * 2.5, reps = rng.int(in: 1...max(1, goal - 1))
+            guard reps < goal else { continue }
+            let ex = Exercise(name: lifts[0], sets: [TrainingSet(kg: kg, reps: reps, rir: 0, done: true), TrainingSet()])
+            let next = SuggestedSets.targetForSet(exercise: ex, index: 1, lastSessionSet: nil, step: 2.5, repGoal: goal)
+            XCTAssertEqual(next?.kg, kg)
+            XCTAssertEqual(next?.reps, reps, "\(kg) kg × \(reps) with 0 left, goal \(goal)")
+        }
+    }
+
+    func testASharedWorkoutShowsItsStrongestLiftsFirst() {
+        var rng = SeededRNG(seed: 37)
+        for _ in 0..<200 {
+            let sets = lifts.prefix(5).map { ($0, Double(rng.int(in: 30...50)) * 2.5, rng.int(in: 1...4)) }
+            let day = Session(id: "s", splitId: "", name: "Push", exercises: sets.map { Exercise(name: $0.0, sets: [TrainingSet(kg: $0.1, reps: $0.2, rir: 1, done: true)]) }, startedAt: start, finishedAt: start + 60 * minute)
+            // One rep is worth its own weight.
+            let worth = Dictionary(uniqueKeysWithValues: sets.map { ($0.0, $0.2 == 1 ? $0.1 : $0.1 * (1 + Double($0.2) / 30)) })
+            let shown = WorkoutShare.lines([day], session: day, unit: .kg).topLifts.map { worth[$0.name]! }
+            XCTAssertEqual(shown, Array(worth.values.sorted(by: >).prefix(4)), "\(sets)")
+        }
+    }
+
     /// No suggested number may be one that ticking then refuses.
     func testEverySuggestionCanBeLogged() {
         var rng = SeededRNG(seed: 7)
@@ -392,6 +434,17 @@ final class BugPropertyTests: XCTestCase {
         for _ in 0..<200 {
             let (a, b) = (Metrics.dayKey(start + Int64(rng.int(in: 0...60)) * day), Metrics.dayKey(start + Int64(rng.int(in: 0...60)) * day))
             XCTAssertEqual(Metrics.filterHistorySessions(sessions, from: a, to: b), Metrics.filterHistorySessions(sessions, from: b, to: a), "\(a) to \(b)")
+        }
+    }
+
+    /// A damaged file can hold any number as a date.
+    func testNoDatesCanCrashTheMinutes() {
+        var rng = SeededRNG(seed: 38)
+        for _ in 0..<300 {
+            let dates = [Int64.min, -1, 0, start, Int64.max].map { rng.bool() ? $0 : $0 / Int64(rng.int(in: 1...9)) }
+            let from = rng.pick(dates), to = rng.pick(dates)
+            let minutes = Metrics.sessionMinutes(Session(id: "s", splitId: "", name: "", exercises: [], startedAt: from, finishedAt: to))
+            XCTAssertEqual(minutes > 0, to >= from, "\(from) to \(to)")
         }
     }
 
