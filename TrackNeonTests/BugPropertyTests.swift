@@ -498,6 +498,20 @@ final class BugPropertyTests: XCTestCase {
         }
     }
 
+    /// Words in another order fit two library names equally well: the same one must win on every launch.
+    func testANameThatFitsTwoExercisesAlwaysGetsTheFirst() {
+        let ld = LiftDetection.shared, known = CsvImport.nameMatcher(library: ld.exerciseNames)
+        func words(_ name: String) -> Set<Substring> { Set(ld.matchKey(name).split(separator: " ")) }
+        let sameWords = Dictionary(grouping: ld.exerciseNames, by: words)
+        for names in sameWords.values where names.count > 1 {
+            for name in names {
+                let mixed = name.split(separator: " ").reversed().joined(separator: " ")
+                guard let got = known(mixed), names.contains(got), ld.exerciseKey(mixed) != ld.exerciseKey(got) else { continue }
+                XCTAssertEqual(got, names[0], mixed)
+            }
+        }
+    }
+
     func testImportedNamesComeMostSetsFirstThenByName() throws {
         var rng = SeededRNG(seed: 34)
         for _ in 0..<40 {
