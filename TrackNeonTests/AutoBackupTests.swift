@@ -124,6 +124,23 @@ final class AutoBackupTests: XCTestCase {
         XCTAssertFalse(backup.failed)
     }
 
+    /// Seen on the phone, 1.0.267: a new copy on its way to iCloud, and Settings still gave the time of the one before.
+    func testTheRowSaysWhenACopyIsOnItsWay() async throws {
+        let (backup, folder, _) = try setUpBackup()
+        await backup.save(training(1))?.value
+        var rows: [String] = []
+        backup.onChange = { rows.append(backup.status) }
+        await backup.save(training(2))?.value
+        XCTAssertEqual(rows.first, "Saving…")
+        XCTAssertTrue(rows.last?.hasPrefix("Saved today, ") == true, "\(rows)")
+
+        try FileManager.default.removeItem(at: folder)
+        rows = []
+        await backup.save(training(3))?.value
+        XCTAssertEqual(rows.first, "Saving…")
+        XCTAssertEqual(rows.last, "Last backup failed")
+    }
+
     func testSwitchedOffWhileSavingStaysOff() async throws {
         let (backup, folder, defaults) = try setUpBackup()
         defer { try? FileManager.default.removeItem(at: folder) }

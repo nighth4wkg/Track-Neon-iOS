@@ -29,6 +29,8 @@ final class AutoBackup: NSObject, UIDocumentPickerDelegate {
         }
     }
     private var running: Task<Void, Never>?
+    /// iCloud can take a while: until then the row must not pass off the last copy as the newest.
+    private var saving = false { didSet { onChange?() } }
     private var extraTime = UIBackgroundTaskIdentifier.invalid
     var onChange: (() -> Void)?
 
@@ -40,9 +42,10 @@ final class AutoBackup: NSObject, UIDocumentPickerDelegate {
     }
 
     var isOn: Bool { saved != nil }
-    var failed: Bool { saved?.failed == true }
+    var failed: Bool { !saving && saved?.failed == true }
     var folderText: String { failed ? "Choose again" : saved?.folderName ?? "" }
     var status: String {
+        if saving && isOn { return "Saving…" }
         if failed { return "Last backup failed" }
         return saved?.savedAt.map { "Saved \(Format.savedWhen($0))" } ?? "After every workout"
     }
@@ -94,6 +97,8 @@ final class AutoBackup: NSObject, UIDocumentPickerDelegate {
             await before?.value
             defer { endExtraTime() }
             guard let target = saved else { return }
+            saving = true
+            defer { saving = false }
             let result = await Task.detached(priority: .utility) { [ownFolder] in
                 Result { try AutoBackup.write(training, to: target.bookmark, own: ownFolder) }
             }.value
