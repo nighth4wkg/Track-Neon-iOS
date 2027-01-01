@@ -553,6 +553,35 @@ final class BarView: UIView {
     }
 }
 
+/// Shrinks its content as a whole when there is no room, so text made of several views keeps one size.
+final class ShrinkToFitView: UIView {
+    private let content: UIView
+
+    init(_ content: UIView) {
+        self.content = content
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+        content.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(content)
+        let width = widthAnchor.constraint(equalTo: content.widthAnchor)
+        width.priority = .defaultHigh - 1 // gives way before the content does
+        NSLayoutConstraint.activate([
+            width,
+            heightAnchor.constraint(equalTo: content.heightAnchor),
+            content.centerXAnchor.constraint(equalTo: centerXAnchor),
+            content.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let scale = content.bounds.width > 0 ? min(1, bounds.width / content.bounds.width) : 1
+        content.transform = CGAffineTransform(scaleX: scale, y: scale)
+    }
+}
+
 /// Rolling digit counter (each digit slides vertically inside a 1-line clipped window).
 final class RollNumberView: UIView {
     private let stack = UIStackView()

@@ -363,7 +363,7 @@ class BaseShareSheetController: TrackSheetController, PHPickerViewControllerDele
             saveBtn.isEnabled = true
             shareBtn.isEnabled = true
         }
-        Motion.crossFade(previewImage, animated: true) {
+        Motion.crossFade(previewImage, animated: previewImage.window != nil) {
             self.previewImage.image = img
         }
     }

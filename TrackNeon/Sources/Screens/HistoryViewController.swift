@@ -455,7 +455,7 @@ final class HistoryViewController: UIViewController {
     }
 
     private func makeCalendarCard(sessions: [Session], todayKey: String) -> UIView {
-        let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)
+        let card = CalendarCardView(kind: .card, radius: Tokens.Radius.card)
         let cStack = UIStackView(); cStack.axis = .vertical; cStack.spacing = Tokens.Space.s2
         card.addPadded(cStack)
 
@@ -478,12 +478,14 @@ final class HistoryViewController: UIViewController {
 
         let shareBtn = ControlButton(icon: Tokens.symbol("square.and.arrow.up", size: Tokens.IconSize.small), flat: true)
         shareBtn.accessibilityLabel = "Share calendar"
-        shareBtn.addAction(UIAction { [weak self] _ in
+        shareBtn.addAction(UIAction { [weak self, weak card] _ in
             guard let self else { return }
             Haptics.tap()
             let state = TrackStore.shared.state
             let data = CalendarShareData.build(sessions: state.sessions, month: self.displayedMonth, unit: state.settings.unit)
-            self.present(CalendarShareSheetController(data: data), animated: true)
+            let barTop = self.view.bounds.maxY - Tokens.Size.navBottom - Tokens.Size.nav
+            let inSight = card.map { $0.convert($0.bounds, to: self.view).maxY <= barTop } == true
+            self.present(CalendarShareSheetController(data: data, from: inSight ? card : nil), animated: true)
         }, for: .touchUpInside)
 
         let header = UIStackView(arrangedSubviews: [makeLabel(Format.monthYear(displayedMonth), font: Tokens.Font.t16), UIView(), shareBtn, prevBtn, nextBtn])
@@ -497,6 +499,7 @@ final class HistoryViewController: UIViewController {
             let l = makeLabel(letter, font: Tokens.Font.t12, color: Tokens.Color.muted)
             l.textAlignment = .center
             wdRow.addArrangedSubview(l)
+            card.weekdayLabels.append(l)
         }
         cStack.addArrangedSubview(wdRow)
 
@@ -538,6 +541,7 @@ final class HistoryViewController: UIViewController {
                 let num = makeLabel("\(cal.component(.day, from: d))", font: isToday ? Tokens.Font.t14Bold : Tokens.Font.t14Num, color: (!inMonth || isFuture) ? Tokens.Color.faint : (isToday ? Tokens.Color.green : Tokens.Color.text))
                 num.translatesAutoresizingMaskIntoConstraints = false
                 pill.addSubview(num)
+                if inMonth { card.dayLabels.append(num) }
                 NSLayoutConstraint.activate([
                     num.centerXAnchor.constraint(equalTo: pill.centerXAnchor),
                     num.centerYAnchor.constraint(equalTo: pill.centerYAnchor),
@@ -548,6 +552,7 @@ final class HistoryViewController: UIViewController {
                     dot.layer.cornerRadius = Tokens.Size.dot / 2
                     dot.translatesAutoresizingMaskIntoConstraints = false
                     pill.addSubview(dot)
+                    if inMonth { card.dots[card.dayLabels.count] = dot }
                     NSLayoutConstraint.activate([
                         dot.widthAnchor.constraint(equalToConstant: Tokens.Size.dot),
                         dot.heightAnchor.constraint(equalToConstant: Tokens.Size.dot),

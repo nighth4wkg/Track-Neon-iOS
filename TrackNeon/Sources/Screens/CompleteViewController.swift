@@ -304,12 +304,11 @@ final class CompleteViewController: UIViewController {
         return MuscleRanks.workoutRanks(session, sessions: data.sessions, bodyweightKg: data.settings.bodyweight, choices: data.settings.lifts ?? [:])
     }
 
-    /// "56 min · 15 sets · 5,700 kg"
+    /// "56m · 15 sets · 5,700 kg"
     private static func summary(_ session: Session, unit: WeightUnit) -> String {
-        let minutes = Metrics.sessionMinutes(session)
         let volume = Metrics.volume(session)
         var parts = [
-            minutes < 60 ? "\(minutes) min" : Format.hoursMinutes(minutes),
+            Format.hoursMinutes(Metrics.sessionMinutes(session)),
             Format.plural(Sets.loggedCount(session.exercises), "set"),
         ]
         if volume > 0 { parts.append("\(Format.total(volume, unit: unit)) \(unit.rawValue)") }

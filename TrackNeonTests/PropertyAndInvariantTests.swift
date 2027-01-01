@@ -9,7 +9,7 @@ private let shownPages = NSHashTable<WorkoutViewController>.weakObjects()
 /// Leaves demo mode, captures both the real state behind demo mode and any active demo state,
 /// and returns a restore closure that puts the real state back first and re-enters demo mode if needed.
 @MainActor
-private func beginIsolatedStore() -> () -> Void {
+func beginIsolatedStore() -> () -> Void {
     // The last test's page would write its own open exercise into this one
     shownPages.allObjects.forEach { $0.isExiting = true }
     let wasDemo = TrackStore.shared.isDemoMode
@@ -820,7 +820,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         host.layoutIfNeeded()
         XCTAssertLessThanOrEqual(wvc.scrollView.contentOffset.y, 0, "Should start at top of 22-exercise list")
 
-        wvc.addExercise(named: "Dumbbell curl")
+        _ = wvc.addExercise(named: "Dumbbell curl")
         host.layoutIfNeeded()
         let added = try XCTUnwrap(TrackStore.shared.state.active?.exercises.last)
         XCTAssertEqual(added.name, "Dumbbell curl")
@@ -2769,7 +2769,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         let root = UIViewController()
         let win = realWindow(root, width: 393)
         defer { win.isHidden = true }
-        let sheet = PickerSheetController(onPick: { _ in })
+        let sheet = PickerSheetController(onAdd: { _ in {} })
         root.present(sheet, animated: false)
         runLoop { sheet.view.window != nil && !sheet.isBeingPresented }
 
@@ -2834,5 +2834,200 @@ final class PropertyAndInvariantTests: XCTestCase {
         TrackStore.shared.commit { s in var n = s; n.restUntil = nil; return n }
         runLoop(seconds: 1)
         XCTAssertEqual(arrow.frame.minY, low, accuracy: 0.5, "Back down when the timer goes")
+    }
+
+    // MARK: - Add and take out again, the hour clock, the calendar that flies
+    @MainActor
+    func testTappingAnAddedExerciseAgainTakesItOut() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        let root = UIViewController()
+        let win = realWindow(root, width: 393)
+        defer { win.isHidden = true }
+        var list: [String] = []
+        let sheet = PickerSheetController(onAdd: { name in
+            list.append(name)
+            return { list.removeAll { $0 == name } }
+        })
+        root.present(sheet, animated: false)
+        runLoop { sheet.view.window != nil && !sheet.isBeingPresented }
+
+        let row = try XCTUnwrap(subviews(UIControl.self, in: sheet.view).first { $0.accessibilityLabel?.hasPrefix("Add ") == true })
+        let name = String(try XCTUnwrap(row.accessibilityLabel).dropFirst(4))
+        let btn = try XCTUnwrap(subviews(ControlButton.self, in: try XCTUnwrap(row.superview)).first)
+        func words() -> [String] { subviews(UILabel.self, in: row.superview!).compactMap(\.text) }
+        let before = words()
+
+        row.sendActions(for: .touchUpInside)
+        XCTAssertEqual(list, [name])
+        XCTAssertEqual(row.accessibilityLabel, "Remove \(name)")
+        runLoop(seconds: 1)
+        XCTAssertTrue(words().contains("Added"))
+
+        row.sendActions(for: .touchUpInside)
+        XCTAssertEqual(list, [], "A second tap takes it out")
+        XCTAssertEqual(row.accessibilityLabel, "Add \(name)")
+        runLoop(seconds: 1)
+        XCTAssertEqual(words(), before)
+        XCTAssertEqual(btn.surfaceKind.colors, SurfaceKind.card.colors)
+
+        // Three taps faster than the animation end as added.
+        for _ in 0..<3 { row.sendActions(for: .touchUpInside) }
+        runLoop(seconds: 1)
+        XCTAssertEqual(list, [name])
+        XCTAssertTrue(words().contains("Added"))
+        XCTAssertEqual(btn.surfaceKind.colors, SurfaceKind.green.colors)
+    }
+
+    @MainActor
+    func testUndoingAnAddTakesOutOnlyThatOne() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        let old = Exercise(id: "old_bench", name: "Bench press", sets: [TrainingSet(kg: 80, reps: 8, rir: 1, done: false)])
+        let (win, wvc) = mountWorkoutInRealWindow(Session(id: "s_undo", splitId: "sp_undo", name: "Push", exercises: [old], startedAt: nowMs()))
+        defer { win.isHidden = true }
+        func ids() -> [String] { TrackStore.shared.state.active?.exercises.map(\.id) ?? [] }
+
+        let undoFirst = wvc.addExercise(named: "Bench press")
+        let undoSecond = wvc.addExercise(named: "Dip")
+        XCTAssertEqual(ids().count, 3)
+        undoFirst()
+        XCTAssertEqual(TrackStore.shared.state.active?.exercises.map(\.name), ["Bench press", "Dip"])
+        XCTAssertEqual(ids().first, "old_bench", "The one that was there before stays")
+        undoSecond()
+        XCTAssertEqual(ids(), ["old_bench"])
+        XCTAssertNil(wvc.openedId, "No card that is gone may stay the open one")
+        undoSecond()
+        XCTAssertEqual(ids(), ["old_bench"], "Undoing twice does nothing more")
+    }
+
+    @MainActor
+    func testEditWorkoutAddThenUndoLeavesNoTrace() {
+        let now = nowMs()
+        let session = Session(id: "s_edit_undo", splitId: "sp", name: "Push", exercises: [
+            Exercise(name: "Bench press", sets: [TrainingSet(kg: 80, reps: 8, rir: 1, done: true)]),
+        ], startedAt: now - 3_600_000, finishedAt: now)
+        let vc = EditSessionSheetController(session: session)
+        vc.loadViewIfNeeded()
+        XCTAssertFalse(vc.hasUnsavedChanges)
+        let undo = vc.addExercise("Dip")
+        XCTAssertTrue(vc.hasUnsavedChanges)
+        undo()
+        XCTAssertFalse(vc.hasUnsavedChanges, "Nothing left to ask about on Back")
+    }
+
+    @MainActor
+    func testWorkoutClockPastAnHourStaysOnOneLine() throws {
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        let sets = (0..<24).map { TrainingSet(kg: 50, reps: 8, rir: 1, done: $0 < 20) }
+        var st = Training.initial
+        st.active = Session(id: "s_hour", splitId: "sp_hour", name: "Push", exercises: [Exercise(name: "Bench press", sets: sets)], startedAt: nowMs() - 4_505_000)
+        TrackStore.shared.commit { _ in st }
+        let shotDir = URL(fileURLWithPath: "/tmp/track-neon-shots")
+        try? FileManager.default.createDirectory(at: shotDir, withIntermediateDirectories: true)
+        for width: CGFloat in [393, 375, 320] {
+            let win = realWindow(WorkoutViewController(), width: width)
+            defer { win.isHidden = true }
+            runLoop(seconds: 0.2)
+            let clock = try XCTUnwrap(subviews(UILabel.self, in: win).first { $0.text?.contains("1:15:") == true }, "The clock shows its hour at \(width)")
+            XCTAssertLessThan(clock.bounds.height, clock.font.lineHeight * 1.5, "One line at \(width)")
+            let shot = UIGraphicsImageRenderer(bounds: win.bounds).pngData { _ in _ = win.drawHierarchy(in: win.bounds, afterScreenUpdates: true) }
+            try? shot.write(to: shotDir.appendingPathComponent("unit-workout-hour-\(Int(width)).png"))
+            let count = try XCTUnwrap(subviews(RollNumberView.self, in: win).first { $0.accessibilityLabel == "20" }, "The count is there at \(width)")
+            let clockFrame = clock.convert(clock.bounds, to: win)
+            let clockScale = clockFrame.width / clock.intrinsicContentSize.width
+            let countScale = count.convert(count.bounds, to: win).width / count.bounds.width
+            XCTAssertEqual(clockScale, countScale, accuracy: 0.02, "Count and clock are one size at \(width)")
+            XCTAssertGreaterThan(clockScale, width >= 393 ? 0.99 : width >= 375 ? 0.75 : 0.6, "Big enough to read at \(width)") // only a zoomed screen is 320
+            let finish = try XCTUnwrap(subviews(PillButton.self, in: win).first { pill in subviews(UILabel.self, in: pill).contains { $0.text == "Finish" } })
+            XCTAssertLessThan(clockFrame.maxX, finish.convert(finish.bounds, to: win).minX, "Clear of Finish at \(width)")
+        }
+    }
+
+    @MainActor
+    func testCalendarPictureHasItsDotsWhereTheFlightLands() throws {
+        // February 2027 has 4 weeks, December 2026 has 5, August 2026 has 6.
+        for (year, month, weeks) in [(2027, 2, 4), (2026, 12, 5), (2026, 8, 6)] {
+            let days = [1, 14, 28].map { day -> Session in
+                let ms = Int64(Calendar.current.date(from: DateComponents(year: year, month: month, day: day, hour: 12))!.timeIntervalSince1970 * 1000)
+                return Session(id: "d\(day)", splitId: "sp", name: "Push", exercises: [Exercise(name: "Bench press", sets: [TrainingSet(kg: 50, reps: 5, rir: 1, done: true)])], startedAt: ms - 3_600_000, finishedAt: ms)
+            }
+            let start = Calendar.current.date(from: DateComponents(year: year, month: month, day: 1))!
+            let data = CalendarShareData.build(sessions: days, month: start, unit: .kg)
+            XCTAssertEqual(data.weekCount, weeks)
+            for shape in [ShareShape.story, .square] {
+                let image = try XCTUnwrap(CalendarShareRenderer.render(data, shape: shape).cgImage)
+                let marks = CalendarShareRenderer.marks(data, in: CalendarShareRenderer.grid(data, shape: shape))
+                XCTAssertEqual(marks.count, 7 + data.daysInMonth)
+                let dots = marks.compactMap(\.dot)
+                XCTAssertEqual(dots.count, 3)
+                for dot in dots {
+                    var px: [UInt8] = [0, 0, 0, 0]
+                    px.withUnsafeMutableBytes { buf in
+                        let ctx = CGContext(data: buf.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+                        ctx?.draw(image, in: CGRect(x: -dot.midX.rounded(), y: -(CGFloat(image.height) - 1 - dot.midY.rounded()), width: CGFloat(image.width), height: CGFloat(image.height)))
+                    }
+                    XCTAssertGreaterThan(Int(px[1]), Int(px[0]) + 40, "\(weeks) weeks, \(shape.suffix): green at \(dot)")
+                }
+            }
+        }
+    }
+
+    @MainActor
+    func testCalendarFliesIntoItsPictureAndComesBack() throws {
+        try XCTSkipIf(Motion.isReduced, "Nothing flies with Reduce Motion")
+        let restoreStore = beginIsolatedStore()
+        defer { restoreStore() }
+        let now = nowMs()
+        var st = Training.initial
+        st.sessions = [Session(id: "s_cal", splitId: "sp", name: "Push", exercises: [Exercise(name: "Bench press", sets: [TrainingSet(kg: 50, reps: 5, rir: 1, done: true)])], startedAt: now - 3_600_000, finishedAt: now)]
+        TrackStore.shared.commit { _ in st }
+        let page = HistoryViewController()
+        let win = realWindow(page, width: 393)
+        defer { win.isHidden = true }
+        settle(win)
+        let card = try XCTUnwrap(subviews(CalendarCardView.self, in: page.view).first)
+        XCTAssertEqual(card.dots.count, 1)
+
+        func open() throws -> CalendarShareSheetController {
+            let share = try XCTUnwrap(subviews(ControlButton.self, in: card).first { $0.accessibilityLabel == "Share calendar" })
+            share.sendActions(for: .touchUpInside)
+            runLoop { page.presentedViewController != nil }
+            settle(win)
+            return try XCTUnwrap(page.presentedViewController as? CalendarShareSheetController)
+        }
+        func close(_ sheet: UIViewController) {
+            sheet.dismiss(animated: true)
+            runLoop { page.presentedViewController == nil }
+            settle(win)
+        }
+
+        let sheet = try open()
+        let hero = try XCTUnwrap(sheet.hero)
+        XCTAssertEqual(card.alpha, 0, "Only one calendar on screen")
+        XCTAssertEqual(hero.alpha, 1)
+        let space = try XCTUnwrap(sheet.view.superview)
+        let flight = try XCTUnwrap(sheet.makeHeroFlight(in: space, opening: false))
+        func assertSame(_ a: CGRect, _ b: CGRect, _ why: String) {
+            XCTAssertEqual(a.minX, b.minX, accuracy: 0.5, why)
+            XCTAssertEqual(a.minY, b.minY, accuracy: 0.5, why)
+            XCTAssertEqual(a.width, b.width, accuracy: 0.5, why)
+            XCTAssertEqual(a.height, b.height, accuracy: 0.5, why)
+        }
+        assertSame(flight.flyer.frame, hero.convert(hero.bounds, to: space), "It sets off from the picture")
+        flight.goHome()
+        assertSame(flight.flyer.frame, card.convert(card.bounds, to: space), "And lands on the page's card")
+        flight.land()
+        XCTAssertNil(flight.flyer.superview)
+        close(sheet)
+        XCTAssertEqual(card.alpha, 1, "Back on the page")
+
+        // A clear picture has no dark card to turn into: it slides, and the page's calendar is there at once.
+        let second = try open()
+        second.bgSeg.selectedIndex = 1
+        XCTAssertNil(second.makeHeroFlight(in: try XCTUnwrap(second.view.superview), opening: false))
+        close(second)
+        XCTAssertEqual(card.alpha, 1)
     }
 }

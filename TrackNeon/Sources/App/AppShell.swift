@@ -292,7 +292,7 @@ final class RootTabController: UIViewController {
             let vc = WorkoutViewController()
             navigationController?.pushViewController(vc, animated: false)
             DispatchQueue.main.async {
-                vc.addExercise(named: "Cable fly")
+                _ = vc.addExercise(named: "Cable fly")
             }
         } else if args.contains("-shotShare3Bests") {
             didPresentDebugShot = true

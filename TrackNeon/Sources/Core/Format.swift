@@ -71,7 +71,7 @@ enum Format {
     }
 
     static func total(_ kg: Double, unit: WeightUnit, compact: Bool = false) -> String {
-        let n = Int((kg * (unit == .lb ? Limits.lbPerKg : 1)).rounded())
+        guard let n = Int(exactly: (kg * (unit == .lb ? Limits.lbPerKg : 1)).rounded()) else { return "0" }
         if compact && n >= compactFrom {
             if n >= 1_000_000 {
                 let m = Double(n) / 1_000_000
@@ -100,14 +100,19 @@ enum Format {
 
     static func wholeRange(min minKg: Double, max maxKg: Double, unit: WeightUnit) -> String {
         let factor = unit == .lb ? Limits.lbPerKg : 1
-        let low = Int(ceil(minKg * factor))
-        let high = Int(floor(maxKg * factor))
+        guard let low = Int(exactly: ceil(minKg * factor)),
+              let high = Int(exactly: floor(maxKg * factor)) else {
+            return "0 to 0 \(unit.rawValue)"
+        }
         return "\(number(low)) to \(number(high)) \(unit.rawValue)"
     }
 
+    /// A running clock: `59:59`, then `1:00:00`.
     static func duration(_ seconds: Double) -> String {
-        let s = max(0, Int(floor(seconds)))
-        return String(format: "%d:%02d", s / 60, s % 60)
+        guard let whole = Int(exactly: floor(seconds)) else { return "0:00" }
+        let s = max(0, whole)
+        let h = s / 3600, m = s / 60 % 60
+        return h > 0 ? String(format: "%lld:%02d:%02d", Int64(h), m, s % 60) : String(format: "%d:%02d", m, s % 60)
     }
 
     static func longDay(_ ms: Int64) -> String {
