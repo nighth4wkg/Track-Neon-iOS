@@ -224,7 +224,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         (titleTop.arrangedSubviews.last as? UIImageView)?.tintColor = Tokens.Color.muted
 
         metaSuffixLabel.adjustsFontSizeToFitWidth = true // past an hour the clock is longer than a small phone has room for
-        metaSuffixLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        metaSuffixLabel.setContentCompressionResistancePriority(.defaultHigh - 1, for: .horizontal) // gives way before the count
         let titleSub = UIStackView(arrangedSubviews: [doneRoll, metaSuffixLabel])
         titleSub.axis = .horizontal
         titleSub.alignment = .center

@@ -438,6 +438,8 @@ final class TourAndMotionTests: XCTestCase {
             tap(app.buttons["Skip"]) // the rest bar would cover Add exercise
             tap(app.buttons["Add exercise"].firstMatch)
             tap(app.buttons["Add \(lift)"].firstMatch)
+            tap(app.buttons["Remove \(lift)"].firstMatch) // a second tap takes it out again
+            tap(app.buttons["Add \(lift)"].firstMatch)
             closeTopSheet(app)
             tap(app.buttons["Finish"].firstMatch)
             XCTAssertTrue(app.buttons["Keep going"].waitForExistence(timeout: patience), "Finishing early asks first")

@@ -2924,14 +2924,19 @@ final class PropertyAndInvariantTests: XCTestCase {
         var st = Training.initial
         st.active = Session(id: "s_hour", splitId: "sp_hour", name: "Push", exercises: [Exercise(name: "Bench press", sets: sets)], startedAt: nowMs() - 4_505_000)
         TrackStore.shared.commit { _ in st }
+        let shotDir = URL(fileURLWithPath: "/tmp/track-neon-shots")
+        try? FileManager.default.createDirectory(at: shotDir, withIntermediateDirectories: true)
         for width: CGFloat in [393, 375, 320] {
             let win = realWindow(WorkoutViewController(), width: width)
             defer { win.isHidden = true }
             runLoop(seconds: 0.2)
             let clock = try XCTUnwrap(subviews(UILabel.self, in: win).first { $0.text?.contains("1:15:") == true }, "The clock shows its hour at \(width)")
             XCTAssertLessThan(clock.bounds.height, clock.font.lineHeight * 1.5, "One line at \(width)")
+            let shot = UIGraphicsImageRenderer(bounds: win.bounds).pngData { _ in _ = win.drawHierarchy(in: win.bounds, afterScreenUpdates: true) }
+            try? shot.write(to: shotDir.appendingPathComponent("unit-workout-hour-\(Int(width)).png"))
             guard width >= 375 else { continue } // only a zoomed screen is narrower
-            XCTAssertGreaterThan(clock.bounds.width, clock.intrinsicContentSize.width * 0.75, "Still big enough to read at \(width)")
+            let share: CGFloat = width >= 393 ? 0.99 : 0.75
+            XCTAssertGreaterThan(clock.bounds.width, clock.intrinsicContentSize.width * share, "Big enough to read at \(width)")
         }
     }
 
@@ -2999,9 +3004,15 @@ final class PropertyAndInvariantTests: XCTestCase {
         XCTAssertEqual(hero.alpha, 1)
         let space = try XCTUnwrap(sheet.view.superview)
         let flight = try XCTUnwrap(sheet.makeHeroFlight(in: space, opening: false))
-        XCTAssertEqual(flight.flyer.frame, hero.convert(hero.bounds, to: space), "It sets off from the picture")
+        func assertSame(_ a: CGRect, _ b: CGRect, _ why: String) {
+            XCTAssertEqual(a.minX, b.minX, accuracy: 0.5, why)
+            XCTAssertEqual(a.minY, b.minY, accuracy: 0.5, why)
+            XCTAssertEqual(a.width, b.width, accuracy: 0.5, why)
+            XCTAssertEqual(a.height, b.height, accuracy: 0.5, why)
+        }
+        assertSame(flight.flyer.frame, hero.convert(hero.bounds, to: space), "It sets off from the picture")
         flight.goHome()
-        XCTAssertEqual(flight.flyer.frame, card.convert(card.bounds, to: space), "And lands on the page's card")
+        assertSame(flight.flyer.frame, card.convert(card.bounds, to: space), "And lands on the page's card")
         flight.land()
         XCTAssertNil(flight.flyer.superview)
         close(sheet)

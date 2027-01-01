@@ -626,8 +626,8 @@ private final class SheetTransitionAnimator: NSObject, UIViewControllerAnimatedT
                 }
                 return
             }
-            let h = vc.surface.bounds.height + Tokens.Drag.offscreen
             let flight = vc.heroSource?.alpha == 1 ? vc.makeHeroFlight(in: container, opening: true) : nil
+            let h = vc.surface.bounds.height + Tokens.Drag.offscreen // after the flight, which can settle the sheet's height
             let words = flight == nil ? [] : vc.wordsAroundHero
             words.forEach { $0.alpha = 0 }
             flight?.goHome()
