@@ -148,7 +148,7 @@ enum SuggestedSets {
             nextKg = kg
             nextReps = reps
         }
-        let finalKg = held ? 0 : max(0, round2(nextKg))
+        let finalKg = held ? 0 : min(Limits.kg, max(0, round2(nextKg)))
         return Target(kg: finalKg, reps: nextReps, rir: aim, rule: rule)
     }
 
@@ -200,7 +200,7 @@ enum SuggestedSets {
             // Auto-increase weight: hit rep goal today -> bump weight by +1 step immediately
             if reps >= repGoal {
                 if !held {
-                    return Target(kg: max(0, round2(kg + step)), reps: resetReps(for: repGoal), rir: aim, rule: .weight)
+                    return Target(kg: min(Limits.kg, max(0, round2(kg + step))), reps: resetReps(for: repGoal), rir: aim, rule: .weight)
                 }
                 return Target(kg: 0, reps: min(Limits.reps, reps + 1), rir: aim, rule: reps < Limits.reps ? .rep : .same)
             }

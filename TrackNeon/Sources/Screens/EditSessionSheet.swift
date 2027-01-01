@@ -714,7 +714,6 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
 
     private func addExercise(_ name: String) {
         var ex = Sets.newExercise(name)
-        if ex.sets.first?.side != nil { ex.sets.append(Sets.nextSet(ex)) }
         ex.sets = ex.sets.map { set in var copy = set; copy.done = true; return copy }
         for set in ex.sets { texts[set.id] = SetInput(weight: "", reps: "", rir: "") }
         exercises.append(ex)

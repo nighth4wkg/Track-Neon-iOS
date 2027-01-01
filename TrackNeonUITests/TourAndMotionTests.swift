@@ -620,6 +620,13 @@ final class TourAndMotionTests: XCTestCase {
         XCTAssertTrue(folder.waitForNonExistence(timeout: patience), "Off takes the folder row away")
         usleep(500_000)
         snap("backup-off")
+        tap(on.buttons["Automatic backup"])
+        XCTAssertTrue(folder.waitForExistence(timeout: patience), "On again without picking a folder")
+        XCTAssertEqual(folder.value as? String, "Track")
+        usleep(500_000)
+        snap("backup-own-folder")
+        tap(on.buttons["Automatic backup"]) // nothing leaks into the next launch
+        XCTAssertTrue(folder.waitForNonExistence(timeout: patience))
         on.terminate()
 
         let failed = launchDemo(extraArgs: ["-shotBackup", "iCloud Drive", "-shotBackupFailed"])

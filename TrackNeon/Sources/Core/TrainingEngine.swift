@@ -109,8 +109,10 @@ enum TrainingEngine {
     static func typedSet(_ set: TrainingSet, input: SetInput, unit: WeightUnit, autoLog: Bool = false, bodyweight: Bool = false) -> TrainingSet {
         let logging = set.done || (autoLog && !input.rir.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         let kg: Double?
-        if input.weight == Format.displayWeight(set.kg, unit: unit) {
-            kg = set.kg ?? (logging && bodyweight ? 0 : nil)
+        if logging && bodyweight && input.weight.isEmpty {
+            kg = 0
+        } else if input.weight == Format.displayWeight(set.kg, unit: unit) {
+            kg = set.kg
         } else {
             kg = Format.weightInKg(input.weight, unit: unit)
         }
@@ -389,7 +391,9 @@ enum TrainingEngine {
         let keptAdded = kept?.sets.filter { !mine.contains($0.id) } ?? []
         let added = now.sets.filter { !mine.contains($0.id) }
         let allBeforeDone = Sets.setGroups(before.sets).allSatisfy { $0.contains(where: \.done) }
-        let fresh: TrainingSet? = (allBeforeDone && added.first != nil && !added[0].done && added[0].kg == nil && added[0].reps == nil && added[0].rir == nil) ? added[0] : nil
+        let first = Sets.setGroups(added).first ?? []
+        let blank = first.allSatisfy { !$0.done && $0.kg == nil && $0.reps == nil && $0.rir == nil }
+        let fresh = allBeforeDone && blank ? first.map(\.id) : []
         let movedIds = Set(Sets.setGroups(before.sets).filter { $0.contains(where: \.done) }.flatMap { $0 }.map(\.id))
         let lastMoved = before.sets.enumerated().reduce(-1) { acc, pair in movedIds.contains(pair.element.id) ? pair.offset : acc }
 
@@ -398,7 +402,7 @@ enum TrainingEngine {
             if let cur = current[s.id] { sets.append(cur) }
             if idx == lastMoved { sets.append(contentsOf: keptAdded) }
         }
-        sets.append(contentsOf: added.filter { $0.id != fresh?.id })
+        sets.append(contentsOf: added.filter { !fresh.contains($0.id) })
         var back = before
         back.sets = sets
 

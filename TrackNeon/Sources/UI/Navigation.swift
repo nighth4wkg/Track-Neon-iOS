@@ -116,6 +116,7 @@ final class TrackNavigationController: UINavigationController, UINavigationContr
             }
         case .ended, .cancelled:
             let shouldFinish = state == .ended && (progress > Tokens.Drag.backFraction || vx > Tokens.Drag.backVelocity)
+            if shouldFinish && !goesBack { Haptics.tap() } // a quick swipe leaves before the finger gets that far
             cardSwipe?.letGo(closing: shouldFinish, speed: vx)
             interactionController?.completionSpeed = max(1, CGFloat(Motion.travel / max(0.01, Motion.fast)))
             if shouldFinish { interactionController?.finish() } else { interactionController?.cancel() }

@@ -186,7 +186,7 @@ enum CsvImport {
                 byLift = map
             }
             let words = Set((ld.matchKey(name) + " " + ld.matchKey(found.name)).split(separator: " ").map(String.init))
-            let candidates = Array(Set((byLift?[found.id] ?? []).compactMap { known[ld.exerciseKey($0)] }))
+            let candidates = (byLift?[found.id] ?? []).compactMap { known[ld.exerciseKey($0)] }
             let fits = candidates.filter { track in
                 ld.matchKey(track).split(separator: " ").allSatisfy { words.contains(String($0)) }
             }

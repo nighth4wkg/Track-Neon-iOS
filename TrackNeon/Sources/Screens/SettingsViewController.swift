@@ -367,11 +367,8 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         let isOn = AutoBackup.shared.isOn
         let autoSwitch = TrackSwitch(isOn: isOn)
         autoSwitch.accessibilityLabel = "Automatic backup"
-        autoSwitch.addAction(UIAction { [weak self, weak autoSwitch] _ in
-            guard let self else { return }
-            guard autoSwitch?.isOn == true else { return AutoBackup.shared.turnOff() }
-            // Goes back off behind the picker: only a picked folder turns it on.
-            AutoBackup.shared.pickFolder(from: self) { [weak self] in self?.syncBackup() }
+        autoSwitch.addAction(UIAction { [weak autoSwitch] _ in
+            if autoSwitch?.isOn == true { AutoBackup.shared.turnOn() } else { AutoBackup.shared.turnOff() }
         }, for: .valueChanged)
         let autoRow = ListRowButton(title: "Automatic backup", subtitle: AutoBackup.shared.status, trailingView: autoSwitch, minHeight: Tokens.Size.rowControl)
         bakCard.addRow(autoRow)
@@ -602,7 +599,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         var urls: [URL] = []
         do {
             for copy in copies {
-                let name = copy.name == "track-neon-unreadable.json" ? "track-unreadable-\(day).json" : copy.name
+                let name = copy.name == "track-neon-unreadable.json" ? "track-unreadable-\(day).json" : copy.name.replacingOccurrences(of: "track-neon-", with: "track-")
                 let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
                 try copy.data.write(to: url, options: .atomic)
                 urls.append(url)
@@ -828,7 +825,7 @@ final class PrivacyViewController: UIViewController, UIScrollViewDelegate {
 
         let sections: [(String, String)] = [
             ("Saved on this iPhone", "Workouts, splits, settings and bodyweight. No account, no tracking."),
-            ("Backup", "Copies go only where you choose, in Settings › Data."),
+            ("Backup", "Copies go to Track’s folder in Files, or one you choose."),
         ]
         for (title, body) in sections {
             let card = GradientSurfaceView(kind: .card, radius: Tokens.Radius.card)

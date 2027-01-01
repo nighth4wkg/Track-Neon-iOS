@@ -47,8 +47,36 @@ final class TrackStore {
     private var observers: [UUID: (mask: StoreChange, handler: (StoreChange) -> Void)] = [:]
 
     private convenience init() {
-        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-        self.init(directory: docs, ignoreLaunchArgs: false)
+        let hidden = URL.applicationSupportDirectory.appendingPathComponent("Track")
+        self.init(directory: Self.moveData(from: .documentsDirectory, to: hidden), ignoreLaunchArgs: false)
+    }
+
+    /// The Files app shows Documents, so the live data moves out of it. Returns the folder that holds the data now.
+    /// Each move is a rename: whole or not at all, and it needs no free space. Stopped halfway, the next start
+    /// moves the rest. If one can't move, all go back, so the data is never split over two folders.
+    nonisolated static func moveData(from old: URL, to new: URL) -> URL {
+        let fm = FileManager.default
+        func names(in folder: URL) throws -> [String] {
+            try fm.contentsOfDirectory(atPath: folder.path).filter { $0.hasPrefix("track-neon-") }
+        }
+        func move(_ name: String, from: URL, to: URL) throws {
+            let target = to.appendingPathComponent(name)
+            guard !fm.fileExists(atPath: target.path) else { return } // never over a file that is already there
+            try fm.moveItem(at: from.appendingPathComponent(name), to: target)
+        }
+        do {
+            try fm.createDirectory(at: new, withIntermediateDirectories: true)
+            for name in try names(in: old) { try move(name, from: old, to: new) }
+            return new
+        } catch {
+            for name in (try? names(in: new)) ?? [] { try? move(name, from: new, to: old) }
+            // Some may be stuck in the new folder: the app opens the one that holds the history.
+            func holdsHistory(_ folder: URL) -> Bool {
+                ["track-neon-sessions.lzfse", "track-neon-data.lzfse", "track-neon-data.json"]
+                    .contains { fm.fileExists(atPath: folder.appendingPathComponent($0).path) }
+            }
+            return holdsHistory(new) && !holdsHistory(old) ? new : old
+        }
     }
 
     init(directory: URL, ignoreLaunchArgs: Bool = true) {
