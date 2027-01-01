@@ -117,6 +117,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
         WorkoutAlert.cancel()
         if hasStarted { Self.saveForgottenWorkout() } // the launch does it after the intro, so its message is seen
+        AutoBackup.shared.finishInterrupted(TrackStore.shared.forBackup)
         RestLive.syncOnActive()
     }
 

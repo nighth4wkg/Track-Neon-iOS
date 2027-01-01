@@ -12,16 +12,23 @@ final class AutoBackup: NSObject, UIDocumentPickerDelegate {
     /// As the Files app shows it: On My iPhone > Track.
     private nonisolated static let ownName = "Track"
 
+    typealias Write = @Sendable (_ training: Training, _ bookmark: Data?, _ own: URL) throws -> (bookmark: Data?, name: String)
+
     private struct Saved: Codable {
         /// Nil for Track's own folder, whose address can change with an update.
         var bookmark: Data?
         var folderName: String
         var savedAt: Int64?
         var failed = false
+        /// A copy was started and never finished, as when the app is closed meanwhile. Optional: older versions did not save it.
+        var due: Bool?
     }
 
     private let defaults: UserDefaults
     private let ownFolder: URL
+    private let patience: Duration
+    private let write: Write
+    private var attempt = 0
     private var saved: Saved? {
         didSet {
             defaults.set(try? JSONEncoder().encode(saved), forKey: Self.key)
@@ -29,20 +36,25 @@ final class AutoBackup: NSObject, UIDocumentPickerDelegate {
         }
     }
     private var running: Task<Void, Never>?
+    /// iCloud can take a while: until then the row must not pass off the last copy as the newest.
+    private var saving = false { didSet { onChange?() } }
     private var extraTime = UIBackgroundTaskIdentifier.invalid
     var onChange: (() -> Void)?
 
-    init(defaults: UserDefaults = .standard, ownFolder: URL = .documentsDirectory) {
+    init(defaults: UserDefaults = .standard, ownFolder: URL = .documentsDirectory, patience: Duration = .seconds(20), write: @escaping Write = AutoBackup.write) {
         self.defaults = defaults
         self.ownFolder = ownFolder
+        self.patience = patience
+        self.write = write
         super.init()
         saved = defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode(Saved.self, from: $0) }
     }
 
     var isOn: Bool { saved != nil }
-    var failed: Bool { saved?.failed == true }
+    var failed: Bool { !saving && saved?.failed == true }
     var folderText: String { failed ? "Choose again" : saved?.folderName ?? "" }
     var status: String {
+        if saving && isOn { return "Saving…" }
         if failed { return "Last backup failed" }
         return saved?.savedAt.map { "Saved \(Format.savedWhen($0))" } ?? "After every workout"
     }
@@ -89,22 +101,57 @@ final class AutoBackup: NSObject, UIDocumentPickerDelegate {
         if extraTime == .invalid {
             extraTime = UIApplication.shared.beginBackgroundTask { [weak self] in self?.endExtraTime() }
         }
-        let before = running
+        attempt += 1
+        saving = true
+        saved?.due = true
+        let before = running, mine = attempt
         let task = Task {
             await before?.value
-            defer { endExtraTime() }
+            defer {
+                saving = false
+                endExtraTime()
+            }
             guard let target = saved else { return }
-            let result = await Task.detached(priority: .utility) { [ownFolder] in
-                Result { try AutoBackup.write(training, to: target.bookmark, own: ownFolder) }
-            }.value
-            guard let now = saved, now.bookmark == target.bookmark else { return } // switched off, or another folder, meanwhile
-            switch result {
-            case .success(let folder): saved = Saved(bookmark: folder.bookmark, folderName: folder.name, savedAt: nowMs())
-            case .failure: saved?.failed = true
+            saving = true // the save before this one has just switched it off
+            // A save to iCloud may never end (phone, 1.0.267). It must not hold the ones after it, or a thread that tasks share.
+            let (results, out) = AsyncStream.makeStream(of: Result<(bookmark: Data?, name: String), Error>?.self)
+            DispatchQueue.global(qos: .utility).async { [ownFolder, write] in
+                out.yield(Result { try write(training, target.bookmark, ownFolder) })
+                out.finish()
+            }
+            let limit = Task { [patience] in
+                try? await Task.sleep(for: patience)
+                out.yield(nil)
+            }
+            for await result in results {
+                if let result {
+                    limit.cancel()
+                    settle(result, for: target, isNewest: mine == attempt)
+                } else {
+                    if saved?.bookmark == target.bookmark { saved?.failed = true }
+                    Task {
+                        for await case let late? in results where mine == attempt { settle(late, for: target, isNewest: true) }
+                    }
+                }
+                return
             }
         }
         running = task
         return task
+    }
+
+    private func settle(_ result: Result<(bookmark: Data?, name: String), Error>, for target: Saved, isNewest: Bool) {
+        guard let now = saved, now.bookmark == target.bookmark else { return } // switched off, or another folder, meanwhile
+        switch result {
+        case .success(let folder): saved = Saved(bookmark: folder.bookmark, folderName: folder.name, savedAt: nowMs(), due: isNewest ? nil : true)
+        case .failure: saved?.failed = true
+        }
+    }
+
+    /// The copy the last run of the app did not finish. Once per run: a stuck folder must not fill up with the same copy.
+    @discardableResult
+    func finishInterrupted(_ training: Training?) -> Task<Void, Never>? {
+        attempt == 0 && saved?.due == true ? save(training) : nil
     }
 
     private func endExtraTime() {
@@ -113,7 +160,7 @@ final class AutoBackup: NSObject, UIDocumentPickerDelegate {
         extraTime = .invalid
     }
 
-    private nonisolated static func write(_ training: Training, to bookmark: Data?, own: URL) throws -> (bookmark: Data?, name: String) {
+    nonisolated static func write(_ training: Training, to bookmark: Data?, own: URL) throws -> (bookmark: Data?, name: String) {
         guard let bookmark else {
             try BackupFolder.save(TrackStore.json(training), in: own)
             return (nil, ownName)

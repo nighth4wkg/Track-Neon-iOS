@@ -295,8 +295,12 @@ enum TrainingEngine {
         let swapped = Set(active.exercises.compactMap(\.keptFrom))
         let slots: [Exercise] = active.exercises.filter { $0.keptFrom == nil }.map { ex in
             var copy = ex
-            if swapped.contains(ex.id), let own = routine.exercises.first(where: { $0.id == ex.id }) {
-                copy.sets = own.sets
+            if let own = routine.exercises.first(where: { $0.id == ex.id }) {
+                if swapped.contains(ex.id) {
+                    copy.sets = own.sets
+                } else if ex.was != nil, !Sets.usesSides(own) { // today's lift has L and R, the split's own has not
+                    copy.sets = Sets.setGroups(ex.sets).map { _ in TrainingSet() }
+                }
             }
             return copy
         }
@@ -363,13 +367,14 @@ enum TrainingEngine {
         let left = groups.filter { !$0.contains(where: \.done) }.flatMap { $0 }
         let trimmed = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Limits.name))
         let sets = done.isEmpty ? old.sets : (!left.isEmpty ? left : Sets.newExercise(trimmed).sets)
-        let swapped = Exercise(
+        var swapped = Exercise(
             id: old.id,
             name: trimmed,
             was: (was != nil && was != trimmed) ? was : nil,
             keptFrom: old.keptFrom,
             sets: sets
         )
+        if Sets.isOneSidedName(trimmed), !Sets.usesSides(swapped) { swapped = Sets.cycleSides(swapped) }
         var replacement: [Exercise] = []
         if !done.isEmpty {
             replacement.append(Exercise(id: keptId, name: old.name, keptFrom: old.keptFrom ?? old.id, sets: done))
@@ -381,10 +386,18 @@ enum TrainingEngine {
         return next
     }
 
+    /// Ticked sets stay on the old exercise, so "Swapped" alone would not match the screen.
+    static func swapMessage(_ before: Exercise, todayOnly: Bool) -> String {
+        if before.sets.contains(where: \.done) { return "\(before.name) kept." }
+        return todayOnly ? "Swapped for today." : "Swapped."
+    }
+
     static func unswapActiveExercise(_ state: Training, sessionId: String, before: Exercise, keptId: String, splitName: String? = nil) -> Training? {
         guard var active = state.active, active.id == sessionId,
               let nowIdx = active.exercises.firstIndex(where: { $0.id == before.id }) else { return nil }
-        let now = active.exercises[nowIdx]
+        var now = active.exercises[nowIdx]
+        // The swap may have given L and R: back to what it was.
+        while !Sets.usesSides(before), Sets.usesSides(now) { now = Sets.cycleSides(now) }
         let kept = active.exercises.first { $0.id == keptId && $0.name == before.name }
         let mine = Set(before.sets.map(\.id))
         let current = Dictionary(uniqueKeysWithValues: ((kept?.sets ?? []) + now.sets).map { ($0.id, $0) })

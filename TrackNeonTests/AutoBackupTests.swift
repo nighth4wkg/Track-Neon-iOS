@@ -124,6 +124,74 @@ final class AutoBackupTests: XCTestCase {
         XCTAssertFalse(backup.failed)
     }
 
+    /// Seen on the phone, 1.0.267: a new copy on its way to iCloud, and Settings still gave the time of the one before.
+    func testTheRowSaysWhenACopyIsOnItsWay() async throws {
+        let (backup, folder, _) = try setUpBackup()
+        await backup.save(training(1))?.value
+        var rows: [String] = []
+        backup.onChange = { rows.append(backup.status) }
+        await backup.save(training(2))?.value
+        XCTAssertEqual(rows.first, "Saving…")
+        XCTAssertTrue(rows.last?.hasPrefix("Saved today, ") == true, "\(rows)")
+
+        try FileManager.default.removeItem(at: folder)
+        rows = []
+        await backup.save(training(3))?.value
+        XCTAssertEqual(rows.first, "Saving…")
+        XCTAssertEqual(rows.last, "Last backup failed")
+    }
+
+    func testAStuckSaveSaysSoAndHoldsNothingBack() async throws {
+        let stuck = DispatchSemaphore(value: 0)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString)), own = try newFolder()
+        let backup = AutoBackup(defaults: defaults, ownFolder: own, patience: .milliseconds(300)) { training, bookmark, own in
+            if training.sessions.count == 1 { stuck.wait() }
+            return try AutoBackup.write(training, to: bookmark, own: own)
+        }
+        try backup.choose(own)
+        await backup.save(training(1))?.value
+        XCTAssertEqual(backup.status, "Last backup failed")
+        await backup.save(training(2))?.value
+        XCTAssertTrue(backup.status.hasPrefix("Saved today, "), "The next one gets through: \(backup.status)")
+
+        // Stuck again, then let go: the row catches up by itself.
+        stuck.signal()
+        await backup.save(training(1))?.value
+        XCTAssertEqual(backup.status, "Last backup failed")
+        stuck.signal()
+        for _ in 0..<100 where backup.failed { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertTrue(backup.status.hasPrefix("Saved today, "), backup.status)
+    }
+
+    /// Seen on the phone, 1.0.267: a workout without a copy. The app can be closed before iCloud is done.
+    func testACopyCutOffByClosingTheAppIsMadeAtTheNextOpening() async throws {
+        let stuck = DispatchSemaphore(value: 0)
+        defer { stuck.signal() }
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString)), own = try newFolder()
+        let closed = AutoBackup(defaults: defaults, ownFolder: own) { training, bookmark, own in
+            stuck.wait()
+            return (nil, "Track")
+        }
+        try closed.choose(own)
+        closed.save(training(1))
+        XCTAssertNil(closed.finishInterrupted(training(1)), "One is already on its way")
+
+        let opened = AutoBackup(defaults: defaults, ownFolder: own)
+        XCTAssertNil(opened.finishInterrupted(nil), "The history can't be read yet")
+        await opened.finishInterrupted(training(1))?.value
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: own.path).count, 1)
+        XCTAssertTrue(opened.status.hasPrefix("Saved today, "), opened.status)
+        XCTAssertNil(AutoBackup(defaults: defaults, ownFolder: own).finishInterrupted(training(1)), "Nothing left to do")
+    }
+
+    func testTheSwitchStaysOnAfterAnUpdate() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
+        defaults.set(Data(#"{"folderName":"Test","savedAt":1,"failed":false}"#.utf8), forKey: "track.neon.autoBackup") // as 1.0.267 wrote it
+        let backup = AutoBackup(defaults: defaults, ownFolder: try newFolder())
+        XCTAssertTrue(backup.isOn)
+        XCTAssertNil(backup.finishInterrupted(training(1)))
+    }
+
     func testSwitchedOffWhileSavingStaysOff() async throws {
         let (backup, folder, defaults) = try setUpBackup()
         defer { try? FileManager.default.removeItem(at: folder) }
