@@ -20,6 +20,8 @@ final class AutoBackup: NSObject, UIDocumentPickerDelegate {
         var folderName: String
         var savedAt: Int64?
         var failed = false
+        /// A copy was started and never finished, as when the app is closed meanwhile. Optional: older versions did not save it.
+        var due: Bool?
     }
 
     private let defaults: UserDefaults
@@ -100,13 +102,17 @@ final class AutoBackup: NSObject, UIDocumentPickerDelegate {
             extraTime = UIApplication.shared.beginBackgroundTask { [weak self] in self?.endExtraTime() }
         }
         attempt += 1
+        saving = true
+        saved?.due = true
         let before = running, mine = attempt
         let task = Task {
             await before?.value
-            defer { endExtraTime() }
+            defer {
+                saving = false
+                endExtraTime()
+            }
             guard let target = saved else { return }
-            saving = true
-            defer { saving = false }
+            saving = true // the save before this one has just switched it off
             // A save to iCloud may never end (phone, 1.0.267). It must not hold the ones after it, or a thread that tasks share.
             let (results, out) = AsyncStream.makeStream(of: Result<(bookmark: Data?, name: String), Error>?.self)
             DispatchQueue.global(qos: .utility).async { [ownFolder, write] in
@@ -120,11 +126,11 @@ final class AutoBackup: NSObject, UIDocumentPickerDelegate {
             for await result in results {
                 if let result {
                     limit.cancel()
-                    settle(result, for: target)
+                    settle(result, for: target, isNewest: mine == attempt)
                 } else {
                     if saved?.bookmark == target.bookmark { saved?.failed = true }
                     Task {
-                        for await case let late? in results where mine == attempt { settle(late, for: target) }
+                        for await case let late? in results where mine == attempt { settle(late, for: target, isNewest: true) }
                     }
                 }
                 return
@@ -134,12 +140,18 @@ final class AutoBackup: NSObject, UIDocumentPickerDelegate {
         return task
     }
 
-    private func settle(_ result: Result<(bookmark: Data?, name: String), Error>, for target: Saved) {
+    private func settle(_ result: Result<(bookmark: Data?, name: String), Error>, for target: Saved, isNewest: Bool) {
         guard let now = saved, now.bookmark == target.bookmark else { return } // switched off, or another folder, meanwhile
         switch result {
-        case .success(let folder): saved = Saved(bookmark: folder.bookmark, folderName: folder.name, savedAt: nowMs())
+        case .success(let folder): saved = Saved(bookmark: folder.bookmark, folderName: folder.name, savedAt: nowMs(), due: isNewest ? nil : true)
         case .failure: saved?.failed = true
         }
+    }
+
+    /// The copy the last run of the app did not finish. Once per run: a stuck folder must not fill up with the same copy.
+    @discardableResult
+    func finishInterrupted(_ training: Training?) -> Task<Void, Never>? {
+        attempt == 0 && saved?.due == true ? save(training) : nil
     }
 
     private func endExtraTime() {
