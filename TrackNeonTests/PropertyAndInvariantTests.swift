@@ -9,7 +9,7 @@ private let shownPages = NSHashTable<WorkoutViewController>.weakObjects()
 /// Leaves demo mode, captures both the real state behind demo mode and any active demo state,
 /// and returns a restore closure that puts the real state back first and re-enters demo mode if needed.
 @MainActor
-private func beginIsolatedStore() -> () -> Void {
+func beginIsolatedStore() -> () -> Void {
     // The last test's page would write its own open exercise into this one
     shownPages.allObjects.forEach { $0.isExiting = true }
     let wasDemo = TrackStore.shared.isDemoMode

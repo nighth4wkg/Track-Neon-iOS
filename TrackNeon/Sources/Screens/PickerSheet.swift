@@ -79,6 +79,8 @@ final class PickerSheetController: TrackSheetController {
         muscleBtn.addAction(UIAction { [weak self] _ in self?.openMuscles() }, for: .touchUpInside)
 
         rebuildList()
+        let toWarm = library
+        DispatchQueue.global(qos: .userInitiated).async { ExerciseSearch.warm(toWarm) }
     }
 
     private func openMuscles() {
@@ -115,7 +117,8 @@ final class PickerSheetController: TrackSheetController {
         let choices = TrackStore.shared.state.settings.lifts ?? [:]
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        let hasCustom = !trimmed.isEmpty && !library.contains(where: { ld.exerciseKey($0) == ld.exerciseKey(trimmed) })
+        let trimmedKey = trimmed.isEmpty ? "" : ld.exerciseKey(trimmed)
+        let hasCustom = !trimmed.isEmpty && !library.contains(where: { ld.exerciseKey($0) == trimmedKey })
 
         // Best match (for swap / CSV match)
         if trimmed.isEmpty && selectedMuscle == "All", let matchMuscle {

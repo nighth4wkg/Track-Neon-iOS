@@ -528,13 +528,19 @@ enum Metrics {
         return CsvImport.newestFirst(giveBackAwards(sessions, to: removed) + removed.filter { !here.contains($0.id) })
     }
 
-    /// Badges that moved here when `removed` left go back with them.
+    /// Badges that moved here or were newly minted only because `removed` left go away on Undo.
     private static func giveBackAwards(_ sessions: [Session], to removed: [Session]) -> [Session] {
         let theirs = Set(removed.flatMap { ($0.questAwards ?? []).map(\.questId) })
+        let here = Set(sessions.map(\.id))
+        let qWith = qualificationTimeline(sessions + removed.filter { !here.contains($0.id) }).qualified
+        let mintedByRemoval = qualificationTimeline(sessions).qualified.subtracting(qWith)
+        let drop = theirs.union(mintedByRemoval)
+        if drop.isEmpty { return sessions }
         return sessions.map { s in
-            guard let awards = s.questAwards, awards.contains(where: { theirs.contains($0.questId) }) else { return s }
+            guard let awards = s.questAwards else { return s }
+            let own = awards.filter { !drop.contains($0.questId) }
+            if own.count == awards.count { return s }
             var copy = s
-            let own = awards.filter { !theirs.contains($0.questId) }
             copy.questAwards = own.isEmpty ? nil : own
             return copy
         }

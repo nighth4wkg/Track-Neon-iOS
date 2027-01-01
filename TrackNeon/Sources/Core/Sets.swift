@@ -130,7 +130,7 @@ enum Sets {
             copy.sets = sets
             sets.append(nextSet(copy))
         }
-        return sets
+        return setCount(sets) <= Limits.sets ? sets : exercise.sets
     }
 
     static func lastGroup(_ exercise: Exercise) -> [TrainingSet] {
@@ -139,7 +139,8 @@ enum Sets {
 
     /// History edit: repeats the last logged set (an L+R pair stays a pair) as already done, so it counts at once.
     static func repeatLastGroup(_ exercise: Exercise) -> [TrainingSet] {
-        exercise.sets + lastGroup(exercise).map { set in
+        guard setCount(exercise.sets) < Limits.sets else { return exercise.sets }
+        return exercise.sets + lastGroup(exercise).map { set in
             var copy = set
             copy.id = UUID().uuidString.lowercased()
             copy.done = true

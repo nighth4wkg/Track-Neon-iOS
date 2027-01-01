@@ -732,9 +732,10 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
 
     private func addSet(to ei: Int) {
         guard ei < exercises.count else { return }
-        Haptics.tap()
         let source = Sets.lastGroup(exercises[ei])
         let next = Sets.repeatLastGroup(exercises[ei])
+        guard next.count > exercises[ei].sets.count else { return }
+        Haptics.tap()
         for (src, added) in zip(source, next.suffix(source.count)) {
             texts[added.id] = texts[src.id] ?? Self.text(for: src, unit: unit)
         }

@@ -62,7 +62,11 @@ enum Backup {
     }
 
     static func addFromBackup(here: Training, backup: Training) throws -> Training {
-        var m = Metrics.prepareTraining(merged(here: here, backup: backup))
+        let combined = merged(here: here, backup: backup)
+        guard combined.splits.count <= Limits.splits else {
+            throw TrackError.message("You’ve reached the \(Limits.splits)-split limit.")
+        }
+        var m = Metrics.prepareTraining(combined)
         m.sessions = Metrics.awardMissedQuests(m.sessions)
         try validateTraining(m)
         return m

@@ -361,11 +361,14 @@ enum TrainingEngine {
               let at = active.exercises.firstIndex(where: { $0.id == id }) else {
             throw TrackError.message("This exercise was removed.")
         }
+        let trimmed = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Limits.name))
+        guard !trimmed.isEmpty else {
+            throw TrackError.message("Exercise name is invalid.")
+        }
         let old = active.exercises[at]
         let groups = Sets.setGroups(old.sets)
         let done = groups.filter { $0.contains(where: \.done) }.flatMap { $0 }
         let left = groups.filter { !$0.contains(where: \.done) }.flatMap { $0 }
-        let trimmed = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Limits.name))
         let sets = done.isEmpty ? old.sets : (!left.isEmpty ? left : Sets.newExercise(trimmed).sets)
         var swapped = Exercise(
             id: old.id,
@@ -374,7 +377,15 @@ enum TrainingEngine {
             keptFrom: old.keptFrom,
             sets: sets
         )
-        if Sets.isOneSidedName(trimmed), !Sets.usesSides(swapped) { swapped = Sets.cycleSides(swapped) }
+        if Sets.isOneSidedName(trimmed) {
+            if !Sets.usesSides(swapped) { swapped = Sets.cycleSides(swapped) }
+        } else if Sets.usesSides(swapped) {
+            swapped.sets = Sets.setGroups(swapped.sets).map { group in
+                var set = group[0]
+                set.side = nil
+                return set
+            }
+        }
         var replacement: [Exercise] = []
         if !done.isEmpty {
             replacement.append(Exercise(id: keptId, name: old.name, keptFrom: old.keptFrom ?? old.id, sets: done))
@@ -410,9 +421,25 @@ enum TrainingEngine {
         let movedIds = Set(Sets.setGroups(before.sets).filter { $0.contains(where: \.done) }.flatMap { $0 }.map(\.id))
         let lastMoved = before.sets.enumerated().reduce(-1) { acc, pair in movedIds.contains(pair.element.id) ? pair.offset : acc }
 
+        // Unfinished L/R pairs collapsed to plain rows during a bilateral swap must expand back on undo.
+        let collapsedToBilateral = Sets.usesSides(before) && !Sets.usesSides(now)
+        var collapsedPartner: [String: TrainingSet] = [:]
+        if collapsedToBilateral {
+            for group in Sets.setGroups(before.sets) where group.count == 2 && !movedIds.contains(group[0].id) {
+                if current[group[0].id]?.side == nil && current[group[1].id] == nil {
+                    collapsedPartner[group[1].id] = group[0]
+                }
+            }
+        }
+
         var sets: [TrainingSet] = []
         for (idx, s) in before.sets.enumerated() {
-            if let cur = current[s.id] { sets.append(cur) }
+            if var cur = current[s.id] {
+                if collapsedToBilateral && !movedIds.contains(s.id) && cur.side == nil { cur.side = s.side }
+                sets.append(cur)
+            } else if let rep = collapsedPartner[s.id], current[rep.id] != nil {
+                sets.append(s)
+            }
             if idx == lastMoved { sets.append(contentsOf: keptAdded) }
         }
         sets.append(contentsOf: added.filter { !fresh.contains($0.id) })
