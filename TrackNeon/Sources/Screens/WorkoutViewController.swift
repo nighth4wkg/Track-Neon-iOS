@@ -6,7 +6,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
     private let titleBtn = UIControl()
     private let titleNameLabel = makeLabel("", font: Tokens.Font.t16)
     private let doneRoll = RollNumberView(font: Tokens.Font.t14Num, color: Tokens.Color.muted)
-    private let metaSuffixLabel = makeLabel("", font: Tokens.Font.t14Num, color: Tokens.Color.muted)
+    private let metaSuffixLabel = makeLabel("", font: Tokens.Font.t14Num, color: Tokens.Color.muted, lines: 1)
     private let finishBtn = PillButton(style: .primaryCompact, title: "Finish")
     private let doneArrangeBtn = PillButton(style: .secondary, title: "Done")
     private let progressBar = BarView()
@@ -182,9 +182,9 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         addExBtn.accessibilityIdentifier = "addExercise"
         addExBtn.translatesAutoresizingMaskIntoConstraints = true
         addExBtn.addAction(UIAction { [weak self] _ in
-            let picker = PickerSheetController { [weak self] name in
-                self?.addExercise(named: name)
-            }
+            let picker = PickerSheetController(onAdd: { [weak self] name in
+                self?.addExercise(named: name) ?? {}
+            })
             self?.present(picker, animated: true)
         }, for: .touchUpInside)
         cardsCanvas.addSubview(addExBtn)
@@ -223,6 +223,8 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         titleTop.isUserInteractionEnabled = false
         (titleTop.arrangedSubviews.last as? UIImageView)?.tintColor = Tokens.Color.muted
 
+        metaSuffixLabel.adjustsFontSizeToFitWidth = true // past an hour the clock is longer than a small phone has room for
+        metaSuffixLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let titleSub = UIStackView(arrangedSubviews: [doneRoll, metaSuffixLabel])
         titleSub.axis = .horizontal
         titleSub.alignment = .center
@@ -1213,8 +1215,11 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         }
     }
 
-    func addExercise(named name: String) {
+    /// Gives back how to take out exactly what it added.
+    @discardableResult
+    func addExercise(named name: String) -> () -> Void {
         let added = Sets.withSets(Sets.newExercise(name))
+        let openBefore = openedId
         openedId = added.id
         TrackStore.shared.commit { s in
             guard var a = s.active else { return s }
@@ -1222,6 +1227,13 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             var n = s; n.active = a; return n
         }
         scrollCardIntoView(id: added.id, animated: !Motion.isReduced)
+        return { [weak self] in
+            guard let self, let exercises = TrackStore.shared.state.active?.exercises,
+                  let ex = exercises.first(where: { $0.id == added.id }) else { return }
+            if self.openedId == ex.id { self.openedId = exercises.first { $0.id == openBefore }?.id }
+            // The Lock Screen can log a set while the list is open: that one must be able to come back.
+            self.removeExercise(ex, offersUndo: ex.sets.contains(where: \.done))
+        }
     }
 
     private func scrollCardIntoView(id: String, animated: Bool) {
@@ -1236,7 +1248,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
         }
     }
 
-    func removeExercise(_ ex: Exercise) {
+    func removeExercise(_ ex: Exercise, offersUndo: Bool = true) {
         guard let active = TrackStore.shared.state.active,
               let idx = active.exercises.firstIndex(where: { $0.id == ex.id }) else { return }
         let sessionId = active.id
@@ -1245,6 +1257,7 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
             a.exercises.removeAll { $0.id == ex.id }
             var n = s; n.active = a; return n
         }
+        guard offersUndo else { return }
         ToastManager.shared.offerUndo("Exercise removed.") {
             guard let restored = TrainingEngine.restoreActiveExercise(TrackStore.shared.state, sessionId: sessionId, exercise: ex, at: idx) else { return false }
             TrackStore.shared.commit { _ in restored }

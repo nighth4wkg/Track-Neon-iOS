@@ -2,7 +2,9 @@ import UIKit
 
 /// Exercise picker sheet (Add exercise, Swap exercise, or CSV name matching).
 final class PickerSheetController: TrackSheetController {
-    private let isAdding: Bool
+    /// Adds the exercise and gives back how to take it out again.
+    private var onAdd: ((String) -> () -> Void)?
+    private var isAdding: Bool { onAdd != nil }
     private let matchMuscle: String?
     private let likeName: String?
     private let detailProvider: ((String) -> String?)?
@@ -15,13 +17,19 @@ final class PickerSheetController: TrackSheetController {
     private var selectedMuscle = "All"
     private var query = ""
     private var shownCount = 30
-    private var addedNames: [String] = []
+    private var undos: [String: () -> Void] = [:]
+    /// The same exercise can be in two lists at once; both rows change together.
+    private var showAdded: [String: [() -> Void]] = [:]
     private let usage: [String: Int]
     private let library: [String]
     private let recents: [String]
 
-    init(title: String? = nil, subtitle: String? = nil, top: UIView? = nil, match: String? = nil, like: String? = nil, detail: ((String) -> String?)? = nil, onPick: @escaping (String) -> Void) {
-        self.isAdding = title == nil
+    convenience init(onAdd: @escaping (String) -> () -> Void) {
+        self.init(title: "Add exercise", onPick: { _ in })
+        self.onAdd = onAdd
+    }
+
+    init(title: String, subtitle: String? = nil, top: UIView? = nil, match: String? = nil, like: String? = nil, detail: ((String) -> String?)? = nil, onPick: @escaping (String) -> Void) {
         self.matchMuscle = match
         self.likeName = like ?? subtitle
         self.detailProvider = detail
@@ -47,7 +55,7 @@ final class PickerSheetController: TrackSheetController {
         self.recents = recentOut
         self.muscles = ["All"] + ld.groups
         self.muscleBtn = MuscleButton(muscles: ld.groups)
-        super.init(title: title ?? "Add exercise", subtitle: subtitle, bare: false, tall: true)
+        super.init(title: title, subtitle: subtitle, bare: false, tall: true)
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -101,6 +109,7 @@ final class PickerSheetController: TrackSheetController {
     }
 
     private func rebuildList() {
+        showAdded = [:]
         bodyStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let ld = LiftDetection.shared
         let choices = TrackStore.shared.state.settings.lifts ?? [:]
@@ -209,13 +218,13 @@ final class PickerSheetController: TrackSheetController {
     }
 
     private func makeRow(name: String, choices: [String: String]) -> UIView {
-        let added = addedNames.contains(name)
+        let added = undos[name] != nil
         let card = GradientSurfaceView(kind: .control, radius: Tokens.Radius.card)
         card.translatesAutoresizingMaskIntoConstraints = false
 
         let nameLbl = makeLabel(name, font: Tokens.Font.t16, color: Tokens.Color.text)
-        let metaText = added ? "Added" : (detailProvider?(name) ?? LiftDetection.shared.musclesFor(name, choices: choices).first ?? "Exercise")
-        let metaLbl = makeLabel(metaText, font: Tokens.Font.t14, color: added ? Tokens.Color.green : Tokens.Color.muted)
+        let detail = detailProvider?(name) ?? LiftDetection.shared.musclesFor(name, choices: choices).first ?? "Exercise"
+        let metaLbl = makeLabel(added ? "Added" : detail, font: Tokens.Font.t14, color: added ? Tokens.Color.green : Tokens.Color.muted)
         let titles = UIStackView(arrangedSubviews: [nameLbl, metaLbl])
         titles.axis = .vertical
         titles.spacing = Tokens.Space.tight
@@ -225,7 +234,7 @@ final class PickerSheetController: TrackSheetController {
         hit.translatesAutoresizingMaskIntoConstraints = false
         hit.isAccessibilityElement = true
         hit.accessibilityTraits = .button
-        hit.accessibilityLabel = "\(isAdding ? "Add" : "Use") \(name)"
+        hit.accessibilityLabel = "\(isAdding ? (added ? "Remove" : "Add") : "Use") \(name)"
         card.addSubview(hit)
 
         let btn = ControlButton(
@@ -235,19 +244,36 @@ final class PickerSheetController: TrackSheetController {
         )
         btn.isUserInteractionEnabled = false
 
-        let pickAction = UIAction { [weak self, weak btn, weak metaLbl] _ in
+        if isAdding {
+            showAdded[name, default: []].append { [weak self, weak hit, weak btn, weak metaLbl] in
+                guard let self, let hit, let btn, let metaLbl else { return }
+                let added = self.undos[name] != nil
+                hit.accessibilityLabel = "\(added ? "Remove" : "Add") \(name)"
+                if let icon = Tokens.symbol(added ? "checkmark" : "plus", size: Tokens.IconSize.medium, weight: .bold) {
+                    btn.changeSymbol(to: icon)
+                }
+                btn.iconColor = added ? Tokens.Color.onGreen : Tokens.Color.text // after the change, so the old symbol keeps its colour
+                btn.changeSurface(to: added ? .green : .card)
+                Motion.fade(Motion.fast / 2) { metaLbl.alpha = 0 } completion: { [weak self, weak metaLbl] in
+                    // Asks again: a fast second tap may have turned it back.
+                    let added = self?.undos[name] != nil
+                    metaLbl?.text = added ? "Added" : detail
+                    metaLbl?.textColor = added ? Tokens.Color.green : Tokens.Color.muted
+                    Motion.fade(Motion.fast / 2) { metaLbl?.alpha = 1 }
+                }
+            }
+        }
+
+        let pickAction = UIAction { [weak self] _ in
             guard let self else { return }
-            if self.isAdding && self.addedNames.contains(name) { return }
-            if self.isAdding {
-                self.onPick(name)
-                self.addedNames.append(name)
+            if let onAdd = self.onAdd {
+                if let undo = self.undos.removeValue(forKey: name) {
+                    undo()
+                } else {
+                    self.undos[name] = onAdd(name)
+                }
                 Haptics.tap()
-                btn?.surfaceKind = .green
-                btn?.iconColor = Tokens.Color.onGreen
-                btn?.setIcon(Tokens.symbol("checkmark", size: Tokens.IconSize.medium, weight: .bold))
-                metaLbl?.text = "Added"
-                metaLbl?.textColor = Tokens.Color.green
-                Motion.popIn(btn)
+                self.showAdded[name]?.forEach { $0() }
             } else {
                 // Dismiss picker BEFORE invoking onPick so follow-up confirm sheets (e.g. Swap "Always") stay visible.
                 self.dismissQuickly { self.onPick(name) }

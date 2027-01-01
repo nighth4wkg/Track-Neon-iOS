@@ -2769,7 +2769,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         let root = UIViewController()
         let win = realWindow(root, width: 393)
         defer { win.isHidden = true }
-        let sheet = PickerSheetController(onPick: { _ in })
+        let sheet = PickerSheetController(onAdd: { _ in {} })
         root.present(sheet, animated: false)
         runLoop { sheet.view.window != nil && !sheet.isBeingPresented }
 

@@ -105,9 +105,11 @@ enum Format {
         return "\(number(low)) to \(number(high)) \(unit.rawValue)"
     }
 
+    /// A running clock: `59:59`, then `1:00:00`.
     static func duration(_ seconds: Double) -> String {
         let s = max(0, Int(floor(seconds)))
-        return String(format: "%d:%02d", s / 60, s % 60)
+        let h = s / 3600, m = s / 60 % 60
+        return h > 0 ? String(format: "%d:%02d:%02d", h, m, s % 60) : String(format: "%d:%02d", m, s % 60)
     }
 
     static func longDay(_ ms: Int64) -> String {

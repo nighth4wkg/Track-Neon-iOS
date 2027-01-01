@@ -329,7 +329,7 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
             let addExBtn = PillButton(style: .secondary, title: "Add exercise", icon: Tokens.symbol("plus", size: Tokens.IconSize.medium), wide: true)
             addExBtn.accessibilityIdentifier = "editAdd"
             addExBtn.addAction(UIAction { [weak self] _ in
-                self?.present(PickerSheetController { name in self?.addExercise(name) }, animated: true)
+                self?.present(PickerSheetController(onAdd: { name in self?.addExercise(name) ?? {} }), animated: true)
             }, for: .touchUpInside)
             self.stack.addArrangedSubview(addExBtn)
         }
@@ -712,13 +712,22 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
         topMostPresenter.present(picker, animated: true)
     }
 
-    private func addExercise(_ name: String) {
+    /// Gives back how to take out exactly what it added.
+    func addExercise(_ name: String) -> () -> Void {
         var ex = Sets.newExercise(name)
         ex.sets = ex.sets.map { set in var copy = set; copy.done = true; return copy }
         for set in ex.sets { texts[set.id] = SetInput(weight: "", reps: "", rir: "") }
         exercises.append(ex)
+        let openBefore = openedExId
         openedExId = ex.id
         render(animated: true)
+        return { [weak self] in
+            guard let self else { return }
+            self.exercises.removeAll { $0.id == ex.id }
+            for set in ex.sets { self.texts[set.id] = nil }
+            if self.openedExId == ex.id { self.openedExId = self.exercises.first { $0.id == openBefore }?.id }
+            self.render(animated: true)
+        }
     }
 
     private func addSet(to ei: Int) {

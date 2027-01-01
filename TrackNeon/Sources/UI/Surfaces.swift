@@ -279,6 +279,14 @@ final class ControlButton: UIControl {
         didSet { bgView.surfaceKind = surfaceKind }
     }
 
+    /// Fades from the colours on screen, so a fast second tap turns back without a jump.
+    func changeSurface(to kind: SurfaceKind) {
+        let layer = bgView.gradientLayer
+        let shown = layer.presentation()?.colors ?? layer.colors
+        surfaceKind = kind
+        Motion.tween(layer, "colors", from: shown)
+    }
+
     override var isEnabled: Bool {
         didSet { updateColors(); sayWhetherEnabled() }
     }
@@ -331,11 +339,6 @@ final class ControlButton: UIControl {
     }
 
     required init?(coder: NSCoder) { fatalError() }
-
-    func setIcon(_ image: UIImage?) {
-        iconView.image = image
-        iconView.isHidden = image == nil
-    }
 
     private func place(_ icon: UIImageView) {
         icon.contentMode = .center
