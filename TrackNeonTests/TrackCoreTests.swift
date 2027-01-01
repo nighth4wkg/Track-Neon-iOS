@@ -262,6 +262,18 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertEqual(Metrics.levelRequirement(10), 300)
     }
 
+    func testTheSwapMessageMatchesWhatHappened() throws {
+        for done in [[false, false], [true, false], [true, true]] {
+            let ex = Exercise(id: "a", name: "Pull-up", sets: done.map { TrainingSet(kg: 0, reps: 8, done: $0) })
+            var state = Training.initial
+            state.active = Session(id: "s", splitId: "", name: "Pull", exercises: [ex], startedAt: 1)
+            let after = try TrainingEngine.swapActiveExercise(state, id: "a", name: "Single-leg press")
+            let stays = after.active?.exercises.contains { $0.name == "Pull-up" } == true
+            XCTAssertEqual(TrainingEngine.swapMessage(ex, todayOnly: false), stays ? "Pull-up kept." : "Swapped.")
+            XCTAssertEqual(TrainingEngine.swapMessage(ex, todayOnly: true), stays ? "Pull-up kept." : "Swapped for today.")
+        }
+    }
+
     func testSwapAndUnswapPreservesDoneSets() throws {
         let split = Split(id: "sp1", name: "Push", exercises: [
             Exercise(id: "ex1", name: "Bench press", sets: [

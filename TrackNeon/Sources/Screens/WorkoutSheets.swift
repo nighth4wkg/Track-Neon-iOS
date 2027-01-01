@@ -338,7 +338,7 @@ extension WorkoutViewController {
                 }
                 TrackStore.shared.commit { _ in swapped }
                 self.openedId = target.id
-                ToastManager.shared.offerUndo(todayOnly ? "Swapped for today." : "Swapped.") {
+                ToastManager.shared.offerUndo(TrainingEngine.swapMessage(before, todayOnly: todayOnly)) {
                     guard let restored = TrainingEngine.unswapActiveExercise(TrackStore.shared.state, sessionId: active.id, before: before, keptId: keptId, splitName: splitName) else { return false }
                     TrackStore.shared.commit { _ in restored }
                     return true

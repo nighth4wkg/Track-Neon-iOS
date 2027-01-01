@@ -381,6 +381,12 @@ enum TrainingEngine {
         return next
     }
 
+    /// Ticked sets stay on the old exercise, so "Swapped" alone would not match the screen.
+    static func swapMessage(_ before: Exercise, todayOnly: Bool) -> String {
+        if before.sets.contains(where: \.done) { return "\(before.name) kept." }
+        return todayOnly ? "Swapped for today." : "Swapped."
+    }
+
     static func unswapActiveExercise(_ state: Training, sessionId: String, before: Exercise, keptId: String, splitName: String? = nil) -> Training? {
         guard var active = state.active, active.id == sessionId,
               let nowIdx = active.exercises.firstIndex(where: { $0.id == before.id }) else { return nil }
