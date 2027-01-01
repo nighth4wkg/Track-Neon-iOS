@@ -262,6 +262,33 @@ final class TrackCoreTests: XCTestCase {
         XCTAssertEqual(Metrics.levelRequirement(10), 300)
     }
 
+    /// Seen on the phone, 1.0.267: two empty sets swapped to Single-leg press stayed 1 and 2, without L and R.
+    func testASwapToAOneSidedLiftGivesLAndRAndUndoTakesThemBack() throws {
+        for done in [[false, false], [true, false], [true, true]] {
+            for kg in [nil, 40.0] {
+                for today in [true, false] {
+                    let ex = Exercise(id: "a", name: "Leg press", sets: done.map { TrainingSet(kg: $0 ? 60 : kg, reps: $0 || kg != nil ? 8 : nil, rir: $0 ? 1 : nil, done: $0) })
+                    var state = Training.initial
+                    state.splits = [Split(id: "sp", name: "Legs", exercises: [Exercise(id: "a", name: "Leg press", sets: [TrainingSet(), TrainingSet()])])]
+                    state.active = Session(id: "s", splitId: "sp", name: "Legs", exercises: [ex], startedAt: 1)
+                    let after = try TrainingEngine.swapActiveExercise(state, id: "a", name: "Single-leg press", was: today ? "Leg press" : nil, keptId: "k")
+                    let new = try XCTUnwrap(after.active?.exercises.first { $0.id == "a" })
+                    let groups = max(1, done.filter { !$0 }.count)
+                    XCTAssertEqual(new.sets.map(\.side), (0..<groups).flatMap { _ in [Side.left, .right] }, "\(done)")
+                    if done.contains(false) { XCTAssertTrue(new.sets.allSatisfy { $0.kg == kg && !$0.done }, "Typed numbers stay") }
+
+                    let own = TrainingEngine.syncRoutine(after).splits[0].exercises[0]
+                    if today {
+                        XCTAssertEqual(own.name, "Leg press")
+                        XCTAssertEqual(own.sets.map(\.side), [nil, nil], "Today only leaves the split alone, \(done)")
+                    }
+                    let back = try XCTUnwrap(TrainingEngine.unswapActiveExercise(after, sessionId: "s", before: ex, keptId: "k"))
+                    XCTAssertEqual(back.active?.exercises, [ex], "\(done) \(String(describing: kg))")
+                }
+            }
+        }
+    }
+
     func testTheSwapMessageMatchesWhatHappened() throws {
         for done in [[false, false], [true, false], [true, true]] {
             let ex = Exercise(id: "a", name: "Pull-up", sets: done.map { TrainingSet(kg: 0, reps: 8, done: $0) })
