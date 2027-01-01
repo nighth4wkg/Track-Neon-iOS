@@ -1216,7 +1216,6 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
     }
 
     /// Gives back how to take out exactly what it added.
-    @discardableResult
     func addExercise(named name: String) -> () -> Void {
         let added = Sets.withSets(Sets.newExercise(name))
         let openBefore = openedId

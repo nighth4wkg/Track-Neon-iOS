@@ -143,6 +143,13 @@ def cmd_precheck() -> int:
                 else:
                     seen[m[1]] = f"{rel}:{n}"
 
+    # 1b. Xcode 26.3 calls an ignored returned closure an error, even when marked as fine to ignore (run 53107034216)
+    for f in sorted([*(ROOT / "TrackNeon").rglob("*.swift"), *(ROOT / "TrackNeonTests").rglob("*.swift")]):
+        text = f.read_text(encoding="utf-8", errors="ignore")
+        for m in re.finditer(r"@discardableResult\s+[^\n{]*func (\w+)[^\n{]*\)\s*->\s*\([^()\n]*\)\s*->", text):
+            line = text.count("\n", 0, m.start()) + 1
+            errors.append(f"{f.relative_to(ROOT).as_posix()}:{line}: {m[1]} returns a closure; drop @discardableResult and write `_ =` where it is ignored")
+
     # 2. Every exact label a UI test asks for must exist in app source strings or fixture/resource JSON
     patterns: list[re.Pattern[str]] = []
     for f in (ROOT / "TrackNeon/Sources").rglob("*.swift"):

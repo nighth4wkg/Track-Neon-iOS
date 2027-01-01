@@ -820,7 +820,7 @@ final class PropertyAndInvariantTests: XCTestCase {
         host.layoutIfNeeded()
         XCTAssertLessThanOrEqual(wvc.scrollView.contentOffset.y, 0, "Should start at top of 22-exercise list")
 
-        wvc.addExercise(named: "Dumbbell curl")
+        _ = wvc.addExercise(named: "Dumbbell curl")
         host.layoutIfNeeded()
         let added = try XCTUnwrap(TrackStore.shared.state.active?.exercises.last)
         XCTAssertEqual(added.name, "Dumbbell curl")
