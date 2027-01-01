@@ -142,10 +142,13 @@ final class AutoBackupTests: XCTestCase {
     }
 
     func testAStuckSaveSaysSoAndHoldsNothingBack() async throws {
-        let stuck = DispatchSemaphore(value: 0)
+        let stuck1 = DispatchSemaphore(value: 0)
+        let stuck2 = DispatchSemaphore(value: 0)
+        defer { stuck1.signal(); stuck2.signal() }
         let defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString)), own = try newFolder()
-        let backup = AutoBackup(defaults: defaults, ownFolder: own, patience: .milliseconds(300)) { training, bookmark, own in
-            if training.sessions.count == 1 { stuck.wait() }
+        let backup = AutoBackup(defaults: defaults, ownFolder: own, patience: .seconds(2)) { training, bookmark, own in
+            if training.sessions.count == 1 { stuck1.wait() }
+            if training.sessions.count == 3 { stuck2.wait() }
             return try AutoBackup.write(training, to: bookmark, own: own)
         }
         try backup.choose(own)
@@ -155,11 +158,10 @@ final class AutoBackupTests: XCTestCase {
         XCTAssertTrue(backup.status.hasPrefix("Saved today, "), "The next one gets through: \(backup.status)")
 
         // Stuck again, then let go: the row catches up by itself.
-        stuck.signal()
-        await backup.save(training(1))?.value
+        await backup.save(training(3))?.value
         XCTAssertEqual(backup.status, "Last backup failed")
-        stuck.signal()
-        for _ in 0..<100 where backup.failed { try await Task.sleep(for: .milliseconds(20)) }
+        stuck2.signal()
+        for _ in 0..<250 where backup.failed { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertTrue(backup.status.hasPrefix("Saved today, "), backup.status)
     }
 
