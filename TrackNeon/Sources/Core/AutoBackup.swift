@@ -12,6 +12,8 @@ final class AutoBackup: NSObject, UIDocumentPickerDelegate {
     /// As the Files app shows it: On My iPhone > Track.
     private nonisolated static let ownName = "Track"
 
+    typealias Write = @Sendable (_ training: Training, _ bookmark: Data?, _ own: URL) throws -> (bookmark: Data?, name: String)
+
     private struct Saved: Codable {
         /// Nil for Track's own folder, whose address can change with an update.
         var bookmark: Data?
@@ -22,6 +24,9 @@ final class AutoBackup: NSObject, UIDocumentPickerDelegate {
 
     private let defaults: UserDefaults
     private let ownFolder: URL
+    private let patience: Duration
+    private let write: Write
+    private var attempt = 0
     private var saved: Saved? {
         didSet {
             defaults.set(try? JSONEncoder().encode(saved), forKey: Self.key)
@@ -34,9 +39,11 @@ final class AutoBackup: NSObject, UIDocumentPickerDelegate {
     private var extraTime = UIBackgroundTaskIdentifier.invalid
     var onChange: (() -> Void)?
 
-    init(defaults: UserDefaults = .standard, ownFolder: URL = .documentsDirectory) {
+    init(defaults: UserDefaults = .standard, ownFolder: URL = .documentsDirectory, patience: Duration = .seconds(20), write: @escaping Write = AutoBackup.write) {
         self.defaults = defaults
         self.ownFolder = ownFolder
+        self.patience = patience
+        self.write = write
         super.init()
         saved = defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode(Saved.self, from: $0) }
     }
@@ -92,24 +99,47 @@ final class AutoBackup: NSObject, UIDocumentPickerDelegate {
         if extraTime == .invalid {
             extraTime = UIApplication.shared.beginBackgroundTask { [weak self] in self?.endExtraTime() }
         }
-        let before = running
+        attempt += 1
+        let before = running, mine = attempt
         let task = Task {
             await before?.value
             defer { endExtraTime() }
             guard let target = saved else { return }
             saving = true
             defer { saving = false }
-            let result = await Task.detached(priority: .utility) { [ownFolder] in
-                Result { try AutoBackup.write(training, to: target.bookmark, own: ownFolder) }
-            }.value
-            guard let now = saved, now.bookmark == target.bookmark else { return } // switched off, or another folder, meanwhile
-            switch result {
-            case .success(let folder): saved = Saved(bookmark: folder.bookmark, folderName: folder.name, savedAt: nowMs())
-            case .failure: saved?.failed = true
+            // A save to iCloud may never end (phone, 1.0.267). It must not hold the ones after it, or a thread that tasks share.
+            let (results, out) = AsyncStream.makeStream(of: Result<(bookmark: Data?, name: String), Error>?.self)
+            DispatchQueue.global(qos: .utility).async { [ownFolder, write] in
+                out.yield(Result { try write(training, target.bookmark, ownFolder) })
+                out.finish()
+            }
+            let limit = Task { [patience] in
+                try? await Task.sleep(for: patience)
+                out.yield(nil)
+            }
+            for await result in results {
+                if let result {
+                    limit.cancel()
+                    settle(result, for: target)
+                } else {
+                    if saved?.bookmark == target.bookmark { saved?.failed = true }
+                    Task {
+                        for await case let late? in results where mine == attempt { settle(late, for: target) }
+                    }
+                }
+                return
             }
         }
         running = task
         return task
+    }
+
+    private func settle(_ result: Result<(bookmark: Data?, name: String), Error>, for target: Saved) {
+        guard let now = saved, now.bookmark == target.bookmark else { return } // switched off, or another folder, meanwhile
+        switch result {
+        case .success(let folder): saved = Saved(bookmark: folder.bookmark, folderName: folder.name, savedAt: nowMs())
+        case .failure: saved?.failed = true
+        }
     }
 
     private func endExtraTime() {
@@ -118,7 +148,7 @@ final class AutoBackup: NSObject, UIDocumentPickerDelegate {
         extraTime = .invalid
     }
 
-    private nonisolated static func write(_ training: Training, to bookmark: Data?, own: URL) throws -> (bookmark: Data?, name: String) {
+    nonisolated static func write(_ training: Training, to bookmark: Data?, own: URL) throws -> (bookmark: Data?, name: String) {
         guard let bookmark else {
             try BackupFolder.save(TrackStore.json(training), in: own)
             return (nil, ownName)
