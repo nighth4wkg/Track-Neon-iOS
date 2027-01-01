@@ -74,6 +74,102 @@ enum CalendarShareRenderer {
         }
     }
 
+    /// A weekday letter or a day of the picture. Used to draw it, and by the calendar that flies into it.
+    struct Mark {
+        let text: String
+        let top: CGPoint // the middle of its upper edge
+        let font: UIFont
+        let color: UIColor
+        var dot: CGRect?
+
+        var center: CGPoint { CGPoint(x: top.x, y: top.y + font.lineHeight / 2) }
+    }
+
+    struct Grid {
+        let rect: CGRect
+        let wdH: CGFloat
+        let wdGap: CGFloat
+        let cellH: CGFloat
+        let dayFontSize: CGFloat
+        let dotRadius: CGFloat
+        let dotGap: CGFloat
+    }
+
+    /// Top-down layout so 4-, 5-, and 6-week months never collide with the header
+    private struct StoryHead {
+        let monthFont = UIFont.systemFont(ofSize: 13 * scale, weight: .semibold)
+        let numFont = UIFont.monospacedDigitSystemFont(ofSize: 54 * scale, weight: .semibold)
+        let statsFont = UIFont.systemFont(ofSize: 14 * scale, weight: .regular)
+        let numY: CGFloat
+        let statsY: CGFloat
+        let ruleY: CGFloat
+
+        init() {
+            numY = storySafe + ceil(monthFont.lineHeight) + 26 * scale
+            statsY = numY + ceil(NSAttributedString(string: "0", attributes: [.font: numFont]).size().height) + 10 * scale
+            ruleY = statsY + ceil(statsFont.lineHeight) + 24 * scale
+        }
+    }
+
+    private static let sqPad: CGFloat = 24 * scale
+    private static var sqTitleFont: UIFont { .systemFont(ofSize: 24 * scale, weight: .bold) }
+    private static var sqFootFont: UIFont { .systemFont(ofSize: 13 * scale, weight: .regular) }
+    private static var sqFootY: CGFloat { ShareShape.square.size.height - sqPad - ceil(sqFootFont.lineHeight) }
+
+    static func grid(_ data: CalendarShareData, shape: ShareShape) -> Grid {
+        let size = shape.size, weeks = CGFloat(data.weekCount)
+        switch shape {
+        case .story:
+            // Tight weekday rhythm and generous row height
+            let top = StoryHead().ruleY + 24 * scale
+            let wdH: CGFloat = 15 * scale
+            let wdGap: CGFloat = 10 * scale
+            let cellH = min(52 * scale, (size.height - storySafe - top - wdH - wdGap) / weeks)
+            return Grid(
+                rect: CGRect(x: pad, y: top, width: size.width - 2 * pad, height: wdH + wdGap + cellH * weeks),
+                wdH: wdH, wdGap: wdGap, cellH: cellH, dayFontSize: 17 * scale, dotRadius: 2.8 * scale, dotGap: 5 * scale
+            )
+        case .square:
+            // Tight weekday gap and collision-free 6-row spacing
+            let top = sqPad + ceil(sqTitleFont.lineHeight) + 18 * scale
+            let bottom = sqFootY - 14 * scale
+            let wdH: CGFloat = 14 * scale
+            let wdGap: CGFloat = 6 * scale
+            return Grid(
+                rect: CGRect(x: sqPad, y: top, width: size.width - 2 * sqPad, height: bottom - top),
+                wdH: wdH, wdGap: wdGap, cellH: (bottom - top - wdH - wdGap) / weeks, dayFontSize: 15 * scale, dotRadius: 2.3 * scale, dotGap: 3.5 * scale
+            )
+        }
+    }
+
+    /// The seven weekday letters, then every day of the month.
+    static func marks(_ data: CalendarShareData, in grid: Grid) -> [Mark] {
+        let rect = grid.rect
+        let colW = rect.width / 7.0
+        let wdFont = UIFont.systemFont(ofSize: 11 * scale, weight: .semibold)
+        let letters = ["M", "T", "W", "T", "F", "S", "S"].enumerated().map { i, letter in
+            Mark(text: letter, top: CGPoint(x: rect.minX + colW * (CGFloat(i) + 0.5), y: rect.minY), font: wdFont, color: Tokens.Color.muted.withAlphaComponent(0.75))
+        }
+
+        let gridTop = rect.minY + grid.wdH + grid.wdGap
+        let hitFont = UIFont.monospacedDigitSystemFont(ofSize: grid.dayFontSize, weight: .semibold)
+        let restFont = UIFont.monospacedDigitSystemFont(ofSize: grid.dayFontSize, weight: .regular)
+        let contentH = hitFont.lineHeight + grid.dotGap + grid.dotRadius * 2
+        let days = (1...data.daysInMonth).map { day in
+            let idx = data.leadingBlanks + day - 1
+            let cx = rect.minX + colW * (CGFloat(idx % 7) + 0.5)
+            let hit = data.trainedDays.contains(day)
+            let font = hit ? hitFont : restFont
+            let numY = gridTop + CGFloat(idx / 7) * grid.cellH + (grid.cellH - contentH) / 2
+            var mark = Mark(text: "\(day)", top: CGPoint(x: cx, y: numY), font: font, color: hit ? .white : Tokens.Color.muted.withAlphaComponent(0.62))
+            if hit {
+                mark.dot = CGRect(x: cx - grid.dotRadius, y: numY + font.lineHeight + grid.dotGap, width: grid.dotRadius * 2, height: grid.dotRadius * 2)
+            }
+            return mark
+        }
+        return letters + days
+    }
+
     private static func canvas(_ shape: ShareShape, transparent: Bool, photo: UIImage?, draw: (CGContext, CGSize) -> Void) -> UIImage {
         let size = shape.size
         let fmt = UIGraphicsImageRendererFormat()
@@ -94,9 +190,8 @@ enum CalendarShareRenderer {
     private static func renderStory(_ data: CalendarShareData, transparent: Bool, photo: UIImage?) -> UIImage {
         canvas(.story, transparent: transparent, photo: photo) { cg, size in
             let innerW = size.width - 2 * pad
-
-            // Top-down layout so 4-, 5-, and 6-week months never collide with the header
-            let monthFont = UIFont.systemFont(ofSize: 13 * scale, weight: .semibold)
+            let head = StoryHead()
+            let monthFont = head.monthFont
             let topY = storySafe
             drawText(
                 data.monthUpper,
@@ -114,7 +209,7 @@ enum CalendarShareRenderer {
             )
 
             // Hero lockup cleanly below NOVEMBER 2026
-            let numFont = UIFont.monospacedDigitSystemFont(ofSize: 54 * scale, weight: .semibold)
+            let numFont = head.numFont, numY = head.numY
             let unitFont = UIFont.systemFont(ofSize: 22 * scale, weight: .regular)
             let numStr = "\(data.gymDayCount)"
             let dayWord = data.gymDayCount == 1 ? "day" : "days"
@@ -125,7 +220,6 @@ enum CalendarShareRenderer {
             ])
             if numAttr.length > 0 { numAttr.removeAttribute(.kern, range: NSRange(location: numAttr.length - 1, length: 1)) }
             let numSize = numAttr.size()
-            let numY = topY + ceil(monthFont.lineHeight) + 26 * scale
             numAttr.draw(at: CGPoint(x: pad - 1 * scale, y: numY))
             drawText(
                 dayWord,
@@ -134,44 +228,22 @@ enum CalendarShareRenderer {
                 color: UIColor.white.withAlphaComponent(0.62)
             )
 
-            let statsFont = UIFont.systemFont(ofSize: 14 * scale, weight: .regular)
-            let statsY = numY + ceil(numSize.height) + 10 * scale
-            drawText(data.summaryLine, at: CGPoint(x: pad, y: statsY), font: statsFont, color: UIColor.white.withAlphaComponent(0.65))
+            drawText(data.summaryLine, at: CGPoint(x: pad, y: head.statsY), font: head.statsFont, color: UIColor.white.withAlphaComponent(0.65))
 
             // Hairline divider
-            let ruleY = statsY + ceil(statsFont.lineHeight) + 24 * scale
             UIColor.white.withAlphaComponent(0.08).setFill()
-            cg.fill(CGRect(x: pad, y: ruleY, width: innerW, height: 1.5))
+            cg.fill(CGRect(x: pad, y: head.ruleY, width: innerW, height: 1.5))
 
-            // Calendar grid with tight weekday rhythm and generous row height
-            let gridTop = ruleY + 24 * scale
-            let gridBottom = size.height - storySafe
-            let wdH: CGFloat = 15 * scale
-            let wdGap: CGFloat = 10 * scale
-            let cellH = min(52 * scale, (gridBottom - gridTop - wdH - wdGap) / CGFloat(data.weekCount))
-
-            drawCalendarGrid(
-                data,
-                in: CGRect(x: pad, y: gridTop, width: innerW, height: wdH + wdGap + cellH * CGFloat(data.weekCount)),
-                cg: cg,
-                wdH: wdH,
-                wdGap: wdGap,
-                cellH: cellH,
-                dayFontSize: 17 * scale,
-                dotRadius: 2.8 * scale,
-                dotGap: 5 * scale
-            )
+            drawCalendarGrid(data, in: grid(data, shape: .story), cg: cg)
         }
     }
 
     private static func renderSquare(_ data: CalendarShareData, transparent: Bool, photo: UIImage?) -> UIImage {
         canvas(.square, transparent: transparent, photo: photo) { cg, size in
-            let sqPad: CGFloat = 24 * scale
-            let innerW = size.width - 2 * sqPad
             let topY = sqPad
 
             // Header: Month Year on left, icon-only Track mark aligned on right
-            let titleFont = UIFont.systemFont(ofSize: 24 * scale, weight: .bold)
+            let titleFont = sqTitleFont
             drawText(
                 data.monthTitle,
                 at: CGPoint(x: sqPad, y: topY),
@@ -188,76 +260,18 @@ enum CalendarShareRenderer {
             )
 
             // Quiet single-line footer at bottom
-            let footFont = UIFont.systemFont(ofSize: 13 * scale, weight: .regular)
-            let footY = size.height - sqPad - ceil(footFont.lineHeight)
-            drawText(data.summaryLine, at: CGPoint(x: sqPad, y: footY), font: footFont, color: Tokens.Color.muted)
+            drawText(data.summaryLine, at: CGPoint(x: sqPad, y: sqFootY), font: sqFootFont, color: Tokens.Color.muted)
 
-            // Calendar grid with tight weekday gap and collision-free 6-row spacing
-            let gridTop = topY + ceil(titleFont.lineHeight) + 18 * scale
-            let gridBottom = footY - 14 * scale
-            let wdH: CGFloat = 14 * scale
-            let wdGap: CGFloat = 6 * scale
-            let cellH = (gridBottom - gridTop - wdH - wdGap) / CGFloat(data.weekCount)
-
-            drawCalendarGrid(
-                data,
-                in: CGRect(x: sqPad, y: gridTop, width: innerW, height: gridBottom - gridTop),
-                cg: cg,
-                wdH: wdH,
-                wdGap: wdGap,
-                cellH: cellH,
-                dayFontSize: 15 * scale,
-                dotRadius: 2.3 * scale,
-                dotGap: 3.5 * scale
-            )
+            drawCalendarGrid(data, in: grid(data, shape: .square), cg: cg)
         }
     }
 
-    private static func drawCalendarGrid(
-        _ data: CalendarShareData,
-        in rect: CGRect,
-        cg: CGContext,
-        wdH: CGFloat,
-        wdGap: CGFloat,
-        cellH: CGFloat,
-        dayFontSize: CGFloat,
-        dotRadius: CGFloat,
-        dotGap: CGFloat
-    ) {
-        let colW = rect.width / 7.0
-        let wdFont = UIFont.systemFont(ofSize: 11 * scale, weight: .semibold)
-        for (i, letter) in ["M", "T", "W", "T", "F", "S", "S"].enumerated() {
-            drawText(
-                letter,
-                at: CGPoint(x: rect.minX + colW * (CGFloat(i) + 0.5), y: rect.minY),
-                font: wdFont,
-                color: Tokens.Color.muted.withAlphaComponent(0.75),
-                centered: true
-            )
-        }
-
-        let gridTop = rect.minY + wdH + wdGap
-        let hitFont = UIFont.monospacedDigitSystemFont(ofSize: dayFontSize, weight: .semibold)
-        let restFont = UIFont.monospacedDigitSystemFont(ofSize: dayFontSize, weight: .regular)
-        let contentH = hitFont.lineHeight + dotGap + dotRadius * 2
-
-        for day in 1...data.daysInMonth {
-            let idx = data.leadingBlanks + day - 1
-            let row = idx / 7
-            let col = idx % 7
-            let cx = rect.minX + colW * (CGFloat(col) + 0.5)
-            let cellTop = gridTop + CGFloat(row) * cellH
-            let hit = data.trainedDays.contains(day)
-
-            let font = hit ? hitFont : restFont
-            let color = hit ? UIColor.white : Tokens.Color.muted.withAlphaComponent(0.62)
-            let numY = cellTop + (cellH - contentH) / 2
-            drawText("\(day)", at: CGPoint(x: cx, y: numY), font: font, color: color, centered: true)
-
-            if hit {
-                let dotY = numY + font.lineHeight + dotGap + dotRadius
+    private static func drawCalendarGrid(_ data: CalendarShareData, in grid: Grid, cg: CGContext) {
+        for mark in marks(data, in: grid) {
+            drawText(mark.text, at: mark.top, font: mark.font, color: mark.color, centered: true)
+            if let dot = mark.dot {
                 Tokens.Color.green.setFill()
-                cg.fillEllipse(in: CGRect(x: cx - dotRadius, y: dotY - dotRadius, width: dotRadius * 2, height: dotRadius * 2))
+                cg.fillEllipse(in: dot)
             }
         }
     }
@@ -278,6 +292,140 @@ enum CalendarShareRenderer {
     }
 }
 
+/// History's calendar card, with what flies into the picture that shares it.
+final class CalendarCardView: GradientSurfaceView {
+    var weekdayLabels: [UILabel] = []
+    /// The month's own days, in order.
+    var dayLabels: [UILabel] = []
+    var dots: [Int: UIView] = [:]
+}
+
+/// History's calendar turning into the picture that shares it, and back: each letter, day and dot goes to its own place.
+private final class CalendarFlight: HeroFlight {
+    private struct Spot {
+        let center: CGPoint
+        let scale: CGFloat
+    }
+    private struct Piece {
+        let view: UIView
+        let home: Spot
+        let end: Spot
+    }
+    private var pieces: [Piece] = []
+    /// Only on the page: the month's name, its buttons, other months' days and today's square.
+    private var pageOnly: [UIView] = []
+    private var pageWords: [UIView] = []
+    private var pictureWords: [UIView] = []
+    /// Only in the picture: what is over and under the days.
+    private var pictureOnly: [UIView] = []
+    private let flat = UIView()
+    private let opening: Bool
+
+    init?(_ sheet: TrackSheetController, in container: UIView, opening: Bool, card: CalendarCardView, data: CalendarShareData, shape: ShareShape) {
+        let grid = CalendarShareRenderer.grid(data, shape: shape)
+        let marks = CalendarShareRenderer.marks(data, in: grid)
+        let labels = card.weekdayLabels + card.dayLabels
+        guard let picture = sheet.hero?.image, picture.size == shape.size, labels.count == marks.count else { return nil }
+        self.opening = opening
+        super.init(sheet, in: container, flyer: GradientSurfaceView(kind: .card, radius: Tokens.Radius.card))
+
+        card.alpha = 1 // hidden while it is away, and its picture is taken here
+        let movers: [UIView] = (labels as [UIView]) + Array(card.dots.values)
+        movers.forEach { $0.alpha = 0 }
+        let rest = card.picture()
+        movers.forEach { $0.alpha = 1 }
+        card.alpha = 0
+        pageOnly = [rest]
+        flat.backgroundColor = Tokens.Color.bg
+        flyer.addSubview(rest)
+        flyer.addSubview(flat)
+
+        let fit = end.width / shape.size.width
+        let room = card.weekdayLabels[0].convert(card.weekdayLabels[0].bounds, to: card).minY
+        let head = CGRect(x: 0, y: 0, width: shape.size.width, height: grid.rect.minY)
+        let foot = CGRect(x: 0, y: grid.rect.maxY, width: shape.size.width, height: shape.size.height - grid.rect.maxY)
+        for (part, isHead) in [(head, true), (foot, false)] {
+            guard let cut = picture.cgImage?.cropping(to: part) else { continue }
+            let view = UIImageView(image: UIImage(cgImage: cut))
+            view.bounds.size = CGSize(width: part.width * fit, height: part.height * fit)
+            let small = isHead ? min(home.width / view.bounds.width, room / view.bounds.height) : 1
+            let y = isHead ? view.bounds.height * small / 2 : home.height - view.bounds.height / 2
+            let x = isHead ? view.bounds.width * small / 2 : home.width / 2
+            pictureOnly.append(view)
+            add(view, home: Spot(center: CGPoint(x: x, y: y), scale: small), end: Spot(center: CGPoint(x: part.midX * fit, y: part.midY * fit), scale: 1))
+        }
+
+        for (i, (label, mark)) in zip(labels, marks).enumerated() {
+            let from = Self.middle(of: label, in: card)
+            let to = CGPoint(x: mark.center.x * fit, y: mark.center.y * fit)
+            let shrink = mark.font.pointSize * fit / label.font.pointSize
+            let now = Self.word(mark.text, font: label.font, color: label.textColor)
+            let then = Self.word(mark.text, font: mark.font.withSize(mark.font.pointSize * fit), color: mark.color)
+            pageWords.append(now)
+            pictureWords.append(then)
+            add(now, home: Spot(center: from, scale: 1), end: Spot(center: to, scale: shrink))
+            add(then, home: Spot(center: from, scale: 1 / shrink), end: Spot(center: to, scale: 1))
+
+            if let spot = mark.dot, let old = card.dots[i - card.weekdayLabels.count + 1] {
+                let dot = UIView(frame: old.bounds)
+                dot.backgroundColor = Tokens.Color.green
+                dot.layer.cornerRadius = old.bounds.height / 2
+                add(dot, home: Spot(center: Self.middle(of: old, in: card), scale: 1),
+                    end: Spot(center: CGPoint(x: spot.midX * fit, y: spot.midY * fit), scale: spot.width * fit / old.bounds.width))
+            }
+        }
+
+        let hidden = opening ? pictureOnly + pictureWords + [flat] : pageOnly + pageWords
+        hidden.forEach { $0.alpha = 0 }
+        if !opening { goToSheet() }
+    }
+
+    private static func middle(of view: UIView, in card: UIView) -> CGPoint {
+        view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: card)
+    }
+
+    private static func word(_ text: String, font: UIFont, color: UIColor) -> UILabel {
+        let label = UILabel()
+        label.text = text
+        label.font = font
+        label.textColor = color
+        label.sizeToFit()
+        return label
+    }
+
+    private func add(_ view: UIView, home: Spot, end: Spot) {
+        pieces.append(Piece(view: view, home: home, end: end))
+        flyer.addSubview(view)
+    }
+
+    override func goHome() { move(to: home, \.home) }
+    override func goToSheet() { move(to: end, \.end) }
+
+    private func move(to frame: CGRect, _ spot: KeyPath<Piece, Spot>) {
+        flyer.frame = frame
+        flat.frame = flyer.bounds
+        for piece in pieces {
+            let place = piece[keyPath: spot]
+            piece.view.center = place.center
+            piece.view.transform = CGAffineTransform(scaleX: place.scale, y: place.scale)
+        }
+    }
+
+    /// What belongs to one end only leaves before the other end's words come. A day's two looks overlap, so it never dims.
+    override func changeWords(over duration: TimeInterval) {
+        let (leaving, coming) = opening ? (pageOnly, pictureOnly) : (pictureOnly, pageOnly)
+        let (old, new) = opening ? (pageWords, pictureWords) : (pictureWords, pageWords)
+        let beat = duration / 5
+        Motion.fade(beat) { leaving.forEach { $0.alpha = 0 } }
+        Motion.fade(beat * 2, after: beat) { coming.forEach { $0.alpha = 1 } }
+        Motion.fade(beat * 2) {
+            new.forEach { $0.alpha = 1 }
+            self.flat.alpha = self.opening ? 1 : 0
+        }
+        Motion.fade(beat, after: beat) { old.forEach { $0.alpha = 0 } }
+    }
+}
+
 /// Share a monthly gym calendar as a crisp flat Story or Square card (dark background or transparent PNG).
 final class CalendarShareSheetController: BaseShareSheetController {
     private let data: CalendarShareData
@@ -290,18 +438,29 @@ final class CalendarShareSheetController: BaseShareSheetController {
         return "track-calendar-\(suffix).png"
     }
 
-    init(data: CalendarShareData) {
+    /// Grows out of `card`, when all of it is in sight.
+    init(data: CalendarShareData, from card: CalendarCardView? = nil) {
         self.data = data
         super.init(title: "Share calendar", subtitle: data.monthTitle, topOptions: ["Story", "Square"])
+        heroSource = card
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        hero = previewImage
         topSeg.onChange = { [weak self] _ in self?.refresh() }
         configureBackgroundCard()
         refresh()
+    }
+
+    /// The page's calendar is dark, so a clear or photo picture just slides away.
+    override func makeHeroFlight(in container: UIView, opening: Bool) -> HeroFlight? {
+        guard !isTransparent, let card = heroSource as? CalendarCardView else { return nil }
+        syncPreviewHeight() // the first layout measures the sheet with guessed heights
+        view.layoutIfNeeded()
+        return CalendarFlight(self, in: container, opening: opening, card: card, data: data, shape: shape)
     }
 
     override func backgroundDidChange() { refresh() }
@@ -325,6 +484,10 @@ final class CalendarShareSheetController: BaseShareSheetController {
         }
 
         let token = beginRender()
+        if rendered == nil { // the calendar flies into the first picture, so it has to be there before the sheet moves
+            finishRender(CalendarShareRenderer.render(data, shape: currentShape, transparent: transparent, photo: photo), token: token)
+            return
+        }
         let dataCopy = data
         Self.renderOffMain(data: dataCopy, shape: currentShape, transparent: transparent, photo: photo) { [weak self] img in
             Task { @MainActor in

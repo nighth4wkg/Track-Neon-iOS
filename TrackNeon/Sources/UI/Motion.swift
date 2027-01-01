@@ -106,7 +106,7 @@ enum Motion {
     }
 
     @discardableResult
-    static func fade(_ duration: TimeInterval, animations: @escaping () -> Void, completion: (() -> Void)? = nil) -> UIViewPropertyAnimator {
+    static func fade(_ duration: TimeInterval, after delay: TimeInterval = 0, animations: @escaping () -> Void, completion: (() -> Void)? = nil) -> UIViewPropertyAnimator {
         if duration <= 0 {
             animations()
             completion?()
@@ -117,7 +117,7 @@ enum Motion {
         if let completion {
             anim.addCompletion { _ in completion() }
         }
-        anim.startAnimation()
+        anim.startAnimation(afterDelay: delay)
         return anim
     }
 

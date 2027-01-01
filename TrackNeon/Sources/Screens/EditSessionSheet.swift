@@ -74,7 +74,7 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
 
     required init?(coder: NSCoder) { fatalError() }
 
-    private var hasUnsavedChanges: Bool {
+    var hasUnsavedChanges: Bool {
         exercises != original || texts.contains { !Self.same($0.value, originalTexts[$0.key]) }
     }
 

@@ -26,26 +26,31 @@ enum Morph {
 
 /// A picture flying between a page and the sheet that shows it big, one copy on screen the whole way.
 @MainActor
-final class HeroFlight {
+class HeroFlight {
+    let flyer: UIView
+    /// Its places on the page and in the sheet.
+    let home: CGRect
+    let end: CGRect
     private let sheet: TrackSheetController
-    private let flyer: UIImageView
-    private let home: CGAffineTransform
 
-    init?(_ sheet: TrackSheetController, in container: UIView) {
+    init?(_ sheet: TrackSheetController, in container: UIView, flyer: UIView? = nil) {
         guard let hero = sheet.hero, let source = sheet.heroSource,
               source.layer.animation(forKey: Motion.popKey) == nil, // still popping in
               let place = Morph.place(of: source, in: container) else { return nil }
         self.sheet = sheet
-        flyer = UIImageView(image: hero.image)
-        flyer.frame = hero.convert(hero.bounds, to: container)
-        home = Morph.transform(from: flyer.frame, to: place)
-        container.addSubview(flyer)
+        self.flyer = flyer ?? UIImageView(image: hero.image)
+        home = place
+        end = hero.convert(hero.bounds, to: container)
+        self.flyer.frame = end
+        container.addSubview(self.flyer)
         hero.alpha = 0
         source.alpha = 0
     }
 
-    func goHome() { flyer.transform = home }
+    func goHome() { flyer.transform = Morph.transform(from: end, to: home) }
     func goToSheet() { flyer.transform = .identity }
+    /// For a flyer whose two ends don't look the same. Called as it sets off.
+    func changeWords(over duration: TimeInterval) {}
 
     func land() {
         sheet.hero?.alpha = 1

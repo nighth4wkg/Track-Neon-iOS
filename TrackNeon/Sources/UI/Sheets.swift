@@ -49,7 +49,9 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
 
     /// The sheet's big picture and the small one on the page it was opened from: set both and one flies into the other.
     var hero: UIImageView?
-    weak var heroSource: UIImageView?
+    weak var heroSource: UIView?
+
+    func makeHeroFlight(in container: UIView, opening: Bool) -> HeroFlight? { HeroFlight(self, in: container) }
 
     private var bodyFitsWithoutScrolling: Bool {
         bodyStack.bounds.height <= scrollView.bounds.height - scrollView.adjustedContentInset.bottom + 0.5
@@ -272,7 +274,8 @@ class TrackSheetController: UIViewController, UIViewControllerTransitioningDeleg
 
     /// Everything a flying picture would cross on its way.
     fileprivate var wordsAroundHero: [UIView] {
-        [titleLabel, subtitleLabel, closeButton] + bodyStack.arrangedSubviews.filter { hero?.isDescendant(of: $0) != true }
+        let body = bodyStack.arrangedSubviews.filter { hero?.isDescendant(of: $0) != true }
+        return [titleLabel, subtitleLabel, closeButton] + pinnedContainer.arrangedSubviews + footContainer.arrangedSubviews + body
     }
 
     /// A sheet holding typed edits says so; X, dim tap and drag down then ask before closing.
@@ -624,11 +627,12 @@ private final class SheetTransitionAnimator: NSObject, UIViewControllerAnimatedT
                 return
             }
             let h = vc.surface.bounds.height + Tokens.Drag.offscreen
-            let flight = vc.heroSource?.alpha == 1 ? HeroFlight(vc, in: container) : nil
+            let flight = vc.heroSource?.alpha == 1 ? vc.makeHeroFlight(in: container, opening: true) : nil
             let words = flight == nil ? [] : vc.wordsAroundHero
             words.forEach { $0.alpha = 0 }
             flight?.goHome()
             vc.surface.transform = CGAffineTransform(translationX: 0, y: h)
+            flight?.changeWords(over: duration)
             Motion.animate(duration, lateFrom: 0.5) {
                 vc.surface.transform = .identity
                 flight?.goToSheet()
@@ -641,7 +645,9 @@ private final class SheetTransitionAnimator: NSObject, UIViewControllerAnimatedT
             }
         } else {
             let h = vc.surface.bounds.height + Tokens.Drag.offscreen
-            let flight = HeroFlight(vc, in: container)
+            let flight = vc.makeHeroFlight(in: container, opening: false)
+            if flight == nil { vc.heroSource?.alpha = 1 } // nothing flies home, so no gap on the page meanwhile
+            flight?.changeWords(over: duration)
             if flight != nil {
                 let words = vc.wordsAroundHero
                 Motion.fade(min(duration, Motion.fast / 4)) { words.forEach { $0.alpha = 0 } }
