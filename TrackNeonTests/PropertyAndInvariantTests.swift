@@ -2934,9 +2934,14 @@ final class PropertyAndInvariantTests: XCTestCase {
             XCTAssertLessThan(clock.bounds.height, clock.font.lineHeight * 1.5, "One line at \(width)")
             let shot = UIGraphicsImageRenderer(bounds: win.bounds).pngData { _ in _ = win.drawHierarchy(in: win.bounds, afterScreenUpdates: true) }
             try? shot.write(to: shotDir.appendingPathComponent("unit-workout-hour-\(Int(width)).png"))
-            guard width >= 375 else { continue } // only a zoomed screen is narrower
-            let share: CGFloat = width >= 393 ? 0.99 : 0.75
-            XCTAssertGreaterThan(clock.bounds.width, clock.intrinsicContentSize.width * share, "Big enough to read at \(width)")
+            let count = try XCTUnwrap(subviews(RollNumberView.self, in: win).first { $0.accessibilityLabel == "20" }, "The count is there at \(width)")
+            let clockFrame = clock.convert(clock.bounds, to: win)
+            let clockScale = clockFrame.width / clock.intrinsicContentSize.width
+            let countScale = count.convert(count.bounds, to: win).width / count.bounds.width
+            XCTAssertEqual(clockScale, countScale, accuracy: 0.02, "Count and clock are one size at \(width)")
+            XCTAssertGreaterThan(clockScale, width >= 393 ? 0.99 : width >= 375 ? 0.75 : 0.6, "Big enough to read at \(width)") // only a zoomed screen is 320
+            let finish = try XCTUnwrap(subviews(PillButton.self, in: win).first { pill in subviews(UILabel.self, in: pill).contains { $0.text == "Finish" } })
+            XCTAssertLessThan(clockFrame.maxX, finish.convert(finish.bounds, to: win).minX, "Clear of Finish at \(width)")
         }
     }
 
