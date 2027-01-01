@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.269",
+          "buildVersion": "269",
+          "date": "2027-01-01T06:02:17Z",
+          "localizedDescription": "A missed automatic backup is made the next time you open Track, a stuck one says so, and swapping to a one-sided lift gives L and R",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.269/TrackNeon.ipa",
+          "size": 2081158,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.267",
           "buildVersion": "267",
           "date": "2027-01-01T03:55:40Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Smoother morphs: pop-ups change into the next one in the same tap, Home's card opens and closes as one move",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.217/TrackNeon.ipa",
           "size": 2028344,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.204",
-          "buildVersion": "204",
-          "date": "2026-12-24T06:30:52Z",
-          "localizedDescription": "Smooth morphs: badges, pop-ups, Progress bars and the Home card grow into what you open, and one steady row on the Lock Screen",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.204/TrackNeon.ipa",
-          "size": 2016780,
           "minOSVersion": "26.0"
         }
       ],
