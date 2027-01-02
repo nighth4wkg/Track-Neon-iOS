@@ -17,6 +17,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.278",
+          "buildVersion": "278",
+          "date": "2027-01-02T06:10:33Z",
+          "localizedDescription": "Fixed: Undo of a swap, swaps for today only, badges after Undo, and backups past 100 splits",
+          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.278/TrackNeon.ipa",
+          "size": 2125362,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.0.275",
           "buildVersion": "275",
           "date": "2027-01-01T11:11:07Z",
@@ -95,15 +104,6 @@
           "localizedDescription": "Track asks before your split changes, saves a workout you left open, shorter messages, 12 small fixes",
           "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.238/TrackNeon.ipa",
           "size": 2036627,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "1.0.234",
-          "buildVersion": "234",
-          "date": "2026-12-25T11:44:25Z",
-          "localizedDescription": "Last shows the right lift after a swap, Repeat keeps your split, cleaner share pictures, finishing a workout is faster",
-          "downloadURL": "https://github.com/nighth4wkg/Track-Neon-iOS/releases/download/v1.0.234/TrackNeon.ipa",
-          "size": 2041512,
           "minOSVersion": "26.0"
         }
       ],
