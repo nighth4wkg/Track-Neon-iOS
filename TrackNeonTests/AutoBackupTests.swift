@@ -65,6 +65,9 @@ final class BackupFolderTests: XCTestCase {
 
 @MainActor
 final class AutoBackupTests: XCTestCase {
+    /// For tests that are not about a stuck save: a Mac that has just started let a small one wait over 20 s (run 53256513351).
+    private static let calm = Duration.seconds(120)
+
     private func training(_ count: Int) -> Training {
         var t = Training.initial
         t.sessions = (0..<count).map { Session(id: "s\($0)", splitId: "", name: "Push", exercises: [
@@ -84,7 +87,7 @@ final class AutoBackupTests: XCTestCase {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("picked-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
-        let backup = AutoBackup(defaults: defaults)
+        let backup = AutoBackup(defaults: defaults, patience: Self.calm)
         try backup.choose(folder)
         return (backup, folder, defaults)
     }
@@ -141,6 +144,11 @@ final class AutoBackupTests: XCTestCase {
         XCTAssertEqual(rows.last, "Last backup failed")
     }
 
+    /// A save that took longer than the patience still counts once it is done.
+    private func caughtUp(_ backup: AutoBackup) async throws {
+        for _ in 0..<1500 where backup.failed { try await Task.sleep(for: .milliseconds(20)) }
+    }
+
     func testAStuckSaveSaysSoAndHoldsNothingBack() async throws {
         let stuck1 = DispatchSemaphore(value: 0)
         let stuck2 = DispatchSemaphore(value: 0)
@@ -155,13 +163,14 @@ final class AutoBackupTests: XCTestCase {
         await backup.save(training(1))?.value
         XCTAssertEqual(backup.status, "Last backup failed")
         await backup.save(training(2))?.value
+        try await caughtUp(backup)
         XCTAssertTrue(backup.status.hasPrefix("Saved today, "), "The next one gets through: \(backup.status)")
 
         // Stuck again, then let go: the row catches up by itself.
         await backup.save(training(3))?.value
         XCTAssertEqual(backup.status, "Last backup failed")
         stuck2.signal()
-        for _ in 0..<250 where backup.failed { try await Task.sleep(for: .milliseconds(20)) }
+        try await caughtUp(backup)
         XCTAssertTrue(backup.status.hasPrefix("Saved today, "), backup.status)
     }
 
@@ -178,7 +187,7 @@ final class AutoBackupTests: XCTestCase {
         closed.save(training(1))
         XCTAssertNil(closed.finishInterrupted(training(1)), "One is already on its way")
 
-        let opened = AutoBackup(defaults: defaults, ownFolder: own)
+        let opened = AutoBackup(defaults: defaults, ownFolder: own, patience: Self.calm)
         XCTAssertNil(opened.finishInterrupted(nil), "The history can't be read yet")
         await opened.finishInterrupted(training(1))?.value
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: own.path).count, 1)
@@ -206,7 +215,7 @@ final class AutoBackupTests: XCTestCase {
 
     func testSwitchingOnSavesInTracksOwnFolder() async throws {
         let own = try newFolder(), defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
-        let backup = AutoBackup(defaults: defaults, ownFolder: own)
+        let backup = AutoBackup(defaults: defaults, ownFolder: own, patience: Self.calm)
         backup.turnOn()
         XCTAssertTrue(backup.isOn)
         XCTAssertEqual(backup.folderText, "Track")
@@ -216,7 +225,7 @@ final class AutoBackupTests: XCTestCase {
 
         // An update can give the app a new address: the next copy goes there.
         let moved = try newFolder()
-        let later = AutoBackup(defaults: defaults, ownFolder: moved)
+        let later = AutoBackup(defaults: defaults, ownFolder: moved, patience: Self.calm)
         XCTAssertEqual(later.folderText, "Track")
         await later.save(training(3))?.value
         XCTAssertFalse(later.failed)
@@ -226,7 +235,7 @@ final class AutoBackupTests: XCTestCase {
 
     func testAnotherFolderAndBackToTracksOwn() async throws {
         let own = try newFolder(), other = try newFolder()
-        let backup = AutoBackup(defaults: try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString)), ownFolder: own)
+        let backup = AutoBackup(defaults: try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString)), ownFolder: own, patience: Self.calm)
         backup.turnOn()
         try backup.choose(other)
         XCTAssertEqual(backup.folderText, other.lastPathComponent)
@@ -238,7 +247,7 @@ final class AutoBackupTests: XCTestCase {
     }
 
     func testOwnFolderSwitchedOffWhileSavingStaysOff() async throws {
-        let backup = AutoBackup(defaults: try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString)), ownFolder: try newFolder())
+        let backup = AutoBackup(defaults: try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString)), ownFolder: try newFolder(), patience: Self.calm)
         backup.turnOn()
         let save = backup.save(training(1))
         await Task.yield() // the save has begun
