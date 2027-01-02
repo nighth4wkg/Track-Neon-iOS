@@ -410,7 +410,7 @@ final class SessionViewController: UIViewController, UIScrollViewDelegate, UITex
         guard let removed = result.removed else { return }
         ToastManager.shared.offerUndo("Workout deleted.") {
             TrackStore.shared.commit { s in
-                var n = s; n.sessions = Metrics.restoreHistorySession(s.sessions, session: removed, at: result.index); return n
+                var n = s; n.sessions = Metrics.restoreHistorySession(s.sessions, session: removed, at: result.index, minted: result.minted); return n
             }
             return true
         }

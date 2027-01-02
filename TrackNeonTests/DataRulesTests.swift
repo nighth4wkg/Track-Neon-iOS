@@ -116,7 +116,7 @@ final class DataRulesTests: XCTestCase {
         let old = workout("old", start: start), new = workout("new", start: start + 86_400_000)
         // The same time and name as the removed one, but another workout.
         let twin = workout("twin", start: start)
-        let back = Metrics.returnSessions([new, twin], removed: [old])
+        let back = Metrics.returnSessions([new, twin], removed: [old], minted: [])
         XCTAssertEqual(Set(back.map(\.id)), ["new", "old", "twin"])
         XCTAssertEqual(back.first?.id, "new")
     }

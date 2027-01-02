@@ -838,6 +838,11 @@ final class WorkoutViewController: UIViewController, UIScrollViewDelegate, UIGes
                 },
                 onRemoveSet: { [weak self] setId in self?.removeSet(ex: ex, setId: setId) },
                 onAddSet: {
+                    let now = TrackStore.shared.state.active?.exercises.first { $0.id == ex.id } ?? ex
+                    guard Sets.addSet(now).count > now.sets.count else {
+                        ToastManager.shared.error(Sets.limitMessage)
+                        return
+                    }
                     TrackStore.shared.commit { s in
                         TrainingEngine.updateActiveExercise(s, exerciseId: ex.id) { cur in
                             var c = cur

@@ -522,19 +522,21 @@ enum Metrics {
         awardMissedQuests(sessions.filter { !ids.contains($0.id) })
     }
 
-    /// Undo of `removeSessions`.
-    static func returnSessions(_ sessions: [Session], removed: [Session]) -> [Session] {
-        let here = Set(sessions.map(\.id))
-        return CsvImport.newestFirst(giveBackAwards(sessions, to: removed) + removed.filter { !here.contains($0.id) })
+    /// The badges given in `after` that `before` had nowhere: what taking workouts out handed out.
+    static func newBadges(_ after: [Session], since before: [Session]) -> Set<String> {
+        func ids(_ sessions: [Session]) -> Set<String> { Set(sessions.flatMap { ($0.questAwards ?? []).map(\.questId) }) }
+        return ids(after).subtracting(ids(before))
     }
 
-    /// Badges that moved here or were newly minted only because `removed` left go away on Undo.
-    private static func giveBackAwards(_ sessions: [Session], to removed: [Session]) -> [Session] {
-        let theirs = Set(removed.flatMap { ($0.questAwards ?? []).map(\.questId) })
+    /// Undo of `removeSessions`. `minted`: the `newBadges` it gave.
+    static func returnSessions(_ sessions: [Session], removed: [Session], minted: Set<String>) -> [Session] {
         let here = Set(sessions.map(\.id))
-        let qWith = qualificationTimeline(sessions + removed.filter { !here.contains($0.id) }).qualified
-        let mintedByRemoval = qualificationTimeline(sessions).qualified.subtracting(qWith)
-        let drop = theirs.union(mintedByRemoval)
+        return CsvImport.newestFirst(giveBackAwards(sessions, to: removed, minted: minted) + removed.filter { !here.contains($0.id) })
+    }
+
+    /// Badges that moved here, or that only the removal gave, go away on Undo. Ones earned before it stay.
+    private static func giveBackAwards(_ sessions: [Session], to removed: [Session], minted: Set<String>) -> [Session] {
+        let drop = minted.union(removed.flatMap { ($0.questAwards ?? []).map(\.questId) })
         if drop.isEmpty { return sessions }
         return sessions.map { s in
             guard let awards = s.questAwards else { return s }
@@ -599,16 +601,17 @@ enum Metrics {
         }
     }
 
-    static func removeHistorySession(_ sessions: [Session], id: String) -> (sessions: [Session], removed: Session?, index: Int) {
-        guard let index = sessions.firstIndex(where: { $0.id == id }) else { return (sessions, nil, -1) }
+    static func removeHistorySession(_ sessions: [Session], id: String) -> (sessions: [Session], removed: Session?, index: Int, minted: Set<String>) {
+        guard let index = sessions.firstIndex(where: { $0.id == id }) else { return (sessions, nil, -1, []) }
         let stabilized = stabilizeSessionRewards(sessions)
         let removed = stabilized.first { $0.id == id }
-        return (removeSessions(stabilized, ids: [id]), removed, index)
+        let left = removeSessions(stabilized, ids: [id])
+        return (left, removed, index, newBadges(left, since: stabilized))
     }
 
-    static func restoreHistorySession(_ sessions: [Session], session: Session, at index: Int) -> [Session] {
+    static func restoreHistorySession(_ sessions: [Session], session: Session, at index: Int, minted: Set<String>) -> [Session] {
         if sessions.contains(where: { $0.id == session.id }) { return sessions }
-        var restored = giveBackAwards(sessions, to: [session])
+        var restored = giveBackAwards(sessions, to: [session], minted: minted)
         restored.insert(session, at: min(max(index, 0), restored.count))
         return restored
     }

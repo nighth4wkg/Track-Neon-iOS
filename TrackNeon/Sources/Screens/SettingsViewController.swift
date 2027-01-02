@@ -636,9 +636,12 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
         presentAsk(from: self, title: "Remove imported workouts?", message: "Your Track workouts stay.", action: "Remove \(Format.plural(gone.count, "workout"))", danger: true) { yes in
             guard yes else { return }
             let ids = Set(gone.map(\.id))
-            TrackStore.shared.commit { s in var n = s; n.sessions = Metrics.removeSessions(s.sessions, ids: ids); return n }
+            let before = TrackStore.shared.state.sessions
+            let left = Metrics.removeSessions(before, ids: ids)
+            TrackStore.shared.commit { s in var n = s; n.sessions = left; return n }
+            let minted = Metrics.newBadges(left, since: before)
             ToastManager.shared.offerUndo("Imported workouts removed.") {
-                TrackStore.shared.commit { s in var n = s; n.sessions = Metrics.returnSessions(s.sessions, removed: gone); return n }
+                TrackStore.shared.commit { s in var n = s; n.sessions = Metrics.returnSessions(s.sessions, removed: gone, minted: minted); return n }
                 return true
             }
         }
@@ -714,6 +717,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
 
     private func applyRestore(backup: Training, add: Bool) {
         let before = TrackStore.shared.state
+        let leftOut = add ? Backup.backupAdds(here: before, backup: backup).leftOut : 0
         do {
             var next = add ? try Backup.addFromBackup(here: before, backup: backup) : backup
             if !add {
@@ -724,7 +728,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UIDo
                 next.restUntil = nil
             }
             TrackStore.shared.commit { _ in next }
-            ToastManager.shared.offerUndo(add ? "Backup added." : "Backup restored.") {
+            ToastManager.shared.offerUndo(add ? Backup.addedMessage(leftOut: leftOut) : "Backup restored.") {
                 TrackStore.shared.commit { _ in before }
                 if !add, let until = before.restUntil, until > nowMs(), let act = before.active {
                     let doneSets = act.exercises.reduce(0) { $0 + Sets.doneCount($1.sets) }

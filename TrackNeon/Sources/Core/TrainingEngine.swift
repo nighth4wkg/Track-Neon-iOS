@@ -296,10 +296,13 @@ enum TrainingEngine {
         let slots: [Exercise] = active.exercises.filter { $0.keptFrom == nil }.map { ex in
             var copy = ex
             if let own = routine.exercises.first(where: { $0.id == ex.id }) {
-                if swapped.contains(ex.id) {
+                // A swap never changes how many sets the split has, and one for today only leaves its L and R too.
+                if ex.was != nil {
                     copy.sets = own.sets
-                } else if ex.was != nil, !Sets.usesSides(own) { // today's lift has L and R, the split's own has not
-                    copy.sets = Sets.setGroups(ex.sets).map { _ in TrainingSet() }
+                } else if swapped.contains(ex.id) {
+                    copy.sets = Sets.usesSides(ex) == Sets.usesSides(own) ? own.sets
+                        : Sets.usesSides(ex) ? own.sets.flatMap { Sets.pair($0, first: Sets.sidesMode(ex) == .right ? .right : .left) }
+                        : Sets.setGroups(own.sets).map { _ in TrainingSet() }
                 }
             }
             return copy
@@ -381,7 +384,8 @@ enum TrainingEngine {
             if !Sets.usesSides(swapped) { swapped = Sets.cycleSides(swapped) }
         } else if Sets.usesSides(swapped) {
             swapped.sets = Sets.setGroups(swapped.sets).map { group in
-                var set = group[0]
+                // The side with numbers, under its own id, so Undo gives them back to that side.
+                var set = group.first { $0.kg != nil || $0.reps != nil || $0.rir != nil } ?? group[0]
                 set.side = nil
                 return set
             }
@@ -407,42 +411,47 @@ enum TrainingEngine {
         guard var active = state.active, active.id == sessionId,
               let nowIdx = active.exercises.firstIndex(where: { $0.id == before.id }) else { return nil }
         var now = active.exercises[nowIdx]
-        // The swap may have given L and R: back to what it was.
-        while !Sets.usesSides(before), Sets.usesSides(now) { now = Sets.cycleSides(now) }
-        let kept = active.exercises.first { $0.id == keptId && $0.name == before.name }
-        let mine = Set(before.sets.map(\.id))
-        let current = Dictionary(uniqueKeysWithValues: ((kept?.sets ?? []) + now.sets).map { ($0.id, $0) })
-        let keptAdded = kept?.sets.filter { !mine.contains($0.id) } ?? []
-        let added = now.sets.filter { !mine.contains($0.id) }
-        let allBeforeDone = Sets.setGroups(before.sets).allSatisfy { $0.contains(where: \.done) }
-        let first = Sets.setGroups(added).first ?? []
-        let blank = first.allSatisfy { !$0.done && $0.kg == nil && $0.reps == nil && $0.rir == nil }
-        let fresh = allBeforeDone && blank ? first.map(\.id) : []
-        let movedIds = Set(Sets.setGroups(before.sets).filter { $0.contains(where: \.done) }.flatMap { $0 }.map(\.id))
-        let lastMoved = before.sets.enumerated().reduce(-1) { acc, pair in movedIds.contains(pair.element.id) ? pair.offset : acc }
+        var kept = active.exercises.first { $0.id == keptId && $0.name == before.name }
+        // The swap, or the Sides menu since, may have given L and R: back to what it was.
+        let sided = Sets.usesSides(before)
+        while !sided, Sets.usesSides(now) { now = Sets.cycleSides(now) }
+        while !sided, let card = kept, Sets.usesSides(card) { kept = Sets.cycleSides(card) }
 
-        // Unfinished L/R pairs collapsed to plain rows during a bilateral swap must expand back on undo.
-        let collapsedToBilateral = Sets.usesSides(before) && !Sets.usesSides(now)
-        var collapsedPartner: [String: TrainingSet] = [:]
-        if collapsedToBilateral {
-            for group in Sets.setGroups(before.sets) where group.count == 2 && !movedIds.contains(group[0].id) {
-                if current[group[0].id]?.side == nil && current[group[1].id] == nil {
-                    collapsedPartner[group[1].id] = group[0]
-                }
-            }
+        let mine = Set(before.sets.map(\.id))
+        let nowGroups = Sets.setGroups(now.sets), keptGroups = Sets.setGroups(kept?.sets ?? [])
+        let current = Dictionary(uniqueKeysWithValues: (keptGroups + nowGroups).joined().map { ($0.id, $0) })
+        func added(_ groups: [[TrainingSet]]) -> [[TrainingSet]] {
+            groups.filter { group in !group.contains { mine.contains($0.id) } }
         }
+        /// An exercise with L and R never holds a plain set: one added since gets its other side, left empty.
+        func whole(_ groups: [[TrainingSet]]) -> [TrainingSet] {
+            groups.flatMap { $0.count == 1 && sided ? Sets.pair($0[0], first: $0[0].side ?? before.sets.compactMap(\.side)[0]) : $0 }
+        }
+        let beforeGroups = Sets.setGroups(before.sets)
+        var nowAdded = added(nowGroups)
+        if beforeGroups.allSatisfy({ $0.contains(where: \.done) }), let fresh = nowAdded.first,
+           fresh.allSatisfy({ !$0.done && $0.kg == nil && $0.reps == nil && $0.rir == nil }) {
+            nowAdded.removeFirst()
+        }
+        let lastMoved = beforeGroups.lastIndex { $0.contains(where: \.done) }
 
         var sets: [TrainingSet] = []
-        for (idx, s) in before.sets.enumerated() {
-            if var cur = current[s.id] {
-                if collapsedToBilateral && !movedIds.contains(s.id) && cur.side == nil { cur.side = s.side }
-                sets.append(cur)
-            } else if let rep = collapsedPartner[s.id], current[rep.id] != nil {
-                sets.append(s)
+        for (index, group) in beforeGroups.enumerated() {
+            let here = (keptGroups + nowGroups).filter { $0.contains { set in group.contains { $0.id == set.id } } }
+            if here.contains(where: { $0.count == 2 }) {
+                sets += whole(here) // as pairs now, its own or given again since
+            } else if !here.isEmpty {
+                // A row of its own by now: each side back, the other with its old numbers only if the swap put it away.
+                let hidden = !Sets.isOneSidedName(now.name) && !group.contains(where: \.done)
+                sets += group.map { old in
+                    var set = current[old.id] ?? (hidden ? old : TrainingSet())
+                    set.side = set.side ?? old.side
+                    return set
+                }
             }
-            if idx == lastMoved { sets.append(contentsOf: keptAdded) }
+            if index == lastMoved { sets += whole(added(keptGroups)) }
         }
-        sets.append(contentsOf: added.filter { !fresh.contains($0.id) })
+        sets += whole(nowAdded)
         var back = before
         back.sets = sets
 

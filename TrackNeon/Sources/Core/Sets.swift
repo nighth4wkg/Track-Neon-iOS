@@ -122,6 +122,8 @@ enum Sets {
         return TrainingSet(kg: last?.kg, reps: last?.reps, rir: nil, done: false, side: nextSide(exercise))
     }
 
+    static let limitMessage = "Up to \(Limits.sets) sets per exercise."
+
     static func addSet(_ exercise: Exercise) -> [TrainingSet] {
         var sets = exercise.sets
         sets.append(nextSet(exercise))
@@ -131,6 +133,13 @@ enum Sets {
             sets.append(nextSet(copy))
         }
         return setCount(sets) <= Limits.sets ? sets : exercise.sets
+    }
+
+    /// A set as an L and R pair: what it holds stays on `first`, the other side starts empty.
+    static func pair(_ set: TrainingSet, first: Side) -> [TrainingSet] {
+        var one = set
+        one.side = first
+        return [one, TrainingSet(side: first.other)]
     }
 
     static func lastGroup(_ exercise: Exercise) -> [TrainingSet] {

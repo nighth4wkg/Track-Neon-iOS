@@ -86,11 +86,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             LaunchIntroView.play(in: win, onFinished: finishStartup)
         }
 
-        // Pre-warm lift detection on background task so first Picker open is instant
+        // Pre-warm lift detection and search on a background task so the first Picker open is instant
         Task.detached(priority: .utility) {
             for name in LiftDetection.shared.exerciseNames {
                 _ = LiftDetection.shared.detectLift(name)
             }
+            ExerciseSearch.warm(LiftDetection.shared.exerciseNames)
         }
     }
 

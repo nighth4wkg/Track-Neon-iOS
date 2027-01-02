@@ -276,7 +276,7 @@ final class CoreStressTests: XCTestCase {
                     let before = state.sessions
                     let res = Metrics.removeHistorySession(state.sessions, id: target.id)
                     if let removed = res.removed {
-                        let restored = Metrics.restoreHistorySession(res.sessions, session: removed, at: res.index)
+                        let restored = Metrics.restoreHistorySession(res.sessions, session: removed, at: res.index, minted: res.minted)
                         if restored != before {
                             let diffs = zip(before, restored).enumerated().compactMap { i, p -> String? in
                                 p.0 == p.1 ? nil : "idx \(i) id=\(p.0.id) xp:\(String(describing: p.0.xpEarned))->\(String(describing: p.1.xpEarned)) awards:\((p.0.questAwards ?? []).map(\.questId))->\((p.1.questAwards ?? []).map(\.questId))"
@@ -289,7 +289,7 @@ final class CoreStressTests: XCTestCase {
                     let ids = Set(state.sessions.prefix(2).map(\.id))
                     let removed = state.sessions.filter { ids.contains($0.id) }
                     let after = Metrics.removeSessions(state.sessions, ids: ids)
-                    let back = Metrics.returnSessions(after, removed: removed)
+                    let back = Metrics.returnSessions(after, removed: removed, minted: Metrics.newBadges(after, since: state.sessions))
                     if back.map(\.id) != state.sessions.map(\.id) {
                         failures.append("[cycle \(cycle)] removeSessions+returnSessions order/id mismatch")
                     }
@@ -414,8 +414,16 @@ final class CoreStressTests: XCTestCase {
             here.splits = (0..<60).map { Split(name: "Here \($0)", exercises: [Sets.newExercise("Bench press")]) }
             var tooMany = Training.initial
             tooMany.splits = (0..<60).map { Split(name: "Backup \($0)", exercises: [Sets.newExercise("Back squat")]) }
-            if (try? Backup.addFromBackup(here: here, backup: tooMany)) != nil {
-                issues.append("BUG[Backup.addFromBackup]: allowed merging 120 unique splits (> Limits.splits \(Limits.splits))")
+            tooMany.sessions = [Session(id: "w", splitId: tooMany.splits[59].id, name: "P", exercises: [Exercise(name: "Bench press", sets: [TrainingSet(kg: 50, reps: 5, rir: 1, done: true)])],
+                                        startedAt: 1_760_000_000_000, finishedAt: 1_760_003_600_000)]
+            // Full of splits: the workouts still come in, and it says how many splits did not.
+            let full = try Backup.addFromBackup(here: here, backup: tooMany)
+            let adds = Backup.backupAdds(here: here, backup: tooMany)
+            if full.splits.count != Limits.splits || full.sessions.map(\.id) != ["w"] || adds != (1, 40, 20) {
+                issues.append("BUG[Backup.addFromBackup]: 60 + 60 splits gave \(full.splits.count) splits, \(full.sessions.count) workouts, said \(adds)")
+            }
+            if try Backup.addFromBackup(here: full, backup: tooMany) != full {
+                issues.append("BUG[Backup.addFromBackup]: adding the same full backup twice changed something")
             }
 
             // 60 + 60 with 20 duplicate names -> 100 splits (must succeed!)
@@ -1077,7 +1085,7 @@ final class CoreStressTests: XCTestCase {
             let before = t.sessions
             let rem = Metrics.removeHistorySession(before, id: before[1].id)
             if let removed = rem.removed {
-                let back = Metrics.restoreHistorySession(rem.sessions, session: removed, at: rem.index)
+                let back = Metrics.restoreHistorySession(rem.sessions, session: removed, at: rem.index, minted: rem.minted)
                 let beforeXP = Metrics.progression(before).total
                 let backXP = Metrics.progression(back).total
                 if beforeXP != backXP {
@@ -1110,7 +1118,7 @@ final class CoreStressTests: XCTestCase {
             let preDelete = st.sessions
             let deleted = Metrics.removeHistorySession(preDelete, id: "ph-0")
             if let removed = deleted.removed {
-                let undone = Metrics.restoreHistorySession(deleted.sessions, session: removed, at: deleted.index)
+                let undone = Metrics.restoreHistorySession(deleted.sessions, session: removed, at: deleted.index, minted: deleted.minted)
                 if undone != preDelete {
                     findings.append("BUG[delete+undo phantom badge]: undo did not strip badge minted during delete")
                 }

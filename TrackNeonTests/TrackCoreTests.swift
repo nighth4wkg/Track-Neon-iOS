@@ -859,12 +859,12 @@ final class TrackCoreTests: XCTestCase {
         let left = Metrics.removeSessions(all, ids: ["day0", "day1"])
         XCTAssertEqual(awards(left, "day7"), ["three-days", "first-session"])
         XCTAssertEqual(awards(left, "day8"), ["two-sessions"])
-        XCTAssertEqual(Metrics.returnSessions(left, removed: gone), all)
+        XCTAssertEqual(Metrics.returnSessions(left, removed: gone, minted: Metrics.newBadges(left, since: all)), all)
 
         // Deleting one workout works the same way.
         let one = Metrics.removeHistorySession(all, id: "day1")
         XCTAssertEqual(awards(one.sessions, "day7"), ["three-days", "two-sessions"])
-        let back = Metrics.restoreHistorySession(one.sessions, session: one.removed!, at: one.index)
+        let back = Metrics.restoreHistorySession(one.sessions, session: one.removed!, at: one.index, minted: one.minted)
         XCTAssertEqual(back.map(\.questAwards), all.map(\.questAwards))
     }
 

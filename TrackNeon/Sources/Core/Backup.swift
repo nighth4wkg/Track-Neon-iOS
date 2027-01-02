@@ -62,29 +62,28 @@ enum Backup {
     }
 
     static func addFromBackup(here: Training, backup: Training) throws -> Training {
-        let combined = merged(here: here, backup: backup)
-        guard combined.splits.count <= Limits.splits else {
-            throw TrackError.message("You’ve reached the \(Limits.splits)-split limit.")
-        }
-        var m = Metrics.prepareTraining(combined)
+        var m = Metrics.prepareTraining(merged(here: here, backup: backup).training)
         m.sessions = Metrics.awardMissedQuests(m.sessions)
         try validateTraining(m)
         return m
     }
 
-    static func backupAdds(here: Training, backup: Training) -> (sessions: Int, splits: Int) {
-        let both = merged(here: here, backup: backup)
-        return (both.sessions.count - here.sessions.count, both.splits.count - here.splits.count)
+    static func backupAdds(here: Training, backup: Training) -> (sessions: Int, splits: Int, leftOut: Int) {
+        let (both, leftOut) = merged(here: here, backup: backup)
+        return (both.sessions.count - here.sessions.count, both.splits.count - here.splits.count, leftOut)
     }
 
-    private static func merged(here: Training, backup: Training) -> Training {
+    static func addedMessage(leftOut: Int) -> String {
+        leftOut == 0 ? "Backup added." : "Backup added. \(Format.plural(leftOut, "split")) left out, \(Limits.splits) is the limit."
+    }
+
+    /// All its workouts, and its splits up to Track's limit.
+    private static func merged(here: Training, backup: Training) -> (training: Training, leftOut: Int) {
         var ids = Set(here.splits.map(\.id) + here.sessions.map(\.id))
         if let active = here.active { ids.insert(active.id) }
-        var splits = here.splits
-        for split in backup.splits {
-            if !ids.contains(split.id) && TrainingEngine.splitNameTaken(splits, name: split.name) == nil {
-                splits.append(split)
-            }
+        var splits = here.splits, leftOut = 0
+        for split in backup.splits where !ids.contains(split.id) && TrainingEngine.splitNameTaken(splits, name: split.name) == nil {
+            if splits.count < Limits.splits { splits.append(split) } else { leftOut += 1 }
         }
         let splitIdSet = Set(splits.map(\.id))
         func named(_ id: String) -> String? {
@@ -104,7 +103,7 @@ enum Backup {
         next.settings.notes = filled(here.settings.notes, from: backup.settings.notes)
         next.settings.lifts = filled(here.settings.lifts, from: backup.settings.lifts)
         next.settings.steps = filled(here.settings.steps, from: backup.settings.steps)
-        return next
+        return (next, leftOut)
     }
 
     /// What is kept per exercise: mine stays, theirs fills the exercises I have nothing for.

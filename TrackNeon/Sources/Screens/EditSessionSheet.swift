@@ -734,7 +734,10 @@ final class EditSessionSheetController: UIViewController, UIScrollViewDelegate, 
         guard ei < exercises.count else { return }
         let source = Sets.lastGroup(exercises[ei])
         let next = Sets.repeatLastGroup(exercises[ei])
-        guard next.count > exercises[ei].sets.count else { return }
+        guard next.count > exercises[ei].sets.count else {
+            ToastManager.shared.error(Sets.limitMessage)
+            return
+        }
         Haptics.tap()
         for (src, added) in zip(source, next.suffix(source.count)) {
             texts[added.id] = texts[src.id] ?? Self.text(for: src, unit: unit)

@@ -384,10 +384,10 @@ final class BugPropertyTests: XCTestCase {
             let input = "\(sessions.count) workouts without \(ids.sorted())"
             let one = Metrics.removeHistorySession(sessions, id: rng.pick(sessions).id)
             XCTAssertEqual(one.sessions, Metrics.awardMissedQuests(one.sessions), input)
-            XCTAssertEqual(Metrics.restoreHistorySession(one.sessions, session: one.removed!, at: one.index), sessions, input)
+            XCTAssertEqual(Metrics.restoreHistorySession(one.sessions, session: one.removed!, at: one.index, minted: one.minted), sessions, input)
             let left = Metrics.removeSessions(sessions, ids: ids)
             XCTAssertEqual(left, Metrics.awardMissedQuests(left), input)
-            XCTAssertEqual(Metrics.returnSessions(left, removed: sessions.filter { ids.contains($0.id) }), sessions, input)
+            XCTAssertEqual(Metrics.returnSessions(left, removed: sessions.filter { ids.contains($0.id) }, minted: Metrics.newBadges(left, since: sessions)), sessions, input)
         }
     }
 
@@ -398,9 +398,131 @@ final class BugPropertyTests: XCTestCase {
             sessions[1].name = sessions[0].name
             sessions[1].startedAt = sessions[0].startedAt // same name, same minute
             let gone = [sessions[0]]
-            let back = Metrics.returnSessions(Metrics.removeSessions(sessions, ids: ["\(gone[0].id)"]), removed: gone)
+            let back = Metrics.returnSessions(Metrics.removeSessions(sessions, ids: ["\(gone[0].id)"]), removed: gone, minted: [])
             XCTAssertEqual(Set(back.map(\.id)), Set(sessions.map(\.id)))
         }
+    }
+
+    /// Edited to a heavier weight and then deleted: Undo took a badge (and its XP) the other workouts had earned before.
+    func testUndoOfADeleteGivesBackExactlyTheSameBadges() throws {
+        let lifts = ["Bench press", "Back squat", "Leg press"]
+        for seed in 1...200 {
+            var rng = SeededRNG(seed: UInt64(seed)), state = Training.initial, at: Int64 = 1_760_000_000_000
+            for i in 0..<rng.int(in: 6...24) {
+                at += Int64(rng.int(in: 12...60)) * 3_600_000
+                let exercises = lifts.map { Exercise(name: $0, sets: [TrainingSet(kg: Double(rng.int(in: 10...60)) * 2.5, reps: rng.int(in: 3...12), rir: 1, done: true)]) }
+                state.sessions.insert(Session(id: "w\(i)", splitId: "", name: "P", exercises: exercises, startedAt: at, finishedAt: at + 3_600_000), at: 0)
+                state = Metrics.awardLatestQuests(state)
+            }
+            var heavy = rng.pick(state.sessions)
+            for i in heavy.exercises.indices { heavy.exercises[i].sets[0].kg = 300 }
+            let before = Metrics.editHistorySession(state.sessions, id: heavy.id, exercises: heavy.exercises).sessions
+            let one = Metrics.removeHistorySession(before, id: heavy.id)
+            XCTAssertEqual(Metrics.restoreHistorySession(one.sessions, session: try XCTUnwrap(one.removed), at: one.index, minted: one.minted),
+                           before, "seed \(seed)")
+            let left = Metrics.removeSessions(before, ids: [heavy.id])
+            XCTAssertEqual(Metrics.returnSessions(left, removed: before.filter { $0.id == heavy.id }, minted: Metrics.newBadges(left, since: before)),
+                           before, "seed \(seed), removed as an import")
+        }
+    }
+
+    /// A workout of one exercise, in a split that has the same.
+    private func training(_ ex: Exercise) -> Training {
+        var state = Training(splits: [Split(id: "sp", name: "Pull", exercises: [Exercise(id: ex.id, name: ex.name, sets: ex.sets.map { TrainingSet(side: $0.side) })])])
+        state.active = Session(id: "a", splitId: "sp", name: "Pull", exercises: [ex], startedAt: 1_760_000_000_000)
+        return state
+    }
+
+    /// Ticked before or after, with a set added: a swap for today leaves the split's L and R and its set count alone.
+    func testASwapForTodayLeavesTheSplitAlone() throws {
+        let sided = "Single-arm dumbbell row", plain = "Bench press"
+        for (from, to) in [(sided, plain), (plain, sided), (sided, "Single-leg press"), (plain, "Back squat")] {
+            for ticked in [false, true] {
+                var ex = Sets.withSets(Sets.newExercise(from))
+                if ticked { for i in Sets.setGroups(ex.sets)[0].indices { ex.sets[i] = TrainingSet(id: ex.sets[i].id, kg: 20, reps: 8, rir: 1, done: true, side: ex.sets[i].side) } }
+                let start = training(ex)
+                var state = TrainingEngine.syncRoutine(try TrainingEngine.swapActiveExercise(start, id: ex.id, name: to, was: from))
+                XCTAssertEqual(state.splits, start.splits, "\(from) to \(to), ticked \(ticked)")
+                state = TrainingEngine.syncRoutine(TrainingEngine.updateActiveExercise(state, exerciseId: ex.id) { var c = $0; c.sets = Sets.addSet(c); c.sets[0].done = true; return c })
+                XCTAssertEqual(state.splits, start.splits, "\(from) to \(to), ticked \(ticked), then a set added")
+            }
+        }
+    }
+
+    /// A swap for good gives the split the new lift's sides, also when a set was ticked first, and keeps its set count.
+    func testASwapForGoodGivesTheSplitTheNewLiftsSides() throws {
+        for (from, to) in [("Single-arm dumbbell row", "Bench press"), ("Bench press", "Single-arm dumbbell row")] {
+            for ticked in [false, true] {
+                var ex = Sets.withSets(Sets.newExercise(from))
+                if ticked { for i in Sets.setGroups(ex.sets)[0].indices { ex.sets[i].done = true } }
+                let start = training(ex)
+                let state = TrainingEngine.syncRoutine(try TrainingEngine.swapActiveExercise(start, id: ex.id, name: to, keptId: "k"))
+                let own = state.splits[0].exercises[0]
+                XCTAssertEqual(own.name, to)
+                XCTAssertEqual(own.sets.map(\.side), Sets.withSets(Sets.newExercise(to)).sets.map(\.side), "\(from) to \(to), ticked \(ticked)")
+                XCTAssertEqual(TrainingEngine.syncRoutine(state), state)
+                let undone = TrainingEngine.syncRoutine(try XCTUnwrap(TrainingEngine.unswapActiveExercise(state, sessionId: "a", before: ex, keptId: "k", splitName: from)))
+                XCTAssertEqual(undone.active, start.active)
+                XCTAssertEqual(undone.splits[0].exercises.map(\.name), [from])
+                XCTAssertEqual(undone.splits[0].exercises[0].sets.map(\.side), ex.sets.map(\.side), "\(from) to \(to) and back, ticked \(ticked)")
+            }
+        }
+    }
+
+    /// Whatever was done while swapped, Undo gives back whole L/R pairs, every number typed since, and nothing deleted.
+    func testUndoOfASwapKeepsEveryPairWhole() throws {
+        for seed in 1...3000 {
+            var rng = SeededRNG(seed: UInt64(seed))
+            var ex = Sets.withSets(Sets.newExercise("Single-arm dumbbell row"))
+            for i in ex.sets.indices where rng.bool() { ex.sets[i].kg = 20; ex.sets[i].reps = i + 1 }
+            for i in 0..<(rng.int(in: 0...3) * 2) where rng.int(in: 0...5) > 0 { ex.sets[i].kg = 20; ex.sets[i].reps = i + 1; ex.sets[i].done = true }
+            var state = try TrainingEngine.swapActiveExercise(training(ex), id: ex.id, name: rng.bool() ? "Bench press" : "Single-leg press", was: rng.bool() ? ex.name : nil, keptId: "k")
+            var steps = "", typed: [String: Int] = [:], gone = Set<String>()
+            for step in 0..<rng.int(in: 0...4) {
+                let card = rng.pick(state.active!.exercises.filter { !$0.sets.isEmpty }.map(\.id))
+                state = TrainingEngine.updateActiveExercise(state, exerciseId: card) { old in
+                    var c = old
+                    let at = rng.int(in: 0...(c.sets.count - 1))
+                    switch rng.int(in: 0...3) {
+                    case 0:
+                        steps += " tick"
+                        c.sets[at].kg = 50; c.sets[at].reps = 100 + step; c.sets[at].done = true
+                        typed[c.sets[at].id] = 100 + step
+                    case 1: steps += " sides"; c = Sets.cycleSides(c)
+                    case 2: steps += " add"; c.sets = Sets.addSet(c)
+                    default:
+                        guard Sets.setCount(c.sets) > 1 else { break }
+                        steps += " delete"
+                        let left = Sets.removingGroup(c.sets, containing: c.sets[at].id)
+                        gone.formUnion(Set(c.sets.map(\.id)).subtracting(left.map(\.id)))
+                        c.sets = left
+                    }
+                    return c
+                }
+            }
+            let input = "seed \(seed):\(steps)"
+            let now = state.active!.exercises.flatMap(\.sets)
+            let out = try XCTUnwrap(TrainingEngine.unswapActiveExercise(state, sessionId: "a", before: ex, keptId: "k")?.active?.exercises)
+            XCTAssertEqual(out.count, 1, input)
+            if steps.isEmpty { XCTAssertEqual(out[0], ex, input) }
+            XCTAssertTrue(Sets.setGroups(out[0].sets).allSatisfy { $0.count == 2 }, "\(input): \(Sets.setLabels(out[0].sets))")
+            XCTAssertEqual(Set(out[0].sets.map(\.id)).count, out[0].sets.count, input)
+            XCTAssertTrue(gone.isDisjoint(with: out[0].sets.map(\.id)), input)
+            for set in now where typed[set.id] != nil && set.reps == typed[set.id] {
+                XCTAssertTrue(out[0].sets.contains { $0.id == set.id && $0.reps == set.reps && $0.done == set.done }, "\(input): \(set)")
+            }
+        }
+    }
+
+    func testNumbersTypedOnTheSecondSideShowWhileSwapped() throws {
+        var ex = Sets.withSets(Sets.newExercise("Single-arm dumbbell row"))
+        ex.sets[1].kg = 32.5; ex.sets[1].reps = 7
+        let swapped = try TrainingEngine.swapActiveExercise(training(ex), id: ex.id, name: "Bench press", was: ex.name, keptId: "k")
+        let first = try XCTUnwrap(swapped.active?.exercises[0].sets.first)
+        XCTAssertEqual(first.kg, 32.5)
+        XCTAssertEqual(first.reps, 7)
+        XCTAssertNil(first.side)
+        XCTAssertEqual(TrainingEngine.unswapActiveExercise(swapped, sessionId: "a", before: ex, keptId: "k")?.active?.exercises, [ex])
     }
 
     /// Two launches must show the same order, so nothing may follow the order of a dictionary.
